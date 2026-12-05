@@ -674,15 +674,171 @@ CONFIRM_OLD = r"""    <p>{{ total_num_transactions }} transactions have been sen
 
 CONFIRM_NEW = r"""    <p>{{ total_num_transactions }} transactions processed (including unchanged entries and entries requiring review).</p>"""
 
+BALANCE_SELECT_OLD = r"""                $session->set('firefly_account', $request->request->get('firefly_account'));"""
+
+BALANCE_SELECT_NEW = r"""                $session->set('firefly_account', $request->request->get('firefly_account'));
+                $session->set('pyinfra_balance_account', intval($request->request->get('bank_account')));
+                $session->remove('pyinfra_bank_balance');"""
+
+BALANCE_READ_OLD = r"""            // Clear fallback flag on success"""
+
+BALANCE_READ_NEW = r"""            // Read the balance while the authenticated dialog is still open.
+            if (getenv('PYINFRA_FINTS_RECONCILE_BALANCE') === '1') {
+                $snapshot = ['status' => 'unavailable'];
+                try {
+                    $index = $session->get('pyinfra_balance_account');
+                    if (!is_int($index) || !isset($accounts[$index])) {
+                        throw new \RuntimeException('Missing selected account');
+                    }
+                    $bankAccount = $accounts[$index];
+                    $action = \Fhp\Action\GetBalance::create($bankAccount);
+                    $fin_ts->execute($action);
+                    if ($action->needsTan()) {
+                        $snapshot['status'] = 'authorization required';
+                    } elseif ($action->isDone()) {
+                        $matches = array_values(array_filter($action->getBalances(), function ($balance) use ($bankAccount) {
+                            $number = $balance->getAccountInfo()->getAccountNumber();
+                            return $number !== '' && ($number === $bankAccount->getIban() ||
+                                ($number === $bankAccount->getAccountNumber() &&
+                                 $balance->getAccountInfo()->getBankIdentifier() === $bankAccount->getBlz()));
+                        }));
+                        if (count($matches) === 1) {
+                            $balance = $matches[0];
+                            $booked = $balance->getGebuchterSaldo();
+                            $snapshot = [
+                                'status' => 'available', 'currency' => $booked->getCurrency(),
+                                'booked' => $booked->getAmount(),
+                                'timestamp' => $booked->getTimestamp()->format('Y-m-d H:i:s'),
+                            ];
+                            $pending = $balance->getSaldoDerVorgemerktenUmsaetze();
+                            $available = $balance->getVerfuegbarerBetrag();
+                            $credit = $balance->getKreditlinie();
+                            $snapshot['pending'] = $pending !== null && $pending->getCurrency() === $snapshot['currency']
+                                ? $pending->getAmount() : null;
+                            $snapshot['available'] = $available !== null && $available->waehrung === $snapshot['currency']
+                                ? $available->wert : null;
+                            $snapshot['credit'] = $credit !== null && $credit->waehrung === $snapshot['currency']
+                                ? $credit->wert : null;
+                        }
+                    }
+                } catch (\Throwable $error) {
+                    $snapshot = ['status' => 'unavailable'];
+                }
+                $session->set('pyinfra_bank_balance', $snapshot);
+                error_log('[pyinfra-fints] Balance inquiry: ' . $snapshot['status']);
+            }
+
+            // Clear fallback flag on success"""
+
+BALANCE_BATCH_OLD = r"""function RunImportWithJS()"""
+
+BALANCE_BATCH_NEW = r"""function PyinfraBalanceComparison()
+{
+    global $session;
+    if (getenv('PYINFRA_FINTS_RECONCILE_BALANCE') !== '1') {
+        return null;
+    }
+    $snapshot = $session->get('pyinfra_bank_balance', ['status' => 'unavailable']);
+    if ($snapshot['status'] !== 'available') {
+        return $snapshot;
+    }
+    $snapshot['firefly_status'] = 'unavailable';
+    try {
+        $id = (string)$session->get('firefly_account');
+        if (!ctype_digit($id)) {
+            return $snapshot;
+        }
+        $curl = curl_init(rtrim($session->get('firefly_url'), '/') . '/api/v1/accounts/' . $id);
+        try {
+            curl_setopt_array($curl, [
+                CURLOPT_HTTPHEADER => [
+                    'Authorization: Bearer ' . $session->get('firefly_access_token'),
+                    'Accept: application/json',
+                ],
+                CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+                CURLOPT_FOLLOWLOCATION => false,
+            ]);
+            $body = curl_exec($curl);
+            if ($body === false || curl_getinfo($curl, CURLINFO_RESPONSE_CODE) !== 200) {
+                return $snapshot;
+            }
+            $account = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } finally {
+            curl_close($curl);
+        }
+        $attributes = $account['data']['attributes'] ?? [];
+        if ((string)($account['data']['id'] ?? '') !== $id ||
+            ($attributes['currency_code'] ?? '') !== $snapshot['currency'] ||
+            !is_numeric($attributes['current_balance'] ?? null)) {
+            $snapshot['firefly_status'] = 'account or currency mismatch';
+            return $snapshot;
+        }
+        $snapshot['firefly'] = (float)$attributes['current_balance'];
+        $snapshot['booked_difference'] = $snapshot['firefly'] - $snapshot['booked'];
+        $snapshot['available_difference'] = $snapshot['available'] !== null
+            ? $snapshot['firefly'] - $snapshot['available'] : null;
+        $snapshot['firefly_status'] = 'available';
+    } catch (\Throwable $error) {
+        $snapshot['firefly_status'] = 'unavailable';
+    }
+    return $snapshot;
+}
+
+function RunImportWithJS()"""
+
+BALANCE_JS_OLD = r"""                'fints_persistence' => base64_encode($session->get('persistedFints'))"""
+
+BALANCE_JS_NEW = r"""                'fints_persistence' => base64_encode($session->get('persistedFints')),
+                'balance_comparison' => PyinfraBalanceComparison()"""
+
+BALANCE_NOJS_OLD = r"""            'total_num_transactions' => count($transactions)
+        )"""
+
+BALANCE_NOJS_NEW = r"""            'total_num_transactions' => count($transactions),
+            'balance_comparison' => PyinfraBalanceComparison()
+        )"""
+
+BALANCE_TWIG_OLD = r"""    {% if import_messages is not empty %}"""
+
+BALANCE_TWIG_NEW = r"""    {% if balance_comparison is defined and balance_comparison is not null %}
+        <h2>Account balance comparison</h2>
+        {% if balance_comparison.status == 'available' %}
+            <p>Bank snapshot: {{ balance_comparison.timestamp }} (bank local time).</p>
+            <dl>
+                <dt>Booked balance</dt><dd>{{ balance_comparison.booked | number_format(2, '.', ',') }} {{ balance_comparison.currency }}</dd>
+                <dt>Pending balance</dt><dd>{{ balance_comparison.pending is not null ? balance_comparison.pending | number_format(2, '.', ',') : 'Not reported' }}</dd>
+                <dt>Available funds (may include credit limit)</dt><dd>{{ balance_comparison.available is not null ? balance_comparison.available | number_format(2, '.', ',') : 'Not reported' }}</dd>
+                <dt>Credit limit</dt><dd>{{ balance_comparison.credit is not null ? balance_comparison.credit | number_format(2, '.', ',') : 'Not reported' }}</dd>
+                {% if balance_comparison.firefly_status == 'available' %}
+                    <dt>Firefly current balance</dt><dd>{{ balance_comparison.firefly | number_format(2, '.', ',') }} {{ balance_comparison.currency }}</dd>
+                    <dt>Firefly minus booked balance</dt><dd>{{ balance_comparison.booked_difference | number_format(2, '.', ',') }}</dd>
+                    {% if balance_comparison.available_difference is not null %}
+                        <dt>Firefly minus available funds (not a ledger correction)</dt><dd>{{ balance_comparison.available_difference | number_format(2, '.', ',') }}</dd>
+                    {% endif %}
+                {% else %}
+                    <dt>Firefly balance</dt><dd>{{ balance_comparison.firefly_status }}</dd>
+                {% endif %}
+            </dl>
+            <p>Balances are snapshots taken at different times. No adjustment has been applied.</p>
+        {% else %}
+            <p>Bank balance comparison unavailable: {{ balance_comparison.status }}. No adjustment has been applied.</p>
+        {% endif %}
+    {% endif %}
+
+    {% if import_messages is not empty %}"""
+
 PATCHES = {
     TARGET: ((OLD, NEW),),
     "/app/public/html/macros.twig": ((MACRO_OLD, MACRO_NEW),),
     "/app/GetImportData.php": ((GUARD_OLD, GUARD_NEW), (DONE_OLD, DONE_NEW),
-        (REVIEW_OLD, REVIEW_NEW), (CAMT_REVIEW_OLD, CAMT_REVIEW_NEW)),
+        (REVIEW_OLD, REVIEW_NEW), (CAMT_REVIEW_OLD, CAMT_REVIEW_NEW),
+        (BALANCE_SELECT_OLD, BALANCE_SELECT_NEW), (BALANCE_READ_OLD, BALANCE_READ_NEW)),
     "/app/public/html/show-transactions.twig": ((TWIG_OLD, TWIG_NEW),),
     "/app/TransactionsToFireflySender.php": ((SENDER_OLD, SENDER_OUTCOME),
         (SENDER_HELPER_OLD, SENDER_SCOPED_HELPER), (POST_OLD, POST_NEW), (SUCCESS_OLD, SUCCESS_NEW)),
-    "/app/public/html/done.twig": ((CONFIRM_OLD, CONFIRM_NEW),),
+    "/app/public/html/done.twig": ((CONFIRM_OLD, CONFIRM_NEW), (BALANCE_TWIG_OLD, BALANCE_TWIG_NEW)),
+    "/app/RunImportBatched.php": ((BALANCE_BATCH_OLD, BALANCE_BATCH_NEW),
+        (BALANCE_JS_OLD, BALANCE_JS_NEW), (BALANCE_NOJS_OLD, BALANCE_NOJS_NEW)),
     "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": ((MT_OLD, MT_EXTENDED),
         (PENDING_PROPERTY_OLD, PENDING_PROPERTY_NEW), (PENDING_END_OLD, PENDING_END_NEW),
         (PENDING_METHOD_OLD, PENDING_IMPORT_METHOD),

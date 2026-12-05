@@ -97,3 +97,23 @@ def test_migrate_pending_sender_and_report_outcomes():
     )
     assert HELPER["patch_source"](previous, patches) == (expected, "needed")
     assert HELPER["patch_source"](expected, patches) == (expected, "already patched")
+
+
+def test_balance_comparison_disabled_and_unavailable(tmp_path):
+    php = shutil.which("php")
+    if php is None:
+        pytest.skip("PHP CLI required for balance comparison test")
+    helper = HELPER["BALANCE_BATCH_NEW"].replace("function RunImportWithJS()", "")
+    source = (
+        "<?php\n" + helper + "\n"
+        "class FakeSession { function get($key, $default = null) { return $default; } }\n"
+        "$session = new FakeSession();\n"
+        "putenv('PYINFRA_FINTS_RECONCILE_BALANCE=0');\n"
+        "if (PyinfraBalanceComparison() !== null) exit(1);\n"
+        "putenv('PYINFRA_FINTS_RECONCILE_BALANCE=1');\n"
+        "if (PyinfraBalanceComparison() !== ['status' => 'unavailable']) exit(2);\n"
+    )
+    target = tmp_path / "balance.php"
+    target.write_text(source, encoding="utf-8")
+    subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
+    subprocess.run([php, str(target)], check=True, capture_output=True, text=True)

@@ -1341,7 +1341,7 @@ def test_caddy_versions_must_be_explicitly_configured(pyinfra_task_harness):
 
 @pytest.mark.parametrize("config, expected", [
     ({}, "docker.io/benkl/firefly-iii-fints-importer:latest"),
-    ({"fints_image": "example.com/fints:patched", "import_pending_transactions": True}, "example.com/fints:patched"),
+    ({"fints_image": "example.com/fints:patched", "import_pending_transactions": True, "fints_reconcile_balance": True}, "example.com/fints:patched"),
 ])
 def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected):
     """Preserve the default importer image and pass explicit overrides to Compose."""
@@ -1359,6 +1359,7 @@ def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected
     pyinfra_task_harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": config}})
     assert calls[0]["fints_image"] == expected
     assert calls[0]["import_pending_transactions"] is config.get("import_pending_transactions", False)
+    assert calls[0]["fints_reconcile_balance"] is config.get("fints_reconcile_balance", False)
     template = (ROOT / "templates/docker/firefly-iii/docker-compose.yml.j2").read_text(
         encoding="utf-8"
     )
