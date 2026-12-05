@@ -1,5 +1,6 @@
 //! Pyinfra Manager COSMIC application entry point.
 //! The full application model is implemented in app.rs.
+mod ai_worker;
 mod app;
 mod vault;
 

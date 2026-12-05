@@ -1,11 +1,21 @@
-"""Regression coverage for installed AI model discovery."""
+"""Regression coverage for structured local inference and model discovery."""
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import textwrap
+import time
 
 import pytest
+
+import manager_ai
+import manager_support as support
 
 
 def test_ai_setup_discovers_models_without_enabling_ai(monkeypatch, tmp_path):
     """Reuse local candidates, ignoring partial downloads and invalid headers."""
-    import manager_support as support  # pylint: disable=import-outside-toplevel
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.delenv("PYINFRA_MANAGER_MODEL", raising=False)
@@ -37,76 +47,8 @@ def test_ai_setup_discovers_models_without_enabling_ai(monkeypatch, tmp_path):
     assert preferred.read_bytes() == payload
 
 
-@pytest.mark.parametrize("accepted,expected", [
-    ("-st", ["--single-turn", "-st"]),
-    ("--no-conversation", ["--single-turn", "-st", "--no-conversation"]),
-    ("-no-cnv", ["--single-turn", "-st", "--no-conversation", "-no-cnv"]),
-])
-def test_inference_retries_only_rejected_mode_options(monkeypatch, tmp_path, accepted, expected):
-    """Support newer single-turn CLI options without leaking engine diagnostics."""
-    import subprocess  # pylint: disable=import-outside-toplevel
-    import manager_support as support  # pylint: disable=import-outside-toplevel
-    model = tmp_path / "model.gguf"
-    model.touch()
-    executable = tmp_path / "llama-cli"
-    executable.touch()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(support, "llama_command", lambda: (str(executable),))
-    calls = []
-
-    def run(command, **kwargs):
-        calls.append(command[-1])
-        assert kwargs["stdin"] == subprocess.DEVNULL
-        assert kwargs["timeout"] <= 90
-        if command[-1] == accepted:
-            return subprocess.CompletedProcess(command, 0, "Inference works.", "")
-        return subprocess.CompletedProcess(command, 1, "", f"error: invalid argument: {command[-1]}")
-
-    monkeypatch.setattr(support.subprocess, "run", run)
-    assert support.ai_setup_test(str(model))["status"] == "generated"
-    assert calls == expected
-
-    def fail(command, **_kwargs):
-        assert command[-1] == "--single-turn"
-        return subprocess.CompletedProcess(command, 7, "", "synthetic-private-28391")
-
-    monkeypatch.setattr(support.subprocess, "run", fail)
-    result = support.ai_setup_test(str(model))
-    assert result["status"] == "engine-error"
-    assert result["exit_code"] == 7
-    assert "synthetic-private-28391" not in repr(result)
-    assert result["detail"]
-
-
-def test_setup_accepts_long_generated_output_but_not_startup_only(monkeypatch, tmp_path):
-    """Check a real answer rather than applying the description length limit."""
-    import subprocess  # pylint: disable=import-outside-toplevel
-    import manager_support as support  # pylint: disable=import-outside-toplevel
-    model = tmp_path / "model.gguf"
-    model.touch()
-    executable = tmp_path / "llama-cli"
-    executable.touch()
-    cache = tmp_path / "cache"
-    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
-    monkeypatch.setattr(support, "llama_command", lambda: (str(executable),))
-    banner = "Model information. " * 40
-    output = banner + "Inference works."
-
-    def run(command, **kwargs):
-        assert kwargs["timeout"] <= 90
-        return subprocess.CompletedProcess(command, 0, output, "")
-
-    monkeypatch.setattr(support.subprocess, "run", run)
-    assert support.ai_setup_test(str(model)) == {"status": "generated", "description": ""}
-    assert not list(cache.rglob("*.json"))
-    assert support.local_advice("Describe a task.", model_name=str(model))["status"] == "invalid-output"
-    for output in (banner, "Reply with two words: inference followed by works.", "", "   ", "invalid\x00text"):
-        assert support.ai_setup_test(str(model))["status"] == "invalid-output"
-
-
 def test_model_discovery_respects_empty_override_and_aliases(monkeypatch, tmp_path):
     """An override remains authoritative; aliases do not hide the recommended file."""
-    import manager_support as support  # pylint: disable=import-outside-toplevel
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     monkeypatch.setenv("PYINFRA_MANAGER_MODEL", "")
     directory = support.model_directory()
@@ -124,126 +66,254 @@ def test_model_discovery_respects_empty_override_and_aliases(monkeypatch, tmp_pa
     assert not status["download_ready"]
 
 
-@pytest.mark.parametrize("diagnostic,expected", [
-    ("error: unable to load model", "unable to load model"),
-    ("ggml: failed to allocate buffer", "insufficient memory"),
-    ("error while loading shared libraries", "required engine library"),
-    ("error: permission denied", "permission denied"),
-    ("error: invalid argument: --no-display-prompt", "unsupported CLI argument"),
-    ("unexpected engine failure", "check model compatibility"),
-])
-def test_setup_reports_actionable_failure_without_raw_engine_logs(monkeypatch, tmp_path, diagnostic, expected):
-    """Keep useful synthetic failure categories while omitting untrusted text."""
-    import subprocess  # pylint: disable=import-outside-toplevel
-    import manager_support as support  # pylint: disable=import-outside-toplevel
+@pytest.fixture(name="local_engine")
+def local_engine_fixture(monkeypatch, tmp_path):
+    """A real disposable Unix HTTP server implementing the llama.cpp JSON contract."""
     model = tmp_path / "model.gguf"
     model.touch()
-    executable = tmp_path / "llama"
-    executable.touch()
+    executable = tmp_path / "llama-server"
+    events = tmp_path / "events.jsonl"
+    executable.write_text(f"#!{sys.executable}\n" + textwrap.dedent("""
+        import http.server
+        import json
+        import os
+        from pathlib import Path
+        import socketserver
+        import sys
+        import time
+
+        def option(name):
+            return sys.argv[sys.argv.index(name) + 1]
+
+        model = Path(option("-m"))
+        events = model.parent / "events.jsonl"
+        path = Path(option("--host"))
+        key_path = Path(option("--api-key-file"))
+        assert path.suffix == ".sock"
+        assert path.parent.stat().st_mode & 0o777 == 0o700
+        assert key_path.stat().st_mode & 0o777 == 0o600
+        assert "--no-webui" in sys.argv and "--no-slots" in sys.argv
+        assert option("--parallel") == "1"
+        key = key_path.read_text().strip()
+
+        def event(value):
+            with events.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(value) + "\\n")
+
+        event({"start": os.getpid(), "socket": str(path)})
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def reply(self, status, value):
+                body = json.dumps(value).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                assert self.path == "/health"
+                self.reply(200, {"status": "ok"})
+
+            def do_POST(self):
+                assert self.path == "/v1/chat/completions"
+                assert self.headers["Authorization"] == "Bearer " + key
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                assert request["stream"] is False
+                prompt = request["messages"][0]["content"]
+                event({"request": prompt, "tokens": request["max_tokens"]})
+                if '"slow_feature"' in prompt:
+                    time.sleep(30)
+                if prompt == "http-error":
+                    self.reply(500, {"error": "synthetic-private-server-error"})
+                    return
+                if prompt == "malformed":
+                    self.reply(200, {"choices": []})
+                    return
+                answer = "Inference works." if "inference followed by works" in prompt else "Configure the feature."
+                if prompt == "long":
+                    answer = "x" * 501
+                self.reply(200, {"choices": [{"finish_reason": "stop", "message": {
+                    "role": "assistant", "content": answer,
+                    "reasoning_content": "synthetic-private-reasoning",
+                }}], "usage": {"completion_tokens": 4}})
+
+        with socketserver.UnixStreamServer(str(path), Handler) as server:
+            server.serve_forever()
+        """), encoding="utf-8")
+    executable.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.defpath)
+    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(model))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(support.shutil, "which", lambda name: str(executable) if name == "llama" else None)
-
-    def fail(command, **_kwargs):
-        assert command[:2] == [str(executable), "cli"]
-        assert "--single-turn" in command
-        assert "--no-conversation" not in command
-        return subprocess.CompletedProcess(command, 1, "", diagnostic + " synthetic-private-74129")
-
-    monkeypatch.setattr(support.subprocess, "run", fail)
-    result = support.ai_setup_test(str(model))
-    assert result["status"] == "engine-error"
-    assert result["exit_code"] == 1
-    assert "code 1" in result["detail"]
-    assert expected in result["detail"]
-    assert "synthetic-private-74129" not in repr(result)
-    ordinary = support.local_advice("synthetic", model_name=str(model))
-    assert ordinary["status"] == "engine-error"
-    assert "detail" not in ordinary
-    assert "synthetic-private-74129" not in repr(ordinary)
+    session = manager_ai.LocalServer()
+    monkeypatch.setattr(manager_ai, "SERVER", session)
+    try:
+        yield model, events, session
+    finally:
+        session.close()
 
 
-def test_setup_and_descriptions_accept_colored_answers(monkeypatch, tmp_path):
-    """Formatting sequences are not content; other controls remain invalid."""
-    import subprocess  # pylint: disable=import-outside-toplevel
-    import manager_support as support  # pylint: disable=import-outside-toplevel
-    model = tmp_path / "model.gguf"
-    model.touch()
-    executable = tmp_path / "llama-cli"
-    executable.touch()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(support, "llama_command", lambda: (str(executable),))
-    output = "\x1b[32mInference works.\x1b[0m"
+def read_events(path):
+    """Read only synthetic fixture events."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
-    def run(command, **_kwargs):
-        return subprocess.CompletedProcess(command, 0, output, "")
 
-    monkeypatch.setattr(support.subprocess, "run", run)
+def test_real_unix_server_reused_and_only_answer_cached(local_engine):
+    model, events, session = local_engine
+    assert support.model_status()["status"] == "ready"
+    assert support.local_description("x = 1", cache_only=True)["status"] == "not-cached"
+    assert not events.exists()
     assert support.ai_setup_test(str(model)) == {"status": "generated", "description": ""}
-    assert support.local_advice("Describe a task.", model_name=str(model)) == {
-        "status": "generated", "description": "Inference works.",
-    }
-    output = "\x1b[32mInference works.\x1b[0m\x00"
-    assert support.ai_setup_test(str(model))["status"] == "invalid-output"
-    assert support.local_advice("Describe a task.", refresh=True, model_name=str(model))["status"] == "invalid-output"
-
-
-@pytest.mark.parametrize("long_prompt", [False, True])
-def test_description_extracts_cli_answer_and_caches_only_content(monkeypatch, tmp_path, long_prompt):
-    """The upstream chat CLI echoes even --no-display-prompt input."""
-    import subprocess  # pylint: disable=import-outside-toplevel
-    import manager_support as support  # pylint: disable=import-outside-toplevel
-    model = tmp_path / "model.gguf"
-    model.touch()
-    executable = tmp_path / "llama-cli"
-    executable.touch()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(support, "llama_command", lambda: (str(executable),))
-    prompt = "Describe this task.\n" + ("Module(body=[])" * 50 if long_prompt else "Name(id='feature')")
-    echoed = prompt[:500] + " ... (truncated)" if long_prompt else prompt
-    prefix = ("build      : synthetic\nmodel      : synthetic-private-model\n"
-              "available commands:\n  /exit or Ctrl+C     stop or exit\n\n> " + echoed + "\n")
-    suffix = "\n[ Prompt: 12.0 t/s | Generation: 5.2 t/s ]\n\nExiting...\n"
-    output = prefix + "\x1b[32mConfigure the feature.\x1b[0m" + suffix
-    calls = []
-
-    def run(command, **_kwargs):
-        calls.append(command)
-        return subprocess.CompletedProcess(command, 0, output, "")
-
-    monkeypatch.setattr(support.subprocess, "run", run)
-    assert support.local_advice(prompt, model_name=str(model)) == {
+    first = session.process.pid
+    assert support.local_description("x = 'synthetic-private-value'") == {
         "status": "generated", "description": "Configure the feature.",
     }
-    assert support.local_advice(prompt, model_name=str(model), cache_only=True) == {
-        "status": "cached", "description": "Configure the feature.",
-    }
-    assert len(calls) == 1
-    for output in (prefix + suffix, prefix + "[Start thinking]\nStill thinking." + suffix,
-                   prefix + "x" * 501 + suffix, prefix + "unsafe\x00text" + suffix):
-        result = support.local_advice(prompt, model_name=str(model), refresh=True)
-        assert result["status"] == "invalid-output"
-        assert result["description"] == ""
-        assert result["detail"]
-        assert "synthetic-private-model" not in repr(result)
-    output = prefix + "[Start thinking]\nReasoning.\n[End thinking]\n\nConfigure the feature." + suffix
-    assert support.local_advice(prompt, model_name=str(model), refresh=True)["description"] == "Configure the feature."
+    assert support.local_description("x = 'synthetic-private-value'")["status"] == "cached"
+    assert support.local_description("y = 2")["status"] == "generated"
+    assert session.process.pid == first
+    recorded = read_events(events)
+    assert len([item for item in recorded if "start" in item]) == 1
+    assert len([item for item in recorded if "request" in item]) == 3
+    assert "synthetic-private-value" not in repr(recorded)
+    cache = model.parent / "cache" / "pyinfra-manager" / "descriptions"
+    assert len(list(cache.glob("*.json"))) == 2
+    assert all(json.loads(path.read_text(encoding="utf-8")) == "Configure the feature."
+               for path in cache.glob("*.json"))
+    socket_path = session.directory
+    process = session.process
+    session.close()
+    assert process.poll() is not None
+    assert not socket_path.exists()
 
 
-def test_setup_does_not_accept_echoed_prompt_or_banner(monkeypatch, tmp_path):
-    """The test answer must actually be generated, not printed by the CLI."""
-    import subprocess  # pylint: disable=import-outside-toplevel
-    import manager_support as support  # pylint: disable=import-outside-toplevel
-    model = tmp_path / "model.gguf"
-    model.touch()
-    executable = tmp_path / "llama-cli"
-    executable.touch()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(support, "llama_command", lambda: (str(executable),))
+def test_server_failure_restarts_and_diagnostics_do_not_leak(local_engine):
+    model, _events, session = local_engine
+    assert support.local_advice("malformed", model_name=str(model))["status"] == "invalid-output"
+    first = session.process.pid
+    overlong = support.local_advice("long", model_name=str(model))
+    assert overlong["status"] == "invalid-output" and "501" in overlong["detail"]
+    assert session.process.pid == first
+    failure = support.local_advice("http-error", model_name=str(model))
+    assert failure["status"] == "engine-error" and "HTTP 500" in failure["detail"]
+    assert "synthetic-private-server-error" not in repr(failure)
+    assert session.process is None
+    assert support.local_advice("retry", model_name=str(model))["status"] == "generated"
+    assert session.process.pid != first
+    second = session.process
+    model.write_bytes(b"modified")
+    assert support.local_advice("retry", model_name=str(model))["status"] == "generated"
+    assert second.poll() is not None
+    assert session.process.pid != second.pid
 
-    def run(command, **_kwargs):
-        prompt = command[command.index("-p") + 1]
-        output = "available commands:\n  /exit\n\n> " + prompt + "\n\nExiting...\n"
-        return subprocess.CompletedProcess(command, 0, output, "")
 
-    monkeypatch.setattr(support.subprocess, "run", run)
+@pytest.mark.parametrize("value", [
+    None, {"choices": []},
+    {"choices": [{"finish_reason": "tool_calls", "message": {"role": "assistant", "content": "not an answer"}}]},
+    {"choices": [{"finish_reason": "stop", "message": {"role": "user", "content": "echo"}}]},
+    {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": None}}]},
+])
+def test_structured_response_rejects_nonassistant_content(value):
+    with pytest.raises(manager_ai.ServerError, match="no valid assistant answer"):
+        manager_ai.completion_content(value)
+
+
+@pytest.mark.parametrize("answer", ["", "   ", "invalid\x00answer", "x" * 501])
+def test_description_limits_remain_strict(monkeypatch, local_engine, answer):
+    model, events, _session = local_engine
+    monkeypatch.setattr(support, "request_completion", lambda *_args: answer)
+    result = support.local_advice("Describe a task.", model_name=str(model))
+    assert result["status"] == "invalid-output"
+    assert not events.exists()
+    assert not list((model.parent / "cache").rglob("*.json"))
+
+
+def test_smoke_test_requires_expected_answer_and_is_not_cached(monkeypatch, local_engine):
+    model, _events, _session = local_engine
+    monkeypatch.setattr(support, "request_completion", lambda *_args: "x" * 600 + " Inference works.")
+    assert support.ai_setup_test(str(model)) == {"status": "generated", "description": ""}
+    assert not list((model.parent / "cache").rglob("*.json"))
+    monkeypatch.setattr(support, "request_completion", lambda *_args: "Reply with two words: inference followed by works.")
     assert support.ai_setup_test(str(model))["status"] == "invalid-output"
+
+
+def worker_exchange(process, root, arguments):
+    """Send an explicit request through the same protocol as the Rust frontend."""
+    request = {"root": str(root), "entries": ["", ""], "args": arguments}
+    process.stdin.write(json.dumps(request) + "\n")
+    process.stdin.flush()
+    assert select.select([process.stdout], [], [], 10)[0], "worker did not respond"
+    return json.loads(process.stdout.readline())["value"]
+
+
+def test_worker_reuses_model_then_unloads_after_idle_and_eof(monkeypatch, local_engine):
+    model, events, _session = local_engine
+    monkeypatch.setenv("PYINFRA_MANAGER_AI_IDLE_SECONDS", "1")
+    backend = Path(support.__file__).with_name("manager.py")
+    with subprocess.Popen(
+        [sys.executable, str(backend), "--ai-worker", str(os.getpid())],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    ) as worker:
+        try:
+            assert worker_exchange(worker, model.parent, ["ai-setup-test", str(model)])["status"] == "generated"
+            assert worker_exchange(worker, model.parent, ["ai-setup-test", str(model)])["status"] == "generated"
+            starts = [item for item in read_events(events) if "start" in item]
+            assert len(starts) == 1
+            socket_path = Path(starts[0]["socket"])
+            deadline = time.monotonic() + 6
+            while socket_path.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert not socket_path.exists()
+            assert worker_exchange(worker, model.parent, ["ai-setup-test", str(model)])["status"] == "generated"
+            starts = [item for item in read_events(events) if "start" in item]
+            assert len(starts) == 2
+            worker.stdin.close()
+            assert worker.wait(timeout=6) == 0
+            assert not Path(starts[1]["socket"]).exists()
+        finally:
+            if worker.poll() is None:
+                worker.terminate()
+                worker.wait(timeout=6)
+
+
+def test_cancel_worker_during_batch_keeps_completed_cache_and_reaps_server(local_engine):
+    """Cancel a real in-flight HTTP request, preserving earlier descriptions."""
+    model, events, _session = local_engine
+    root = model.parent
+    data = root / "group_data"
+    data.mkdir()
+    target = data / "node.py"
+    source = "fast_feature = True\nslow_feature = True\n"
+    target.write_text(source, encoding="utf-8")
+    backend = Path(support.__file__).with_name("manager.py")
+    with subprocess.Popen(
+        [sys.executable, str(backend), "--ai-worker", str(os.getpid())],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    ) as worker:
+        try:
+            request = {"root": str(root), "entries": ["", ""], "args": ["generate-description", "settings"]}
+            worker.stdin.write(json.dumps(request) + "\n")
+            worker.stdin.flush()
+            deadline = time.monotonic() + 10
+            recorded = []
+            while time.monotonic() < deadline:
+                if events.exists():
+                    recorded = read_events(events)
+                    if any("slow_feature" in item.get("request", "") for item in recorded):
+                        break
+                time.sleep(0.05)
+            assert any("slow_feature" in item.get("request", "") for item in recorded)
+            socket_path = Path(next(item["socket"] for item in recorded if "start" in item))
+            worker.terminate()
+            assert worker.wait(timeout=6) == 0
+            assert not socket_path.exists()
+            assert support.local_description("fast_feature", subject="configuration setting",
+                                             cache_only=True)["status"] == "cached"
+            assert support.local_description("slow_feature", subject="configuration setting",
+                                             cache_only=True)["status"] == "not-cached"
+            assert target.read_text(encoding="utf-8") == source
+        finally:
+            if worker.poll() is None:
+                worker.terminate()
+                worker.wait(timeout=6)

@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Replace interactive llama.cpp CLI parsing with a private authenticated Unix-socket JSON server, reuse loaded models in a cancellable desktop worker, unload idle models, and generate all missing eligible descriptions per action (including keyword and hyphenated setting keys).
+
 - Extract generated answers from llama.cpp console transcripts before validating and caching descriptions; explain invalid outputs and verify settings editing without example files.
 
 - Fix Manager settings discovery for Python-keyword dictionary keys with local AI enabled, isolate unreadable or malformed data files, and preserve Unicode inline comments.

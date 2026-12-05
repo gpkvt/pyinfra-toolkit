@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
+import io
 import json
-import keyword
 import math
 import os
 import re
@@ -21,11 +22,12 @@ import tempfile
 import time
 from zoneinfo import available_timezones
 
+from manager_ai import ai_worker
 from manager_support import (
     assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, literal_kind, local_description,
     ai_setup_status, ai_setup_test, download_model, save_ai_preferences,
-    model_status, project_advice, project_dependencies, safe_data_directory,
-    secret_references, sensitive_setting, single_assignment_value, settings_source, setting_warning,
+    model_status, project_advice, project_dependencies, readonly_settings, safe_data_directory,
+    secret_references, single_assignment_value, settings_source, setting_warning,
 )
 
 ROOT = Path(os.environ["PYINFRA_MANAGER_PROJECT"]).resolve() if "PYINFRA_MANAGER_PROJECT" in os.environ else Path.cwd().resolve()
@@ -187,51 +189,6 @@ def save_config(key: str, source: str) -> bool:
         if os.path.exists(temporary):
             os.unlink(temporary)
     return True
-
-
-def readonly_settings(tree, scope, editable_paths):
-    """Expose unsupported setting names and reasons, but never their values."""
-    rows = []
-
-    def add(path, reason):
-        rows.append({
-            "id": f"{scope}:{path}", "scope": scope, "path": path,
-            "label": path.replace("_", " "), "group": scope + " / " + path.split(".")[0],
-            "kind": "readonly", "default": None, "choices": [], "value": None,
-            "present": True, "editable": False, "description": reason,
-        })
-
-    def visit(path, node):
-        if sensitive_setting(path) or path in editable_paths:
-            return
-        if isinstance(node, ast.Dict):
-            if all(isinstance(key, ast.Constant) and isinstance(key.value, str)
-                   and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys):
-                keys = [key.value for key in node.keys]
-                if keys and len(keys) == len(set(keys)):
-                    for key, child in zip(keys, node.values):
-                        visit(f"{path}.{key}", child)
-                    return
-            add(path, "Empty, ambiguous or computed mapping; use external editor")
-            return
-        try:
-            ast.literal_eval(node)
-        except (ValueError, TypeError):
-            add(path, "Computed value; use external editor")
-        else:
-            add(path, "Complex, multiline or unsupported literal; use external editor")
-
-    for name, statements in assignment_index(tree).items():
-        if sensitive_setting(name):
-            continue
-        try:
-            node = single_assignment_value(statements)
-        except ValueError:
-            add(name, "Ambiguous or unsupported assignment; use external editor")
-        else:
-            visit(name, node)
-    return rows
-
 
 
 def settings_snapshot():
@@ -828,44 +785,61 @@ def project_analysis():
 
 
 def description_catalog(kind, cache_only=True, report_status=False):
-    """Enrich presentation fields only; never use inference for validation."""
+    """Generate every eligible missing description, retaining successful cache entries."""
     if kind == "tasks":
         rows = discover_tasks()
     elif kind == "settings":
         rows = setting_catalog()
     else:
         raise ManagerError("Unknown description catalog")
-    remaining = 1 if not cache_only else 0
-    status = "complete"
+    counts = {"generated": 0, "cached": 0, "failed": 0, "skipped": 0}
+    first_error = {}
+    stopped = False
     for row in rows:
         if row["description"]:
             continue
         if kind == "tasks":
-            source = (ROOT / row["path"]).read_text(encoding="utf-8")
+            try:
+                source = (ROOT / row["path"]).read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                counts["skipped"] += 1
+                continue
             subject = "task"
         else:
-            # Never include actual configuration values or source comments.
             source = row["path"]
-            if not all(part.isidentifier() and not keyword.iskeyword(part) for part in source.split(".")):
+            if not all(part.isidentifier() or re.fullmatch(r"[a-zA-Z0-9_@-]+", part)
+                       for part in source.split(".")):
+                counts["skipped"] += 1
                 continue
             subject = "configuration setting"
-        result = local_description(source, subject=subject, cache_only=True)
-        if result["status"] == "not-cached" and remaining:
-            remaining -= 1
-            result = local_description(source, subject=subject)
-            if report_status:
-                return {"description_catalog": True, "status": result["status"],
-                        **({"detail": result["detail"]} if result.get("detail") else {})}
+        try:
+            result = local_description(source, subject=subject, cache_only=True)
+            if result["status"] == "not-cached" and not cache_only and not stopped:
+                result = local_description(source, subject=subject)
+        except (SyntaxError, RecursionError):
+            counts["skipped"] += 1
+            continue
         if result["description"]:
             row["description"] = "AI suggestion: " + result["description"]
-            status = "cached"
-        elif report_status and result["status"] != "not-cached":
-            return {"description_catalog": True, "status": result["status"],
-                    **({"detail": result["detail"]} if result.get("detail") else {})}
-    return {"description_catalog": True, "status": status} if report_status else rows
+            counts["generated" if result["status"] == "generated" else "cached"] += 1
+        elif not cache_only:
+            counts["failed"] += 1
+            # A single bad answer must not block other settings. Stop only for
+            # controller/model failures; report the stopping reason in preference
+            # to an earlier invalid answer, and still check existing cache entries.
+            fatal = result["status"] not in ("invalid-output", "not-cached")
+            if not first_error or (fatal and not stopped):
+                first_error = {key: result[key] for key in ("status", "detail") if key in result}
+            stopped = stopped or fatal
+    if not report_status:
+        return rows
+    status = ("partial" if counts["generated"] and counts["failed"] else
+              first_error.get("status", "generated" if counts["generated"] else "complete"))
+    return {"description_catalog": True, **counts, "status": status,
+            **({"detail": first_error["detail"]} if "detail" in first_error else {})}
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Pyinfra Manager local backend")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("catalog")
@@ -913,7 +887,7 @@ def main() -> int:
     run.add_argument("host", nargs="+", help="Enabled inventory host(s)")
     run.add_argument("--task", action="append", dest="tasks")
     run.add_argument("--apply", action="store_true", help="Apply changes; default is dry-run")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         if args.action == "catalog":
@@ -984,5 +958,28 @@ def main() -> int:
         return 2
 
 
+def worker_request(request):
+    """Execute only explicit AI actions, with a fresh project context per request."""
+    global ROOT  # pylint: disable=global-statement
+    args = request["args"]
+    if not isinstance(args, list) or not args or args[0] not in (
+        "ai-setup-test", "ai-setup-save", "generate-description", "project-advice",
+        "explain-deployment", "describe-task",
+    ):
+        raise ValueError("Unsupported AI worker action")
+    ROOT = Path(request["root"]).resolve(strict=True)
+    os.chdir(ROOT)
+    os.environ["PYINFRA_MANAGER_INVENTORY"], os.environ["PYINFRA_MANAGER_DEPLOYMENT"] = request["entries"]
+    output, errors = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+        status = main(args)
+    if status:
+        return {"error": json.loads(errors.getvalue())["error"]}
+    return {"value": json.loads(output.getvalue())}
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    if len(sys.argv) == 3 and sys.argv[1] == "--ai-worker":
+        ai_worker(int(sys.argv[2]), worker_request)
+    else:
+        raise SystemExit(main())

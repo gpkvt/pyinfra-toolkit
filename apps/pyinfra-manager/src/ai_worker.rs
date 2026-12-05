@@ -1,0 +1,205 @@
+//! Persistent, cancellable local AI backend, independent of ordinary page loads.
+use serde_json::Value;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::sync::{Mutex, oneshot};
+
+static WORKER: Mutex<Option<Worker>> = Mutex::const_new(None);
+
+pub fn backend_command() -> Command {
+    let mut command = Command::new("python3");
+    command.args([
+        "-I",
+        "-c",
+        "import sys, types; ai = types.ModuleType('manager_ai'); sys.modules['manager_ai'] = ai; exec(sys.argv.pop(1), ai.__dict__); support = types.ModuleType('manager_support'); sys.modules['manager_support'] = support; exec(sys.argv.pop(1), support.__dict__); exec(sys.argv.pop(1))",
+        include_str!("../backend/manager_ai.py"),
+        include_str!("../backend/manager_support.py"),
+        include_str!("../backend/manager.py"),
+    ]);
+    command
+}
+
+pub fn handles(args: &[String]) -> bool {
+    args.first().is_some_and(|action| {
+        matches!(
+            action.as_str(),
+            "ai-setup-test"
+                | "ai-setup-save"
+                | "generate-description"
+                | "project-advice"
+                | "explain-deployment"
+                | "describe-task"
+        )
+    })
+}
+
+struct Worker {
+    child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Worker {
+    fn start() -> Result<Self, String> {
+        let mut command = backend_command();
+        command
+            .arg("--ai-worker")
+            .arg(std::process::id().to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .kill_on_drop(true);
+        let mut child = command.spawn().map_err(|error| error.to_string())?;
+        let input = child.stdin.take().ok_or("AI worker input unavailable")?;
+        let output = child.stdout.take().ok_or("AI worker output unavailable")?;
+        Ok(Self {
+            child,
+            input,
+            output: BufReader::new(output),
+        })
+    }
+
+    async fn exchange(&mut self, payload: &Value) -> Result<Value, String> {
+        let mut message = serde_json::to_vec(payload).map_err(|error| error.to_string())?;
+        message.push(b'\n');
+        self.input
+            .write_all(&message)
+            .await
+            .map_err(|_| "Local AI worker disconnected".to_owned())?;
+        self.input
+            .flush()
+            .await
+            .map_err(|_| "Local AI worker disconnected".to_owned())?;
+        let mut response = String::new();
+        if self
+            .output
+            .read_line(&mut response)
+            .await
+            .map_err(|_| "Local AI worker disconnected".to_owned())?
+            == 0
+        {
+            return Err("Local AI worker exited".into());
+        }
+        serde_json::from_str(&response).map_err(|_| "Invalid local AI worker response".into())
+    }
+
+    async fn stop(mut self) {
+        if self.child.try_wait().ok().flatten().is_some() {
+            return;
+        }
+        if let Some(pid) = self.child.id() {
+            let group = format!("-{pid}");
+            let _ = Command::new("/bin/kill")
+                .args(["-TERM", "--", group.as_str()])
+                .status()
+                .await;
+            if tokio::time::timeout(Duration::from_secs(4), self.child.wait())
+                .await
+                .is_err()
+            {
+                let _ = Command::new("/bin/kill")
+                    .args(["-KILL", "--", group.as_str()])
+                    .status()
+                    .await;
+                let _ = self.child.wait().await;
+            }
+        }
+    }
+}
+
+pub async fn request(
+    root: PathBuf,
+    entries: [String; 2],
+    args: Vec<String>,
+    cancel: Option<oneshot::Receiver<()>>,
+) -> Result<Value, String> {
+    let payload = serde_json::json!({"root": root, "entries": entries, "args": args});
+    let mut slot = WORKER.lock().await;
+    if slot
+        .as_mut()
+        .is_some_and(|worker| worker.child.try_wait().ok().flatten().is_some())
+    {
+        *slot = None;
+    }
+    if slot.is_none() {
+        *slot = Some(Worker::start()?);
+    }
+    let outcome = {
+        let running = slot
+            .as_mut()
+            .ok_or("Local AI worker unavailable")?
+            .exchange(&payload);
+        tokio::pin!(running);
+        if let Some(mut cancel) = cancel {
+            tokio::select! {
+                biased;
+                result = &mut running => Some(result),
+                result = &mut cancel => {
+                    if result.is_ok() {
+                        None
+                    } else {
+                        Some(running.await)
+                    }
+                }
+            }
+        } else {
+            Some(running.await)
+        }
+    };
+    match outcome {
+        Some(Ok(response)) => {
+            if let Some(error) = response["error"].as_str() {
+                Err(error.into())
+            } else {
+                response
+                    .get("value")
+                    .cloned()
+                    .ok_or_else(|| "Invalid local AI worker response".into())
+            }
+        }
+        result => {
+            if let Some(worker) = slot.take() {
+                worker.stop().await;
+            }
+            match result {
+                Some(Err(error)) => Err(error),
+                _ => Err(
+                    "Local AI operation cancelled. Completed descriptions remain cached.".into(),
+                ),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_explicit_ai_actions_use_the_persistent_worker() {
+        for action in [
+            "ai-setup-test",
+            "ai-setup-save",
+            "generate-description",
+            "project-advice",
+            "explain-deployment",
+            "describe-task",
+        ] {
+            assert!(handles(&[action.into()]));
+        }
+        for action in [
+            "settings-catalog",
+            "catalog",
+            "model-status",
+            "run",
+            "vault-edit",
+        ] {
+            assert!(!handles(&[action.into()]));
+        }
+        assert!(!handles(&[]));
+    }
+}

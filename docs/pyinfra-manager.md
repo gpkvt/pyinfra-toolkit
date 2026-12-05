@@ -211,31 +211,30 @@ Deploy combines inventory host selection, task selection, preview, confirmation 
 ## Optional local AI analysis
 
 AI is disabled by default and runs locally on the controller, not on deployment
-targets. No account, API key, server or automatic model download is required.
+targets. No account, externally configured API key, remote server or automatic model download is required. Manager starts and authenticates its own private local llama.cpp server only for explicitly requested inference.
 
 ### Setup wizard
 
-Open **Overview → AI setup wizard**. Check for llama or llama-cli, enter the path of a local GGUF model, run a synthetic inference test, then enable AI. The wizard provides installation guidance and an optional explicit download of Qwen2.5 1.5B Instruct Q4_K_M from the official Qwen Hugging Face repository. It checks available RAM (3 GiB minimum) and disk (2 GiB minimum), validates the published SHA-256 and size, stores the file in the user's XDG data directory, and requires a separate inference test before enabling AI. A cancelled download can be retried; verified existing files are reused. The wizard lists readable single-file GGUF candidates in the XDG data model directory and the configured model path, including file sizes. It preselects the recommended installed model when no model is configured. Discovery reads only the GGUF header; it does not verify tensor integrity or compatibility, which requires the inference test. Existing local GGUF paths remain supported. It does not install the inference engine. It stores only the model path in the private XDG configuration file `pyinfra-manager/ai.json`. Disable AI from the wizard at any time. An explicit `PYINFRA_MANAGER_MODEL` environment variable overrides preferences, including an empty value to disable AI for a launch.
+Open **Overview → AI setup wizard**. Check for llama-server or the unified llama server, enter the path of a local GGUF model, run a synthetic inference test, then enable AI. The wizard provides installation guidance and an optional explicit download of Qwen2.5 1.5B Instruct Q4_K_M from the official Qwen Hugging Face repository. It checks available RAM (3 GiB minimum) and disk (2 GiB minimum), validates the published SHA-256 and size, stores the file in the user's XDG data directory, and requires a separate inference test before enabling AI. A cancelled download can be retried; verified existing files are reused. The wizard lists readable single-file GGUF candidates in the XDG data model directory and the configured model path, including file sizes. It preselects the recommended installed model when no model is configured. Discovery reads only the GGUF header; it does not verify tensor integrity or compatibility, which requires the inference test. Existing local GGUF paths remain supported. It does not install the inference engine. It stores only the model path in the private XDG configuration file `pyinfra-manager/ai.json`. Disable AI from the wizard at any time. An explicit `PYINFRA_MANAGER_MODEL` environment variable overrides preferences, including an empty value to disable AI for a launch.
 
 ### Install llama.cpp and choose a model
 
 Install a trusted Linux build of [llama.cpp](https://github.com/ggml-org/llama.cpp)
-that includes the unified `llama` executable or the older `llama-cli` executable. Use a distribution package,
+that includes `llama-server` or the unified `llama server` subcommand, with Unix-domain socket support. Use a distribution package,
 an [official release](https://github.com/ggml-org/llama.cpp/releases), or follow
 the [upstream build guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md).
 Choose the appropriate CPU or GPU backend and retain its required libraries.
 Add its binary directory to PATH if necessary. Do not run Manager as root.
 
 ```bash
-command -v llama || command -v llama-cli
-# For the unified executable:
-llama cli --help
-# For the older standalone executable:
-llama-cli --help
+command -v llama-server || command -v llama
+# Preferred standalone server:
+llama-server --help
+# Or the unified executable:
+llama server --help
 ```
 
-Manager accepts `llama cli` or `llama-cli` as a real executable on PATH, not a shell alias, Ollama server or
-OpenAI-compatible endpoint. The build must support `--no-display-prompt`, `--simple-io`, an 8192-token context and a noninteractive mode option. Manager prefers current single-turn options and falls back to legacy conversation-disable options only when the engine explicitly rejects the preceding option. The setup test accepts long responses containing the requested answer (“Inference works”), not just engine startup text, and ignores standard terminal color formatting. For setup and normal inference, Manager extracts the generated answer from recognized llama.cpp chat transcripts (including echoed prompts, startup information, reasoning and timing output) before validating it. It does not cache or display the generated output. Engine failures report the exit code and recognized categories (model loading, memory, libraries, permissions or unsupported arguments) without returning raw engine logs. Normal descriptions retain their character limits. The total inference deadline remains 90 seconds.
+Manager prefers `llama-server` and also supports `llama server`. The build must support `--host` with a Unix socket path ending in `.sock`, `--api-key-file`, `--no-webui`, `--no-slots` and the OpenAI-compatible `/v1/chat/completions` API. Older CLI-only installations must be upgraded; Manager no longer parses interactive terminal output. The existing GGUF model and opt-in preference are retained. The setup test checks an actual structured answer to a synthetic prompt and does not cache it. Normal descriptions retain their answer length limits. Startup and inference failures report safe status, exit code or HTTP status without returning raw server logs. Each request has a 90-second startup/inference deadline.
 
 Download a compatible single-file GGUF instruction-tuned model from a trusted
 publisher, for example through the
@@ -293,13 +292,13 @@ PYINFRA_MANAGER_MODEL= pyinfra-manager
 | Overview | Refresh model status | Check engine and model availability. |
 | Diagnostics | Analyze project with local AI | Summarize anonymous static project evidence. |
 | Diagnostics | Refresh AI analysis | Regenerate the project summary. |
-| Deploy / Settings | Generate missing AI description | Generate at most one eligible missing description per click. |
+| Deploy / Settings | Generate missing AI descriptions | Generate all eligible missing descriptions in the selected catalog; keep existing documentation and cached answers. |
 | Deploy, after failure | Explain last failure with local AI | Suggest possible causes from recognized failure categories. |
 | Deploy, after failure | Refresh failure explanation | Regenerate the explanation. |
 | During inference | Cancel local operation | Stop the local inference process group and wait for exit. |
 
 Existing documentation takes precedence over generated descriptions. Cached
-suggestions are searchable. AI is advisory: verify suggestions against static
+suggestions are searchable. One generation action attempts all missing eligible descriptions, including dictionary keys containing Python keywords or hyphens. Invalid individual answers do not block later items; an engine failure stops new inference. Completed results remain cached on cancellation, so repeat the action to resume. The completion report distinguishes generated, cached, missing and skipped entries. Refreshed descriptions are displayed even if settings edits are staged; the edited values and original validation snapshot remain unchanged. Files that disappear or become unparseable during a batch are skipped. AI is advisory: verify suggestions against static
 analysis, actual configuration, source and deployment output. It does not
 select targets, authorize tasks, edit settings, access a vault or execute
 recommendations. It cannot inspect live target state.
@@ -342,10 +341,11 @@ Explanations are hypotheses, not confirmed diagnoses.
 | Project summary | Anonymous include graph, reference counts, known operation categories and fixed documentation-topic labels. No raw documentation, paths, hostnames or configuration values. |
 | Failure explanation | Preview/apply mode and allowlisted failure classifications, never raw logs. |
 
-The engine runs with a limited environment in a private cache directory,
+The engine runs with a limited environment and a private mode-0700 runtime directory,
 not an operating-system sandbox. Trust the engine and dependencies; arbitrary
-executables are not guaranteed to be network-isolated. Prompts are process
-arguments and may be visible through local process inspection.
+executables are not guaranteed to be network-isolated. Requests use HTTP JSON
+over a Unix-domain socket with a randomly generated API key in a mode-0600 file.
+No TCP port, proxy, remote URL or prompt-bearing process argument is used.
 
 The cache is under `${XDG_CACHE_HOME:-$HOME/.cache}/pyinfra-manager/descriptions`.
 It must be owned by the current user, not be a symlink and have no group or
@@ -353,11 +353,17 @@ other permissions. Cache-only lookups do not create files. Changes to the
 prompt, model or executable identity, size or modification time invalidate
 the corresponding cache key. Disabling AI does not delete cached entries.
 
-Each inference starts a local process with a 90-second timeout and an
-8192-token context. Manager does not expose controls for changing context,
-GPU offload, threads or timeout. Choose a smaller compatible model or faster
-engine build if inference is too slow. Normal page loading does not generate
-new descriptions automatically.
+The desktop app owns a persistent AI worker that reuses the loaded server
+between inference requests, including across pages and batches. The model
+unloads after 120 seconds of inactivity (override with
+`PYINFRA_MANAGER_AI_IDLE_SECONDS`, 1–3600 seconds), when disabled or changed,
+on cancellation, or when Manager exits. Direct backend invocations reuse a
+server within the command and stop it at exit. Each request has a 90-second
+deadline and an 8192-token context. Manager does not expose controls for
+changing context, GPU offload, threads or timeout. Normal page loading never
+starts a server or generates new descriptions. The new structured-response
+cache protocol does not reuse older CLI-generated entries; existing files are
+not deleted.
 
 ### Troubleshooting
 
@@ -367,19 +373,18 @@ new descriptions automatically.
 | `unavailable` | Check model path, PATH, permissions and required libraries. |
 | `ready` but inference fails | Test the model and engine directly. Readiness is not a model-load test. |
 | `timeout` | Try a smaller model or faster compatible build. |
-| `unsupported-cli` | Install a compatible llama.cpp build with a supported noninteractive option. |
-| `engine-error` | Check the reported exit code, model compatibility, memory and engine libraries. |
-| `invalid-output` | The generated answer is empty, contains nonprintable text, or exceeds its length limit. Description generation reports the specific reason and character count when applicable. Check model and CLI compatibility. |
+| `engine-error` | Check the reported exit or HTTP status, model compatibility, memory, server libraries and Unix socket support. |
+| `invalid-output` | The generated answer is empty, contains nonprintable text, or exceeds its length limit. Description generation reports the specific reason and character count when applicable. Check model and server compatibility. |
 | `unsafe-cache` | Inspect ownership and permissions; do not follow unexpected symlinks or weaken permissions. |
 | `not-cached` | Request generation explicitly. |
 | `cached` / `generated` | A cached or newly generated suggestion is available. |
 | `complete` | No eligible missing descriptions remain. |
+| `partial` | Some descriptions were generated, but others remain missing; review the reported reason and retry. |
 
-For a direct engine smoke test with a synthetic prompt:
+For a direct Manager server smoke test with a synthetic prompt:
 
 ```bash
-llama-cli -m "$PYINFRA_MANAGER_MODEL" -p "Describe a dry run in one sentence." \
-  -n 96 -c 8192 --no-display-prompt --simple-io --single-turn
+python3 apps/pyinfra-manager/backend/manager.py ai-setup-test "$PYINFRA_MANAGER_MODEL"
 ```
 
 Real-model quality and hardware performance have not yet been benchmarked.

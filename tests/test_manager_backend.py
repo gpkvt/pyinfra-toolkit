@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import manager_support as support
 from manager_support import inference_context, project_advice_context
 
 MODULE = Path(__file__).resolve().parents[1] / "apps/pyinfra-manager/backend/manager.py"
@@ -412,18 +413,18 @@ def test_local_description_caches_without_resending_literals(monkeypatch, tmp_pa
     model.touch()
     monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(model))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    executable = tmp_path / "llama-cli"
+    executable = tmp_path / "llama-server"
     executable.touch()
-    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-cli" else None)
+    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
     calls = []
 
-    def fake_run(command, **kwargs):
-        calls.append(command)
-        assert kwargs["timeout"] == 90
-        assert "synthetic-secret-76432" not in " ".join(command)
-        return type("Result", (), {"returncode": 0, "stdout": "Configure a service."})()
+    def complete(_engine, _model, prompt, tokens, _identity):
+        calls.append(prompt)
+        assert tokens == 96
+        assert "synthetic-secret-76432" not in prompt
+        return "Configure a service."
 
-    monkeypatch.setattr(manager.subprocess, "run", fake_run)
+    monkeypatch.setattr(support, "request_completion", complete)
     assert manager.local_description("x = 'synthetic-secret-76432'")["status"] == "generated"
     assert manager.local_description("x = 'synthetic-secret-76432'")["status"] == "cached"
     assert len(calls) == 1
@@ -629,20 +630,20 @@ def test_project_advice_uses_anonymous_graph_and_documentation_topics(monkeypatc
 def test_failure_advice_only_sends_allowlisted_classifications(monkeypatch, tmp_path):
     model = tmp_path / "model.gguf"
     model.touch()
-    executable = tmp_path / "llama-cli"
+    executable = tmp_path / "llama-server"
     executable.touch()
     monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(model))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-cli" else None)
+    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
     calls = []
 
-    def fake_run(command, **kwargs):
-        calls.append(command)
-        assert kwargs["timeout"] == 90
-        assert "synthetic-private-39124" not in repr(command)
-        return type("Result", (), {"returncode": 0, "stdout": "Check authentication."})()
+    def complete(_engine, _model, prompt, tokens, _identity):
+        calls.append(prompt)
+        assert tokens == 180
+        assert "synthetic-private-39124" not in prompt
+        return "Check authentication."
 
-    monkeypatch.setattr(manager.subprocess, "run", fake_run)
+    monkeypatch.setattr(support, "request_completion", complete)
     analysis = manager.deployment_analysis("", "Permission denied synthetic-private-39124", 1, True)
     analysis["raw_log"] = "synthetic-private-39124"
     assert manager.failure_advice(analysis)["status"] == "generated"
@@ -659,17 +660,17 @@ def test_failure_advice_only_sends_allowlisted_classifications(monkeypatch, tmp_
 def test_cache_only_is_read_only_and_executable_change_invalidates(monkeypatch, tmp_path):
     model = tmp_path / "model.gguf"
     model.touch()
-    executable = tmp_path / "llama-cli"
+    executable = tmp_path / "llama-server"
     executable.touch()
     cache = tmp_path / "cache"
     monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(model))
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
-    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-cli" else None)
+    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
 
-    def fake_run(_command, **_kwargs):
-        return type("Result", (), {"returncode": 0, "stdout": "Configure a service."})()
+    def complete(*_args):
+        return "Configure a service."
 
-    monkeypatch.setattr(manager.subprocess, "run", fake_run)
+    monkeypatch.setattr(support, "request_completion", complete)
     assert manager.model_status() == {"status": "ready"}
     assert manager.local_description("x = 1", cache_only=True)["status"] == "not-cached"
     assert not cache.exists()
@@ -762,6 +763,7 @@ def test_description_generation_reports_timeout_without_claiming_success(monkeyp
     monkeypatch.setattr(manager, "local_description", fake_description)
     assert manager.description_catalog("settings", cache_only=False, report_status=True) == {
         "description_catalog": True, "status": "timeout",
+        "generated": 0, "cached": 0, "failed": 1, "skipped": 0,
     }
     assert rows[0]["description"] == ""
 
@@ -890,44 +892,42 @@ def test_complex_workstation_values_are_readonly_and_safe_lists_remain_editable(
 
 def test_ai_setup_preferences_are_explicit_and_idempotent(monkeypatch, tmp_path):
     """Save only local AI preferences and respect explicit environment overrides."""
-    import manager_support  # pylint: disable=import-outside-toplevel
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("PYINFRA_MANAGER_MODEL", raising=False)
     model = tmp_path / "model.gguf"
     model.write_bytes(b"synthetic")
-    engine = tmp_path / "llama-cli"
+    engine = tmp_path / "llama-server"
     engine.touch(mode=0o700)
-    monkeypatch.setattr(manager_support.shutil, "which", lambda name: str(engine) if name == "llama-cli" else None)
-    assert manager_support.model_status()["status"] == "disabled"
-    assert manager_support.save_ai_preferences(str(model))["changed"]
-    assert not manager_support.save_ai_preferences(str(model))["changed"]
-    assert manager_support.model_status()["status"] == "ready"
-    assert manager_support.ai_preferences_path().stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr(support.shutil, "which", lambda name: str(engine) if name == "llama-server" else None)
+    assert support.model_status()["status"] == "disabled"
+    assert support.save_ai_preferences(str(model))["changed"]
+    assert not support.save_ai_preferences(str(model))["changed"]
+    assert support.model_status()["status"] == "ready"
+    assert support.ai_preferences_path().stat().st_mode & 0o777 == 0o600
     monkeypatch.setenv("PYINFRA_MANAGER_MODEL", "")
-    assert manager_support.model_status()["status"] == "disabled"
+    assert support.model_status()["status"] == "disabled"
     with pytest.raises(ValueError):
-        manager_support.save_ai_preferences(str(model))
+        support.save_ai_preferences(str(model))
     monkeypatch.delenv("PYINFRA_MANAGER_MODEL")
-    assert manager_support.save_ai_preferences("")["changed"]
-    assert manager_support.model_status()["status"] == "disabled"
+    assert support.save_ai_preferences("")["changed"]
+    assert support.model_status()["status"] == "disabled"
 
 
-def test_unified_llama_command_and_legacy_fallback(monkeypatch, tmp_path):
-    """Select the proper command prefix for each installed executable."""
-    import manager_support  # pylint: disable=import-outside-toplevel
+def test_server_command_prefers_standalone_and_supports_unified(monkeypatch, tmp_path):
+    """Use only the server interface, never the interactive CLI."""
     unified = tmp_path / "llama"
-    legacy = tmp_path / "llama-cli"
+    standalone = tmp_path / "llama-server"
     unified.touch(mode=0o700)
-    legacy.touch(mode=0o700)
-    paths = {"llama": str(unified), "llama-cli": str(legacy)}
-    monkeypatch.setattr(manager_support.shutil, "which", paths.get)
-    assert manager_support.llama_command() == (str(unified), "cli")
-    assert manager_support.ai_setup_status()["engine"]
+    standalone.touch(mode=0o700)
+    paths = {"llama": str(unified), "llama-server": str(standalone), "llama-cli": str(standalone)}
+    monkeypatch.setattr(support.shutil, "which", paths.get)
+    assert support.llama_command() == (str(standalone),)
+    assert support.ai_setup_status()["engine"]
+    del paths["llama-server"]
+    assert support.llama_command() == (str(unified), "server")
     del paths["llama"]
-    assert manager_support.llama_command() == (str(legacy),)
-    paths.clear()
-    assert not manager_support.llama_command()
-    assert not manager_support.ai_setup_status()["engine"]
+    assert not support.llama_command()
+    assert not support.ai_setup_status()["engine"]
 
 
 def test_model_download_verifies_checksum_and_reuses_file(monkeypatch, tmp_path):
@@ -935,7 +935,6 @@ def test_model_download_verifies_checksum_and_reuses_file(monkeypatch, tmp_path)
     import hashlib  # pylint: disable=import-outside-toplevel
     import io  # pylint: disable=import-outside-toplevel
     import json  # pylint: disable=import-outside-toplevel
-    import manager_support as support  # pylint: disable=import-outside-toplevel
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     monkeypatch.setattr(support, "model_download_status", lambda: {"download_ready": True})
     payload = b"GGUF synthetic test bytes"
@@ -970,7 +969,6 @@ def test_model_download_verifies_checksum_and_reuses_file(monkeypatch, tmp_path)
 ])
 def test_available_memory_uses_reclaimable_pages(monkeypatch, tmp_path, contents, expected):
     """Use MemAvailable rather than MemFree, including a real zero estimate."""
-    import manager_support as support  # pylint: disable=import-outside-toplevel
     meminfo = tmp_path / "meminfo"
     meminfo.write_text(contents, encoding="ascii")
     values = {"SC_AVPHYS_PAGES": 524288, "SC_PAGE_SIZE": 4096}
@@ -980,7 +978,6 @@ def test_available_memory_uses_reclaimable_pages(monkeypatch, tmp_path, contents
 
 def test_model_download_uses_available_memory(monkeypatch, tmp_path):
     """Permit a download when reclaimable memory satisfies the threshold."""
-    import manager_support as support  # pylint: disable=import-outside-toplevel
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     monkeypatch.setattr(support, "available_memory", lambda: 17 * 1024**3)
     usage = support.shutil._ntuple_diskusage(40 * 1024**3, 10 * 1024**3, 30 * 1024**3)  # pylint: disable=protected-access
