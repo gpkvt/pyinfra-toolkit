@@ -266,6 +266,7 @@ docker = {
     #     "port": 8023,  # Main web interface port.
     #     "domain": "finance.example.com",  # Public application hostname.
     #     "fints_image": "docker.io/benkl/firefly-iii-fints-importer:latest",  # Importer image/tag or digest.
+    #     "import_pending_transactions": False,  # Import MT940 pending entries; review ambiguous matches manually.
     #     "fints_patch_tan": True,  # Apply exact-match FinTS TAN, submission and pending diagnostic fixes.
     #     "fints_port": 8024,  # Optional Firefly III FINTS importer port.
     #     "fints_domain": "fints.example.com",  # Optional FINTS importer hostname.

@@ -42,3 +42,12 @@ def test_upgrade_reference_coverage_patch():
     previous = source.replace(HELPER["PENDING_METHOD_OLD"], HELPER["PENDING_METHOD_NEW"])
     expected = "\n".join(new for _old, new in patches)
     assert HELPER["patch_source"](previous, patches) == (expected, "needed")
+
+
+def test_upgrade_reconciliation_preview_patch():
+    patches = next(value for key, value in HELPER["PATCHES"].items()
+                   if key.endswith("/GetStatementOfAccount.php"))
+    source = "\n".join(old for old, _new in patches)
+    previous = source.replace(HELPER["PENDING_METHOD_OLD"], HELPER["PENDING_PREVIEW_METHOD"])
+    expected = "\n".join(new for _old, new in patches)
+    assert HELPER["patch_source"](previous, patches) == (expected, "needed")
