@@ -373,7 +373,7 @@ SENDER_NEW = r"""            if (getenv('PYINFRA_FINTS_IMPORT_PENDING') === '1')
                 $body = $request->getBody();
                 try {
                     $transaction->getBooked();
-                } catch (\\Error $error) {
+                } catch (\Error $error) {
                     $transaction->setBooked(true);
                 }
                 $handled = $this->pyinfraReconcile($transaction, $body);
@@ -404,7 +404,7 @@ SENDER_HELPER_NEW = r"""    // Account-scoped API access. Never log response bod
             $result = curl_exec($curl);
             $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
             if ($result === false || $status < 200 || $status >= 300) {
-                throw new \\RuntimeException('FinTS pending reconciliation API request failed');
+                throw new \RuntimeException('FinTS pending reconciliation API request failed');
             }
             return json_decode($result, true, 512, JSON_THROW_ON_ERROR);
         } finally {
@@ -420,7 +420,7 @@ SENDER_HELPER_NEW = r"""    // Account-scoped API access. Never log response bod
             $result = $this->pyinfraApi('GET', 'accounts/' . $this->firefly_account_id .
                 '/transactions?limit=100&page=' . $page);
             if (!isset($result['data'], $result['meta']['pagination']['total_pages'])) {
-                throw new \\RuntimeException('FinTS pending reconciliation could not verify account transactions');
+                throw new \RuntimeException('FinTS pending reconciliation could not verify account transactions');
             }
             foreach ($result['data'] as $group) {
                 $transactions = $group['attributes']['transactions'] ?? [];
@@ -470,7 +470,7 @@ SENDER_HELPER_NEW = r"""    // Account-scoped API access. Never log response bod
             }
         }
         if (count($exact) > 1 || ($exact === [] && $possible !== [])) {
-            throw new \\RuntimeException('Ambiguous FinTS pending transaction; review pending entries in Firefly before retrying');
+            throw new \RuntimeException('Ambiguous FinTS pending transaction; review pending entries in Firefly before retrying');
         }
         if ($exact !== []) {
             if (!$pending) {
@@ -533,6 +533,12 @@ def patch_source(source, patches):
         for previous in (PENDING_METHOD_NEW, PENDING_PREVIEW_METHOD):
             if result.count(previous) == 1:
                 result = result.replace(previous, PENDING_METHOD_OLD, 1)
+    # Repair exact blocks installed by the first pending-import release.
+    for previous, corrected in ((SENDER_NEW.replace(r"\Error", r"\\Error"), SENDER_NEW),
+                                (SENDER_HELPER_NEW.replace(r"\RuntimeException", r"\\RuntimeException"),
+                                 SENDER_HELPER_NEW)):
+        if any(new == corrected for _old, new in patches) and result.count(previous) == 1:
+            result = result.replace(previous, corrected, 1)
     for old, new in patches:
         # Some replacements include the original anchor.
         if result.count(new) == 1 and result.replace(new, "", 1).count(old) == 0:

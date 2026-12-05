@@ -37,6 +37,8 @@ jobs:
             ${{ runner.os }}-uv-3.12-${{ hashFiles('pyproject.toml') }}
       - name: Install development dependencies
         run: uv sync --extra dev
+      - name: Verify PHP CLI is available
+        run: php --version
       - name: Run pytest
         id: pytest
         run: make test

@@ -1,6 +1,8 @@
 """Regression tests for the FinTS container source patch mechanism."""
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
 
 import pytest
 
@@ -51,3 +53,31 @@ def test_upgrade_reconciliation_preview_patch():
     previous = source.replace(HELPER["PENDING_METHOD_OLD"], HELPER["PENDING_PREVIEW_METHOD"])
     expected = "\n".join(new for _old, new in patches)
     assert HELPER["patch_source"](previous, patches) == (expected, "needed")
+
+
+def test_repair_invalid_php_namespace_escapes():
+    patches = HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
+    expected = "\n".join(new for _old, new in patches)
+    broken = expected.replace(r"\Error", r"\\Error").replace(r"\RuntimeException", r"\\RuntimeException")
+    assert broken != expected
+    assert HELPER["patch_source"](broken, patches) == (expected, "needed")
+    assert HELPER["patch_source"](expected, patches) == (expected, "already patched")
+
+
+def test_generated_sender_php_syntax(tmp_path):
+    php = shutil.which("php")
+    if php is None:
+        pytest.skip("PHP CLI required for generated PHP syntax check")
+    source = (
+        "<?php\nclass Sender {\n"
+        "public function send_transactions() { foreach ($this->transactions as $transaction) {\n"
+        + HELPER["SENDER_OLD"] + "\n}}\n"
+        + HELPER["SENDER_HELPER_OLD"] + "\n}\n"
+    )
+    patched, status = HELPER["patch_source"](
+        source, HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
+    )
+    assert status == "needed"
+    target = tmp_path / "sender.php"
+    target.write_text(patched, encoding="utf-8")
+    subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
