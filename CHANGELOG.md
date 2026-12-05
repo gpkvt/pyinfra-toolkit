@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Prevent duplicate FinTS form and completed statement submissions; report pending transaction payload availability without logging banking data or importing provisional entries.
+
 - Keep Caddy certificate locks in volatile storage, start with existing loadable certificates without online renewal, and retry failed renewal jobs.
 - Disable boot activation of the managed home VPN while retaining deployment-time network detection.
 
