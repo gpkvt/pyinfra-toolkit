@@ -664,13 +664,17 @@ impl<'de> serde::Deserialize<'de> for StrictJson {
 }
 
 fn strict_json(raw: &str) -> Option<Value> {
-    serde_json::from_str::<StrictJson>(raw).ok().map(|value| value.0)
+    serde_json::from_str::<StrictJson>(raw)
+        .ok()
+        .map(|value| value.0)
 }
 
 fn mapping_tag_value(value: &Value) -> bool {
     match value {
         Value::Object(_) => false,
-        Value::Array(items) => items.iter().all(|item| !item.is_array() && !item.is_object()),
+        Value::Array(items) => items
+            .iter()
+            .all(|item| !item.is_array() && !item.is_object()),
         _ => true,
     }
 }
@@ -1378,11 +1382,9 @@ impl AppModel {
             if self.json_inputs.contains_key(id) {
                 return body.push(self.json_control(setting)).into();
             }
-            body = body.push(
-                widget::button::standard("Edit as JSON").on_press_maybe(
-                    (!self.running && !self.loading).then(|| Message::ToggleJsonEditor(id.into())),
-                ),
-            );
+            body = body.push(widget::button::standard("Edit as JSON").on_press_maybe(
+                (!self.running && !self.loading).then(|| Message::ToggleJsonEditor(id.into())),
+            ));
         }
         if items.len() > COLLAPSED_LIST_LIMIT {
             body = body.push(
@@ -1463,22 +1465,26 @@ impl AppModel {
                         .height(Length::Fixed(240.0))
                         .on_action(move |action| Message::JsonInput(name.clone(), action)),
                 )
-                .push(widget::text::caption("Stage or cancel JSON edits before saving settings."))
+                .push(widget::text::caption(
+                    "Stage or cancel JSON edits before saving settings.",
+                ))
                 .push(
                     widget::row::with_capacity(2)
-                        .push(widget::button::suggested("Stage JSON").on_press_maybe(
-                            (!busy).then(|| Message::StageJson(id.into())),
-                        ))
-                        .push(widget::button::standard("Cancel").on_press_maybe(
-                            (!busy).then(|| Message::ToggleJsonEditor(id.into())),
-                        ))
+                        .push(
+                            widget::button::suggested("Stage JSON")
+                                .on_press_maybe((!busy).then(|| Message::StageJson(id.into()))),
+                        )
+                        .push(
+                            widget::button::standard("Cancel").on_press_maybe(
+                                (!busy).then(|| Message::ToggleJsonEditor(id.into())),
+                            ),
+                        )
                         .spacing(spacing.space_s),
                 );
         } else {
             body = body.push(
-                widget::button::standard("Edit JSON").on_press_maybe(
-                    (!busy).then(|| Message::ToggleJsonEditor(id.into())),
-                ),
+                widget::button::standard("Edit JSON")
+                    .on_press_maybe((!busy).then(|| Message::ToggleJsonEditor(id.into()))),
             );
         }
         body.into()
@@ -2465,14 +2471,18 @@ impl cosmic::Application for AppModel {
                                 self.setting_edits.len()
                             ))
                             .on_press_maybe(
-                                (!busy && !self.setting_edits.is_empty() && self.json_inputs.is_empty())
-                                    .then_some(Message::SaveSettings),
+                                (!busy
+                                    && !self.setting_edits.is_empty()
+                                    && self.json_inputs.is_empty())
+                                .then_some(Message::SaveSettings),
                             )
                             .into(),
                             widget::button::standard("Reset changes")
                                 .on_press_maybe(
-                                    (!busy && (!self.setting_edits.is_empty() || !self.json_inputs.is_empty()))
-                                        .then_some(Message::ResetSettings),
+                                    (!busy
+                                        && (!self.setting_edits.is_empty()
+                                            || !self.json_inputs.is_empty()))
+                                    .then_some(Message::ResetSettings),
                                 )
                                 .into(),
                             widget::button::standard("Collapse all")
@@ -3016,10 +3026,8 @@ impl cosmic::Application for AppModel {
                         let value = self.setting_edits.get(&id).cloned().unwrap_or_else(|| {
                             serde_json::to_string_pretty(&setting["value"]).unwrap_or_default()
                         });
-                        self.json_inputs.insert(
-                            id,
-                            cosmic::widget::text_editor::Content::with_text(&value),
-                        );
+                        self.json_inputs
+                            .insert(id, cosmic::widget::text_editor::Content::with_text(&value));
                     }
                 }
             }
@@ -3032,7 +3040,8 @@ impl cosmic::Application for AppModel {
                 if let Some(content) = self.json_inputs.get(&id) {
                     let raw = content.text();
                     let Some(value) = strict_json(&raw) else {
-                        self.feedback.set(Page::Settings, "Invalid JSON or duplicate keys.".into());
+                        self.feedback
+                            .set(Page::Settings, "Invalid JSON or duplicate keys.".into());
                         return Task::none();
                     };
                     let Some(setting) = self.settings.iter().find(|setting| {
@@ -3043,14 +3052,21 @@ impl cosmic::Application for AppModel {
                     };
                     let valid = match setting["kind"].as_str() {
                         Some("mapping") => value.as_object().is_some_and(|items| {
-                            items.iter().all(|(key, item)| mapping_tag_key(key) && mapping_tag_value(item))
+                            items
+                                .iter()
+                                .all(|(key, item)| mapping_tag_key(key) && mapping_tag_value(item))
                         }),
-                        Some("json") => (value.is_array() && setting["value"].is_array())
-                            || (value.is_object() && setting["value"].is_object()),
+                        Some("json") => {
+                            (value.is_array() && setting["value"].is_array())
+                                || (value.is_object() && setting["value"].is_object())
+                        }
                         _ => false,
                     };
                     if !valid {
-                        self.feedback.set(Page::Settings, "JSON must match the setting's collection type.".into());
+                        self.feedback.set(
+                            Page::Settings,
+                            "JSON must match the setting's collection type.".into(),
+                        );
                         return Task::none();
                     }
                     if value == setting["value"] {
@@ -3101,7 +3117,10 @@ impl cosmic::Application for AppModel {
                         return Task::none();
                     }
                     if !self.set_list(id.clone(), items) {
-                        self.feedback.set(Page::Settings, "Enter unique keys with valid JSON values.".into());
+                        self.feedback.set(
+                            Page::Settings,
+                            "Enter unique keys with valid JSON values.".into(),
+                        );
                         return Task::none();
                     }
                     self.list_editing.remove(&id);
@@ -3353,7 +3372,9 @@ impl cosmic::Application for AppModel {
                                 self.list_inputs = self
                                     .settings
                                     .iter()
-                                    .filter(|setting| matches!(setting["kind"].as_str(), Some("list" | "mapping")))
+                                    .filter(|setting| {
+                                        matches!(setting["kind"].as_str(), Some("list" | "mapping"))
+                                    })
                                     .filter_map(|setting| {
                                         setting["id"]
                                             .as_str()
@@ -3518,7 +3539,10 @@ mod tests {
         assert!(mapping_value(&["x = {\"a\": 1}".into()]).is_none());
         assert!(strict_json(r#"{"x":1,"x":2}"#).is_none());
         assert!(strict_json(r#"[{"x":1,"x":2}]"#).is_none());
-        assert_eq!(strict_json(r#"[null,true,-4,2.5,"text"]"#), Some(serde_json::json!([null,true,-4,2.5,"text"])));
+        assert_eq!(
+            strict_json(r#"[null,true,-4,2.5,"text"]"#),
+            Some(serde_json::json!([null, true, -4, 2.5, "text"]))
+        );
     }
 
     #[test]
