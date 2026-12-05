@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import signal
@@ -149,7 +150,7 @@ class LocalServer:
             time.sleep(0.1)
         raise ServerError("timeout", "The local model did not become ready within 90 seconds.")
 
-    def complete(self, executable, model, prompt, tokens, identity):
+    def complete(self, executable, model, prompt, tokens, identity, response_schema=None):
         """Return assistant content only, with one bounded startup/inference deadline."""
         deadline = time.monotonic() + 90
         try:
@@ -159,10 +160,13 @@ class LocalServer:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ServerError("timeout", "Local model startup exceeded the inference deadline.")
-            status, value = self.request("POST", "/v1/chat/completions", {
-                "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": tokens, "stream": False, "temperature": 0.2,
-            }, remaining)
+            payload = {"messages": [{"role": "user", "content": prompt}],
+                       "max_tokens": tokens, "stream": False, "temperature": 0.2}
+            if response_schema is not None:
+                payload["response_format"] = {"type": "json_schema", "schema": response_schema}
+            status, value = self.request("POST", "/v1/chat/completions", payload, remaining)
+            if status == 400 and response_schema is not None:
+                raise ServerError("invalid-output", "Server rejected structured description format.")
             if status != 200:
                 raise ServerError("engine-error", f"Local inference returned HTTP {status}. "
                                   "Check the selected model and llama.cpp server compatibility.")
@@ -200,9 +204,9 @@ SERVER = LocalServer()
 atexit.register(SERVER.close)
 
 
-def request_completion(executable, model, prompt, tokens, identity):
+def request_completion(executable, model, prompt, tokens, identity, response_schema=None):
     """Reuse the operation-owned or desktop-worker-owned local server."""
-    return SERVER.complete(executable, model, prompt, tokens, identity)
+    return SERVER.complete(executable, model, prompt, tokens, identity, response_schema)
 
 
 def stop_server(unless_model=None):
@@ -237,3 +241,46 @@ def ai_worker(parent, handler):
             print(json.dumps(response), flush=True)
     finally:
         stop_server()
+
+
+def valid_setting_answer(value, kind):
+    """Reject clear type contradictions and non-description output before caching."""
+    if value.strip().rstrip(".").upper() == "UNKNOWN":
+        return True
+    if re.search(r"https?://|\x60|[<>{}]|(?:^|\s)(?:sudo|curl|wget)\s", value, re.IGNORECASE):
+        return False
+    if kind == "boolean" and re.search(
+            r"\b(?:is|stores?|contains?|specifies?|sets?)\s+(?:(?:the|a|an|your|user's)\s+)?"
+            r"(?:password|passphrase|credential|api key|access token)\b|\bpassword for\b",
+            value, re.IGNORECASE):
+        return False
+    return True
+
+
+def write_private_json(path, value):
+    """Atomically replace a cache file with a private JSON value."""
+    fd, temporary = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(value, stream)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def cached_failure(path):
+    """Read only fixed diagnostic statuses, never raw model output."""
+    if path.is_file() and not path.is_symlink():
+        try:
+            status = json.loads(path.read_text(encoding="utf-8"))
+            if status in ("invalid-output", "timeout", "engine-error", "unavailable"):
+                return {"last_failure": status}
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def record_description_failure(path, status):
+    """Record a safe reason without changing a previously validated answer."""
+    if status in ("invalid-output", "timeout", "engine-error", "unavailable"):
+        write_private_json(path, status)

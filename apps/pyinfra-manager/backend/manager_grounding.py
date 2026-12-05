@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from manager_support import configuration_reference, literal_kind, sensitive_setting
-from manager_knowledge import semantic_facts, task_docstring
+from manager_knowledge import check_documentation_defaults, semantic_facts, task_docstring
 
 MAX_EVIDENCE = 5
 MAX_SNIPPET = 320
@@ -312,7 +312,7 @@ class EvidenceScanner:
                        if match_path(pattern, parts)]
             if matches:
                 use = (".".join(pattern), snippet(statement), semantic_facts(statement, aliases, pattern),
-                       *self.origin)
+                       *self.origin, statement.lineno)
                 for key in matches:
                     self.evidence[key].append(use)
 
@@ -455,10 +455,11 @@ def setting_evidence(root, sources, wanted):
             # Guarded operations are more useful than isolated reads when
             # the evidence budget is exhausted.
             ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
-            for reference, use, facts, source, purpose in ordered:
+            for reference, use, facts, source, purpose, line in ordered:
                 if len(result[key]) >= MAX_EVIDENCE:
                     break
-                item = {"task": path.stem, "source": source, "reference": reference, "use": use}
+                item = {"task": path.stem, "task_source": relative, "source": source, "line": line,
+                        "reference": reference, "use": use}
                 if facts:
                     item["facts"] = list(facts)
                 if purpose:
@@ -471,7 +472,9 @@ def setting_context(row, evidence, documentation=None):
     """Return type, task evidence and relevant project documentation, never inventory values."""
     context = {"path": row["path"], "kind": row["kind"], "uses": evidence}
     if documentation is not None:
-        passages = documentation.relevant(row["path"], evidence)
+        passages, conflicts = check_documentation_defaults(documentation.relevant(row["path"], evidence), evidence)
         if passages:
             context["documentation"] = passages
+        if conflicts:
+            context["documentation_conflicts"] = conflicts
     return context

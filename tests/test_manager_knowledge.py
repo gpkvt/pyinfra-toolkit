@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 
 from manager_grounding import setting_context, setting_evidence
-from manager_knowledge import DocumentationIndex, semantic_facts
+from manager_knowledge import DocumentationIndex, semantic_facts, task_docstring
 
 
 def test_relevant_docs_require_code_evidence_and_exclude_private_examples(tmp_path):
@@ -115,3 +115,39 @@ def test_real_task_corpus_has_evidence_for_docker_firewall_and_workstation():
         assert uses[key], key
     assert any("Task fallback: False" in item.get("facts", [])
                for item in uses["workstation.cosmic.enabled"])
+
+
+def test_task_defaults_and_comparisons_are_not_current_values():
+    tree = ast.parse("port = host.data.get('port', 8080)\n"
+                     "if host.data.get('mode', 'auto') in ('auto', 'manual'):\n    configure()\n"
+                     "name = host.data.get('name', 'synthetic-private-default-567')\n")
+    assert "Task fallback: 8080" in semantic_facts(tree, {}, ("port",))
+    mode = semantic_facts(tree, {}, ("mode",))
+    assert "Task fallback: 'auto'" in mode
+    assert "Task compares setting with: 'manual'" in mode
+    assert not semantic_facts(tree, {}, ("name",))
+
+
+def test_conflicting_documentation_default_is_excluded(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text("- \x60app.enabled\x60: Disabled by default.\n", encoding="utf-8")
+    (tmp_path / "deploy.py").write_text("if host.data.get('app', {}).get('enabled', True):\n    install_app()\n", encoding="utf-8")
+    evidence = setting_evidence(tmp_path, ["deploy.py"], {"app.enabled"})["app.enabled"]
+    context = setting_context({"path": "app.enabled", "kind": "boolean"}, evidence, DocumentationIndex(tmp_path))
+    assert context["documentation_conflicts"] == ["docs/guide.md:1"]
+    assert "documentation" not in context
+    assert "Task fallback: True" in repr(context)
+
+
+def test_docstring_uses_safe_purpose_paragraph_even_with_secret_section():
+    tree = ast.parse('"""Install the application.\n\nCredentials: synthetic-private-doc-1234\n"""\n')
+    assert task_docstring(tree) == "Install the application."
+
+
+def test_documentation_retrieval_can_be_disabled(monkeypatch, tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text("app.enabled: Enable the application.\n", encoding="utf-8")
+    monkeypatch.setenv("PYINFRA_MANAGER_AI_DOCS", "0")
+    assert not DocumentationIndex(tmp_path).passages
