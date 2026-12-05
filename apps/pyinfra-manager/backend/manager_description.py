@@ -51,7 +51,8 @@ def validated_answers(value, contexts):
         description, evidence = entry["description"], entry["evidence"]
         if not isinstance(description, str) or not description.isprintable() or not 0 < len(description.strip()) <= 500:
             continue
-        if not isinstance(evidence, list) or not all(type(item) is int and 0 <= item < len(context["uses"]) for item in evidence):
+        if not isinstance(evidence, list) or not all(isinstance(item, int) and not isinstance(item, bool)
+                                                     and 0 <= item < len(context["uses"]) for item in evidence):
             continue
         if len(evidence) != len(set(evidence)):
             continue
@@ -161,6 +162,8 @@ def populate_descriptions(rows, kind, root, contexts, describe, cache_only, repo
             sources = {item["source"] for item in source["uses"] + source.get("documentation", []) if item.get("source")}
             if sources:
                 row["description_sources"] = sorted(sources)
+            if source.get("documentation_conflicts"):
+                row["description_conflicts"] = source["documentation_conflicts"]
         try:
             if index in groups and not stopped:
                 members = groups[index]
@@ -201,10 +204,12 @@ def populate_descriptions(rows, kind, root, contexts, describe, cache_only, repo
 
 def quality_report(rows):
     """Report coverage and missing reasons without returning any setting values."""
-    counts, missing = {}, []
+    counts, missing, conflicts = {}, [], []
     for row in rows:
         status = row.get("description_status", "unknown")
         counts[status] = counts.get(status, 0) + 1
         if status not in ("documented", "cached", "generated"):
             missing.append({"path": row["path"], "status": status})
-    return {"counts": counts, "missing": missing}
+        if row.get("description_conflicts"):
+            conflicts.append({"path": row["path"], "sources": row["description_conflicts"]})
+    return {"counts": counts, "missing": missing, "conflicts": conflicts}

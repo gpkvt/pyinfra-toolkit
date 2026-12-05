@@ -59,20 +59,64 @@ def operation_facts(call, receiver):
     return facts
 
 
+CONTROL_VALUES = frozenset({
+    "allow", "deny", "block", "reject", "accept", "enabled", "disabled",
+    "auto", "manual", "latest", "stable", "pause", "stop", "restart",
+    "on", "off", "always", "never", "tcp", "udp", "ipv4", "ipv6",
+})
+
+
+def semantic_value(value, reference):
+    """Preserve conventional control choices and numeric operational defaults only."""
+    if isinstance(value, bool) or value is None:
+        return repr(value)
+    if isinstance(value, str) and value.lower() in CONTROL_VALUES:
+        return repr(value)
+    key = reference[-1]
+    numeric = ("port", "timeout", "seconds", "retry", "retries", "version")
+    if isinstance(value, int) and 0 <= value <= 65535:
+        if key in numeric or any(key.endswith("_" + suffix) for suffix in numeric):
+            return str(value)
+    return None
+
+
+def comparison_facts(node, aliases, reference):
+    """Collect literal comparison choices, not a purported complete accepted-value set."""
+    facts = set()
+    for child in ast.walk(node):
+        if not isinstance(child, ast.Compare) or len(child.ops) != 1:
+            continue
+        if configuration_reference(child.left, aliases) != reference:
+            continue
+        right = child.comparators[0]
+        if isinstance(child.ops[0], (ast.Eq, ast.NotEq)) and isinstance(right, ast.Constant):
+            values = [right]
+        elif isinstance(child.ops[0], (ast.In, ast.NotIn)) and isinstance(right, (ast.List, ast.Tuple, ast.Set)):
+            values = right.elts[:8]
+        else:
+            continue
+        for item in values:
+            if isinstance(item, ast.Constant):
+                value = semantic_value(item.value, reference)
+                if value is not None:
+                    facts.add("Task compares setting with: " + value)
+    return facts
+
+
 def fallback_fact(call, aliases, reference):
     """Extract only an explicit safe fallback for this exact configuration read."""
     if configuration_reference(call, aliases) != reference or len(call.args) != 2:
         return None
     if isinstance(call.args[1], ast.Constant):
-        value = call.args[1].value
-        if isinstance(value, bool) or value is None:
-            return "Task fallback: " + repr(value)
+        value = semantic_value(call.args[1].value, reference)
+        if value is not None:
+            return "Task fallback: " + value
     return None
 
 
 def semantic_facts(node, aliases, reference):
     """Extract code defaults and operation labels without retaining arbitrary literals."""
-    facts = set()
+    facts = comparison_facts(node, aliases, reference)
     for child in ast.walk(node):
         if not isinstance(child, ast.Call) or not isinstance(child.func, ast.Attribute):
             continue
@@ -91,7 +135,7 @@ def semantic_facts(node, aliases, reference):
                     facts.add("Application ID: " + value)
         if receiver.id in {"apt", "files", "server", "systemd", "docker"}:
             facts.update(operation_facts(child, receiver.id))
-    return tuple(sorted(facts)[:6])
+    return tuple(sorted(facts, key=lambda fact: (not fact.startswith("Task "), fact))[:6])
 
 
 def markdown_passages(path, root):
@@ -184,9 +228,30 @@ class DocumentationIndex:
             if score:
                 ranked.append((score, passage))
         ranked.sort(key=lambda item: (-item[0], item[1]["source"], item[1]["line"]))
-        return [passage for _, passage in ranked[:MAX_PASSAGES]]
+        return [dict(passage, match="exact" if score == 4 else "context")
+                for score, passage in ranked[:MAX_PASSAGES]]
 
 
 def task_docstring(tree):
     """A module purpose is useful context, not proof of an individual setting."""
     return safe_prose(ast.get_docstring(tree) or "")
+
+
+def check_documentation_defaults(passages, evidence):
+    """Detect explicit contradictory boolean defaults; code takes precedence."""
+    defaults = {fact.removeprefix("Task fallback: ") for item in evidence
+                for fact in item.get("facts", []) if fact in ("Task fallback: True", "Task fallback: False")}
+    if len(defaults) != 1:
+        return passages, []
+    expected = defaults.pop() == "True"
+    accepted, conflicts = [], []
+    for passage in passages:
+        prose = passage["text"].lower()
+        match = re.search(r"\b(?:defaults? to|default:)\s*(true|false)\b|\b(enabled|disabled) by default\b", prose)
+        if passage.get("match") == "exact" and match:
+            claimed = (match[1] or match[2]) in ("true", "enabled")
+            if claimed != expected:
+                conflicts.append(f"{passage['source']}:{passage['line']}")
+                continue
+        accepted.append(passage)
+    return accepted, conflicts

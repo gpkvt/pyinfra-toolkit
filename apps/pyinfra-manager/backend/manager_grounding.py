@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from manager_support import configuration_reference, literal_kind, sensitive_setting
-from manager_knowledge import semantic_facts, task_docstring
+from manager_knowledge import check_documentation_defaults, semantic_facts, task_docstring
 
 MAX_EVIDENCE = 5
 MAX_SNIPPET = 320
@@ -471,7 +471,9 @@ def setting_context(row, evidence, documentation=None):
     """Return type, task evidence and relevant project documentation, never inventory values."""
     context = {"path": row["path"], "kind": row["kind"], "uses": evidence}
     if documentation is not None:
-        passages = documentation.relevant(row["path"], evidence)
+        passages, conflicts = check_documentation_defaults(documentation.relevant(row["path"], evidence), evidence)
         if passages:
             context["documentation"] = passages
+        if conflicts:
+            context["documentation_conflicts"] = conflicts
     return context
