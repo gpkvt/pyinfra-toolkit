@@ -1210,7 +1210,9 @@ impl AppModel {
                 .into()
         };
         let description = if setting["present"].as_bool() == Some(false) {
-            format!("{description} (not explicitly configured)").trim().to_owned()
+            format!("{description} (not explicitly configured)")
+                .trim()
+                .to_owned()
         } else {
             description.to_owned()
         };
