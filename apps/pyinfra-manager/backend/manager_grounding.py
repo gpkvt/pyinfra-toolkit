@@ -265,10 +265,9 @@ class EvidenceScanner:
     """Bounded static traversal; never imports or executes project source."""
 
     def __init__(self, tree, wanted, source="", helpers=None):
-        self.source = source
+        self.origin = (source, task_docstring(tree))
         self.helpers = helpers
         self.imports = {}
-        self.purpose = task_docstring(tree)
         self.wanted = {}
         for key in wanted:
             if not sensitive_setting(key):
@@ -295,6 +294,8 @@ class EvidenceScanner:
                     names.update(changed_names(child))
             elif isinstance(statement, ast.ImportFrom) and statement.level == 0:
                 names = set()
+                for alias in statement.names:
+                    self.functions.pop(alias.asname or alias.name, None)
             else:
                 names = changed_names(statement)
             for name in names:
@@ -311,7 +312,7 @@ class EvidenceScanner:
                        if match_path(pattern, parts)]
             if matches:
                 use = (".".join(pattern), snippet(statement), semantic_facts(statement, aliases, pattern),
-                       self.source, self.purpose)
+                       *self.origin)
                 for key in matches:
                     self.evidence[key].append(use)
 
@@ -332,7 +333,7 @@ class EvidenceScanner:
                 bindings = helper_aliases(function, call, aliases)
                 if bindings:
                     self.calls_left -= 1
-                    self.scan(function.body, bindings, (*stack, name))
+                    self.scan_function(function, bindings, (*stack, name))
             elif name in self.imports and self.helpers is not None:
                 self.follow_import(name, call, aliases, stack)
             if self.calls_left <= 0:
@@ -348,7 +349,7 @@ class EvidenceScanner:
         if resolved is None:
             return
         source, tree = resolved
-        if source == self.source or source in stack:
+        if source == self.origin[0] or source in stack:
             return
         child = EvidenceScanner(tree, self.evidence, source, self.helpers)
         function = child.functions.get(function_name)
@@ -359,10 +360,21 @@ class EvidenceScanner:
             return
         self.calls_left -= 1
         child.calls_left = self.calls_left
-        child.scan(function.body, bindings, (*stack, self.source))
+        child.scan_function(function, bindings, (*stack, self.origin[0]))
         self.calls_left = child.calls_left
         for key, uses in child.evidence.items():
             self.evidence[key].extend(uses)
+
+    def scan_function(self, function, aliases, stack):
+        """Supplement the module purpose with the actual called function's docstring."""
+        previous = self.origin
+        detail = task_docstring(function)
+        if detail:
+            self.origin = (previous[0], " ".join(filter(None, (previous[1], detail)))[:440])
+        try:
+            self.scan(function.body, aliases, stack)
+        finally:
+            self.origin = previous
 
     def scan(self, statements, aliases, stack=(), singleton_lists=None):
         """Track straight-line bindings, explicit loops and isolated branches."""
@@ -389,7 +401,7 @@ class EvidenceScanner:
                         self.scan(statement.body, alternative, stack, local_lists)
                 self.scan(statement.orelse, {}, stack)
             elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                self.scan(statement.body, {}, stack)
+                self.scan_function(statement, {}, stack)
             elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr, ast.Return, ast.Assert)):
                 self.record(statement, statement, aliases)
                 self.follow_calls(statement, aliases, stack)

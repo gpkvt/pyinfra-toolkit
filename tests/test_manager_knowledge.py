@@ -1,5 +1,6 @@
 """Evidence retrieval tests; no real inference or private project data."""
 import ast
+from pathlib import Path
 
 from manager_grounding import setting_context, setting_evidence
 from manager_knowledge import DocumentationIndex, semantic_facts
@@ -100,3 +101,17 @@ def test_rebound_imports_are_not_used_as_evidence(tmp_path):
         "configure = other_function\n"
         "configure(host.data.get('service', {}))\n", encoding="utf-8")
     assert not setting_evidence(tmp_path, ["deploy.py"], {"service.port"})["service.port"]
+
+
+def test_real_task_corpus_has_evidence_for_docker_firewall_and_workstation():
+    """Exercise real configuration reads rather than mock task names."""
+    root = Path(__file__).resolve().parents[1]
+    sources = ["tasks/docker_container.py", "tasks/docker/miniflux.py", "tasks/ufw.py",
+               "tasks/workstation/cosmic/deploy.py", "tasks/system.py"]
+    keys = {"docker.miniflux", "docker.miniflux.port", "ufw",
+            "workstation.cosmic.enabled", "keyboard", "timezone"}
+    uses = setting_evidence(root, sources, keys)
+    for key in keys:
+        assert uses[key], key
+    assert any("Task fallback: False" in item.get("facts", [])
+               for item in uses["workstation.cosmic.enabled"])
