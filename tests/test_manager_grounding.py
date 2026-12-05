@@ -189,7 +189,7 @@ def test_apt_repository_fields_follow_mapping_entries_and_local_helpers(project)
     for field in fields:
         assert uses[f"apt_sources.custom.{field}"], field
     assert not uses["apt_sources.custom.unused"]
-    assert any("apt_sources.*.repository.url" == item["reference"]
+    assert any(item["reference"] == "apt_sources.*.repository.url"
                for item in uses["apt_sources.custom.repository.url"])
     assert "https://" not in repr(uses)
 
@@ -219,3 +219,25 @@ def test_loop_patterns_match_exact_fields_and_do_not_escape_scope(project):
     assert any("apply_option" in item["use"] for item in uses["services.one.options.x.value"])
     for key in ("services.one.unrelated", "services.one.options.value", "other.one.enabled"):
         assert not uses[key]
+
+
+def test_singleton_mapping_fallback_is_traced_without_treating_mapping_keys_as_values(project):
+    """Follow explicit list fallback, but do not assume normal mapping iteration yields values."""
+    (project / "operations.py").write_text(
+        "def configure(entry):\n"
+        "    configure_service(entry['port'])\n"
+        "config = host.data.get('app', {})\n"
+        "entries = config.get('entries', [config['entry']] if 'entry' in config else [])\n"
+        "for entry in entries:\n"
+        "    configure(entry)\n"
+        "for entry in config.get('other', {}):\n"
+        "    configure(entry)\n"
+        "entries = []\n"
+        "for entry in entries:\n"
+        "    configure_service(entry['unrelated'])\n",
+        encoding="utf-8")
+    keys = {"app.entry.port", "app.other.any.port", "app.entry.unrelated"}
+    uses = setting_evidence(project, ["operations.py"], keys)
+    assert any("configure_service" in item["use"] for item in uses["app.entry.port"])
+    assert not uses["app.other.any.port"]
+    assert not uses["app.entry.unrelated"]

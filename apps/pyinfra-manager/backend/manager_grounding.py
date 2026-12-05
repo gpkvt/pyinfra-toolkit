@@ -176,6 +176,22 @@ def loop_aliases(statement, aliases):
     return local
 
 
+def singleton_fallback(node, aliases):
+    """Recognize a literal singleton list fallback, optionally guarded by membership."""
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or node.func.attr != "get":
+        return None
+    if len(node.args) != 2 or node.keywords:
+        return None
+    fallback = node.args[1]
+    if isinstance(fallback, ast.IfExp):
+        if not isinstance(fallback.orelse, ast.List) or fallback.orelse.elts:
+            return None
+        fallback = fallback.body
+    if isinstance(fallback, ast.List) and len(fallback.elts) == 1:
+        return configuration_reference(fallback.elts[0], aliases)
+    return None
+
+
 def helper_aliases(function, call, aliases):
     """Bind only explicit arguments of an undecorated same-file function."""
     if any(isinstance(arg, ast.Starred) for arg in call.args):
@@ -250,18 +266,26 @@ class EvidenceScanner:
             if self.calls_left <= 0:
                 break
 
-    def scan(self, statements, aliases, stack=()):
+    def scan(self, statements, aliases, stack=(), singleton_lists=None):
         """Track straight-line bindings, explicit loops and isolated branches."""
+        singleton_lists = dict(singleton_lists or {})
         for statement in statements:
             if isinstance(statement, ast.If):
                 self.record(statement.test, statement, aliases)
                 self.follow_calls(statement.test, aliases, stack)
-                self.scan(statement.body, dict(aliases), stack)
-                self.scan(statement.orelse, dict(aliases), stack)
+                self.scan(statement.body, dict(aliases), stack, singleton_lists)
+                self.scan(statement.orelse, dict(aliases), stack, singleton_lists)
             elif isinstance(statement, (ast.For, ast.AsyncFor)):
                 self.record(statement.iter, statement.iter, aliases)
                 self.follow_calls(statement.iter, aliases, stack)
-                self.scan(statement.body, loop_aliases(statement, aliases), stack)
+                self.scan(statement.body, loop_aliases(statement, aliases), stack, singleton_lists)
+                if isinstance(statement.iter, ast.Name) and isinstance(statement.target, ast.Name):
+                    fallback = singleton_lists.get(statement.iter.id)
+                    if fallback is not None and self.calls_left > 0 and statement.target.id != "host":
+                        self.calls_left -= 1
+                        alternative = dict(aliases)
+                        alternative[statement.target.id] = fallback
+                        self.scan(statement.body, alternative, stack, singleton_lists)
                 self.scan(statement.orelse, {}, stack)
             elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 self.scan(statement.body, {}, stack)
@@ -276,13 +300,17 @@ class EvidenceScanner:
                     binding = (statement.targets[0].id, configuration_reference(statement.value, aliases))
             elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
                 binding = (statement.target.id, configuration_reference(statement.value, aliases))
+            fallback = singleton_fallback(statement.value, aliases) if binding else None
             for name in changed_names(statement):
+                singleton_lists.pop(name, None)
                 previous = aliases.pop(name, None)
                 if previous is not None:
                     aliases = {key: value for key, value in aliases.items()
                                if value[:len(previous)] != previous}
             if binding and binding[1] is not None and binding[0] != "host":
                 aliases[binding[0]] = binding[1]
+                if fallback is not None:
+                    singleton_lists[binding[0]] = fallback
 
 
 def setting_evidence(root, sources, wanted):
