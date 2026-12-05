@@ -398,11 +398,18 @@ fn description_status_label(status: &str) -> &str {
 }
 
 fn description_sources<'a>(value: &'a Value, key: &str) -> Vec<&'a str> {
-    value[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+    value[key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
 }
 
 fn can_regenerate_description(setting: &Value) -> bool {
-    setting["description_status"].as_str().is_some_and(|status| status != "documented" && status != "no-evidence")
+    setting["description_status"]
+        .as_str()
+        .is_some_and(|status| status != "documented" && status != "no-evidence")
         && !description_sources(setting, "description_sources").is_empty()
 }
 
@@ -413,18 +420,35 @@ fn description_quality_summary(report: &Value) -> String {
     let Some(counts) = report["counts"].as_object() else {
         return "Description quality report not available.".into();
     };
-    let mut lines: Vec<String> = counts.iter().map(|(status, count)| {
-        format!("{}: {}", description_status_label(status), count.as_u64().unwrap_or(0))
-    }).collect();
-    for (field, label) in [("conflicts", "Documentation conflicts"), ("failures", "Failed attempts")] {
-        lines.push(format!("{label}: {}", report[field].as_array().map_or(0, Vec::len)));
+    let mut lines: Vec<String> = counts
+        .iter()
+        .map(|(status, count)| {
+            format!(
+                "{}: {}",
+                description_status_label(status),
+                count.as_u64().unwrap_or(0)
+            )
+        })
+        .collect();
+    for (field, label) in [
+        ("conflicts", "Documentation conflicts"),
+        ("failures", "Failed attempts"),
+    ] {
+        lines.push(format!(
+            "{label}: {}",
+            report[field].as_array().map_or(0, Vec::len)
+        ));
     }
     lines.join("\n")
 }
 
 fn description_quality_details(report: &Value) -> String {
     let mut lines = Vec::new();
-    for (field, label) in [("missing", "Missing descriptions"), ("conflicts", "Documentation conflicts"), ("failures", "Failed attempts")] {
+    for (field, label) in [
+        ("missing", "Missing descriptions"),
+        ("conflicts", "Documentation conflicts"),
+        ("failures", "Failed attempts"),
+    ] {
         if let Some(entries) = report[field].as_array() {
             if entries.is_empty() {
                 continue;
@@ -432,8 +456,11 @@ fn description_quality_details(report: &Value) -> String {
             lines.push(label.to_owned());
             for item in entries {
                 let path = item["path"].as_str().unwrap_or("Unknown setting");
-                let detail = item["status"].as_str().map(description_status_label)
-                    .map(str::to_owned).unwrap_or_else(|| description_sources(item, "sources").join(", "));
+                let detail = item["status"]
+                    .as_str()
+                    .map(description_status_label)
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| description_sources(item, "sources").join(", "));
                 lines.push(format!("  {path}: {detail}"));
             }
         }
@@ -1745,14 +1772,28 @@ impl cosmic::Application for AppModel {
                 if !self.project_advice.is_empty() {
                     body = body.push(widget::text(&self.project_advice));
                 }
-                body = body.push(widget::settings::section()
-                    .add(widget::text::heading("Description quality"))
-                    .add(widget::text(description_quality_summary(&self.description_quality)))
-                    .add(widget::button::standard(if self.quality_details_open { "Hide missing entries and conflicts" } else { "Show missing entries and conflicts" })
-                        .on_press(Message::ToggleDescriptionQuality)));
+                body = body.push(
+                    widget::settings::section()
+                        .add(widget::text::heading("Description quality"))
+                        .add(widget::text(description_quality_summary(
+                            &self.description_quality,
+                        )))
+                        .add(
+                            widget::button::standard(if self.quality_details_open {
+                                "Hide missing entries and conflicts"
+                            } else {
+                                "Show missing entries and conflicts"
+                            })
+                            .on_press(Message::ToggleDescriptionQuality),
+                        ),
+                );
                 if self.quality_details_open {
-                    body = body.push(widget::scrollable(widget::text(description_quality_details(&self.description_quality)))
-                        .height(Length::Fixed(220.0)));
+                    body = body.push(
+                        widget::scrollable(widget::text(description_quality_details(
+                            &self.description_quality,
+                        )))
+                        .height(Length::Fixed(220.0)),
+                    );
                 }
                 if !self.project_analysis.is_null() {
                     body = body
@@ -1943,28 +1984,70 @@ impl cosmic::Application for AppModel {
                                             )));
                                         }
                                     }
-                                    if let (Some(id), Some(status)) =
-                                        (setting["id"].as_str(), setting["description_status"].as_str())
-                                    {
-                                        if status != "documented" && (self.show_setting_references || matches!(status, "cached" | "generated")) {
-                                            let open = self.description_details_open.iter().any(|key| key == id);
-                                            control = control.push(widget::button::text(if open { "Hide description details" } else { "Description details" })
-                                                .on_press(Message::ToggleDescriptionDetails(id.into())));
+                                    if let (Some(id), Some(status)) = (
+                                        setting["id"].as_str(),
+                                        setting["description_status"].as_str(),
+                                    ) {
+                                        if status != "documented"
+                                            && (self.show_setting_references
+                                                || matches!(status, "cached" | "generated"))
+                                        {
+                                            let open = self
+                                                .description_details_open
+                                                .iter()
+                                                .any(|key| key == id);
+                                            control = control.push(
+                                                widget::button::text(if open {
+                                                    "Hide description details"
+                                                } else {
+                                                    "Description details"
+                                                })
+                                                .on_press(Message::ToggleDescriptionDetails(
+                                                    id.into(),
+                                                )),
+                                            );
                                             if open {
-                                                control = control.push(widget::text::caption(description_status_label(status)));
-                                                for source in description_sources(setting, "description_sources") {
-                                                    control = control.push(widget::text::caption(format!("Source consulted: {source}")));
+                                                control = control.push(widget::text::caption(
+                                                    description_status_label(status),
+                                                ));
+                                                for source in description_sources(
+                                                    setting,
+                                                    "description_sources",
+                                                ) {
+                                                    control = control.push(widget::text::caption(
+                                                        format!("Source consulted: {source}"),
+                                                    ));
                                                 }
-                                                for source in description_sources(setting, "description_conflicts") {
+                                                for source in description_sources(
+                                                    setting,
+                                                    "description_conflicts",
+                                                ) {
                                                     control = control.push(widget::text::caption(format!("Conflicting documented default: {source}")));
                                                 }
-                                                if let Some(failure) = setting["description_last_failure"].as_str() {
-                                                    control = control.push(widget::text::caption(format!("Last attempt: {}", description_status_label(failure))));
+                                                if let Some(failure) =
+                                                    setting["description_last_failure"].as_str()
+                                                {
+                                                    control = control.push(widget::text::caption(
+                                                        format!(
+                                                            "Last attempt: {}",
+                                                            description_status_label(failure)
+                                                        ),
+                                                    ));
                                                 }
                                                 if can_regenerate_description(setting) {
-                                                    control = control.push(widget::button::standard("Regenerate description")
-                                                        .on_press_maybe((!busy && self.model_status == "ready")
-                                                            .then(|| Message::RegenerateDescription(id.into()))));
+                                                    control = control.push(
+                                                        widget::button::standard(
+                                                            "Regenerate description",
+                                                        )
+                                                        .on_press_maybe(
+                                                            (!busy && self.model_status == "ready")
+                                                                .then(|| {
+                                                                    Message::RegenerateDescription(
+                                                                        id.into(),
+                                                                    )
+                                                                }),
+                                                        ),
+                                                    );
                                                 }
                                             }
                                         }
@@ -2563,8 +2646,19 @@ impl cosmic::Application for AppModel {
                 if self.page != Page::Settings || self.loading || self.model_status != "ready" {
                     return Task::none();
                 }
-                if self.settings.iter().any(|setting| setting["id"].as_str() == Some(id.as_str()) && can_regenerate_description(setting)) {
-                    return self.execute(Page::Settings, vec!["generate-description".into(), "settings".into(), "--setting".into(), id]);
+                if self.settings.iter().any(|setting| {
+                    setting["id"].as_str() == Some(id.as_str())
+                        && can_regenerate_description(setting)
+                }) {
+                    return self.execute(
+                        Page::Settings,
+                        vec![
+                            "generate-description".into(),
+                            "settings".into(),
+                            "--setting".into(),
+                            id,
+                        ],
+                    );
                 }
             }
             Message::ToggleDescriptionDetails(id) => {
@@ -3093,9 +3187,12 @@ mod tests {
         assert_eq!(settings[0]["value"], false);
         assert_eq!(settings[0]["description"], "New answer");
         assert!(can_regenerate_description(&settings[0]));
-        refresh_setting_descriptions(&mut settings, &serde_json::json!([{
-            "id": "node:app.enabled", "description": "", "description_status": "no-evidence",
-        }]));
+        refresh_setting_descriptions(
+            &mut settings,
+            &serde_json::json!([{
+                "id": "node:app.enabled", "description": "", "description_status": "no-evidence",
+            }]),
+        );
         assert!(settings[0]["description_sources"].is_null());
         assert!(!can_regenerate_description(&settings[0]));
     }
@@ -3116,7 +3213,9 @@ mod tests {
         assert!(details.contains("docs/app.md:2"));
         assert!(details.contains("app.other: Invalid answer"));
         assert!(!details.contains("synthetic-private-89723"));
-        assert!(!can_regenerate_description(&serde_json::json!({"description_status":"documented", "description_sources":["x.py"]})));
+        assert!(!can_regenerate_description(
+            &serde_json::json!({"description_status":"documented", "description_sources":["x.py"]})
+        ));
     }
 
     #[test]
