@@ -14,10 +14,12 @@ pub fn backend_command() -> Command {
     command.args([
         "-I",
         "-c",
-        "import sys, types; ai = types.ModuleType('manager_ai'); sys.modules['manager_ai'] = ai; exec(sys.argv.pop(1), ai.__dict__); support = types.ModuleType('manager_support'); sys.modules['manager_support'] = support; exec(sys.argv.pop(1), support.__dict__); grounding = types.ModuleType('manager_grounding'); sys.modules['manager_grounding'] = grounding; exec(sys.argv.pop(1), grounding.__dict__); exec(sys.argv.pop(1))",
+        "import sys, types; ai = types.ModuleType('manager_ai'); sys.modules['manager_ai'] = ai; exec(sys.argv.pop(1), ai.__dict__); support = types.ModuleType('manager_support'); sys.modules['manager_support'] = support; exec(sys.argv.pop(1), support.__dict__); knowledge = types.ModuleType('manager_knowledge'); sys.modules['manager_knowledge'] = knowledge; exec(sys.argv.pop(1), knowledge.__dict__); grounding = types.ModuleType('manager_grounding'); sys.modules['manager_grounding'] = grounding; exec(sys.argv.pop(1), grounding.__dict__); descriptions = types.ModuleType('manager_description'); sys.modules['manager_description'] = descriptions; exec(sys.argv.pop(1), descriptions.__dict__); exec(sys.argv.pop(1))",
         include_str!("../backend/manager_ai.py"),
         include_str!("../backend/manager_support.py"),
+        include_str!("../backend/manager_knowledge.py"),
         include_str!("../backend/manager_grounding.py"),
+        include_str!("../backend/manager_description.py"),
         include_str!("../backend/manager.py"),
     ]);
     command
