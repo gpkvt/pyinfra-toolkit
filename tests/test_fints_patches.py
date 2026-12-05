@@ -103,7 +103,7 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for balance comparison test")
-    helper = HELPER["BALANCE_BATCH_NEW"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_ADJUST"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "class FakeSession { function get($key, $default = null) { return $default; } }\n"
@@ -114,6 +114,27 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
         "if (PyinfraBalanceComparison() !== ['status' => 'unavailable']) exit(2);\n"
     )
     target = tmp_path / "balance.php"
+    target.write_text(source, encoding="utf-8")
+    subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
+    subprocess.run([php, str(target)], check=True, capture_output=True, text=True)
+
+
+def test_balance_adjustment_target_requires_explicit_credit(tmp_path):
+    php = shutil.which("php")
+    if php is None:
+        pytest.skip("PHP CLI required for adjustment test")
+    helper = HELPER["BALANCE_BATCH_ADJUST"].replace("function RunImportWithJS()", "")
+    source = (
+        "<?php\n" + helper + "\n"
+        "$base = ['currency' => 'EUR', 'available' => 1000.12, 'credit' => 200.00];\n"
+        "if (PyinfraAdjustmentTarget($base) !== 80012) exit(1);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['credit' => null])) !== null) exit(2);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['available' => 0])) !== null) exit(3);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['currency' => 'USD'])) !== null) exit(4);\n"
+        "$result = PyinfraAdjustBalance($base, '1', ['warning']);\n"
+        "if ($result['adjustment_status'] !== 'skipped: import warnings require review') exit(5);\n"
+    )
+    target = tmp_path / "adjustment.php"
     target.write_text(source, encoding="utf-8")
     subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
     subprocess.run([php, str(target)], check=True, capture_output=True, text=True)

@@ -54,6 +54,7 @@ services:
   fints:
     image: {{ fints_image }}
     environment:
+      PYINFRA_FINTS_AUTO_ADJUST_BALANCE: "{{ '1' if fints_auto_adjust_balance | default(false) else '0' }}"
       PYINFRA_FINTS_RECONCILE_BALANCE: "{{ '1' if fints_reconcile_balance | default(false) else '0' }}"
       PYINFRA_FINTS_IMPORT_PENDING: "{{ '1' if import_pending_transactions | default(false) else '0' }}"
     restart: unless-stopped
