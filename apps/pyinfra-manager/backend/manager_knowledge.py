@@ -1,5 +1,6 @@
 """Bounded local retrieval of project documentation and semantic task facts."""
 import ast
+import os
 from pathlib import Path
 import re
 
@@ -87,8 +88,9 @@ def markdown_passages(path, root):
         marker = re.match(r"^(\x60{3,}|~{3,})", stripped)
         if marker:
             if not fence:
-                fence = marker[1][0]
-            elif marker[1][0] == fence:
+                fence = marker[1]
+            elif (marker[1][0] == fence[0] and len(marker[1]) >= len(fence)
+                  and stripped == marker[1]):
                 fence = ""
             continue
         if fence or line.startswith(("    ", "\t")):
@@ -106,6 +108,22 @@ def markdown_passages(path, root):
                    "heading": heading, "text": prose}
 
 
+def documentation_files(folder):
+    """Bound directory traversal, exclude symlinks, and never search outside docs."""
+    remaining = MAX_DOCUMENTS
+    for directory, children, names in os.walk(folder, followlinks=False):
+        if remaining <= 0:
+            return
+        remaining -= 1
+        children[:] = sorted(name for name in children if not sensitive_setting(name) and not name.startswith("."))
+        for name in sorted(names):
+            if remaining <= 0:
+                return
+            if name.endswith(".md") and not name.startswith("."):
+                remaining -= 1
+                yield Path(directory) / name
+
+
 class DocumentationIndex:
     """One bounded, deterministic documentation scan per catalog request."""
 
@@ -114,8 +132,7 @@ class DocumentationIndex:
         folder = root / "docs"
         if folder.is_symlink() or not folder.is_dir():
             return
-        files = sorted(folder.rglob("*.md"))[:MAX_DOCUMENTS]
-        for path in files:
+        for path in documentation_files(folder):
             if any(sensitive_setting(part) for part in path.relative_to(folder).parts):
                 continue
             try:
@@ -131,6 +148,8 @@ class DocumentationIndex:
         keys.update(item["reference"] for item in evidence if "reference" in item)
         parent = setting.split(".")[0]
         sources = {item["source"] for item in evidence if item.get("source")}
+        if not sources:
+            return []
         ranked = []
         for passage in self.passages:
             content = passage["heading"] + " " + passage["text"]
@@ -138,7 +157,9 @@ class DocumentationIndex:
             for key in keys:
                 if re.search(r"(?<![\w.-])" + re.escape(key) + r"(?![\w.-])", content):
                     score = max(score, 4)
-            if re.search(r"(?<![\w.-])" + re.escape(parent) + r"(?![\w.-])", content):
+            if (f"`{parent}`" in content
+                    or passage["heading"].casefold() == parent.casefold()
+                    or re.match(r"^\|\s*" + re.escape(parent) + r"\s*\|", passage["text"])):
                 score = max(score, 2)
             if any(source in content for source in sources):
                 score = max(score, 1)

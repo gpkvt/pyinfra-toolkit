@@ -832,8 +832,8 @@ def description_catalog(kind, cache_only=True, report_status=False):
             continue
         if result["description"]:
             row["description"] = "AI suggestion: " + result["description"] + ("\n" + row["readonly_reason"] if row.get("readonly_reason") else "")
-            if kind == "settings":
-                row["description_sources"] = sorted({item["source"] for item in source["uses"] + source.get("documentation", []) if item.get("source")})
+            if kind == "settings" and (sources := {item["source"] for item in source["uses"] + source.get("documentation", []) if item.get("source")}):
+                row["description_sources"] = sorted(sources)
             counts["generated" if result["status"] == "generated" else "cached"] += 1
         elif result["status"] == "insufficient-evidence":
             counts["skipped"] += 1

@@ -359,6 +359,7 @@ def setting_evidence(root, sources, wanted):
             found = scanner.evidence
         except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
             continue
+        purpose = task_docstring(tree)
         for key, uses in found.items():
             # Guarded operations are more useful than isolated reads when
             # the evidence budget is exhausted.
@@ -369,7 +370,6 @@ def setting_evidence(root, sources, wanted):
                 item = {"task": path.stem, "source": relative, "reference": reference, "use": use}
                 if facts:
                     item["facts"] = list(facts)
-                purpose = task_docstring(tree)
                 if purpose:
                     item["task_purpose"] = purpose
                 result[key].append(item)

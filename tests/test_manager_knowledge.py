@@ -54,3 +54,13 @@ def test_no_docs_or_symlinked_docs_are_optional(tmp_path):
     (outside / "guide.md").write_text("app.enabled: Do not read.\n", encoding="utf-8")
     (tmp_path / "docs").symlink_to(outside, target_is_directory=True)
     assert not DocumentationIndex(tmp_path).passages
+
+
+def test_long_fences_do_not_expose_embedded_code(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text(
+        "\x60\x60\x60\x60markdown\n\x60\x60\x60\napp.enabled: embedded example\n"
+        "\x60\x60\x60\x60\napp.enabled: actual documentation\n", encoding="utf-8")
+    index = DocumentationIndex(tmp_path)
+    assert [item["text"] for item in index.passages] == ["app.enabled: actual documentation"]
