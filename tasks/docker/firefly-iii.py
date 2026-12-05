@@ -76,7 +76,7 @@ deploy_docker_service(
 if firefly.get("fints_patch_tan", True):
     patch_path = f"{homedir}/.docker/firefly-iii/patch-fints-tan.py"  # pylint: disable=undefined-variable
     files.put(
-        name="Install FinTS TAN patch helper",
+        name="Install FinTS importer patch helper",
         src="files/docker/firefly-iii/patch-fints-tan.py",
         dest=patch_path,
         user=username,
@@ -91,10 +91,10 @@ if firefly.get("fints_patch_tan", True):
         f'python3 {shlex.quote(patch_path)} "$container"'
     )
     server.shell(
-        name="Apply upstream FinTS TAN polling fix",
+        name="Apply FinTS importer compatibility fixes",
         commands=[patch_command + " --apply"],
         _sudo=False,
         _if=lambda: command_output_text(
             host.get_fact(Command, patch_command, _sudo=False)
-        ).strip() == "needed",
+        ).strip() in {"needed", "unsupported"},
     )
