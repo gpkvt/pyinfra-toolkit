@@ -1,0 +1,177 @@
+"""Verify that setting suggestions are grounded in actual task usage."""
+import ast
+from pathlib import Path
+import shutil
+
+import pytest
+
+import manager
+from manager_grounding import optional_example_comments, setting_context, setting_evidence
+import manager_support as support
+
+
+@pytest.fixture(name="project")
+def project_fixture(monkeypatch, tmp_path):
+    """Use only disposable inventory and task files."""
+    monkeypatch.setattr(manager, "ROOT", tmp_path)
+    for variable in ("PYINFRA_MANAGER_INVENTORY", "PYINFRA_MANAGER_DEPLOYMENT"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", "")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    data = tmp_path / "group_data"
+    data.mkdir()
+    (tmp_path / "deploy.py").write_text("local.include('operations.py')\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_proton_example_comments_are_authoritative_not_ai(monkeypatch, project):
+    """The actual toolkit example documents optional Proton application switches."""
+    repository = Path(__file__).resolve().parents[1]
+    example = project / "group_data/node.py.example"
+    shutil.copyfile(repository / "group_data/@local.py.example", example)
+    shutil.copyfile(repository / "tasks/proton.py", project / "operations.py")
+    target = project / "group_data/node.py"
+    source = "proton = {'pass': True, 'mail': False, 'vpn': True, 'bridge': True, 'flatpak': False, 'drive_cli': True}\n"
+    target.write_text(source, encoding="utf-8")
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("documented Proton switches must not use AI")
+
+    monkeypatch.setattr(manager, "local_description", unexpected)
+    rows = {row["path"]: row for row in manager.description_catalog("settings")}
+    assert rows["proton.pass"]["description"] == "Install Proton Pass; defaults to True."
+    assert rows["proton.pass"]["kind"] == "boolean"
+    assert rows["proton.mail"]["description"].startswith("Install Proton Mail;")
+    assert rows["proton.vpn"]["description"].startswith("Install Proton VPN;")
+    assert rows["proton.bridge"]["description"].startswith("Install Proton Mail Bridge;")
+    assert "Flathub" in rows["proton.flatpak"]["description"]
+    assert rows["proton.drive_cli"]["description"].startswith("Install Proton Drive CLI;")
+    assert "proton.drive_cli_version" not in rows
+    assert target.read_text(encoding="utf-8") == source
+
+
+def test_proton_task_evidence_contains_actual_guard_and_operation(project):
+    """Consecutive get() calls must retain the Proton mapping alias."""
+    repository = Path(__file__).resolve().parents[1]
+    shutil.copyfile(repository / "tasks/proton.py", project / "operations.py")
+    keys = {"proton.pass", "proton.mail", "proton.vpn", "proton.bridge"}
+    uses = setting_evidence(project, ["operations.py"], keys)
+    for name in ("pass", "mail", "vpn", "bridge"):
+        snippets = [item["use"] for item in uses[f"proton.{name}"]]
+        assert any(f"install_{name} =" in line for line in snippets)
+        assert any(f"if install_{name}:" in line for line in snippets)
+    assert any("flatpak_apps.append" in item["use"] for item in uses["proton.pass"])
+    assert "me.proton.Pass" not in repr(uses)
+
+
+def test_no_name_only_suggestions_and_no_private_values_in_prompt(monkeypatch, project):
+    """Only reachable exact usages, editor types and redacted syntax reach inference."""
+    target = project / "group_data/node.py"
+    source = "app = {'pass': True, 'unreferenced': False, 'label': 'synthetic-private-inventory-731'}\n"
+    target.write_text(source, encoding="utf-8")
+    task = project / "operations.py"
+    task.write_text(
+        "config = host.data.get('app', {})\n"
+        "install_pass = config.get('pass', True)\n"
+        "label = config.get('label', 'synthetic-private-default-731')\n"
+        "if install_pass:\n"
+        "    flatpak.install(app='synthetic-private-task-731')\n"
+        "if label:\n"
+        "    service.configure(label)\n"
+        "config = {}\n"
+        "not_a_setting = config.get('unreferenced')\n"
+        "other = secrets.get('unreferenced')\n",
+        encoding="utf-8")
+    (project / "unreachable.py").write_text("host.data.app.unreferenced\n", encoding="utf-8")
+    (project / "secrets.json").write_text('{"value":"synthetic-private-vault-731"}', encoding="utf-8")
+    monkeypatch.setattr(support, "model_status", lambda: {"status": "ready"})
+    prompts = []
+
+    def advice(prompt, cache_only=False):
+        assert cache_only
+        prompts.append(prompt)
+        return {"status": "cached", "description": "Configure the feature."}
+
+    monkeypatch.setattr(support, "local_advice", advice)
+    rows = {row["path"]: row for row in manager.description_catalog("settings")}
+    assert rows["app.unreferenced"]["description"] == ""
+    assert len(prompts) == 2
+    switch = next(prompt for prompt in prompts if '"app.pass"' in prompt)
+    assert '"kind": "boolean"' in switch
+    assert "if install_pass:" in switch and "flatpak.install" in switch
+    label = next(prompt for prompt in prompts if '"app.label"' in prompt)
+    assert '"kind": "text"' in label
+    assert "service.configure" in label
+    assert "synthetic-private-" not in repr(prompts)
+    assert target.read_text(encoding="utf-8") == source
+
+
+def test_task_change_invalidates_evidence_and_unreferenced_setting_is_skipped(monkeypatch, project):
+    """Old name-only and different-task cache entries cannot describe current behavior."""
+    (project / "group_data/node.py").write_text("enabled = True\n", encoding="utf-8")
+    task = project / "operations.py"
+    task.write_text("if host.data.enabled:\n    install_package()\n", encoding="utf-8")
+    monkeypatch.setattr(support, "model_status", lambda: {"status": "ready"})
+    cache = {}
+
+    def advice(prompt, cache_only=False):
+        if prompt in cache:
+            return {"status": "cached", "description": cache[prompt]}
+        if cache_only:
+            return {"status": "not-cached", "description": ""}
+        cache[prompt] = "Install package." if "install_package" in prompt else "Restart service."
+        return {"status": "generated", "description": cache[prompt]}
+
+    monkeypatch.setattr(support, "local_advice", advice)
+    assert manager.description_catalog("settings", cache_only=False, report_status=True)["generated"] == 1
+    assert manager.description_catalog("settings")[0]["description"] == "AI suggestion: Install package."
+    task.write_text("if host.data.enabled:\n    restart_service()\n", encoding="utf-8")
+    assert manager.description_catalog("settings")[0]["description"] == ""
+    assert manager.description_catalog("settings", cache_only=False, report_status=True)["generated"] == 1
+    assert manager.description_catalog("settings")[0]["description"] == "AI suggestion: Restart service."
+    task.write_text("other = True\n", encoding="utf-8")
+    result = manager.description_catalog("settings", cache_only=False, report_status=True)
+    assert result["skipped"] == 1 and result["generated"] == 0
+    assert result["status"] == "insufficient-evidence"
+    assert manager.description_catalog("settings")[0]["description"] == ""
+    assert len(cache) == 2
+
+
+def test_example_comment_scope_and_type_mismatch(project):
+    """Commented defaults cannot add settings or describe a mismatched type."""
+    example = project / "group_data/node.py.example"
+    example.write_text(
+        "feature = {\n"
+        "    # 'mode': False,  # Boolean switch.\n"
+        "    # 'optional': True,  # Optional setting.\n"
+        "    # 'ambiguous': False,  # First.\n"
+        "    # 'ambiguous': True,  # Second.\n"
+        "    # 'unused': {\n"
+        "    #     'nested': True,  # Nested example.\n"
+        "    # },\n"
+        "    'existing': True,  # Existing.\n"
+        "}\n", encoding="utf-8")
+    current = project / "group_data/node.py"
+    current.write_text("feature = {'mode': 'custom', 'ambiguous': True}\n", encoding="utf-8")
+    comments = optional_example_comments(example, ast.parse(example.read_text(encoding="utf-8")))
+    assert comments["feature.optional"] == ("boolean", "Optional setting.")
+    assert "feature.nested" not in comments and "feature.ambiguous" not in comments
+    rows = {row["path"]: row for row in manager.setting_catalog()}
+    assert set(rows) == {"feature.mode", "feature.ambiguous"}
+    assert not any(row["description"] for row in rows.values())
+
+
+def test_unproven_purpose_is_not_displayed(monkeypatch, project):
+    """A model abstention is not an AI description or an engine failure."""
+    (project / "group_data/node.py").write_text("enabled = True\n", encoding="utf-8")
+    (project / "operations.py").write_text("host.data.enabled\n", encoding="utf-8")
+    monkeypatch.setattr(support, "model_status", lambda: {"status": "ready"})
+    monkeypatch.setattr(support, "local_advice", lambda *_args, **_kwargs: {"status": "cached", "description": "UNKNOWN"})
+    assert manager.description_catalog("settings")[0]["description"] == ""
+    result = manager.description_catalog("settings", cache_only=False, report_status=True)
+    assert result["status"] == "insufficient-evidence" and result["skipped"] == 1
+    assert result["failed"] == 0
+    assert support.local_description("enabled", subject="configuration setting")["status"] == "no-evidence"
+    evidence = setting_evidence(project, ["operations.py"], {"enabled"})
+    context = setting_context({"path": "enabled", "kind": "boolean"}, evidence["enabled"])
+    assert support.local_description(context, subject="configuration setting")["status"] == "insufficient-evidence"

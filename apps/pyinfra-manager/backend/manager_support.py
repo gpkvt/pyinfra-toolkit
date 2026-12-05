@@ -99,7 +99,7 @@ def local_description(source, subject="task", cache_only=False):
                   + inference_context(source))
     result = local_advice(prompt, cache_only=cache_only)
     if subject == "configuration setting" and result["description"].strip().rstrip(".").upper() == "UNKNOWN":
-        return {"status": "invalid-output", "description": "", "detail": "Task usage did not establish a purpose"}
+        return {"status": "insufficient-evidence", "description": "", "detail": "Task usage did not establish a purpose"}
     return result
 
 

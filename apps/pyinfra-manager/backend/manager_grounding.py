@@ -33,10 +33,16 @@ def optional_example_comments(path, tree):
             occupied.update(range(key.lineno, value.end_lineno + 1))
             if isinstance(key, ast.Constant) and isinstance(key.value, str):
                 visit(f"{prefix}.{key.value}", value)
-        for number in range(node.lineno + 1, node.end_lineno):
-            if number in occupied:
+        indentation = {key.col_offset for key in node.keys if key is not None}
+        candidates = [number for number in range(node.lineno + 1, node.end_lineno)
+                      if number not in occupied and lines[number - 1].lstrip().startswith("#")]
+        if not indentation and candidates:
+            indentation = {min(len(lines[n - 1]) - len(lines[n - 1].lstrip()) for n in candidates)}
+        for number in candidates:
+            line = lines[number - 1]
+            if len(line) - len(line.lstrip()) not in indentation:
                 continue
-            match = re.fullmatch(r"\s*#\s*(['\"].*?:.*?)\s+#\s*(\S.*)", lines[number - 1])
+            match = re.fullmatch(r"\s*#\s*(['\"].*?:.*?)\s+#\s*(\S.*)", line)
             if not match:
                 continue
             try:
@@ -155,10 +161,11 @@ def scan_block(statements, aliases, wanted, evidence):
         for name in changed_names(statement):
             previous = aliases.pop(name, None)
             if previous is not None:
-                # A changed mapping makes derived mapping aliases uncertain.
+                # After a possible mapping mutation, do not claim its derived aliases
+                # still represent the original configuration.
                 aliases = {key: value for key, value in aliases.items()
-                           if value[:len(previous)] != previous or len(value) > len(previous)}
-        if binding and binding[1] and binding[0] != "host":
+                           if value[:len(previous)] != previous}
+        if binding and binding[1] is not None and binding[0] != "host":
             aliases[binding[0]] = binding[1]
 
 
@@ -181,7 +188,10 @@ def setting_evidence(root, sources, wanted):
         except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
             continue
         for key, uses in found.items():
-            for use in dict.fromkeys(uses):
+            # Guarded operations are more useful than isolated reads when
+            # the evidence budget is exhausted.
+            ordered = sorted(dict.fromkeys(uses), key=lambda use: not use.startswith("if "))
+            for use in ordered:
                 if len(result[key]) >= MAX_EVIDENCE:
                     break
                 result[key].append({"task": path.stem, "use": use})

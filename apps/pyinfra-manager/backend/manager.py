@@ -831,6 +831,8 @@ def description_catalog(kind, cache_only=True, report_status=False):
         if result["description"]:
             row["description"] = "AI suggestion: " + result["description"]
             counts["generated" if result["status"] == "generated" else "cached"] += 1
+        elif result["status"] == "insufficient-evidence":
+            counts["skipped"] += 1
         elif not cache_only:
             counts["failed"] += 1
             # A single bad answer must not block other settings. Stop only for
@@ -843,7 +845,8 @@ def description_catalog(kind, cache_only=True, report_status=False):
     if not report_status:
         return rows
     status = ("partial" if counts["generated"] and counts["failed"] else
-              first_error.get("status", "generated" if counts["generated"] else "complete"))
+              first_error.get("status", "generated" if counts["generated"] else
+                              "insufficient-evidence" if counts["skipped"] else "complete"))
     return {"description_catalog": True, **counts, "status": status,
             **({"detail": first_error["detail"]} if "detail" in first_error else {})}
 
