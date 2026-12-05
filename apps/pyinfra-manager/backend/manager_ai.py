@@ -149,7 +149,7 @@ class LocalServer:
             time.sleep(0.1)
         raise ServerError("timeout", "The local model did not become ready within 90 seconds.")
 
-    def complete(self, executable, model, prompt, tokens, identity):
+    def complete(self, executable, model, prompt, tokens, identity, response_schema=None):
         """Return assistant content only, with one bounded startup/inference deadline."""
         deadline = time.monotonic() + 90
         try:
@@ -159,10 +159,13 @@ class LocalServer:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ServerError("timeout", "Local model startup exceeded the inference deadline.")
-            status, value = self.request("POST", "/v1/chat/completions", {
-                "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": tokens, "stream": False, "temperature": 0.2,
-            }, remaining)
+            payload = {"messages": [{"role": "user", "content": prompt}],
+                       "max_tokens": tokens, "stream": False, "temperature": 0.2}
+            if response_schema is not None:
+                payload["response_format"] = {"type": "json_schema", "schema": response_schema}
+            status, value = self.request("POST", "/v1/chat/completions", payload, remaining)
+            if status == 400 and response_schema is not None:
+                raise ServerError("invalid-output", "Server rejected structured description format.")
             if status != 200:
                 raise ServerError("engine-error", f"Local inference returned HTTP {status}. "
                                   "Check the selected model and llama.cpp server compatibility.")
@@ -200,9 +203,9 @@ SERVER = LocalServer()
 atexit.register(SERVER.close)
 
 
-def request_completion(executable, model, prompt, tokens, identity):
+def request_completion(executable, model, prompt, tokens, identity, response_schema=None):
     """Reuse the operation-owned or desktop-worker-owned local server."""
-    return SERVER.complete(executable, model, prompt, tokens, identity)
+    return SERVER.complete(executable, model, prompt, tokens, identity, response_schema)
 
 
 def stop_server(unless_model=None):
