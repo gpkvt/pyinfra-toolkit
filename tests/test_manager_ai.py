@@ -11,6 +11,7 @@ import time
 import pytest
 
 import manager_ai
+from manager_grounding import setting_context, setting_evidence
 import manager_support as support
 
 
@@ -286,6 +287,8 @@ def test_cancel_worker_during_batch_keeps_completed_cache_and_reaps_server(local
     target = data / "node.py"
     source = "fast_feature = True\nslow_feature = True\n"
     target.write_text(source, encoding="utf-8")
+    (root / "deploy.py").write_text("host.data.fast_feature\nhost.data.slow_feature\n", encoding="utf-8")
+    evidence = setting_evidence(root, ["deploy.py"], {"fast_feature", "slow_feature"})
     backend = Path(support.__file__).with_name("manager.py")
     with subprocess.Popen(
         [sys.executable, str(backend), "--ai-worker", str(os.getpid())],
@@ -308,10 +311,10 @@ def test_cancel_worker_during_batch_keeps_completed_cache_and_reaps_server(local
             worker.terminate()
             assert worker.wait(timeout=6) == 0
             assert not socket_path.exists()
-            assert support.local_description("fast_feature", subject="configuration setting",
-                                             cache_only=True)["status"] == "cached"
-            assert support.local_description("slow_feature", subject="configuration setting",
-                                             cache_only=True)["status"] == "not-cached"
+            for name, status in (("fast_feature", "cached"), ("slow_feature", "not-cached")):
+                context = setting_context({"path": name, "kind": "boolean"}, evidence[name])
+                assert support.local_description(context, subject="configuration setting",
+                                                 cache_only=True)["status"] == status
             assert target.read_text(encoding="utf-8") == source
         finally:
             if worker.poll() is None:

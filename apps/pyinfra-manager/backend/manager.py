@@ -23,6 +23,7 @@ import time
 from zoneinfo import available_timezones
 
 from manager_ai import ai_worker
+from manager_grounding import optional_example_comments, setting_context, setting_evidence
 from manager_support import (
     assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, literal_kind, local_description,
     ai_setup_status, ai_setup_test, download_model, save_ai_preferences,
@@ -201,7 +202,8 @@ def settings_snapshot():
             warnings.append((scope, "configuration", "Configuration path is unsafe or unavailable"))
             continue
         tree, current, error = settings_source(path, scope)
-        _, defaults, example_error = settings_source(ROOT / example, example)
+        example_tree, defaults, example_error = settings_source(ROOT / example, example)
+        optional = optional_example_comments(ROOT / example, example_tree)
         if error:
             warnings.append((scope, "configuration", error))
             continue
@@ -212,6 +214,8 @@ def settings_snapshot():
             if name in defaults and defaults[name]["kind"] == spec["kind"]:
                 spec["default"] = defaults[name]["default"]
                 spec["description"] = spec["description"] or defaults[name]["description"]
+            if not spec["description"] and name in optional and optional[name][0] == spec["kind"]:
+                spec["description"] = optional[name][1]
         # Never substitute example values for a failed read of an existing file.
         specs.extend((current if tree is not None else defaults).values())
     return specs, trees, warnings
@@ -792,6 +796,12 @@ def description_catalog(kind, cache_only=True, report_status=False):
         rows = setting_catalog()
     else:
         raise ManagerError("Unknown description catalog")
+    evidence = {}
+    if kind == "settings" and (wanted := {row["path"] for row in rows if not row["description"]}):
+        try:
+            evidence = setting_evidence(ROOT, project_analysis()["includes"], wanted)
+        except ManagerError:
+            pass  # Standalone data without a discoverable deployment stays editable.
     counts = {"generated": 0, "cached": 0, "failed": 0, "skipped": 0}
     first_error = {}
     stopped = False
@@ -806,11 +816,10 @@ def description_catalog(kind, cache_only=True, report_status=False):
                 continue
             subject = "task"
         else:
-            source = row["path"]
-            if not all(part.isidentifier() or re.fullmatch(r"[a-zA-Z0-9_@-]+", part)
-                       for part in source.split(".")):
+            if not evidence.get(row["path"]):
                 counts["skipped"] += 1
                 continue
+            source = setting_context(row, evidence[row["path"]])
             subject = "configuration setting"
         try:
             result = local_description(source, subject=subject, cache_only=True)
@@ -822,6 +831,8 @@ def description_catalog(kind, cache_only=True, report_status=False):
         if result["description"]:
             row["description"] = "AI suggestion: " + result["description"]
             counts["generated" if result["status"] == "generated" else "cached"] += 1
+        elif result["status"] == "insufficient-evidence":
+            counts["skipped"] += 1
         elif not cache_only:
             counts["failed"] += 1
             # A single bad answer must not block other settings. Stop only for
@@ -834,7 +845,8 @@ def description_catalog(kind, cache_only=True, report_status=False):
     if not report_status:
         return rows
     status = ("partial" if counts["generated"] and counts["failed"] else
-              first_error.get("status", "generated" if counts["generated"] else "complete"))
+              first_error.get("status", "generated" if counts["generated"] else
+                              "insufficient-evidence" if counts["skipped"] else "complete"))
     return {"description_catalog": True, **counts, "status": status,
             **({"detail": first_error["detail"]} if "detail" in first_error else {})}
 
