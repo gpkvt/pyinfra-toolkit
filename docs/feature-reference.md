@@ -49,7 +49,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | Cron — tasks/cron.py | cron_jobs is non-empty. | Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
 | SSH client — tasks/ssh_config.py | ssh_config is truthy. | Renders the configured user's SSH client configuration and hardened baseline. |
 | WireGuard — tasks/wireguard.py | wireguard_config, secrets.wireguard, and wireguard_enabled (default true). | Installs WireGuard and writes interface configuration; does not start the interface. |
-| Automatic VPN — tasks/vpn.py | local_network_cidr and wireguard_interface, plus vpn_enabled (default true). | Starts/enables wg-quick when no global IPv4 address is in the local CIDR. IPv6 is not considered. |
+| Automatic VPN — tasks/vpn.py | local_network_cidr and wireguard_interface, plus vpn_enabled (default true). | Starts wg-quick during deployment when no global IPv4 address is in the local CIDR; disables boot enablement. IPv6 is not considered. |
 | Syncthing — tasks/syncthing.py | syncthing is truthy and syncthing.enabled (default true). | Installs/enables the configured user's service. GUI binds to loopback by default; sharing is configured in Syncthing. |
 | Zsh — tasks/zsh.py | zsh is truthy. | Deploys Zsh configuration, imports/plugins and the LiMusic-aware HyFetch helper. |
 | tmux — tasks/tmux.py | tmux is truthy. | Deploys tmux configuration. |

@@ -41,7 +41,7 @@ hostnames = {
 }
 wireguard_interface = None  # Interface used by wg-quick, e.g. "home"; None disables VPN startup.
 wireguard_enabled = True  # Master gate for deploying configured WireGuard interfaces.
-vpn_enabled = True  # Master gate for automatic VPN activation outside local_network_cidr.
+vpn_enabled = True  # Master gate for deployment-time VPN activation outside local_network_cidr (never at boot).
 wireguard_config = {}  # WireGuard interfaces keyed by name; private/peer keys belong in secrets.
 # Example interface settings (the matching privatekey and peers go in encrypted secrets):
 # wireguard_config = {

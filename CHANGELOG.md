@@ -8,6 +8,9 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Edit dynamic configuration mappings as key/value tags, use multiline JSON for safe structured collections, and let text inputs fill the settings width.
 
+- Keep Caddy certificate locks in volatile storage, start with existing loadable certificates without online renewal, and retry failed renewal jobs.
+- Disable boot activation of the managed home VPN while retaining deployment-time network detection.
+
 - Keep Advanced configuration and its task-reference toggle responsive during background Manager operations.
 
 - Repair owned legacy Manager backup directory permissions before external editing; retain symlink and ownership protection and identify the failing directory.
