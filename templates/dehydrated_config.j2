@@ -11,6 +11,10 @@
 
 CONFIG_D=/etc/dehydrated/conf.d
 BASEDIR=/var/lib/dehydrated
+{% if caddy_container | default(false) %}
+# Keep renewal locks on the container tmpfs, not in persistent certificate storage.
+LOCKFILE="/tmp/dehydrated.lock"
+{% endif %}
 WELLKNOWN="${BASEDIR}/acme-challenges"
 DOMAINS_TXT="/etc/pyinfra-caddy/domains.txt"
 

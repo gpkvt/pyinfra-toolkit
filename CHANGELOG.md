@@ -6,6 +6,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Keep Caddy certificate locks in volatile storage, start with existing loadable certificates without online renewal, and retry failed renewal jobs.
 - Disable boot activation of the managed home VPN while retaining deployment-time network detection.
 
 - Keep Advanced configuration and its task-reference toggle responsive during background Manager operations.
