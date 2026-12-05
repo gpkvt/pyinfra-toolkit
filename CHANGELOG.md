@@ -7,6 +7,18 @@ Changes are tracked in date-based entries in this changelog and published as Git
 ## [05.12.2026]
 
 - Edit dynamic configuration mappings as key/value tags, use multiline JSON for safe structured collections, and let text inputs fill the settings width.
+- Add an optional read-only FinTS balance inquiry and compare bank-reported balances with the Firefly account after import.
+
+- Report FinTS per-transaction import failures and confirmed creates, narrow unreferenced pending conflict checks, and clarify completion counts.
+
+- Repair invalid PHP namespace escapes in the FinTS sender in place and check generated PHP syntax in regression tests.
+
+- Wire opt-in MT940 pending entries into FinTS review and Firefly import; retain ownership markers and reconcile exact matches without automatic deletion.
+
+- Add a read-only FinTS pending/booked reconciliation preview with conservative unique reference matching.
+
+- Inspect separate pending MT940 data for reference coverage and closing-balance availability without changing booked imports or logging banking values.
+
 - Prevent duplicate FinTS form and completed statement submissions; report pending transaction payload availability without logging banking data or importing provisional entries.
 
 - Keep Caddy certificate locks in volatile storage, start with existing loadable certificates without online renewal, and retry failed renewal jobs.
