@@ -175,3 +175,47 @@ def test_unproven_purpose_is_not_displayed(monkeypatch, project):
     evidence = setting_evidence(project, ["operations.py"], {"enabled"})
     context = setting_context({"path": "enabled", "kind": "boolean"}, evidence["enabled"])
     assert support.local_description(context, subject="configuration setting")["status"] == "insufficient-evidence"
+
+
+def test_apt_repository_fields_follow_mapping_entries_and_local_helpers(project):
+    """Real APT task reads dynamically named repository fields and signing keys."""
+    repository = Path(__file__).resolve().parents[1]
+    shutil.copyfile(repository / "tasks/apt.py", project / "operations.py")
+    fields = ("enabled", "repository.url", "repository.distribution", "repository.components",
+              "repository.architectures", "repository.types", "key.path", "key.url", "key.keyid")
+    keys = {f"apt_sources.custom.{field}" for field in fields}
+    keys.add("apt_sources.custom.unused")
+    uses = setting_evidence(project, ["operations.py"], keys)
+    for field in fields:
+        assert uses[f"apt_sources.custom.{field}"], field
+    assert not uses["apt_sources.custom.unused"]
+    assert any("apt_sources.*.repository.url" == item["reference"]
+               for item in uses["apt_sources.custom.repository.url"])
+    assert "https://" not in repr(uses)
+
+
+def test_loop_patterns_match_exact_fields_and_do_not_escape_scope(project):
+    """A mapping entry is not evidence for every arbitrary child or unrelated key."""
+    (project / "operations.py").write_text(
+        "def configure(entry):\n"
+        "    if entry.get('enabled'):\n"
+        "        configure_service(entry['port'])\n"
+        "def nested(entry):\n"
+        "    configure(entry)\n"
+        "for name, entry in host.data.get('services', {}).items():\n"
+        "    nested(entry)\n"
+        "    for option in entry.get('options', {}).values():\n"
+        "        apply_option(option['value'])\n"
+        "entry = {}\n"
+        "entry.get('unrelated')\n"
+        "for entry in secrets.values():\n"
+        "    configure(entry)\n",
+        encoding="utf-8")
+    keys = {"services.one.enabled", "services.two.port", "services.one.options.x.value",
+            "services.one.unrelated", "services.one.options.value", "other.one.enabled"}
+    uses = setting_evidence(project, ["operations.py"], keys)
+    assert any("configure_service" in item["use"] for item in uses["services.two.port"])
+    assert any("if " in item["use"] for item in uses["services.one.enabled"])
+    assert any("apply_option" in item["use"] for item in uses["services.one.options.x.value"])
+    for key in ("services.one.unrelated", "services.one.options.value", "other.one.enabled"):
+        assert not uses[key]
