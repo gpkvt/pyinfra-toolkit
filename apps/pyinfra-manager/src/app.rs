@@ -223,7 +223,8 @@ pub enum Message {
     SelectAllHosts(bool),
     SelectGroup(String, bool),
     SearchHosts(String),
-    SelectedHostsOnly(bool),
+    ShowDeploymentResults(bool),
+    ReviewTargets,
     SelectMatchingHosts,
     HostPage(usize),
     TaskSelected(String),
@@ -261,6 +262,10 @@ pub enum Message {
     SearchSettings(String),
     ToggleSettingsGroup(String),
     CollapseSettingsGroups,
+    ToggleList(String),
+    ToggleAdvancedSettings,
+    ToggleSettingReferences,
+    DismissFeedback,
     ResetSettings,
     OpenConfig(String, String),
     ValidateSettings,
@@ -287,6 +292,7 @@ pub struct AppModel {
     core: cosmic::Core,
     nav: nav_bar::Model,
     page: Page,
+    body_scroll: widget::Id,
     project_path: String,
     entry_paths: [String; 2],
     active_entries: [String; 2],
@@ -303,7 +309,8 @@ pub struct AppModel {
     host_groups: std::collections::BTreeMap<String, Vec<String>>,
     host_warnings: Vec<String>,
     host_search: String,
-    selected_hosts_only: bool,
+    show_deployment_results: bool,
+    review_targets: bool,
     host_page: usize,
     hosts_initialized: bool,
     catalog: Vec<Value>,
@@ -319,6 +326,9 @@ pub struct AppModel {
     list_editing: std::collections::BTreeMap<String, usize>,
     settings_search: String,
     settings_open: Vec<String>,
+    lists_open: Vec<String>,
+    advanced_settings_open: bool,
+    show_setting_references: bool,
     overview: Value,
     project_analysis: Value,
     model_status: String,
@@ -408,6 +418,12 @@ fn toggle_settings_scope(open: &mut Vec<String>, scope: String) {
     }
 }
 
+const COLLAPSED_LIST_LIMIT: usize = 6;
+
+fn list_expanded(count: usize, explicitly_open: bool) -> bool {
+    count <= COLLAPSED_LIST_LIMIT || explicitly_open
+}
+
 fn setting_text(setting: &Value) -> String {
     let value = &setting["value"];
     if value.is_null() {
@@ -470,6 +486,10 @@ fn apply_list_input(items: &mut Vec<String>, input: &str, editing: Option<usize>
         }
     }
     true
+}
+
+fn deployment_ready(busy: bool, hosts: &[String], all_tasks: bool, tasks: &[String]) -> bool {
+    !busy && !hosts.is_empty() && (all_tasks || !tasks.is_empty())
 }
 
 fn deployment_args(hosts: &[String], selection: &str, apply: bool) -> Vec<String> {
@@ -752,6 +772,16 @@ async fn open_settings(
 }
 
 impl AppModel {
+    fn scroll_to_top(&self) -> Task<cosmic::Action<Message>> {
+        cosmic::iced::widget::scrollable::snap_to(
+            self.body_scroll.clone(),
+            cosmic::iced::widget::scrollable::RelativeOffset {
+                x: None,
+                y: Some(0.0),
+            },
+        )
+    }
+
     fn reload(&mut self) -> Task<cosmic::Action<Message>> {
         self.generation += 1;
         let generation = self.generation;
@@ -782,6 +812,7 @@ impl AppModel {
 
     fn begin_operation(&mut self, label: &str, cancellable: bool) -> Option<oneshot::Receiver<()>> {
         self.running = true;
+        self.feedback.set(self.page, String::new());
         self.running_label = label.into();
         if cancellable {
             let (sender, receiver) = oneshot::channel();
@@ -845,6 +876,8 @@ impl AppModel {
                         "No changes needed."
                     }
                     .into())
+                } else if value["valid"].as_bool() == Some(true) {
+                    Ok("Configuration syntax is valid.".into())
                 } else if value["launched"].as_bool() == Some(true) {
                     Ok("Vault editor opened in a separate terminal.".into())
                 } else {
@@ -871,6 +904,7 @@ impl AppModel {
     }
 
     fn execute_deployment(&mut self, args: Vec<String>) -> Task<cosmic::Action<Message>> {
+        self.show_deployment_results = true;
         let cancel = self.begin_operation(
             "Running deployment… Cancellation stops local execution only; target changes may continue.",
             true,
@@ -879,7 +913,7 @@ impl AppModel {
         self.deployment_output.clear();
         self.deployment_advice.clear();
         self.last_deployment_analysis = Value::Null;
-        Task::perform(
+        let operation = Task::perform(
             backend_with_cancel(
                 self.checkout.clone(),
                 self.active_entries.clone(),
@@ -888,33 +922,47 @@ impl AppModel {
             ),
             Message::DeploymentFinished,
         )
-        .map(cosmic::Action::App)
+        .map(cosmic::Action::App);
+        Task::batch([operation, self.scroll_to_top()])
     }
 
     fn task_controls(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
-        let label = if self.all_tasks {
-            "All configured tasks".into()
-        } else if self.selected.is_empty() {
-            "Choose tasks…".into()
+        let label = if self.picker_open {
+            "Hide task selection".to_owned()
         } else {
-            format!("{} selected tasks", self.selected.len())
+            "Choose individual tasks…".to_owned()
         };
         let trigger = widget::button::standard(label)
-            .width(Length::Fill)
             .on_press_maybe((!self.loading && !self.running).then_some(Message::ToggleTaskPicker));
-        let mut picker = widget::popover(trigger)
-            .position(widget::popover::Position::Bottom)
-            .on_close(Message::CloseTaskPicker);
+        let mut section = widget::column::with_capacity(self.selected.len() + 4)
+            .push(widget::text::heading("Tasks"))
+            .push(widget::text(if self.all_tasks {
+                "All configured tasks".to_owned()
+            } else {
+                format!("{} individually selected tasks", self.selected.len())
+            }))
+            .push(
+                widget::flex_row(vec![
+                    widget::button::standard("Use all configured tasks")
+                        .on_press_maybe(
+                            (!self.all_tasks && !self.running && !self.loading)
+                                .then_some(Message::SelectAllTasks),
+                        )
+                        .into(),
+                    trigger.into(),
+                ])
+                .spacing(spacing.space_s),
+            )
+            .spacing(spacing.space_s);
         if self.picker_open {
             let options = task_options(&self.catalog, &self.search);
             let mut list =
                 widget::column::with_capacity(options.len() * 2 + 5).spacing(spacing.space_s);
-            if self.search.trim().is_empty() {
-                list = list.push(
-                    widget::button::standard("All configured tasks")
-                        .on_press(Message::SelectAllTasks),
-                );
+            if self.all_tasks {
+                list = list.push(widget::text::caption(
+                    "Selecting an individual task switches to partial deployment.",
+                ));
             }
             let mut groups: Vec<_> = options
                 .iter()
@@ -944,9 +992,16 @@ impl AppModel {
                     } else {
                         name.to_owned()
                     };
-                    list = list.push(widget::button::standard(label).on_press_maybe(
-                        selectable.then(|| Message::TaskSelected(path.to_owned())),
-                    ));
+                    if selectable {
+                        let path = path.to_owned();
+                        list = list.push(
+                            widget::checkbox(selected)
+                                .label(name)
+                                .on_toggle(move |_| Message::TaskSelected(path.clone())),
+                        );
+                    } else {
+                        list = list.push(widget::text::caption(label));
+                    }
                     if !description.is_empty() {
                         list = list.push(widget::text::caption(description));
                     }
@@ -962,21 +1017,13 @@ impl AppModel {
             if options.is_empty() {
                 list = list.push(widget::text("No matching tasks"));
             }
-            let popup = widget::column::with_capacity(3)
+            section = section
                 .push(
                     widget::text_input("Search tasks", &self.search).on_input(Message::SearchTasks),
                 )
-                .push(widget::scrollable(list).height(Length::Fixed(300.0)))
-                .push(widget::button::suggested("Done").on_press(Message::CloseTaskPicker))
-                .spacing(spacing.space_s)
-                .padding(spacing.space_m)
-                .width(Length::Fixed(420.0));
-            picker = picker.popup(widget::container(popup).class(cosmic::theme::Container::Card));
+                .push(list)
+                .push(widget::button::suggested("Done").on_press(Message::CloseTaskPicker));
         }
-        let mut section = widget::column::with_capacity(self.selected.len() + 2)
-            .push(widget::text::heading("Tasks"))
-            .push(picker)
-            .spacing(spacing.space_s);
         if !self
             .catalog
             .iter()
@@ -986,7 +1033,7 @@ impl AppModel {
                 "This project supports full deployment only. Discovered includes are informational.",
             ));
         }
-        for path in &self.selected {
+        for path in self.selected.iter().take(6) {
             if let Some(task) = self.catalog.iter().find(|task| task_path(task) == path) {
                 section = section.push(
                     widget::row::with_capacity(2)
@@ -998,6 +1045,12 @@ impl AppModel {
                         .spacing(spacing.space_s),
                 );
             }
+        }
+        if self.selected.len() > 6 {
+            section = section.push(widget::text::caption(format!(
+                "And {} more. Open task selection to review or remove them.",
+                self.selected.len() - 6
+            )));
         }
         section.into()
     }
@@ -1036,8 +1089,29 @@ impl AppModel {
         let id = setting["id"].as_str().unwrap_or("");
         let label = setting["label"].as_str().unwrap_or("");
         let spacing = cosmic::theme::spacing();
-        let mut chips: Vec<Element<'_, Message>> = Vec::new();
         let items = self.current_list(id);
+        let expanded = list_expanded(items.len(), self.lists_open.iter().any(|key| key == id));
+        let description = setting["description"].as_str().unwrap_or("");
+        let mut body = widget::column::with_capacity(5)
+            .push(widget::text::heading(label))
+            .spacing(spacing.space_s);
+        if !description.is_empty() {
+            body = body.push(widget::text::caption(description));
+        }
+        if items.len() > COLLAPSED_LIST_LIMIT {
+            body = body.push(
+                widget::button::standard(format!(
+                    "{} {} entries",
+                    if expanded { "Hide" } else { "Show" },
+                    items.len()
+                ))
+                .on_press(Message::ToggleList(id.into())),
+            );
+        }
+        if !expanded {
+            return body.into();
+        }
+        let mut chips: Vec<Element<'_, Message>> = Vec::new();
         for (index, item) in items.into_iter().enumerate() {
             chips.push(
                 widget::row::with_capacity(2)
@@ -1052,10 +1126,7 @@ impl AppModel {
                     .into(),
             );
         }
-        let mut body = widget::column::with_capacity(5)
-            .push(widget::text::heading(label))
-            .push(widget::flex_row(chips).spacing(spacing.space_s))
-            .spacing(spacing.space_s);
+        body = body.push(widget::flex_row(chips).spacing(spacing.space_s));
         if let Some(content) = self.list_inputs.get(id) {
             let name = id.to_owned();
             let editing = self.list_editing.contains_key(id);
@@ -1138,27 +1209,23 @@ impl AppModel {
                 .width(Length::Fill)
                 .into()
         };
-        widget::column::with_capacity(2)
-            .push(widget::settings::item(
-                label,
-                widget::container(input).width(Length::Fixed(280.0)),
-            ))
-            .push(widget::text::caption(format!(
-                "{}{}",
-                description,
-                if setting["present"].as_bool() == Some(false) {
-                    " (not explicitly configured)"
-                } else {
-                    ""
-                }
-            )))
-            .spacing(cosmic::theme::spacing().space_s)
+        let description = if setting["present"].as_bool() == Some(false) {
+            format!("{description} (not explicitly configured)")
+                .trim()
+                .to_owned()
+        } else {
+            description.to_owned()
+        };
+        let mut item = widget::settings::item::builder(label);
+        if !description.is_empty() {
+            item = item.description(description);
+        }
+        item.flex_control(widget::container(input).width(Length::Fixed(240.0)))
             .into()
     }
 
     fn matching_hosts(&self) -> Vec<&String> {
         let query = self.host_search.trim().to_lowercase();
-        let selected: std::collections::HashSet<_> = self.selected_hosts.iter().collect();
         let group_matches: std::collections::HashSet<_> = self
             .host_groups
             .iter()
@@ -1167,10 +1234,7 @@ impl AppModel {
             .collect();
         self.hosts
             .iter()
-            .filter(|host| {
-                (!self.selected_hosts_only || selected.contains(host))
-                    && (host.to_lowercase().contains(&query) || group_matches.contains(host))
-            })
+            .filter(|host| host.to_lowercase().contains(&query) || group_matches.contains(host))
             .collect()
     }
 
@@ -1187,6 +1251,26 @@ impl AppModel {
             return section.into();
         }
         let selected: std::collections::HashSet<_> = self.selected_hosts.iter().collect();
+        section = section.push(widget::text(format!(
+            "{} of {} enabled hosts selected",
+            selected.len(),
+            self.hosts.len()
+        )));
+        section = section.push(
+            widget::button::standard(if self.review_targets {
+                "Hide selected hosts"
+            } else {
+                "Review selected hosts"
+            })
+            .on_press(Message::ReviewTargets),
+        );
+        if self.review_targets {
+            section = section.push(widget::text(if self.selected_hosts.is_empty() {
+                "No hosts selected.".to_owned()
+            } else {
+                self.selected_hosts.join("\n")
+            }));
+        }
         section = section.push(
             widget::checkbox(selected.len() == self.hosts.len())
                 .label("All enabled hosts")
@@ -1206,9 +1290,11 @@ impl AppModel {
                     .into(),
             );
         }
-        section = section
-            .push(widget::text::heading("Inventory groups"))
-            .push(widget::flex_row(groups).spacing(spacing.space_s));
+        if !groups.is_empty() {
+            section = section
+                .push(widget::text::heading("Inventory groups"))
+                .push(widget::flex_row(groups).spacing(spacing.space_s));
+        }
         for warning in &self.host_warnings {
             section = section.push(widget::text::caption(warning));
         }
@@ -1219,27 +1305,26 @@ impl AppModel {
                     .on_input(Message::SearchHosts),
             )
             .push(
-                widget::checkbox(self.selected_hosts_only)
-                    .label("Selected only")
-                    .on_toggle(Message::SelectedHostsOnly),
-            )
-            .push(
-                widget::row::with_capacity(2)
-                    .push(
-                        widget::button::standard("Select matching")
-                            .on_press(Message::SelectMatchingHosts),
-                    )
-                    .push(
-                        widget::button::standard("Clear selection")
-                            .on_press(Message::SelectAllHosts(false)),
-                    )
-                    .spacing(spacing.space_s),
+                widget::flex_row(vec![
+                    widget::button::standard("Select matching")
+                        .on_press(Message::SelectMatchingHosts)
+                        .into(),
+                    widget::button::standard("Clear selection")
+                        .on_press(Message::SelectAllHosts(false))
+                        .into(),
+                ])
+                .spacing(spacing.space_s),
             );
         let matching = self.matching_hosts();
-        let pages = matching.len().div_ceil(96).max(1);
+        const HOSTS_PER_PAGE: usize = 24;
+        let pages = matching.len().div_ceil(HOSTS_PER_PAGE).max(1);
         let page = self.host_page.min(pages - 1);
         let mut cells: Vec<Element<'_, Message>> = Vec::new();
-        for host in matching.iter().skip(page * 96).take(96) {
+        for host in matching
+            .iter()
+            .skip(page * HOSTS_PER_PAGE)
+            .take(HOSTS_PER_PAGE)
+        {
             let name = (*host).clone();
             cells.push(
                 widget::container(
@@ -1251,25 +1336,28 @@ impl AppModel {
                 .into(),
             );
         }
-        section
-            .push(widget::flex_row(cells).spacing(spacing.space_s))
-            .push(
-                widget::row::with_capacity(3)
-                    .push(widget::button::standard("Previous").on_press_maybe(
-                        (page > 0).then_some(Message::HostPage(page.saturating_sub(1))),
-                    ))
-                    .push(widget::text(format!("Page {} of {}", page + 1, pages)))
-                    .push(
-                        widget::button::standard("Next").on_press_maybe(
+        if matching.is_empty() {
+            section = section.push(widget::text("No matching hosts"));
+        } else {
+            section = section.push(widget::flex_row(cells).spacing(spacing.space_s));
+        }
+        if pages > 1 {
+            section =
+                section.push(
+                    widget::row::with_capacity(3)
+                        .push(widget::button::standard("Previous").on_press_maybe(
+                            (page > 0).then_some(Message::HostPage(page.saturating_sub(1))),
+                        ))
+                        .push(widget::text(format!("Page {} of {}", page + 1, pages)))
+                        .push(widget::button::standard("Next").on_press_maybe(
                             (page + 1 < pages).then_some(Message::HostPage(page + 1)),
-                        ),
-                    )
-                    .spacing(spacing.space_s),
-            )
+                        ))
+                        .spacing(spacing.space_s),
+                );
+        }
+        section
             .push(widget::text::caption(format!(
-                "{} of {} enabled hosts selected · {} matching",
-                selected.len(),
-                self.hosts.len(),
+                "{} matching hosts",
                 matching.len()
             )))
             .into()
@@ -1312,6 +1400,7 @@ impl cosmic::Application for AppModel {
             core,
             nav,
             page: Page::Overview,
+            body_scroll: widget::Id::unique(),
             project_path: checkout.clone(),
             entry_paths: entries.clone(),
             active_entries: entries,
@@ -1328,7 +1417,8 @@ impl cosmic::Application for AppModel {
             host_groups: Default::default(),
             host_warnings: Vec::new(),
             host_search: String::new(),
-            selected_hosts_only: false,
+            show_deployment_results: false,
+            review_targets: false,
             host_page: 0,
             hosts_initialized: false,
             catalog: Vec::new(),
@@ -1343,6 +1433,9 @@ impl cosmic::Application for AppModel {
             list_editing: Default::default(),
             settings_search: String::new(),
             settings_open: Vec::new(),
+            lists_open: Vec::new(),
+            advanced_settings_open: false,
+            show_setting_references: false,
             overview: Value::Null,
             project_analysis: Value::Null,
             model_status: String::new(),
@@ -1391,7 +1484,7 @@ impl cosmic::Application for AppModel {
             self.picker_open = false;
             self.search.clear();
             self.confirm_apply = false;
-            return self.reload();
+            return Task::batch([self.reload(), self.scroll_to_top()]);
         }
         Task::none()
     }
@@ -1404,49 +1497,53 @@ impl cosmic::Application for AppModel {
         let busy = self.running || self.loading;
         match self.page {
             Page::Overview => {
-                body = body
-                    .push(widget::text::title2("Overview"))
-                    .push(widget::text("Pyinfra project"))
-                    .push(
-                        widget::text_input("Project directory", &self.project_path)
-                            .on_input(Message::ProjectPathChanged),
-                    )
-                    .push(
-                        widget::text_input("Inventory file (optional)", &self.entry_paths[0])
-                            .on_input(Message::InventoryPathChanged),
-                    )
-                    .push(
-                        widget::text_input("Deployment file (optional)", &self.entry_paths[1])
-                            .on_input(Message::DeploymentPathChanged),
-                    )
-                    .push(
-                        widget::button::suggested("Open project")
-                            .on_press_maybe((!self.running).then_some(Message::OpenCheckout)),
-                    );
-                if let Some(hosts) = self.overview["hosts"].as_array() {
+                if self.ai_setup_step.is_none() {
                     body = body
-                        .push(widget::text::heading("Infrastructure"))
-                        .push(widget::text(format!(
-                            "{} enabled inventory hosts · {} task modules",
-                            hosts.len(),
-                            self.overview["tasks"]
-                        )))
-                        .push(widget::text(format!(
-                            "{} configuration files",
-                            self.overview["config_files"]
-                        )));
+                        .push(widget::text::heading("Project files"))
+                        .push(
+                            widget::text_input("Project directory", &self.project_path)
+                                .on_input(Message::ProjectPathChanged),
+                        )
+                        .push(
+                            widget::text_input("Inventory file (optional)", &self.entry_paths[0])
+                                .on_input(Message::InventoryPathChanged),
+                        )
+                        .push(
+                            widget::text_input("Deployment file (optional)", &self.entry_paths[1])
+                                .on_input(Message::DeploymentPathChanged),
+                        )
+                        .push(
+                            widget::button::suggested("Open project")
+                                .on_press_maybe((!self.running).then_some(Message::OpenCheckout)),
+                        );
+                    if let Some(hosts) = self.overview["hosts"].as_array() {
+                        body = body
+                            .push(widget::text::heading("Infrastructure"))
+                            .push(widget::text(format!(
+                                "{} enabled inventory hosts · {} task modules",
+                                hosts.len(),
+                                self.overview["tasks"]
+                            )))
+                            .push(widget::text(format!(
+                                "{} configuration files",
+                                self.overview["config_files"]
+                            )));
+                    }
+                    body = body
+                        .push(widget::text::heading("Optional local AI analysis"))
+                        .push(widget::text(model_label(&self.model_status)))
+                        .push(
+                            widget::flex_row(vec![
+                                widget::button::standard("AI setup wizard")
+                                    .on_press_maybe((!busy).then_some(Message::AiSetupOpen))
+                                    .into(),
+                                widget::button::standard("Refresh model status")
+                                    .on_press_maybe((!busy).then_some(Message::RefreshModelStatus))
+                                    .into(),
+                            ])
+                            .spacing(spacing.space_s),
+                        );
                 }
-                body = body
-                    .push(widget::text::heading("Optional local AI analysis"))
-                    .push(widget::text(model_label(&self.model_status)))
-                    .push(
-                        widget::button::standard("AI setup wizard")
-                            .on_press_maybe((!busy).then_some(Message::AiSetupOpen)),
-                    )
-                    .push(
-                        widget::button::standard("Refresh model status")
-                            .on_press_maybe((!busy).then_some(Message::RefreshModelStatus)),
-                    );
                 if let Some(step) = self.ai_setup_step {
                     let mut wizard = widget::column::with_capacity(8).spacing(spacing.space_s);
                     wizard = wizard.push(widget::text::heading(format!(
@@ -1472,7 +1569,16 @@ impl cosmic::Application for AppModel {
                         1 => {
                             wizard = wizard.push(widget::text("Choose a local instruction-tuned GGUF model. Start with a small 1–3B Q4 model; obtain it from a trusted publisher."));
                             wizard = wizard.push(widget::text(&self.ai_setup_resources));
-                            wizard = wizard.push(widget::button::standard("Download Qwen2.5 1.5B Instruct Q4_K_M (~1 GB) from Hugging Face").on_press_maybe((!busy && self.ai_setup_download_ready).then_some(Message::AiSetupDownload)));
+                            wizard = wizard.push(widget::text::caption(
+                                "Recommended: Qwen2.5 1.5B Instruct Q4_K_M (~1 GB, Hugging Face).",
+                            ));
+                            wizard = wizard.push(
+                                widget::button::standard("Download recommended model")
+                                    .on_press_maybe(
+                                        (!busy && self.ai_setup_download_ready)
+                                            .then_some(Message::AiSetupDownload),
+                                    ),
+                            );
                             for model in &self.ai_setup_models {
                                 if let Some(path) = model["path"].as_str() {
                                     let size = model["size"].as_u64().unwrap_or(0) as f64
@@ -1482,10 +1588,16 @@ impl cosmic::Application for AppModel {
                                         "{} ({size:.0} MiB)",
                                         model["name"].as_str().unwrap_or(path)
                                     )));
-                                    wizard =
-                                        wizard.push(widget::button::standard(path).on_press_maybe(
+                                    wizard = wizard.push(
+                                        widget::button::standard(if self.ai_setup_model == path {
+                                            "Selected model"
+                                        } else {
+                                            "Use this model"
+                                        })
+                                        .on_press_maybe(
                                             (!busy).then_some(Message::AiSetupModel(path.into())),
-                                        ));
+                                        ),
+                                    );
                                 }
                             }
                             wizard = wizard.push(
@@ -1512,39 +1624,11 @@ impl cosmic::Application for AppModel {
                             );
                         }
                     }
-                    wizard = wizard.push(widget::text(&self.ai_setup_feedback));
-                    wizard = wizard.push(
-                        widget::row::with_capacity(4)
-                            .spacing(spacing.space_s)
-                            .push(widget::button::standard("Back").on_press_maybe(
-                                (!busy && step > 0).then_some(Message::AiSetupBack),
-                            ))
-                            .push(
-                                widget::button::standard("Next").on_press_maybe(
-                                    (!busy
-                                        && ((step == 0 && self.ai_setup_engine)
-                                            || (step == 1
-                                                && !self.ai_setup_model.trim().is_empty())))
-                                    .then_some(Message::AiSetupNext),
-                                ),
-                            )
-                            .push(
-                                widget::button::standard("Disable AI").on_press_maybe(
-                                    (!busy && !self.ai_setup_override)
-                                        .then_some(Message::AiSetupDisable),
-                                ),
-                            )
-                            .push(
-                                widget::button::standard("Close")
-                                    .on_press_maybe((!busy).then_some(Message::AiSetupClose)),
-                            ),
-                    );
                     body = body.push(widget::settings::section().add(wizard));
                 }
             }
             Page::Diagnostics => {
                 body = body
-                    .push(widget::text::title2("Diagnostics"))
                     .push(
                         widget::button::standard("Refresh diagnostics")
                             .on_press_maybe((!busy).then_some(Message::RefreshModelStatus)),
@@ -1553,17 +1637,6 @@ impl cosmic::Application for AppModel {
                         widget::button::standard("Validate configuration")
                             .on_press_maybe((!busy).then_some(Message::ValidateSettings)),
                     );
-                if !self.project_analysis.is_null() {
-                    body = body
-                        .push(widget::text::heading("Static project analysis"))
-                        .push(widget::text(
-                            "Observed syntax and inferred aliases are advisory, not runtime dependencies.",
-                        ))
-                        .push(
-                            widget::scrollable(widget::text(analysis_summary(&self.project_analysis)))
-                                .height(Length::Fixed(240.0)),
-                        );
-                }
                 body = body
                     .push(widget::text::heading("Optional local AI analysis"))
                     .push(widget::text(model_label(&self.model_status)))
@@ -1582,87 +1655,107 @@ impl cosmic::Application for AppModel {
                 if !self.project_advice.is_empty() {
                     body = body.push(widget::text(&self.project_advice));
                 }
-            }
-            Page::Deploy => {
-                body = body
-                    .push(widget::text::title2("Deploy"))
-                    .push(widget::text(
-                        "Choose target hosts and tasks. Preview uses pyinfra --dry; only run trusted projects.",
-                    ))
-                    .push(widget::settings::section().add(self.host_controls()))
-                    .push(widget::settings::section().add(self.task_controls()))
-                    .push(widget::button::standard("Generate missing AI descriptions")
-                        .on_press_maybe((!busy && self.model_status == "ready").then_some(Message::GenerateDescription)));
-                let ready = !busy
-                    && !self.selected_hosts.is_empty()
-                    && (self.all_tasks || !self.selected.is_empty());
-                body = body.push(
-                    widget::row::with_capacity(2)
-                        .push(
-                            widget::button::suggested("Preview changes")
-                                .on_press_maybe(ready.then_some(Message::Preview)),
-                        )
-                        .push(
-                            widget::button::standard("Apply…")
-                                .on_press_maybe(ready.then_some(Message::RequestApply)),
-                        )
-                        .spacing(spacing.space_s),
-                );
-                if self.confirm_apply {
+                if !self.project_analysis.is_null() {
                     body = body
-                        .push(widget::text(format!(
-                            "Apply {} to {} selected hosts?",
-                            if self.all_tasks {
-                                "all configured tasks".into()
-                            } else {
-                                format!("{} selected tasks", self.selected.len())
-                            },
-                            self.selected_hosts.len()
-                        )))
+                        .push(widget::text::heading("Static project analysis"))
+                        .push(widget::text(
+                            "Observed syntax and inferred aliases are advisory, not runtime dependencies.",
+                        ))
                         .push(
-                            widget::scrollable(widget::text(self.selected_hosts.join("\n")))
-                                .height(Length::Fixed(120.0)),
-                        )
-                        .push(
-                            widget::row::with_capacity(2)
-                                .push(
-                                    widget::button::suggested("Confirm apply")
-                                        .on_press_maybe(ready.then_some(Message::ConfirmApply)),
-                                )
-                                .push(
-                                    widget::button::standard("Cancel")
-                                        .on_press(Message::CancelApply),
-                                )
-                                .spacing(spacing.space_s),
+                            widget::scrollable(widget::text(analysis_summary(&self.project_analysis)))
+                                .height(Length::Fixed(240.0)),
                         );
                 }
             }
+            Page::Deploy => {
+                if self.show_deployment_results {
+                    body = body.push(widget::text::heading("Deployment output"));
+                    if self.deployment_output.is_empty() {
+                        body = body.push(widget::text(if self.running {
+                            "Waiting for the local deployment process to finish."
+                        } else {
+                            "No deployment result yet. Configure targets and preview changes."
+                        }));
+                    } else {
+                        if self.last_deployment_analysis["successful"].as_bool() == Some(false) {
+                            body = body.push(
+                                widget::flex_row(vec![
+                                    widget::button::standard("Explain failure with local AI")
+                                        .on_press_maybe(
+                                            (!busy && self.model_status == "ready")
+                                                .then_some(Message::ExplainFailure(false)),
+                                        )
+                                        .into(),
+                                    widget::button::standard("Refresh explanation")
+                                        .on_press_maybe(
+                                            (!busy && self.model_status == "ready")
+                                                .then_some(Message::ExplainFailure(true)),
+                                        )
+                                        .into(),
+                                ])
+                                .spacing(spacing.space_s),
+                            );
+                        }
+                        if !self.deployment_advice.is_empty() {
+                            body = body.push(widget::text(&self.deployment_advice));
+                        }
+                        body = body.push(widget::text::monotext(&self.deployment_output));
+                    }
+                } else if self.confirm_apply {
+                    body = body
+                        .push(widget::text::heading("Review deployment before applying"))
+                        .push(widget::text("Applying changes modifies the selected targets. Cancellation does not roll back changes."))
+                        .push(widget::text::heading("Target hosts"))
+                        .push(widget::text(self.selected_hosts.join("\n")))
+                        .push(widget::text::heading("Tasks"))
+                        .push(widget::text(if self.all_tasks {
+                            "All configured tasks".into()
+                        } else {
+                            self.selected.join("\n")
+                        }));
+                } else {
+                    body = body
+                        .push(widget::settings::section().add(self.host_controls()))
+                        .push(widget::settings::section().add(self.task_controls()));
+                }
+            }
             Page::Settings => {
-                body = body
-                    .push(widget::text::title2("Settings"))
-                    .push(widget::text("Project host and group configuration"))
-                    .push(
-                        widget::text_input("Search settings…", &self.settings_search)
-                            .on_input(Message::SearchSettings),
-                    )
-                    .push(
-                        widget::button::standard("Generate missing AI descriptions")
-                            .on_press_maybe(
-                                (!busy && self.model_status == "ready")
-                                    .then_some(Message::GenerateDescription),
-                            ),
-                    );
                 let searching = !self.settings_search.trim().is_empty();
                 let scopes = matching_settings(&self.settings, &self.settings_search);
                 if scopes.is_empty() {
                     body = body.push(widget::text("No matching settings"));
                 }
                 body = body.push(
-                    widget::button::standard("Collapse all").on_press_maybe(
-                        (!searching && !self.settings_open.is_empty())
-                            .then_some(Message::CollapseSettingsGroups),
-                    ),
+                    widget::button::standard(if self.advanced_settings_open {
+                        "▾ Advanced configuration"
+                    } else {
+                        "▸ Advanced configuration"
+                    })
+                    .on_press(Message::ToggleAdvancedSettings),
                 );
+                if self.advanced_settings_open {
+                    body = body.push(
+                        widget::checkbox(self.show_setting_references)
+                            .label("Show observed and inferred task references")
+                            .on_toggle(|_| Message::ToggleSettingReferences),
+                    );
+                    if let Some(files) = self.config_files.as_object() {
+                        for (key, entry) in files {
+                            if let Some(relative) = entry[1].as_str() {
+                                body = body.push(
+                                    widget::button::standard(format!("Edit {relative}"))
+                                        .on_press_maybe((!busy).then(|| {
+                                            Message::OpenConfig(key.clone(), relative.into())
+                                        })),
+                                );
+                            }
+                        }
+                    }
+                    body = body.push(
+                        widget::button::standard("Validate configuration")
+                            .on_press_maybe((!busy).then_some(Message::ValidateSettings)),
+                    );
+                }
                 for (scope, matches) in scopes {
                     let open = searching || self.settings_open.iter().any(|item| item == scope);
                     let pending = matches
@@ -1680,11 +1773,15 @@ impl cosmic::Application for AppModel {
                         matches.len(),
                         pending
                     );
-                    let mut section = widget::settings::section().add(
-                        widget::button::standard(title).on_press_maybe(
-                            (!searching).then(|| Message::ToggleSettingsGroup(scope.into())),
-                        ),
-                    );
+                    let mut section = if searching {
+                        widget::settings::section().add(widget::text::heading(title))
+                    } else {
+                        widget::settings::section().add(
+                            widget::button::standard(title)
+                                .width(Length::Fill)
+                                .on_press(Message::ToggleSettingsGroup(scope.into())),
+                        )
+                    };
                     if open {
                         for (group, settings) in settings_subgroups(&matches) {
                             let key = settings_subgroup_key(scope, group);
@@ -1708,35 +1805,44 @@ impl cosmic::Application for AppModel {
                                     settings.len(),
                                     pending
                                 );
-                                subsection = subsection.push(
-                                    widget::button::standard(title).on_press_maybe(
-                                        (!searching).then_some(Message::ToggleSettingsGroup(key)),
-                                    ),
-                                );
+                                subsection = if searching {
+                                    subsection.push(widget::text::heading(title))
+                                } else {
+                                    subsection.push(
+                                        widget::button::standard(title)
+                                            .width(Length::Fill)
+                                            .on_press(Message::ToggleSettingsGroup(key)),
+                                    )
+                                };
                             }
                             if expanded {
                                 for setting in settings {
-                                    let path = setting["path"].as_str().unwrap_or("");
-                                    let observed =
-                                        analysis_paths(&self.project_analysis, "references", path);
-                                    let inferred = analysis_paths(
-                                        &self.project_analysis,
-                                        "inferred_references",
-                                        path,
-                                    );
                                     let mut control = widget::column::with_capacity(3)
                                         .push(self.setting_control(setting));
-                                    if !observed.is_empty() {
-                                        control = control.push(widget::text::caption(format!(
-                                            "Observed in: {}",
-                                            observed.join(", ")
-                                        )));
-                                    }
-                                    if !inferred.is_empty() {
-                                        control = control.push(widget::text::caption(format!(
-                                            "Inferred alias reference: {}",
-                                            inferred.join(", ")
-                                        )));
+                                    if self.show_setting_references {
+                                        let path = setting["path"].as_str().unwrap_or("");
+                                        let observed = analysis_paths(
+                                            &self.project_analysis,
+                                            "references",
+                                            path,
+                                        );
+                                        let inferred = analysis_paths(
+                                            &self.project_analysis,
+                                            "inferred_references",
+                                            path,
+                                        );
+                                        if !observed.is_empty() {
+                                            control = control.push(widget::text::caption(format!(
+                                                "Observed in: {}",
+                                                observed.join(", ")
+                                            )));
+                                        }
+                                        if !inferred.is_empty() {
+                                            control = control.push(widget::text::caption(format!(
+                                                "Inferred alias reference: {}",
+                                                inferred.join(", ")
+                                            )));
+                                        }
                                     }
                                     subsection = subsection.push(control);
                                 }
@@ -1746,47 +1852,8 @@ impl cosmic::Application for AppModel {
                     }
                     body = body.push(section);
                 }
-                body = body
-                    .push(
-                        widget::row::with_capacity(2)
-                            .push(
-                                widget::button::suggested(format!(
-                                    "Save changes ({})",
-                                    self.setting_edits.len()
-                                ))
-                                .on_press_maybe(
-                                    (!busy && !self.setting_edits.is_empty())
-                                        .then_some(Message::SaveSettings),
-                                ),
-                            )
-                            .push(
-                                widget::button::standard("Reset").on_press_maybe(
-                                    (!busy && !self.setting_edits.is_empty())
-                                        .then_some(Message::ResetSettings),
-                                ),
-                            )
-                            .spacing(spacing.space_s),
-                    )
-                    .push(widget::text::heading("Advanced configuration"));
-                if let Some(files) = self.config_files.as_object() {
-                    for (key, entry) in files {
-                        if let Some(relative) = entry[1].as_str() {
-                            body = body.push(
-                                widget::button::standard(format!("Edit {relative}"))
-                                    .on_press_maybe((!busy).then(|| {
-                                        Message::OpenConfig(key.clone(), relative.into())
-                                    })),
-                            );
-                        }
-                    }
-                }
-                body = body.push(
-                    widget::button::standard("Validate configuration")
-                        .on_press_maybe((!busy).then_some(Message::ValidateSettings)),
-                );
             }
             Page::Secrets => {
-                body = body.push(widget::text::title2("Encrypted secrets"));
                 let supported = self.vault["supported"].as_bool() == Some(true);
                 let exists = self.vault["encrypted"].as_bool() == Some(true);
                 let safe = self.vault["plaintext"].as_bool() == Some(false);
@@ -1815,23 +1882,6 @@ impl cosmic::Application for AppModel {
                             .push(widget::text::caption(
                                 "Unlocked: all secret values are visible.",
                             ))
-                            .push(
-                                widget::row::with_capacity(2)
-                                    .spacing(spacing.space_s)
-                                    .push(
-                                        widget::button::suggested("Save encrypted vault")
-                                            .on_press_maybe(
-                                                (!busy
-                                                    && session.dirty
-                                                    && !session.password.0.is_empty())
-                                                .then_some(Message::VaultSave),
-                                            ),
-                                    )
-                                    .push(
-                                        widget::button::standard("Lock")
-                                            .on_press_maybe((!busy).then_some(Message::VaultLock)),
-                                    ),
-                            )
                             .push(
                                 widget::TextEditor::new(&self.vault_editor)
                                     .height(Length::Fixed(520.0))
@@ -1865,65 +1915,222 @@ impl cosmic::Application for AppModel {
                     );
             }
         }
-        if self.vault_discard.is_some() {
-            body = body
-                .push(widget::text("Unsaved vault edits will be discarded."))
-                .push(widget::button::standard("Cancel").on_press(Message::VaultCancelDiscard))
-                .push(
-                    widget::button::suggested("Discard and continue")
-                        .on_press(Message::VaultDiscard),
-                );
-        }
+        let mut header = widget::column::with_capacity(8)
+            .spacing(spacing.space_s)
+            .width(Length::Fill);
+        header = header.push(widget::text::title2(match self.page {
+            Page::Overview if self.ai_setup_step.is_some() => "AI setup",
+            Page::Overview => "Overview",
+            Page::Diagnostics => "Diagnostics",
+            Page::Deploy => "Deploy",
+            Page::Settings => "Settings",
+            Page::Secrets => "Encrypted secrets",
+        }));
         if self.running {
-            body = body.push(widget::text(&self.running_label));
+            let mut status: Vec<Element<'_, Message>> =
+                vec![widget::text::caption(&self.running_label).into()];
             if self.cancel_operation.is_some() {
-                body = body.push(
+                status.push(
                     widget::button::standard("Cancel local operation")
-                        .on_press(Message::CancelOperation),
+                        .on_press(Message::CancelOperation)
+                        .into(),
                 );
             }
+            header = header.push(widget::flex_row(status).spacing(spacing.space_s));
         } else if self.loading {
-            body = body.push(widget::text("Loading…"));
+            header = header.push(widget::text::caption("Loading…"));
         }
-        if matches!(self.page, Page::Deploy | Page::Settings) {
-            body = body.push(widget::text::caption(model_label(&self.model_status)));
+        let wizard_feedback = self.page == Page::Overview
+            && self.ai_setup_step.is_some()
+            && !self.ai_setup_feedback.is_empty();
+        let feedback = if wizard_feedback {
+            &self.ai_setup_feedback
+        } else {
+            self.feedback.get(self.page)
+        };
+        if !feedback.is_empty() {
+            header = header.push(
+                widget::settings::section().add(
+                    widget::row::with_capacity(2)
+                        .push(
+                            widget::scrollable(widget::text(feedback))
+                                .height(Length::Fixed(64.0))
+                                .width(Length::Fill),
+                        )
+                        .push(widget::button::text("Dismiss").on_press(Message::DismissFeedback))
+                        .spacing(spacing.space_s),
+                ),
+            );
         }
-        let feedback = self.feedback.get(self.page);
-        if self.page == Page::Deploy {
-            body = body.push(widget::settings::section().title("Deployment output").add(
-                widget::text::monotext(if self.deployment_output.is_empty() {
-                    "No deployment result yet."
-                } else {
-                    &self.deployment_output
-                }),
-            ));
-            if self.last_deployment_analysis["successful"].as_bool() == Some(false) {
-                body = body
-                    .push(
-                        widget::button::standard("Explain last failure with local AI")
+        if self.vault_discard.is_some() {
+            header = header
+                .push(widget::text("Unsaved vault edits will be discarded."))
+                .push(
+                    widget::flex_row(vec![
+                        widget::button::standard("Cancel")
+                            .on_press(Message::VaultCancelDiscard)
+                            .into(),
+                        widget::button::suggested("Discard and continue")
+                            .on_press(Message::VaultDiscard)
+                            .into(),
+                    ])
+                    .spacing(spacing.space_s),
+                );
+        }
+        match self.page {
+            Page::Overview if self.ai_setup_step.is_some() => {
+                let step = self.ai_setup_step.unwrap_or(0);
+                header = header.push(
+                    widget::flex_row(vec![
+                        widget::button::standard("Back")
+                            .on_press_maybe((!busy && step > 0).then_some(Message::AiSetupBack))
+                            .into(),
+                        widget::button::standard("Next")
                             .on_press_maybe(
-                                (!busy && self.model_status == "ready")
-                                    .then_some(Message::ExplainFailure(false)),
-                            ),
+                                (!busy
+                                    && ((step == 0 && self.ai_setup_engine)
+                                        || (step == 1 && !self.ai_setup_model.trim().is_empty())))
+                                .then_some(Message::AiSetupNext),
+                            )
+                            .into(),
+                        widget::button::standard("Disable AI")
+                            .on_press_maybe(
+                                (!busy && !self.ai_setup_override)
+                                    .then_some(Message::AiSetupDisable),
+                            )
+                            .into(),
+                        widget::button::standard("Close")
+                            .on_press_maybe((!busy).then_some(Message::AiSetupClose))
+                            .into(),
+                    ])
+                    .spacing(spacing.space_s),
+                );
+            }
+            Page::Settings => {
+                header = header
+                    .push(
+                        widget::text_input("Search settings…", &self.settings_search)
+                            .on_input(Message::SearchSettings),
                     )
                     .push(
-                        widget::button::standard("Refresh failure explanation").on_press_maybe(
-                            (!busy && self.model_status == "ready")
-                                .then_some(Message::ExplainFailure(true)),
-                        ),
+                        widget::flex_row(vec![
+                            widget::button::suggested(format!(
+                                "Save changes ({})",
+                                self.setting_edits.len()
+                            ))
+                            .on_press_maybe(
+                                (!busy && !self.setting_edits.is_empty())
+                                    .then_some(Message::SaveSettings),
+                            )
+                            .into(),
+                            widget::button::standard("Reset changes")
+                                .on_press_maybe(
+                                    (!busy && !self.setting_edits.is_empty())
+                                        .then_some(Message::ResetSettings),
+                                )
+                                .into(),
+                            widget::button::standard("Collapse all")
+                                .on_press_maybe(
+                                    self.settings_search
+                                        .trim()
+                                        .is_empty()
+                                        .then_some(Message::CollapseSettingsGroups),
+                                )
+                                .into(),
+                            widget::button::standard("Generate missing descriptions")
+                                .on_press_maybe(
+                                    (!busy && self.model_status == "ready")
+                                        .then_some(Message::GenerateDescription),
+                                )
+                                .into(),
+                        ])
+                        .spacing(spacing.space_s),
                     );
             }
-            if !self.deployment_advice.is_empty() {
-                body = body.push(widget::text(&self.deployment_advice));
+            Page::Secrets if self.vault_session.document.is_some() => {
+                let session = &self.vault_session;
+                header = header.push(
+                    widget::flex_row(vec![
+                        widget::button::suggested("Save encrypted vault")
+                            .on_press_maybe(
+                                (!busy && session.dirty && !session.password.0.is_empty())
+                                    .then_some(Message::VaultSave),
+                            )
+                            .into(),
+                        widget::button::standard("Lock")
+                            .on_press_maybe((!busy).then_some(Message::VaultLock))
+                            .into(),
+                    ])
+                    .spacing(spacing.space_s),
+                );
             }
-            if !feedback.is_empty() {
-                body = body.push(widget::text(feedback));
+            Page::Deploy => {
+                let ready =
+                    deployment_ready(busy, &self.selected_hosts, self.all_tasks, &self.selected);
+                header = header.push(widget::text::caption(format!(
+                    "{} hosts · {}",
+                    self.selected_hosts.len(),
+                    if self.all_tasks {
+                        "All configured tasks".into()
+                    } else {
+                        format!("{} tasks selected", self.selected.len())
+                    }
+                )));
+                if self.confirm_apply {
+                    header = header.push(
+                        widget::flex_row(vec![
+                            widget::button::suggested("Confirm apply")
+                                .on_press_maybe(ready.then_some(Message::ConfirmApply))
+                                .into(),
+                            widget::button::standard("Cancel")
+                                .on_press(Message::CancelApply)
+                                .into(),
+                        ])
+                        .spacing(spacing.space_s),
+                    );
+                } else {
+                    header = header.push(
+                        widget::flex_row(vec![
+                            widget::button::standard("Configure")
+                                .on_press_maybe(
+                                    self.show_deployment_results
+                                        .then_some(Message::ShowDeploymentResults(false)),
+                                )
+                                .into(),
+                            widget::button::standard("Results")
+                                .on_press_maybe(
+                                    (!self.show_deployment_results)
+                                        .then_some(Message::ShowDeploymentResults(true)),
+                                )
+                                .into(),
+                            widget::button::suggested("Preview changes")
+                                .on_press_maybe(ready.then_some(Message::Preview))
+                                .into(),
+                            widget::button::standard("Apply…")
+                                .on_press_maybe(ready.then_some(Message::RequestApply))
+                                .into(),
+                            widget::button::standard("Generate missing descriptions")
+                                .on_press_maybe(
+                                    (!busy && self.model_status == "ready")
+                                        .then_some(Message::GenerateDescription),
+                                )
+                                .into(),
+                        ])
+                        .spacing(spacing.space_s),
+                    );
+                }
             }
-        } else if !feedback.is_empty() {
-            body = body.push(widget::text(feedback));
+            _ => {}
         }
-        widget::scrollable(body.padding(spacing.space_m))
+        widget::column::with_capacity(2)
+            .push(header.padding(spacing.space_m))
+            .push(
+                widget::scrollable(body.padding(spacing.space_m))
+                    .id(self.body_scroll.clone())
+                    .height(Length::Fill),
+            )
             .height(Length::Fill)
+            .width(Length::Fill)
             .into()
     }
 
@@ -1939,6 +2146,12 @@ impl cosmic::Application for AppModel {
                     | Message::AiSetupFinished(..)
                     | Message::VaultFinished(..)
                     | Message::VaultTick(..)
+                    | Message::ShowDeploymentResults(..)
+                    | Message::DismissFeedback
+                    | Message::ToggleSettingsGroup(..)
+                    | Message::ToggleList(..)
+                    | Message::CollapseSettingsGroups
+                    | Message::SearchSettings(..)
             )
         {
             return Task::none();
@@ -1979,7 +2192,8 @@ impl cosmic::Application for AppModel {
                         self.host_groups.clear();
                         self.host_warnings.clear();
                         self.host_search.clear();
-                        self.selected_hosts_only = false;
+                        self.show_deployment_results = false;
+                        self.review_targets = false;
                         self.host_page = 0;
                         self.settings.clear();
                         self.config_files = Value::Null;
@@ -1988,6 +2202,9 @@ impl cosmic::Application for AppModel {
                         self.list_editing.clear();
                         self.settings_search.clear();
                         self.settings_open.clear();
+                        self.lists_open.clear();
+                        self.advanced_settings_open = false;
+                        self.show_setting_references = false;
                         self.overview = Value::Null;
                         self.project_analysis = Value::Null;
                         self.model_status.clear();
@@ -2051,10 +2268,13 @@ impl cosmic::Application for AppModel {
                 self.host_search = query;
                 self.host_page = 0;
             }
-            Message::SelectedHostsOnly(checked) => {
-                self.selected_hosts_only = checked;
-                self.host_page = 0;
+            Message::ShowDeploymentResults(show) => {
+                self.show_deployment_results = show;
+                self.confirm_apply = false;
+                self.picker_open = false;
+                return self.scroll_to_top();
             }
+            Message::ReviewTargets => self.review_targets = !self.review_targets,
             Message::HostPage(page) => self.host_page = page,
             Message::SelectMatchingHosts => {
                 if !self.loading {
@@ -2078,18 +2298,24 @@ impl cosmic::Application for AppModel {
             Message::AiSetupOpen => {
                 self.ai_setup_step = Some(0);
                 self.ai_setup_tested = false;
-                return self.ai_setup_action(0, vec!["ai-setup-status".into()]);
+                let operation = self.ai_setup_action(0, vec!["ai-setup-status".into()]);
+                return Task::batch([operation, self.scroll_to_top()]);
             }
-            Message::AiSetupClose => self.ai_setup_step = None,
+            Message::AiSetupClose => {
+                self.ai_setup_step = None;
+                return self.scroll_to_top();
+            }
             Message::AiSetupNext => {
                 if let Some(step) = self.ai_setup_step {
                     self.ai_setup_step = Some((step + 1).min(2));
                 }
+                return self.scroll_to_top();
             }
             Message::AiSetupBack => {
                 if let Some(step) = self.ai_setup_step {
                     self.ai_setup_step = Some(step.saturating_sub(1));
                 }
+                return self.scroll_to_top();
             }
             Message::AiSetupModel(model) => {
                 self.ai_setup_model = model;
@@ -2207,11 +2433,6 @@ impl cosmic::Application for AppModel {
                 if self.loading || self.model_status != "ready" {
                     return Task::none();
                 }
-                if self.page == Page::Settings && !self.setting_edits.is_empty() {
-                    self.feedback
-                        .set(self.page, "Save or reset pending settings first.".into());
-                    return Task::none();
-                }
                 let kind = if self.page == Page::Deploy {
                     "tasks"
                 } else {
@@ -2252,9 +2473,12 @@ impl cosmic::Application for AppModel {
                 self.confirm_apply = false;
             }
             Message::Preview | Message::ConfirmApply => {
-                if self.loading
-                    || (!self.all_tasks && self.selected.is_empty())
-                    || (matches!(message, Message::ConfirmApply) && !self.confirm_apply)
+                if !deployment_ready(
+                    self.loading,
+                    &self.selected_hosts,
+                    self.all_tasks,
+                    &self.selected,
+                ) || (matches!(message, Message::ConfirmApply) && !self.confirm_apply)
                 {
                     return Task::none();
                 }
@@ -2270,11 +2494,19 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::RequestApply => {
-                self.confirm_apply = !self.loading
-                    && !self.selected_hosts.is_empty()
-                    && (self.all_tasks || !self.selected.is_empty())
+                self.show_deployment_results = false;
+                self.confirm_apply = deployment_ready(
+                    self.loading,
+                    &self.selected_hosts,
+                    self.all_tasks,
+                    &self.selected,
+                );
+                return self.scroll_to_top();
             }
-            Message::CancelApply => self.confirm_apply = false,
+            Message::CancelApply => {
+                self.confirm_apply = false;
+                return self.scroll_to_top();
+            }
             Message::SettingChanged(name, value) => {
                 if let Some(setting) = self.settings.iter().find(|item| {
                     item["id"].as_str() == Some(&name) && item["editable"].as_bool() == Some(true)
@@ -2286,11 +2518,35 @@ impl cosmic::Application for AppModel {
                     }
                 }
             }
-            Message::SearchSettings(query) => self.settings_search = query,
+            Message::SearchSettings(query) => {
+                self.settings_search = query;
+                return self.scroll_to_top();
+            }
             Message::ToggleSettingsGroup(group) => {
                 toggle_settings_scope(&mut self.settings_open, group);
             }
-            Message::CollapseSettingsGroups => self.settings_open.clear(),
+            Message::CollapseSettingsGroups => {
+                self.settings_open.clear();
+                self.lists_open.clear();
+                self.advanced_settings_open = false;
+            }
+            Message::ToggleList(id) => toggle_settings_scope(&mut self.lists_open, id),
+            Message::ToggleAdvancedSettings => {
+                self.advanced_settings_open = !self.advanced_settings_open;
+            }
+            Message::ToggleSettingReferences => {
+                self.show_setting_references = !self.show_setting_references;
+            }
+            Message::DismissFeedback => {
+                if self.page == Page::Overview
+                    && self.ai_setup_step.is_some()
+                    && !self.ai_setup_feedback.is_empty()
+                {
+                    self.ai_setup_feedback.clear();
+                } else {
+                    self.feedback.set(self.page, String::new());
+                }
+            }
             Message::ListInput(id, action) => {
                 if let Some(content) = self.list_inputs.get_mut(&id) {
                     content.perform(action);
@@ -2337,6 +2593,8 @@ impl cosmic::Application for AppModel {
             }
             Message::ResetSettings => {
                 self.setting_edits.clear();
+                self.feedback
+                    .set(Page::Settings, "Pending changes reset.".into());
                 self.list_editing.clear();
                 for content in self.list_inputs.values_mut() {
                     *content = Default::default();
@@ -2611,20 +2869,36 @@ impl cosmic::Application for AppModel {
                     .map(|value| advice_result(&value))
                     .unwrap_or_else(|error| format!("Error: {error}"));
                 match page {
-                    Page::Diagnostics => self.project_advice = message,
-                    Page::Deploy => self.deployment_advice = message,
-                    _ => self.feedback.set(page, message),
+                    Page::Diagnostics => self.project_advice = message.clone(),
+                    Page::Deploy => self.deployment_advice = message.clone(),
+                    _ => {}
                 }
+                self.feedback.set(page, message);
             }
             Message::DeploymentFinished(result) => {
                 self.finish_operation();
+                self.show_deployment_results = true;
                 match result {
                     Ok(value) => {
                         self.last_deployment_analysis = value["analysis"].clone();
                         self.deployment_output = deployment_result(&value)
                             .unwrap_or_else(|error| format!("Error: {error}"));
+                        self.feedback.set(
+                            Page::Deploy,
+                            self.deployment_output
+                                .lines()
+                                .next()
+                                .unwrap_or("Deployment result available")
+                                .to_owned(),
+                        );
                     }
-                    Err(error) => self.deployment_output = format!("Error: {error}"),
+                    Err(error) => {
+                        self.feedback.set(Page::Deploy, format!("Error: {error}"));
+                        self.deployment_output = format!("Error: {error}");
+                    }
+                }
+                if self.page == Page::Deploy {
+                    return self.scroll_to_top();
                 }
             }
             Message::Finished(page, result) => {
@@ -2992,6 +3266,25 @@ mod tests {
         let result = repository_root(&path, &Default::default()).expect("valid checkout");
         assert_eq!(result, path.canonicalize().expect("canonical test path"));
         std::fs::remove_dir_all(path).expect("remove test checkout");
+    }
+
+    #[test]
+    fn large_lists_require_explicit_expansion_but_small_lists_stay_accessible() {
+        assert!(list_expanded(0, false));
+        assert!(list_expanded(COLLAPSED_LIST_LIMIT, false));
+        assert!(!list_expanded(COLLAPSED_LIST_LIMIT + 1, false));
+        assert!(list_expanded(1000, true));
+    }
+
+    #[test]
+    fn deployment_requires_explicit_targets_and_never_treats_empty_partial_selection_as_full() {
+        let hosts = vec!["node".into()];
+        let tasks = vec!["tasks/example.py".into()];
+        assert!(!deployment_ready(false, &[], true, &[]));
+        assert!(!deployment_ready(false, &hosts, false, &[]));
+        assert!(!deployment_ready(true, &hosts, true, &tasks));
+        assert!(deployment_ready(false, &hosts, true, &[]));
+        assert!(deployment_ready(false, &hosts, false, &tasks));
     }
 
     #[test]
