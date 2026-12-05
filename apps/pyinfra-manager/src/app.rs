@@ -169,7 +169,7 @@ impl Page {
     fn commands(self) -> &'static [&'static str] {
         match self {
             Self::Overview => &["overview", "model-status"],
-            Self::Diagnostics => &["project-analysis", "model-status"],
+            Self::Diagnostics => &["project-analysis", "model-status", "description-quality"],
             Self::Deploy => &["catalog", "targets", "project-analysis", "model-status"],
             Self::Settings => &[
                 "settings-catalog",
@@ -234,6 +234,9 @@ pub enum Message {
     RemoveTask(String),
     SearchTasks(String),
     GenerateDescription,
+    RegenerateDescription(String),
+    ToggleDescriptionDetails(String),
+    ToggleDescriptionQuality,
     GenerateProjectAdvice(bool),
     ExplainFailure(bool),
     RefreshModelStatus,
@@ -331,6 +334,9 @@ pub struct AppModel {
     show_setting_references: bool,
     overview: Value,
     project_analysis: Value,
+    description_quality: Value,
+    quality_details_open: bool,
+    description_details_open: Vec<String>,
     model_status: String,
     ai_setup_step: Option<u8>,
     ai_setup_model: String,
@@ -354,16 +360,118 @@ pub struct AppModel {
 fn refresh_setting_descriptions(settings: &mut [Value], catalog: &Value) {
     // Update presentation fields without replacing the snapshot used to validate
     // pending edits or changing the user's staged values.
-    let descriptions: std::collections::BTreeMap<&str, &str> = catalog
+    let descriptions: std::collections::BTreeMap<&str, &Value> = catalog
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|row| Some((row["id"].as_str()?, row["description"].as_str()?)))
+        .filter_map(|row| Some((row["id"].as_str()?, row)))
         .collect();
     for setting in settings {
-        if let Some(description) = setting["id"].as_str().and_then(|id| descriptions.get(id)) {
-            setting["description"] = Value::String((*description).to_owned());
+        if let Some(row) = setting["id"].as_str().and_then(|id| descriptions.get(id)) {
+            for field in [
+                "description",
+                "description_status",
+                "description_sources",
+                "description_conflicts",
+                "description_last_failure",
+            ] {
+                setting[field] = row[field].clone();
+            }
         }
+    }
+}
+
+fn description_status_label(status: &str) -> &str {
+    match status {
+        "documented" => "Documented",
+        "cached" | "generated" => "AI suggestion available",
+        "no-evidence" => "No matched task usage",
+        "insufficient-evidence" => "Model could not establish purpose",
+        "not-cached" => "Not yet generated",
+        "disabled" => "AI disabled",
+        "unavailable" => "AI unavailable",
+        "invalid-output" => "Invalid answer",
+        "timeout" => "Inference timed out",
+        "engine-error" => "Inference server error",
+        _ => status,
+    }
+}
+
+fn description_sources<'a>(value: &'a Value, key: &str) -> Vec<&'a str> {
+    value[key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+fn can_regenerate_description(setting: &Value) -> bool {
+    setting["description_status"]
+        .as_str()
+        .is_some_and(|status| status != "documented" && status != "no-evidence")
+        && !description_sources(setting, "description_sources").is_empty()
+}
+
+fn description_quality_summary(report: &Value) -> String {
+    if let Some(error) = report["error"].as_str() {
+        return error.to_owned();
+    }
+    let Some(counts) = report["counts"].as_object() else {
+        return "Description quality report not available.".into();
+    };
+    let mut lines: Vec<String> = counts
+        .iter()
+        .map(|(status, count)| {
+            format!(
+                "{}: {}",
+                description_status_label(status),
+                count.as_u64().unwrap_or(0)
+            )
+        })
+        .collect();
+    for (field, label) in [
+        ("conflicts", "Documentation conflicts"),
+        ("failures", "Failed attempts"),
+    ] {
+        lines.push(format!(
+            "{label}: {}",
+            report[field].as_array().map_or(0, Vec::len)
+        ));
+    }
+    lines.join("\n")
+}
+
+fn description_quality_details(report: &Value) -> String {
+    if report["counts"].as_object().is_none() {
+        return description_quality_summary(report);
+    }
+    let mut lines = Vec::new();
+    for (field, label) in [
+        ("missing", "Missing descriptions"),
+        ("conflicts", "Documentation conflicts"),
+        ("failures", "Failed attempts"),
+    ] {
+        if let Some(entries) = report[field].as_array() {
+            if entries.is_empty() {
+                continue;
+            }
+            lines.push(label.to_owned());
+            for item in entries {
+                let path = item["path"].as_str().unwrap_or("Unknown setting");
+                let detail = item["status"]
+                    .as_str()
+                    .map(description_status_label)
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| description_sources(item, "sources").join(", "));
+                lines.push(format!("  {path}: {detail}"));
+            }
+        }
+    }
+    if lines.is_empty() {
+        "No missing descriptions, detected conflicts or recorded failures.".into()
+    } else {
+        lines.join("\n")
     }
 }
 
@@ -686,7 +794,16 @@ async fn load_page(
 ) -> Result<Vec<Value>, String> {
     let mut values = Vec::new();
     for command in page.commands() {
-        values.push(backend(project.clone(), entries.clone(), vec![(*command).into()]).await?);
+        let result = backend(project.clone(), entries.clone(), vec![(*command).into()]).await;
+        if *command == "description-quality" {
+            // The description backend can be upgraded independently. Keep the
+            // other diagnostics visible and explicitly report an unavailable report.
+            values.push(result.unwrap_or_else(|_| {
+                serde_json::json!({"error": "Description quality report unavailable. Check the installed Manager backend."})
+            }));
+        } else {
+            values.push(result?);
+        }
     }
     Ok(values)
 }
@@ -1438,6 +1555,9 @@ impl cosmic::Application for AppModel {
             show_setting_references: false,
             overview: Value::Null,
             project_analysis: Value::Null,
+            description_quality: Value::Null,
+            quality_details_open: false,
+            description_details_open: Vec::new(),
             model_status: String::new(),
             ai_setup_step: None,
             ai_setup_model: String::new(),
@@ -1655,6 +1775,29 @@ impl cosmic::Application for AppModel {
                 if !self.project_advice.is_empty() {
                     body = body.push(widget::text(&self.project_advice));
                 }
+                body = body.push(
+                    widget::settings::section()
+                        .add(widget::text::heading("Description quality"))
+                        .add(widget::text(description_quality_summary(
+                            &self.description_quality,
+                        )))
+                        .add(
+                            widget::button::standard(if self.quality_details_open {
+                                "Hide missing entries and conflicts"
+                            } else {
+                                "Show missing entries and conflicts"
+                            })
+                            .on_press(Message::ToggleDescriptionQuality),
+                        ),
+                );
+                if self.quality_details_open {
+                    body = body.push(
+                        widget::scrollable(widget::text(description_quality_details(
+                            &self.description_quality,
+                        )))
+                        .height(Length::Fixed(220.0)),
+                    );
+                }
                 if !self.project_analysis.is_null() {
                     body = body
                         .push(widget::text::heading("Static project analysis"))
@@ -1842,6 +1985,74 @@ impl cosmic::Application for AppModel {
                                                 "Inferred alias reference: {}",
                                                 inferred.join(", ")
                                             )));
+                                        }
+                                    }
+                                    if let (Some(id), Some(status)) = (
+                                        setting["id"].as_str(),
+                                        setting["description_status"].as_str(),
+                                    ) {
+                                        if status != "documented"
+                                            && (self.show_setting_references
+                                                || matches!(status, "cached" | "generated"))
+                                        {
+                                            let open = self
+                                                .description_details_open
+                                                .iter()
+                                                .any(|key| key == id);
+                                            control = control.push(
+                                                widget::button::text(if open {
+                                                    "Hide description details"
+                                                } else {
+                                                    "Description details"
+                                                })
+                                                .on_press(Message::ToggleDescriptionDetails(
+                                                    id.into(),
+                                                )),
+                                            );
+                                            if open {
+                                                control = control.push(widget::text::caption(
+                                                    description_status_label(status),
+                                                ));
+                                                for source in description_sources(
+                                                    setting,
+                                                    "description_sources",
+                                                ) {
+                                                    control = control.push(widget::text::caption(
+                                                        format!("Source consulted: {source}"),
+                                                    ));
+                                                }
+                                                for source in description_sources(
+                                                    setting,
+                                                    "description_conflicts",
+                                                ) {
+                                                    control = control.push(widget::text::caption(format!("Conflicting documented default: {source}")));
+                                                }
+                                                if let Some(failure) =
+                                                    setting["description_last_failure"].as_str()
+                                                {
+                                                    control = control.push(widget::text::caption(
+                                                        format!(
+                                                            "Last attempt: {}",
+                                                            description_status_label(failure)
+                                                        ),
+                                                    ));
+                                                }
+                                                if can_regenerate_description(setting) {
+                                                    control = control.push(
+                                                        widget::button::standard(
+                                                            "Regenerate description",
+                                                        )
+                                                        .on_press_maybe(
+                                                            (!busy && self.model_status == "ready")
+                                                                .then(|| {
+                                                                    Message::RegenerateDescription(
+                                                                        id.into(),
+                                                                    )
+                                                                }),
+                                                        ),
+                                                    );
+                                                }
+                                            }
                                         }
                                     }
                                     subsection = subsection.push(control);
@@ -2150,6 +2361,8 @@ impl cosmic::Application for AppModel {
                     | Message::DismissFeedback
                     | Message::ToggleSettingsGroup(..)
                     | Message::ToggleList(..)
+                    | Message::ToggleDescriptionDetails(..)
+                    | Message::ToggleDescriptionQuality
                     | Message::CollapseSettingsGroups
                     | Message::SearchSettings(..)
             )
@@ -2207,6 +2420,9 @@ impl cosmic::Application for AppModel {
                         self.show_setting_references = false;
                         self.overview = Value::Null;
                         self.project_analysis = Value::Null;
+                        self.description_quality = Value::Null;
+                        self.quality_details_open = false;
+                        self.description_details_open.clear();
                         self.model_status.clear();
                         self.project_advice.clear();
                         self.deployment_advice.clear();
@@ -2429,6 +2645,31 @@ impl cosmic::Application for AppModel {
                 }
                 return self.execute_advice(Page::Deploy, args);
             }
+            Message::RegenerateDescription(id) => {
+                if self.page != Page::Settings || self.loading || self.model_status != "ready" {
+                    return Task::none();
+                }
+                if self.settings.iter().any(|setting| {
+                    setting["id"].as_str() == Some(id.as_str())
+                        && can_regenerate_description(setting)
+                }) {
+                    return self.execute(
+                        Page::Settings,
+                        vec![
+                            "generate-description".into(),
+                            "settings".into(),
+                            "--setting".into(),
+                            id,
+                        ],
+                    );
+                }
+            }
+            Message::ToggleDescriptionDetails(id) => {
+                toggle_settings_scope(&mut self.description_details_open, id);
+            }
+            Message::ToggleDescriptionQuality => {
+                self.quality_details_open = !self.quality_details_open;
+            }
             Message::GenerateDescription => {
                 if self.loading || self.model_status != "ready" {
                     return Task::none();
@@ -2528,6 +2769,7 @@ impl cosmic::Application for AppModel {
             Message::CollapseSettingsGroups => {
                 self.settings_open.clear();
                 self.lists_open.clear();
+                self.description_details_open.clear();
                 self.advanced_settings_open = false;
             }
             Message::ToggleList(id) => toggle_settings_scope(&mut self.lists_open, id),
@@ -2787,6 +3029,7 @@ impl cosmic::Application for AppModel {
                         Page::Diagnostics => {
                             self.project_analysis = values[0].clone();
                             self.model_status = values[1]["status"].as_str().unwrap_or("").into();
+                            self.description_quality = values[2].clone();
                         }
                         Page::Deploy => {
                             self.catalog = values[0].as_array().cloned().unwrap_or_default();
@@ -2932,6 +3175,55 @@ impl cosmic::Application for AppModel {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn description_metadata_refresh_preserves_values_and_clears_stale_sources() {
+        let mut settings = vec![serde_json::json!({
+            "id": "node:app.enabled", "value": false,
+            "description": "Old answer", "description_sources": ["old.py"],
+        })];
+        let catalog = serde_json::json!([{
+            "id": "node:app.enabled", "value": true, "description": "New answer",
+            "description_status": "cached", "description_sources": ["tasks/app.py", "docs/app.md"],
+        }]);
+        refresh_setting_descriptions(&mut settings, &catalog);
+        assert_eq!(settings[0]["value"], false);
+        assert_eq!(settings[0]["description"], "New answer");
+        assert!(can_regenerate_description(&settings[0]));
+        refresh_setting_descriptions(
+            &mut settings,
+            &serde_json::json!([{
+                "id": "node:app.enabled", "description": "", "description_status": "no-evidence",
+            }]),
+        );
+        assert!(settings[0]["description_sources"].is_null());
+        assert!(!can_regenerate_description(&settings[0]));
+    }
+
+    #[test]
+    fn description_quality_reports_missing_conflicts_and_failures_without_values() {
+        let report = serde_json::json!({
+            "counts": {"cached": 1, "no-evidence": 1},
+            "missing": [{"path": "app.unknown", "status": "no-evidence", "value": "synthetic-private-89723"}],
+            "conflicts": [{"path": "app.enabled", "sources": ["docs/app.md:2"]}],
+            "failures": [{"path": "app.other", "status": "invalid-output"}],
+        });
+        let summary = description_quality_summary(&report);
+        assert!(summary.contains("AI suggestion available: 1"));
+        assert!(summary.contains("Documentation conflicts: 1"));
+        let details = description_quality_details(&report);
+        assert!(details.contains("app.unknown: No matched task usage"));
+        assert!(details.contains("docs/app.md:2"));
+        assert!(details.contains("app.other: Invalid answer"));
+        assert!(!details.contains("synthetic-private-89723"));
+        assert_eq!(
+            description_quality_details(&serde_json::json!({"error": "Report unavailable."})),
+            "Report unavailable."
+        );
+        assert!(!can_regenerate_description(
+            &serde_json::json!({"description_status":"documented", "description_sources":["x.py"]})
+        ));
+    }
 
     #[test]
     fn settings_are_grouped_by_scope_not_setting_category() {
