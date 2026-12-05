@@ -187,7 +187,7 @@ The root `make check` continues to run the Python repository checks only.
 
 ## Page feedback
 
-Navigation uses the native COSMIC navigation model. Pages automatically load read-only information on entry; the overview loads on startup. Backend feedback appears above the scrolling page content, with a bounded independently scrollable message area and a dismiss action. Active operation status and cancellation stay outside the content scroll area. Deployment output has a dedicated Results view and is shown automatically when preview/apply starts or completes; Configure returns to the preserved target and task selection. While an operation runs, navigation remains available but additional operations and checkout changes are blocked. Changing the checkout clears previous results.
+Navigation uses the native COSMIC navigation model. Pages automatically load read-only information on entry; the overview loads on startup. Backend feedback appears above the scrolling page content, with a bounded independently scrollable message area and a dismiss action. Active operation status and cancellation stay outside the content scroll area. AI setup replaces the overview while open, with navigation and test feedback above its content. Unlocked vault save and lock actions remain visible while editing. Deployment output has a dedicated Results view and is shown automatically when preview/apply starts or completes; Configure returns to the preserved target and task selection. While an operation runs, navigation remains available but additional operations and checkout changes are blocked. Changing the checkout clears previous results.
 
 ## Basic settings editor
 
