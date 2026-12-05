@@ -291,6 +291,30 @@ pub enum Message {
     DeploymentFinished(Result<Value, String>),
 }
 
+fn allowed_during_operation(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Loaded(..)
+            | Message::Finished(..)
+            | Message::AdviceFinished(..)
+            | Message::DeploymentFinished(..)
+            | Message::CancelOperation
+            | Message::AiSetupFinished(..)
+            | Message::VaultFinished(..)
+            | Message::VaultTick(..)
+            | Message::ShowDeploymentResults(..)
+            | Message::DismissFeedback
+            | Message::ToggleSettingsGroup(..)
+            | Message::ToggleList(..)
+            | Message::ToggleAdvancedSettings
+            | Message::ToggleSettingReferences
+            | Message::ToggleDescriptionDetails(..)
+            | Message::ToggleDescriptionQuality
+            | Message::CollapseSettingsGroups
+            | Message::SearchSettings(..)
+    )
+}
+
 pub struct AppModel {
     core: cosmic::Core,
     nav: nav_bar::Model,
@@ -1874,6 +1898,7 @@ impl cosmic::Application for AppModel {
                     } else {
                         "▸ Advanced configuration"
                     })
+                    .width(Length::Fill)
                     .on_press(Message::ToggleAdvancedSettings),
                 );
                 if self.advanced_settings_open {
@@ -2346,27 +2371,7 @@ impl cosmic::Application for AppModel {
     }
 
     fn update(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
-        if self.running
-            && !matches!(
-                &message,
-                Message::Loaded(..)
-                    | Message::Finished(..)
-                    | Message::AdviceFinished(..)
-                    | Message::DeploymentFinished(..)
-                    | Message::CancelOperation
-                    | Message::AiSetupFinished(..)
-                    | Message::VaultFinished(..)
-                    | Message::VaultTick(..)
-                    | Message::ShowDeploymentResults(..)
-                    | Message::DismissFeedback
-                    | Message::ToggleSettingsGroup(..)
-                    | Message::ToggleList(..)
-                    | Message::ToggleDescriptionDetails(..)
-                    | Message::ToggleDescriptionQuality
-                    | Message::CollapseSettingsGroups
-                    | Message::SearchSettings(..)
-            )
-        {
+        if self.running && !allowed_during_operation(&message) {
             return Task::none();
         }
         match message {
@@ -2775,6 +2780,7 @@ impl cosmic::Application for AppModel {
             Message::ToggleList(id) => toggle_settings_scope(&mut self.lists_open, id),
             Message::ToggleAdvancedSettings => {
                 self.advanced_settings_open = !self.advanced_settings_open;
+                return self.scroll_to_top();
             }
             Message::ToggleSettingReferences => {
                 self.show_setting_references = !self.show_setting_references;
@@ -3223,6 +3229,19 @@ mod tests {
         assert!(!can_regenerate_description(
             &serde_json::json!({"description_status":"documented", "description_sources":["x.py"]})
         ));
+    }
+
+    #[test]
+    fn advanced_settings_controls_remain_available_during_operations() {
+        assert!(allowed_during_operation(&Message::ToggleAdvancedSettings));
+        assert!(allowed_during_operation(&Message::ToggleSettingReferences));
+        assert!(allowed_during_operation(&Message::CollapseSettingsGroups));
+        assert!(!allowed_during_operation(&Message::ValidateSettings));
+        assert!(!allowed_during_operation(&Message::SaveSettings));
+        assert!(!allowed_during_operation(&Message::OpenConfig(
+            "group_data/node.py".into(),
+            "group_data/node.py".into(),
+        )));
     }
 
     #[test]
