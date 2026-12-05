@@ -42,7 +42,9 @@ def optional_example_comments(path, tree):
             line = lines[number - 1]
             if len(line) - len(line.lstrip()) not in indentation:
                 continue
-            match = re.fullmatch(r"\s*#\s*(['\"].*?:.*?)\s+#\s*(\S.*)", line)
+            # Extra indentation after the comment marker belongs to a disabled
+            # nested block, not to this active dictionary.
+            match = re.fullmatch(r"\s*# ?(['\"].*?:.*?)\s+#\s*(\S.*)", line)
             if not match:
                 continue
             try:
