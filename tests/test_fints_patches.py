@@ -24,3 +24,12 @@ def test_statement_guard_requires_both_known_anchors():
     patches = HELPER["PATCHES"]["/app/GetImportData.php"]
     source = HELPER["GUARD_OLD"]
     assert HELPER["patch_source"](source, patches) == (source, "unsupported")
+
+
+def test_upgrade_existing_pending_diagnostic():
+    patches = next(value for key, value in HELPER["PATCHES"].items()
+                   if key.endswith("/GetStatementOfAccount.php"))
+    source = "\n".join(old for old, _new in patches)
+    previous = source.replace(HELPER["MT_OLD"], HELPER["MT_NEW"])
+    expected = "\n".join(new for _old, new in patches)
+    assert HELPER["patch_source"](previous, patches) == (expected, "needed")

@@ -88,11 +88,91 @@ CAMT_NEW = r"""        $pending = $responseHicaz[0]->nichtGebuchteUmsaetze;
         // It seems that paginated responses, always contain a whole XML Document
         foreach ($responseHicaz[0]->getGebuchteUmsaetze() as $xml_string) {"""
 
+PENDING_PROPERTY_OLD = r"""    private $rawMT940 = '';"""
+
+PENDING_PROPERTY_NEW = r"""    private $rawMT940 = '';
+    private $pyinfraPendingMT940 = '';
+    private $pyinfraPendingSeen = false;"""
+
+PENDING_END_OLD = r"""        if (!$this->hasMorePages()) {
+            $this->parseMt940();
+        }"""
+
+PENDING_END_NEW = r"""        if (!$this->hasMorePages()) {
+            $this->parseMt940();
+            // The pending stream is separate from the booked statement.
+            $this->pyinfraReportPending();
+        }"""
+
+PENDING_METHOD_OLD = r"""    private function parseMt940()
+    {"""
+
+PENDING_METHOD_NEW = r"""    private function pyinfraReportPending(): void
+    {
+        if (!$this->pyinfraPendingSeen) {
+            error_log('[pyinfra-fints] Pending reference coverage: unavailable');
+            return;
+        }
+        try {
+            $raw = $this->pyinfraPendingMT940;
+            if ($raw === '') {
+                error_log('[pyinfra-fints] Pending reference coverage: empty');
+                return;
+            }
+            if (str_contains(strtolower($this->bankName), 'sparda')) {
+                $parser = new SpardaMT940();
+            } elseif (str_contains(strtolower($this->bankName), 'postbank')) {
+                $parser = new PostbankMT940();
+            } else {
+                $parser = new MT940();
+            }
+            if (!mb_detect_encoding($raw, 'UTF-8', true)) {
+                $raw = mb_convert_encoding($raw, 'UTF-8', 'ISO-8859-1');
+            }
+            $parsed = $parser->parse($raw);
+            $count = 0;
+            $refs = [];
+            $balance = false;
+            foreach ($parsed as $statement) {
+                $balance = $balance || isset($statement['end_balance']['amount']);
+                foreach ($statement['transactions'] ?? [] as $transaction) {
+                    ++$count;
+                    $ref = trim($transaction['description']['description']['EREF'] ?? '');
+                    if ($ref !== '' && !in_array(strtoupper($ref), ['NOTPROVIDED', 'NONREF'], true)) {
+                        $refs[] = $ref;
+                    }
+                }
+            }
+            error_log(sprintf(
+                '[pyinfra-fints] Pending reference coverage: transactions=%d references=%d unique=%d closing_balance=%s',
+                $count, count($refs), count(array_unique($refs)), $balance ? 'present' : 'absent'
+            ));
+        } catch (\Throwable $error) {
+            // Diagnostics must not interrupt the booked import or leak raw financial data.
+            error_log('[pyinfra-fints] Pending reference coverage: parse failed');
+        }
+    }
+
+    private function parseMt940()
+    {"""
+
+MT_EXTENDED = r"""            $this->rawMT940 .= $hikaz->getGebuchteUmsaetze()->getData();
+            $pending = $hikaz->getNichtGebuchteUmsaetze();
+            error_log('[pyinfra-fints] MT940 pending payload: ' .
+                ($pending === null ? 'absent' : (strlen($pending->getData()) > 0 ? 'present' : 'empty')));
+            if ($pending !== null) {
+                $this->pyinfraPendingSeen = true;
+                $this->pyinfraPendingMT940 .= $pending->getData();
+            }
+            if ($this->includeUnbooked and $hikaz->getNichtGebuchteUmsaetze() !== null) {"""
+
 PATCHES = {
     TARGET: ((OLD, NEW),),
     "/app/public/html/macros.twig": ((MACRO_OLD, MACRO_NEW),),
     "/app/GetImportData.php": ((GUARD_OLD, GUARD_NEW), (DONE_OLD, DONE_NEW)),
-    "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": ((MT_OLD, MT_NEW),),
+    "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": ((MT_OLD, MT_EXTENDED),
+        (PENDING_PROPERTY_OLD, PENDING_PROPERTY_NEW), (PENDING_END_OLD, PENDING_END_NEW),
+        (PENDING_METHOD_OLD, PENDING_METHOD_NEW)),
     "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccountXML.php": ((CAMT_OLD, CAMT_NEW),),
 }
 
@@ -107,6 +187,9 @@ def replacement(source):
 def patch_source(source, patches):
     """Apply a file's patch group atomically or report incompatible source."""
     result = source
+    # Upgrade the earlier diagnostic block as well as an unmodified image.
+    if (MT_OLD, MT_EXTENDED) in patches and result.count(MT_NEW) == 1:
+        result = result.replace(MT_NEW, MT_OLD, 1)
     for old, new in patches:
         # Some replacements include the original anchor.
         if result.count(new) == 1 and result.replace(new, "", 1).count(old) == 0:
