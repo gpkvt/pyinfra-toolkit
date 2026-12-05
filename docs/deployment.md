@@ -115,7 +115,7 @@ For the full top-level host-data index, optional task gates, COSMIC subfeatures,
 - `tasks/ufw.py` sets default incoming traffic to deny and outgoing traffic to allow, applies supported application/port rules, then enables UFW. Supported keys are `chromecast-dlna`, `kdeconnect`, `localsend` and `ssh`; each accepts `Allow` or `Deny`, while unknown keys/values are ignored. Explicitly allow the actual remote-management port before deployment: the checked-in local example sets `ssh` to `Deny`, which can cut off remote access.
 - `tasks/ssh_keys.py` does not overwrite existing private keys, but can manage authorized keys.
 - `tasks/wireguard.py` installs WireGuard and writes interface configuration; it does not start or enable the service.
-- `tasks/vpn.py` enables and starts `wg-quick@<interface>` when no globally scoped IPv4 address belongs to `local_network_cidr`. It only examines IPv4 addresses.
+- `tasks/vpn.py` disables boot enablement and starts `wg-quick@<interface>` during deployment when no globally scoped IPv4 address belongs to `local_network_cidr`. It only examines IPv4 addresses.
 - Docker tasks prepare Compose projects with `docker compose up --no-start` so Sablier can start services on demand. A changed Compose file triggers an image pull and service reconciliation; user-level systemd operations run as the configured account (or via `runuser` when deployment runs as root). Sablier's default dynamic strategy serves a themed loading page while a service starts; blocking mode is available for clients that cannot use the dynamic page. See [Task reference](tasks.md#docker-services).
 
 ## Recommended operating loop

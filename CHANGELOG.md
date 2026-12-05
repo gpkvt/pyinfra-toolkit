@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Disable boot activation of the managed home VPN while retaining deployment-time network detection.
+
 - Keep Advanced configuration and its task-reference toggle responsive during background Manager operations.
 
 - Repair owned legacy Manager backup directory permissions before external editing; retain symlink and ownership protection and identify the failing directory.
