@@ -31,6 +31,7 @@ from manager_support import (
     ai_setup_status, ai_setup_test, download_model, save_ai_preferences,
     model_status, project_advice, project_dependencies, readonly_settings, safe_data_directory,
     secret_references, single_assignment_value, settings_source, setting_warning,
+    has_source_comments, safe_json_literal, simple_mapping, valid_dynamic_mapping,
 )
 
 ROOT = Path(os.environ["PYINFRA_MANAGER_PROJECT"]).resolve() if "PYINFRA_MANAGER_PROJECT" in os.environ else Path.cwd().resolve()
@@ -276,10 +277,99 @@ def setting_value(spec, value):
         or (kind == "text" and literal_kind(value) == "text")
         or (kind == "choice" and value in spec["choices"])
         or (kind == "list" and literal_kind(value) == "list")
+        or (kind == "mapping" and simple_mapping(value)
+            and valid_dynamic_mapping(spec.get("path", ""), value))
+        or (kind == "json" and type(value) is type(spec["default"])
+            and isinstance(value, (dict, list)) and safe_json_literal(value))
     )
     if not valid:
         raise ManagerError(f"Invalid value for {spec['label']}")
     return value
+
+
+def unique_json_object(pairs):
+    """Reject duplicate JSON object keys rather than silently dropping data."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def requested_setting_value(spec, value):
+    """Accept the editor's raw JSON so duplicate keys are detected before saving."""
+    if spec["kind"] in {"mapping", "json"} and isinstance(value, str):
+        try:
+            value = json.loads(value, object_pairs_hook=unique_json_object)
+        except (ValueError, RecursionError) as error:
+            raise ManagerError(f"Invalid JSON for {spec['label']}") from error
+    return setting_value(spec, value)
+
+
+def same_setting_value(spec, left, right):
+    """Distinguish JSON booleans, integers and floats, including nested values."""
+    if spec["kind"] in {"mapping", "json"}:
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+    return left == right
+
+
+def mapping_entry(node, key):
+    """Find a validated mapping entry and its source without interpreting Python."""
+    for key_node, value_node in zip(node.keys, node.values):
+        if key_node.value == key:
+            return key_node, value_node
+    raise ManagerError("Mapping entry changed; reload settings")
+
+
+def remove_mapping_entry(source, node, key_node, value_node):
+    """Remove only one key/value and its following comma, leaving other comments."""
+    encoded = source.encode("utf-8")
+    lines = encoded.splitlines(keepends=True)
+    start = sum(map(len, lines[:key_node.lineno - 1])) + key_node.col_offset
+    end = sum(map(len, lines[:value_node.end_lineno - 1])) + value_node.end_col_offset
+    limit = sum(map(len, lines[:node.end_lineno - 1])) + node.end_col_offset
+    if has_source_comments("{" + encoded[start:end].decode("utf-8") + "}"):
+        raise ManagerError("Mapping entry contains comments; use the external editor")
+    comma = re.match(rb"[ \t\r\n]*,", encoded[end:limit])
+    if comma:
+        comma_position = end + comma.end() - 1
+        encoded = encoded[:comma_position] + encoded[comma_position + 1:]
+    elif key_node is not node.keys[-1]:
+        raise ManagerError("Cannot remove mapping entry without changing comments")
+    return (encoded[:start] + encoded[end:]).decode("utf-8")
+
+
+def replace_mapping(source, spec, old, value):
+    """Edit dictionary entries individually, preserving unchanged source and comments."""
+    for key in old:
+        node = setting_node(ast.parse(source), spec["path"])
+        key_node, value_node = mapping_entry(node, key)
+        if key not in value:
+            source = remove_mapping_entry(source, node, key_node, value_node)
+        elif not same_setting_value(spec, old[key], value[key]):
+            if has_source_comments(ast.get_source_segment(source, value_node)):
+                raise ManagerError("Mapping value contains comments; use the external editor")
+            source = replace_node(source, value_node, repr(value[key]))
+    additions = [f"{key!r}: {item!r}" for key, item in value.items() if key not in old]
+    if additions:
+        node = setting_node(ast.parse(source), spec["path"])
+        if node.keys:
+            first = node.keys[0]
+            line = source.split("\n")[first.lineno - 1]
+            prefix = line.encode("utf-8")[:first.col_offset].decode("utf-8")
+            separator = ",\n" + prefix if not prefix.strip() else ", "
+            source = insert_at(source, first.lineno, first.col_offset,
+                               separator.join(additions) + separator)
+        else:
+            closing = source.split("\n")[node.end_lineno - 1]
+            prefix = closing.encode("utf-8")[:node.end_col_offset - 1].decode("utf-8")
+            if not prefix.strip():
+                insertion = "    " + (",\n" + prefix + "    ").join(additions) + ",\n" + prefix
+            else:
+                insertion = ", ".join(additions)
+            source = insert_at(source, node.end_lineno, node.end_col_offset - 1, insertion)
+    return source
 
 
 def supported_locales(path=Path("/usr/share/i18n/SUPPORTED")):
@@ -360,14 +450,14 @@ def replace_setting(source, spec, value):
             old = setting_value(spec, ast.literal_eval(node))
         except (ValueError, TypeError) as error:
             raise ManagerError("Computed setting; use the external editor") from error
-        if old == value:
+        if same_setting_value(spec, old, value):
             return source
-        if isinstance(node, ast.List) and node.elts and any(
-            "#" in line for line in ast.get_source_segment(source, node).splitlines()
-        ):
+        if isinstance(node, ast.Dict) and spec["kind"] in {"mapping", "json"}:
+            return replace_mapping(source, spec, old, value)
+        if isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node)):
             raise ManagerError("Commented list; use the external editor to preserve comments")
         return replace_node(source, node, repr(value))
-    if value == spec["default"]:
+    if same_setting_value(spec, value, spec["default"]):
         return source
     parts = path.split(".")
     pending = value
@@ -423,9 +513,9 @@ def save_settings(changes):
             sources[scope] = originals[scope] = read_config(scope)
         node = setting_node(ast.parse(originals[scope]), spec["path"])
         actual = spec["default"] if node is None else setting_value(spec, ast.literal_eval(node))
-        if actual != change["expected"] or (node is not None) != change["present"]:
+        if not same_setting_value(spec, actual, change["expected"]) or (node is not None) != change["present"]:
             raise ManagerError("Configuration changed externally; reload settings")
-        value = setting_value(spec, change["value"])
+        value = requested_setting_value(spec, change["value"])
         choices = system_choices(spec, catalogs, actual)
         if choices is not None and value != actual and value not in choices:
             raise ManagerError(f"Choose a supported {spec['label']} from the local catalog")
