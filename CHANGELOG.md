@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Add opt-in account-scoped FinTS available-balance adjustment with ownership validation and post-write verification.
+
 - Add an optional read-only FinTS balance inquiry and compare bank-reported balances with the Firefly account after import.
 
 - Report FinTS per-transaction import failures and confirmed creates, narrow unreferenced pending conflict checks, and clarify completion counts.
