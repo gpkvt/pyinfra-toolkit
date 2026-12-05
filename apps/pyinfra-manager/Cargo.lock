@@ -3971,6 +3971,7 @@ name = "pyinfra-manager"
 version = "0.1.0"
 dependencies = [
  "libcosmic",
+ "serde",
  "serde_json",
  "tokio",
 ]

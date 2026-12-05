@@ -2,6 +2,8 @@
 import ast
 import fcntl
 import hashlib
+import io
+import ipaddress
 import json
 import math
 import os
@@ -9,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import tokenize
 import urllib.request
 
 from manager_ai import (
@@ -522,6 +525,90 @@ def literal_kind(value):
     return None
 
 
+# Dynamic mappings retain their complete keys rather than treating dots as paths.
+DYNAMIC_MAPPINGS = {"hostnames", "sysctl", "mullvad_browser_prefs"}
+
+
+def safe_json_literal(value):
+    """Accept only finite, JSON-round-trippable literals without detected secrets."""
+    if value is None:
+        return True
+    if type(value) is int:
+        return -(2**63) <= value < 2**64
+    if isinstance(value, dict):
+        return all(isinstance(key, str) and key and key.strip() == key
+                   and literal_kind(key) == "text" and not sensitive_setting(key)
+                   and safe_json_literal(item) for key, item in value.items())
+    if isinstance(value, list):
+        return all(safe_json_literal(item) for item in value)
+    return literal_kind(value) in {"boolean", "integer", "number", "text"}
+
+
+def simple_mapping(value):
+    """A mapping whose entries fit a key and JSON scalar or flat list tag."""
+    return isinstance(value, dict) and safe_json_literal(value) and all(
+        re.fullmatch(r"[a-zA-Z0-9_@.:/+%-]+", key)
+        and not isinstance(item, dict)
+        and (not isinstance(item, list) or all(not isinstance(part, (dict, list)) for part in item))
+        for key, item in value.items()
+    )
+
+
+def valid_dynamic_mapping(path, value):
+    """Respect the known host and sysctl task value contracts."""
+    if not isinstance(value, dict):
+        return False
+    if path == "hostnames":
+        try:
+            for key in value:
+                ipaddress.ip_address(key)
+        except ValueError:
+            return False
+        return all(isinstance(names, list)
+                   and all(isinstance(name, str) and name.strip() for name in names)
+                   for names in value.values())
+    if path == "sysctl":
+        return all(re.fullmatch(r"[a-zA-Z0-9_.-]+", key)
+                   and (items := item if isinstance(item, list) else [item])
+                   and all(type(part) in (str, int) and str(part) for part in items)
+                   for key, item in value.items())
+    return True
+
+
+def unique_literal_keys(node):
+    """Reject duplicate or non-string dictionary keys at every nested level."""
+    for child in ast.walk(node):
+        if isinstance(child, ast.Dict):
+            if not all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in child.keys):
+                return False
+            keys = [key.value for key in child.keys]
+            if len(keys) != len(set(keys)):
+                return False
+    return True
+
+
+def has_source_comments(source):
+    """Distinguish actual Python comments from hash characters in strings."""
+    return any(token.type == tokenize.COMMENT
+               for token in tokenize.generate_tokens(io.StringIO(source).readline))
+
+
+def structured_kind(path, node, value):
+    """Choose tags for dynamic flat mappings and JSON for other safe collections."""
+    if not isinstance(value, (dict, list)) or not unique_literal_keys(node) or not safe_json_literal(value):
+        return None
+    if isinstance(value, dict):
+        if path in DYNAMIC_MAPPINGS:
+            return "mapping" if simple_mapping(value) and valid_dynamic_mapping(path, value) else None
+        if not value:
+            return "json"
+        if any(not re.fullmatch(r"[a-zA-Z0-9_@-]+", key) for key in value):
+            return "mapping" if simple_mapping(value) else "json"
+    elif literal_kind(value) is None:
+        return "json"
+    return None
+
+
 def secret_reference(node, aliases):
     """Recognize literal secret access without evaluating tasks."""
     if isinstance(node, ast.Name):
@@ -820,9 +907,16 @@ def discover_literal_settings(source, scope, tree=None):
     def visit(path, node):
         if sensitive_setting(path):
             return
-        if isinstance(node, ast.Dict):
-            if not all(isinstance(key, ast.Constant) and isinstance(key.value, str)
-                       and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys):
+        try:
+            value = ast.literal_eval(node)
+        except (ValueError, TypeError):
+            value = None
+        kind = structured_kind(path, node, value)
+        if isinstance(node, ast.Dict) and kind is None:
+            if path in DYNAMIC_MAPPINGS or not all(
+                isinstance(key, ast.Constant) and isinstance(key.value, str)
+                and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys
+            ):
                 return
             keys = [key.value for key in node.keys]
             if len(keys) != len(set(keys)):
@@ -830,14 +924,10 @@ def discover_literal_settings(source, scope, tree=None):
             for key, child in zip(keys, node.values):
                 visit(f"{path}.{key}", child)
             return
-        try:
-            value = ast.literal_eval(node)
-        except (ValueError, TypeError):
-            return
-        kind = literal_kind(value)
+        kind = kind or literal_kind(value)
         if kind is None:
             return
-        if isinstance(node, ast.List) and "#" in ast.get_source_segment(source, node):
+        if isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node)):
             return
         # AST columns count UTF-8 bytes, not Unicode characters. Python's
         # line numbers count physical newlines, not Unicode line separators.
@@ -968,8 +1058,10 @@ def readonly_settings(tree, scope, editable_paths):
         if sensitive_setting(path) or path in editable_paths:
             return
         if isinstance(node, ast.Dict):
-            if all(isinstance(key, ast.Constant) and isinstance(key.value, str)
-                   and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys):
+            if path not in DYNAMIC_MAPPINGS and all(
+                isinstance(key, ast.Constant) and isinstance(key.value, str)
+                and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys
+            ):
                 keys = [key.value for key in node.keys]
                 if keys and len(keys) == len(set(keys)):
                     for key, child in zip(keys, node.values):

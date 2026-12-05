@@ -262,7 +262,7 @@ def test_shadowed_helper_names_are_not_followed(project):
 def test_readonly_mapping_can_have_a_grounded_description_without_becoming_editable(monkeypatch, project):
     """A read-only editor warning is not a description of the setting's purpose."""
     target = project / "group_data/node.py"
-    source = "apt_sources = {}\nunused = {}\n"
+    source = "apt_sources = build_sources()\nunused = build_sources()\n"
     target.write_text(source, encoding="utf-8")
     repository = Path(__file__).resolve().parents[1]
     shutil.copyfile(repository / "tasks/apt.py", project / "operations.py")

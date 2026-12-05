@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Edit dynamic configuration mappings as key/value tags, use multiline JSON for safe structured collections, and let text inputs fill the settings width.
+
 - Keep Advanced configuration and its task-reference toggle responsive during background Manager operations.
 
 - Repair owned legacy Manager backup directory permissions before external editing; retain symlink and ownership protection and identify the failing directory.
