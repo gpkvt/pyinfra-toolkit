@@ -8,6 +8,12 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Rework Manager layout with persistent operation feedback and action controls, dedicated deployment results/review, inline task selection, and collapsed large settings lists.
 
+- Generate related missing settings in small schema-constrained groups, validate evidence references and type consistency, cache answers independently, and provide individual regeneration and cache-only quality diagnostics.
+
+- Enrich task-grounded Manager suggestions with bounded Markdown retrieval, task purpose, recognized semantic operation facts and source provenance.
+
+- Trace AI setting evidence through mapping-entry loops and local helper calls, including APT repository configuration fields.
+
 - Ground Manager setting suggestions in statically observed deployment task usage and setting types; skip unreferenced keys, preserve privacy and recover documentation from optional commented example entries.
 
 - Replace interactive llama.cpp CLI parsing with a private authenticated Unix-socket JSON server, reuse loaded models in a cancellable desktop worker, unload idle models, and generate all missing eligible descriptions per action (including keyword and hyphenated setting keys).

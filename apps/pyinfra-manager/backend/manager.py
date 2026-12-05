@@ -23,7 +23,9 @@ import time
 from zoneinfo import available_timezones
 
 from manager_ai import ai_worker
+from manager_description import populate_descriptions, quality_report
 from manager_grounding import optional_example_comments, setting_context, setting_evidence
+from manager_knowledge import DocumentationIndex
 from manager_support import (
     assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, literal_kind, local_description,
     ai_setup_status, ai_setup_test, download_model, save_ai_preferences,
@@ -788,67 +790,29 @@ def project_analysis():
     return analysis
 
 
-def description_catalog(kind, cache_only=True, report_status=False):
-    """Generate every eligible missing description, retaining successful cache entries."""
+def description_catalog(kind, cache_only=True, report_status=False, target=None):
+    """Generate eligible missing descriptions or explicitly regenerate one setting."""
     if kind == "tasks":
         rows = discover_tasks()
     elif kind == "settings":
         rows = setting_catalog()
     else:
         raise ManagerError("Unknown description catalog")
+    if target is not None and (kind != "settings" or not any(
+            row.get("id") == target and (not row["description"] or row.get("readonly_reason")) for row in rows)):
+        raise ManagerError("Unknown or documented setting; only AI suggestions can be regenerated")
     evidence = {}
-    if kind == "settings" and (wanted := {row["path"] for row in rows if not row["description"]}):
+    if kind == "settings" and (wanted := {row["path"] for row in rows if not row["description"] or row.get("readonly_reason")}):
         try:
             evidence = setting_evidence(ROOT, project_analysis()["includes"], wanted)
         except ManagerError:
             pass  # Standalone data without a discoverable deployment stays editable.
-    counts = {"generated": 0, "cached": 0, "failed": 0, "skipped": 0}
-    first_error = {}
-    stopped = False
-    for row in rows:
-        if row["description"]:
-            continue
-        if kind == "tasks":
-            try:
-                source = (ROOT / row["path"]).read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                counts["skipped"] += 1
-                continue
-            subject = "task"
-        else:
-            if not evidence.get(row["path"]):
-                counts["skipped"] += 1
-                continue
-            source = setting_context(row, evidence[row["path"]])
-            subject = "configuration setting"
-        try:
-            result = local_description(source, subject=subject, cache_only=True)
-            if result["status"] == "not-cached" and not cache_only and not stopped:
-                result = local_description(source, subject=subject)
-        except (SyntaxError, RecursionError):
-            counts["skipped"] += 1
-            continue
-        if result["description"]:
-            row["description"] = "AI suggestion: " + result["description"]
-            counts["generated" if result["status"] == "generated" else "cached"] += 1
-        elif result["status"] == "insufficient-evidence":
-            counts["skipped"] += 1
-        elif not cache_only:
-            counts["failed"] += 1
-            # A single bad answer must not block other settings. Stop only for
-            # controller/model failures; report the stopping reason in preference
-            # to an earlier invalid answer, and still check existing cache entries.
-            fatal = result["status"] not in ("invalid-output", "not-cached")
-            if not first_error or (fatal and not stopped):
-                first_error = {key: result[key] for key in ("status", "detail") if key in result}
-            stopped = stopped or fatal
-    if not report_status:
-        return rows
-    status = ("partial" if counts["generated"] and counts["failed"] else
-              first_error.get("status", "generated" if counts["generated"] else
-                              "insufficient-evidence" if counts["skipped"] else "complete"))
-    return {"description_catalog": True, **counts, "status": status,
-            **({"detail": first_error["detail"]} if "detail" in first_error else {})}
+    documentation = DocumentationIndex(ROOT) if any(evidence.values()) else None
+    contexts = {index: setting_context(row, evidence[row["path"]], documentation)
+                for index, row in enumerate(rows)
+                if evidence.get(row["path"]) and (not row["description"] or row.get("readonly_reason"))}
+    return populate_descriptions(rows, kind, ROOT, contexts, local_description, cache_only, report_status,
+                                 target, group_enabled=not cache_only and model_status()["status"] == "ready")
 
 
 def main(argv=None) -> int:
@@ -860,6 +824,8 @@ def main(argv=None) -> int:
     enrich.add_argument("--generate", action="store_true")
     generate = sub.add_parser("generate-description")
     generate.add_argument("kind", choices=("tasks", "settings"))
+    generate.add_argument("--setting")
+    sub.add_parser("description-quality")
     describe = sub.add_parser("describe-task")
     describe.add_argument("path")
     sub.add_parser("overview")
@@ -907,7 +873,9 @@ def main(argv=None) -> int:
         elif args.action == "description-catalog":
             result = description_catalog(args.kind, cache_only=not args.generate)
         elif args.action == "generate-description":
-            result = description_catalog(args.kind, cache_only=False, report_status=True)
+            result = description_catalog(args.kind, cache_only=False, report_status=True, target=args.setting)
+        elif args.action == "description-quality":
+            result = quality_report(description_catalog("settings"))
         elif args.action == "describe-task":
             result = describe_task(args.path)
         elif args.action == "project-analysis":
@@ -988,7 +956,6 @@ def worker_request(request):
     if status:
         return {"error": json.loads(errors.getvalue())["error"]}
     return {"value": json.loads(output.getvalue())}
-
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--ai-worker":
