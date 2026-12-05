@@ -530,9 +530,12 @@ def test_wireguard_skips_service_when_host_is_on_local_network(pyinfra_task_harn
         call for call in pyinfra_task_harness.calls
         if call[0] == "server" and call[1] == "service"
     ]
-    assert len(service_calls) == 1
-    assert service_calls[0][2]["service"] == "wg-quick@home"
-    assert service_calls[0][2]["_if"]() is False
+    assert len(service_calls) == 2
+    active_calls = [call[2] for call in service_calls if call[2]["_if"]()]
+    assert len(active_calls) == 1
+    assert active_calls[0]["service"] == "wg-quick@home"
+    assert active_calls[0]["enabled"] is False
+    assert active_calls[0]["running"] is None
 
 
 def test_wireguard_ignores_loopback_and_link_local_addresses(pyinfra_task_harness):
@@ -548,9 +551,10 @@ def test_wireguard_ignores_loopback_and_link_local_addresses(pyinfra_task_harnes
     })
     service_call = next(
         call for call in pyinfra_task_harness.calls
-        if call[0] == "server" and call[1] == "service"
+        if call[0] == "server" and call[1] == "service" and call[2]["_if"]()
     )
-    assert service_call[2]["_if"]() is True
+    assert service_call[2]["running"] is True
+    assert service_call[2]["enabled"] is False
 
 
 def test_caddyfile_does_not_set_a_global_response_write_timeout():

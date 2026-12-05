@@ -65,7 +65,7 @@ These task modules are included on every full deployment.
 | `tasks/flatpak.py` | Flatpak executable detected during initialization | Installs configured Flatpak application IDs exclusively in the user's Flatpak installation, explicitly preferring the user-scoped Flathub remote when an app is available from multiple remotes; uses a sole alternative user remote when necessary, skips already-installed user apps, and updates/cleans up only user-scoped applications and runtimes. Install/update operations retry up to three times and allow subsequent deployment tasks to proceed after failures; failed downloads remain reported and are retried on a future run. |
 | `tasks/ssh_config.py` | `ssh_config` | Renders the user's SSH client configuration with a hardened global baseline followed by configured host entries. |
 | `tasks/wireguard.py` | `wireguard_config` and `secrets.wireguard` | Installs WireGuard and writes `/etc/wireguard/<interface>.conf`; does not start the service. |
-| `tasks/vpn.py` | `local_network_cidr` and `wireguard_interface` | Enables/starts `wg-quick@<interface>` when the host is outside the configured IPv4 network; the core APT task ensures `wireguard-tools` is installed. |
+| `tasks/vpn.py` | `local_network_cidr` and `wireguard_interface` | Starts `wg-quick@<interface>` during deployment when the host is outside the configured IPv4 network; the core APT task ensures `wireguard-tools` is installed. |
 | `tasks/caddy.py` | `docker` and `caddy_config` | Builds and deploys the Docker-based Caddy image with the Sablier plugin and Dehydrated/Hetzner DNS-01 certificate renewal. |
 | `tasks/syncthing.py` | `syncthing` | Installs Syncthing, enables `syncthing@<username>`, and configures its GUI listen address (loopback by default). Device and folder sharing is configured separately in Syncthing. |
 | `tasks/zsh.py` | `zsh` | Configures Zsh using `zsh`, `playerctl` and `zplug` installed by the core APT task, deploys a LiMusic-specific MPRIS helper, and displays the current track in HyFetch only while LiMusic is playing. The helper forces a UTF-8 locale for `playerctl` metadata so non-ASCII track names also work when Neowofetch runs with `LC_ALL=C`. |
@@ -160,7 +160,7 @@ The SSH client task writes a global `Host *` baseline before the configured `ssh
 
 ### WireGuard and VPN activation
 
-The WireGuard task installs the package and renders one file per configured interface. The VPN task is separate: it uses pyinfra's `hardware.Ipv4Addrs` fact, excludes loopback, link-local and unspecified addresses to match globally scoped IPv4 detection, compares the remaining addresses with `local_network_cidr`, and enables/runs the configured `wg-quick@...` service when outside that network. IPv6 is not considered by the network-detection check.
+The WireGuard task installs the package and renders one file per configured interface. The VPN task is separate: it uses pyinfra's `hardware.Ipv4Addrs` fact, excludes loopback, link-local and unspecified addresses to match globally scoped IPv4 detection, compares the remaining addresses with `local_network_cidr`, and starts the configured `wg-quick@...` service when outside that network. It disables boot enablement on every deployment and leaves the running state unchanged at home. IPv6 is not considered by the network-detection check.
 
 ### Docker services
 
