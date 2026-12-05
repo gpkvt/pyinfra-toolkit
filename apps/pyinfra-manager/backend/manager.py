@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tokenize
 from zoneinfo import available_timezones
 
 from manager_ai import ai_worker
@@ -343,6 +344,8 @@ def remove_mapping_entry(source, node, key_node, value_node):
 def replace_mapping(source, spec, old, value):
     """Edit dictionary entries individually, preserving unchanged source and comments."""
     for key in old:
+        if key in value and same_setting_value(spec, old[key], value[key]):
+            continue
         node = setting_node(ast.parse(source), spec["path"])
         key_node, value_node = mapping_entry(node, key)
         if key not in value:
@@ -354,20 +357,34 @@ def replace_mapping(source, spec, old, value):
     additions = [f"{key!r}: {item!r}" for key, item in value.items() if key not in old]
     if additions:
         node = setting_node(ast.parse(source), spec["path"])
+        # Add a trailing comma to the last existing value before its inline comment.
+        # Append at the closing brace so comments preceding existing entries stay there.
         if node.keys:
-            first = node.keys[0]
-            line = source.split("\n")[first.lineno - 1]
-            prefix = line.encode("utf-8")[:first.col_offset].decode("utf-8")
-            separator = ",\n" + prefix if not prefix.strip() else ", "
-            source = insert_at(source, first.lineno, first.col_offset,
-                               separator.join(additions) + separator)
+            last = node.values[-1]
+            encoded = source.encode("utf-8")
+            lines = encoded.splitlines(keepends=True)
+            end = sum(map(len, lines[:last.end_lineno - 1])) + last.end_col_offset
+            limit = sum(map(len, lines[:node.end_lineno - 1])) + node.end_col_offset
+            tail = encoded[end:limit].decode("utf-8")
+            tokens = [token for token in tokenize.generate_tokens(io.StringIO("{" + tail).readline)
+                      if token.type == tokenize.OP]
+            if not any(token.string == "," for token in tokens):
+                source = insert_at(source, last.end_lineno, last.end_col_offset, ",")
+                node = setting_node(ast.parse(source), spec["path"])
+        closing = source.split("\n")[node.end_lineno - 1]
+        prefix = closing.encode("utf-8")[:node.end_col_offset - 1].decode("utf-8")
+        if not prefix.strip():
+            indent = prefix + "    "
+            if node.keys:
+                last_key = node.keys[-1]
+                line = source.split("\n")[last_key.lineno - 1]
+                candidate = line.encode("utf-8")[:last_key.col_offset].decode("utf-8")
+                if not candidate.strip():
+                    indent = candidate
+            insertion = indent + (",\n" + indent).join(additions) + ",\n"
+            source = insert_at(source, node.end_lineno, 0, insertion)
         else:
-            closing = source.split("\n")[node.end_lineno - 1]
-            prefix = closing.encode("utf-8")[:node.end_col_offset - 1].decode("utf-8")
-            if not prefix.strip():
-                insertion = "    " + (",\n" + prefix + "    ").join(additions) + ",\n" + prefix
-            else:
-                insertion = ", ".join(additions)
+            insertion = (" " if node.keys else "") + ", ".join(additions)
             source = insert_at(source, node.end_lineno, node.end_col_offset - 1, insertion)
     return source
 

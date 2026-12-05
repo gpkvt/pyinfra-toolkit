@@ -3,6 +3,7 @@ import ast
 import fcntl
 import hashlib
 import io
+import ipaddress
 import json
 import math
 import os
@@ -532,6 +533,8 @@ def safe_json_literal(value):
     """Accept only finite, JSON-round-trippable literals without detected secrets."""
     if value is None:
         return True
+    if type(value) is int:
+        return -(2**63) <= value < 2**64
     if isinstance(value, dict):
         return all(isinstance(key, str) and key and key.strip() == key
                    and literal_kind(key) == "text" and not sensitive_setting(key)
@@ -556,6 +559,11 @@ def valid_dynamic_mapping(path, value):
     if not isinstance(value, dict):
         return False
     if path == "hostnames":
+        try:
+            for key in value:
+                ipaddress.ip_address(key)
+        except ValueError:
+            return False
         return all(isinstance(names, list)
                    and all(isinstance(name, str) and name.strip() for name in names)
                    for names in value.values())
