@@ -64,3 +64,39 @@ def test_long_fences_do_not_expose_embedded_code(tmp_path):
         "\x60\x60\x60\x60\napp.enabled: actual documentation\n", encoding="utf-8")
     index = DocumentationIndex(tmp_path)
     assert [item["text"] for item in index.passages] == ["app.enabled: actual documentation"]
+
+
+def test_imported_helpers_supply_actual_usage_and_provenance(tmp_path):
+    helpers = tmp_path / "helpers"
+    helpers.mkdir()
+    (helpers / "service.py").write_text(
+        "from helpers.operations import apply_port\n"
+        "def configure(entry):\n"
+        "    if entry.get('enabled', True):\n"
+        "        apply_port(entry)\n", encoding="utf-8")
+    (helpers / "operations.py").write_text(
+        "def apply_port(entry):\n"
+        "    configure_port(entry['port'])\n"
+        "def unrelated(entry):\n"
+        "    configure_private(entry['other'])\n", encoding="utf-8")
+    (tmp_path / "deploy.py").write_text(
+        "from helpers.service import configure as deploy_service\n"
+        "for entry in host.data.get('services', {}).values():\n"
+        "    deploy_service(entry)\n", encoding="utf-8")
+    keys = {"services.one.enabled", "services.one.port", "services.one.other"}
+    uses = setting_evidence(tmp_path, ["deploy.py"], keys)
+    assert any(item["source"] == "helpers/service.py" and "if " in item["use"]
+               for item in uses["services.one.enabled"])
+    assert any(item["source"] == "helpers/operations.py" and "configure_port" in item["use"]
+               for item in uses["services.one.port"])
+    assert not uses["services.one.other"]
+
+
+def test_rebound_imports_are_not_used_as_evidence(tmp_path):
+    (tmp_path / "helper.py").write_text(
+        "def configure(entry):\n    configure_port(entry['port'])\n", encoding="utf-8")
+    (tmp_path / "deploy.py").write_text(
+        "from helper import configure\n"
+        "configure = other_function\n"
+        "configure(host.data.get('service', {}))\n", encoding="utf-8")
+    assert not setting_evidence(tmp_path, ["deploy.py"], {"service.port"})["service.port"]

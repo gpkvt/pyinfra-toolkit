@@ -225,10 +225,50 @@ def match_path(pattern, concrete):
     )
 
 
+class HelperIndex:
+    """Resolve explicit project-local imports without importing any Python module."""
+
+    def __init__(self, root):
+        self.root = root
+        self.trees = {}
+        self.remaining = 64
+
+    def resolve(self, module):
+        """Read at most 64 distinct local modules; skip private data and symlinks."""
+        if module in self.trees:
+            return self.trees[module]
+        if self.remaining <= 0 or not re.fullmatch(r"[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*", module):
+            return None
+        self.remaining -= 1
+        self.trees[module] = None
+        parts = module.split(".")
+        if any(part in {"group_data", "host_data", "inventory", "secrets"} or sensitive_setting(part)
+               for part in parts):
+            return None
+        base = self.root.joinpath(*parts)
+        for path in (base.with_suffix(".py"), base / "__init__.py"):
+            try:
+                if path.resolve() != path or not path.is_relative_to(self.root) or not path.is_file():
+                    continue
+                if path.stat().st_size > 1024 * 1024:
+                    continue
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, SyntaxError, RuntimeError, RecursionError):
+                continue
+            result = (path.relative_to(self.root).as_posix(), tree)
+            self.trees[module] = result
+            return result
+        return None
+
+
 class EvidenceScanner:
     """Bounded static traversal; never imports or executes project source."""
 
-    def __init__(self, tree, wanted):
+    def __init__(self, tree, wanted, source="", helpers=None):
+        self.source = source
+        self.helpers = helpers
+        self.imports = {}
+        self.purpose = task_docstring(tree)
         self.wanted = {}
         for key in wanted:
             if not sensitive_setting(key):
@@ -237,6 +277,11 @@ class EvidenceScanner:
         self.evidence = {key: [] for key in wanted}
         self.functions = {}
         for statement in tree.body:
+            if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module:
+                for alias in statement.names:
+                    if alias.name != "*":
+                        name = alias.asname or alias.name
+                        self.imports[name] = (statement.module, alias.name) if name not in self.imports else None
             if isinstance(statement, ast.FunctionDef) and not statement.decorator_list:
                 if statement.name not in self.functions:
                     self.functions[statement.name] = statement
@@ -248,10 +293,15 @@ class EvidenceScanner:
                 names = {node.arg for node in ast.walk(statement.args) if isinstance(node, ast.arg)}
                 for child in statement.body:
                     names.update(changed_names(child))
+            elif isinstance(statement, ast.ImportFrom) and statement.level == 0:
+                names = set()
             else:
                 names = changed_names(statement)
             for name in names:
                 self.functions.pop(name, None)
+                self.imports.pop(name, None)
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                self.imports.pop(statement.name, None)
         self.calls_left = 256
 
     def record(self, expression, statement, aliases):
@@ -260,7 +310,8 @@ class EvidenceScanner:
             matches = [key for key, parts in self.wanted.get((pattern[0], len(pattern)), ())
                        if match_path(pattern, parts)]
             if matches:
-                use = (".".join(pattern), snippet(statement), semantic_facts(statement, aliases, pattern))
+                use = (".".join(pattern), snippet(statement), semantic_facts(statement, aliases, pattern),
+                       self.source, self.purpose)
                 for key in matches:
                     self.evidence[key].append(use)
 
@@ -274,16 +325,44 @@ class EvidenceScanner:
             if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
                 continue
             name = call.func.id
+            if name in stack or name in aliases:
+                continue
             function = self.functions.get(name)
-            if function is None or name in stack or name in aliases:
-                continue
-            bindings = helper_aliases(function, call, aliases)
-            if not bindings:
-                continue
-            self.calls_left -= 1
-            self.scan(function.body, bindings, (*stack, name))
+            if function is not None:
+                bindings = helper_aliases(function, call, aliases)
+                if bindings:
+                    self.calls_left -= 1
+                    self.scan(function.body, bindings, (*stack, name))
+            elif name in self.imports and self.helpers is not None:
+                self.follow_import(name, call, aliases, stack)
             if self.calls_left <= 0:
                 break
+
+    def follow_import(self, name, call, aliases, stack):
+        """Follow one explicit imported function using its own lexical module."""
+        imported = self.imports[name]
+        if imported is None:
+            return
+        module, function_name = imported
+        resolved = self.helpers.resolve(module)
+        if resolved is None:
+            return
+        source, tree = resolved
+        if source == self.source or source in stack:
+            return
+        child = EvidenceScanner(tree, self.evidence, source, self.helpers)
+        function = child.functions.get(function_name)
+        if function is None:
+            return
+        bindings = helper_aliases(function, call, aliases)
+        if not bindings:
+            return
+        self.calls_left -= 1
+        child.calls_left = self.calls_left
+        child.scan(function.body, bindings, (*stack, self.source))
+        self.calls_left = child.calls_left
+        for key, uses in child.evidence.items():
+            self.evidence[key].extend(uses)
 
     def scan(self, statements, aliases, stack=(), singleton_lists=None):
         """Track straight-line bindings, explicit loops and isolated branches."""
@@ -342,6 +421,7 @@ def setting_evidence(root, sources, wanted):
     result = {key: [] for key in wanted}
     if not wanted:
         return result
+    helpers = HelperIndex(root)
     for relative in sorted(set(sources)):
         path = root / relative
         try:
@@ -354,20 +434,19 @@ def setting_evidence(root, sources, wanted):
             if any(part in {"group_data", "host_data"} for part in Path(relative).parts):
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
-            scanner = EvidenceScanner(tree, wanted)
+            scanner = EvidenceScanner(tree, wanted, relative, helpers)
             scanner.scan(tree.body, {})
             found = scanner.evidence
         except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
             continue
-        purpose = task_docstring(tree)
         for key, uses in found.items():
             # Guarded operations are more useful than isolated reads when
             # the evidence budget is exhausted.
             ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
-            for reference, use, facts in ordered:
+            for reference, use, facts, source, purpose in ordered:
                 if len(result[key]) >= MAX_EVIDENCE:
                     break
-                item = {"task": path.stem, "source": relative, "reference": reference, "use": use}
+                item = {"task": path.stem, "source": source, "reference": reference, "use": use}
                 if facts:
                     item["facts"] = list(facts)
                 if purpose:
