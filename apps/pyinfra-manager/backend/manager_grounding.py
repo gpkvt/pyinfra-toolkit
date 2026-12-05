@@ -103,6 +103,12 @@ def snippet(node):
             if isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr)):
                 parts.append(snippet(statement))
         return " ".join(parts)[:MAX_SNIPPET]
+    if isinstance(node, (ast.For, ast.AsyncFor)):
+        parts = [f"for {snippet(node.target)} in {snippet(node.iter)}:"]
+        for statement in node.body[:2]:
+            if isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr, ast.If)):
+                parts.append(snippet(statement))
+        return " ".join(parts)[:MAX_SNIPPET]
     return " ".join(ast.unparse(Redact().visit(copy.deepcopy(node))).split())[:MAX_SNIPPET]
 
 
@@ -231,19 +237,27 @@ class EvidenceScanner:
                     self.functions[statement.name] = statement
                 else:
                     self.functions[statement.name] = None
-        # Ambiguous module-level rebindings cannot be followed.
+        # Conservatively exclude helpers whose names are rebound in any scope.
         for statement in tree.body:
-            if not isinstance(statement, ast.FunctionDef):
-                for name in changed_names(statement):
-                    self.functions.pop(name, None)
+            if isinstance(statement, ast.FunctionDef):
+                names = {node.arg for node in ast.walk(statement.args) if isinstance(node, ast.arg)}
+                for child in statement.body:
+                    names.update(changed_names(child))
+            else:
+                names = changed_names(statement)
+            for name in names:
+                self.functions.pop(name, None)
         self.calls_left = 256
 
     def record(self, expression, statement, aliases):
         """Associate exact or single-entry-pattern reads with sanitized operations."""
         for pattern in sorted(references(expression, aliases)):
-            for key, parts in self.wanted.get((pattern[0], len(pattern)), ()):
-                if match_path(pattern, parts):
-                    self.evidence[key].append((".".join(pattern), snippet(statement)))
+            matches = [key for key, parts in self.wanted.get((pattern[0], len(pattern)), ())
+                       if match_path(pattern, parts)]
+            if matches:
+                use = (".".join(pattern), snippet(statement))
+                for key in matches:
+                    self.evidence[key].append(use)
 
     def follow_calls(self, expression, aliases, stack):
         """Follow literal local helper calls with bounded, call-site-specific aliases."""
@@ -276,16 +290,19 @@ class EvidenceScanner:
                 self.scan(statement.body, dict(aliases), stack, singleton_lists)
                 self.scan(statement.orelse, dict(aliases), stack, singleton_lists)
             elif isinstance(statement, (ast.For, ast.AsyncFor)):
-                self.record(statement.iter, statement.iter, aliases)
+                self.record(statement.iter, statement, aliases)
                 self.follow_calls(statement.iter, aliases, stack)
-                self.scan(statement.body, loop_aliases(statement, aliases), stack, singleton_lists)
+                targets = changed_names(statement.target)
+                local_lists = {name: path for name, path in singleton_lists.items() if name not in targets}
+                local = loop_aliases(statement, aliases)
+                self.scan(statement.body, local, stack, local_lists)
                 if isinstance(statement.iter, ast.Name) and isinstance(statement.target, ast.Name):
                     fallback = singleton_lists.get(statement.iter.id)
                     if fallback is not None and self.calls_left > 0 and statement.target.id != "host":
                         self.calls_left -= 1
-                        alternative = dict(aliases)
+                        alternative = dict(local)
                         alternative[statement.target.id] = fallback
-                        self.scan(statement.body, alternative, stack, singleton_lists)
+                        self.scan(statement.body, alternative, stack, local_lists)
                 self.scan(statement.orelse, {}, stack)
             elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 self.scan(statement.body, {}, stack)
@@ -307,6 +324,8 @@ class EvidenceScanner:
                 if previous is not None:
                     aliases = {key: value for key, value in aliases.items()
                                if value[:len(previous)] != previous}
+                    singleton_lists = {key: value for key, value in singleton_lists.items()
+                                       if value[:len(previous)] != previous}
             if binding and binding[1] is not None and binding[0] != "host":
                 aliases[binding[0]] = binding[1]
                 if fallback is not None:

@@ -930,6 +930,7 @@ def readonly_settings(tree, scope, editable_paths):
             "label": path.replace("_", " "), "group": scope + " / " + path.split(".")[0],
             "kind": "readonly", "default": None, "choices": [], "value": None,
             "present": True, "editable": False, "description": reason,
+            "readonly_reason": reason,
         })
 
     def visit(path, node):

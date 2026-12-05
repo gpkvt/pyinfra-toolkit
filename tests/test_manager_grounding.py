@@ -241,3 +241,41 @@ def test_singleton_mapping_fallback_is_traced_without_treating_mapping_keys_as_v
     assert any("configure_service" in item["use"] for item in uses["app.entry.port"])
     assert not uses["app.other.any.port"]
     assert not uses["app.entry.unrelated"]
+
+
+def test_shadowed_helper_names_are_not_followed(project):
+    """Do not resolve calls through potentially rebound local helper names."""
+    (project / "operations.py").write_text(
+        "def configure(entry):\n"
+        "    configure_service(entry['port'])\n"
+        "def run():\n"
+        "    configure = unrelated_callback\n"
+        "    for entry in host.data.get('services', {}).values():\n"
+        "        configure(entry)\n"
+        "run()\n",
+        encoding="utf-8")
+    assert not setting_evidence(project, ["operations.py"], {"services.one.port"})["services.one.port"]
+
+
+def test_readonly_mapping_can_have_a_grounded_description_without_becoming_editable(monkeypatch, project):
+    """A read-only editor warning is not a description of the setting's purpose."""
+    target = project / "group_data/node.py"
+    source = "apt_sources = {}\nunused = {}\n"
+    target.write_text(source, encoding="utf-8")
+    repository = Path(__file__).resolve().parents[1]
+    shutil.copyfile(repository / "tasks/apt.py", project / "operations.py")
+
+    def describe(context, subject, cache_only=True):
+        assert subject == "configuration setting"
+        assert cache_only and context["path"] == "apt_sources"
+        assert any("apt_sources" in item["use"] for item in context["uses"])
+        return {"status": "cached", "description": "Configure third-party APT repositories."}
+
+    monkeypatch.setattr(manager, "local_description", describe)
+    rows = {row["path"]: row for row in manager.description_catalog("settings")}
+    row = rows["apt_sources"]
+    assert row["description"].startswith("AI suggestion: Configure third-party APT repositories.")
+    assert row["readonly_reason"] in row["description"]
+    assert not row["editable"] and row["value"] is None
+    assert rows["unused"]["description"] == rows["unused"]["readonly_reason"]
+    assert target.read_text(encoding="utf-8") == source
