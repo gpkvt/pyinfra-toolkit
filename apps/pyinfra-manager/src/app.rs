@@ -292,6 +292,7 @@ pub struct AppModel {
     core: cosmic::Core,
     nav: nav_bar::Model,
     page: Page,
+    body_scroll: widget::Id,
     project_path: String,
     entry_paths: [String; 2],
     active_entries: [String; 2],
@@ -771,6 +772,16 @@ async fn open_settings(
 }
 
 impl AppModel {
+    fn scroll_to_top(&self) -> Task<cosmic::Action<Message>> {
+        cosmic::iced::widget::scrollable::snap_to(
+            self.body_scroll.clone(),
+            cosmic::iced::widget::scrollable::RelativeOffset {
+                x: None,
+                y: Some(0.0),
+            },
+        )
+    }
+
     fn reload(&mut self) -> Task<cosmic::Action<Message>> {
         self.generation += 1;
         let generation = self.generation;
@@ -902,7 +913,7 @@ impl AppModel {
         self.deployment_output.clear();
         self.deployment_advice.clear();
         self.last_deployment_analysis = Value::Null;
-        Task::perform(
+        let operation = Task::perform(
             backend_with_cancel(
                 self.checkout.clone(),
                 self.active_entries.clone(),
@@ -911,7 +922,8 @@ impl AppModel {
             ),
             Message::DeploymentFinished,
         )
-        .map(cosmic::Action::App)
+        .map(cosmic::Action::App);
+        Task::batch([operation, self.scroll_to_top()])
     }
 
     fn task_controls(&self) -> Element<'_, Message> {
@@ -1197,17 +1209,16 @@ impl AppModel {
                 .width(Length::Fill)
                 .into()
         };
-        let mut control = widget::column::with_capacity(3)
-            .push(widget::text(label))
-            .spacing(cosmic::theme::spacing().space_s);
+        let description = if setting["present"].as_bool() == Some(false) {
+            format!("{description} (not explicitly configured)").trim().to_owned()
+        } else {
+            description.to_owned()
+        };
+        let mut item = widget::settings::item::builder(label);
         if !description.is_empty() {
-            control = control.push(widget::text::caption(description));
+            item = item.description(description);
         }
-        if setting["present"].as_bool() == Some(false) {
-            control = control.push(widget::text::caption("Not explicitly configured"));
-        }
-        control
-            .push(widget::container(input).width(Length::Fill))
+        item.flex_control(widget::container(input).width(Length::Fixed(240.0)))
             .into()
     }
 
@@ -1387,6 +1398,7 @@ impl cosmic::Application for AppModel {
             core,
             nav,
             page: Page::Overview,
+            body_scroll: widget::Id::unique(),
             project_path: checkout.clone(),
             entry_paths: entries.clone(),
             active_entries: entries,
@@ -1470,7 +1482,7 @@ impl cosmic::Application for AppModel {
             self.picker_open = false;
             self.search.clear();
             self.confirm_apply = false;
-            return self.reload();
+            return Task::batch([self.reload(), self.scroll_to_top()]);
         }
         Task::none()
     }
@@ -2110,7 +2122,11 @@ impl cosmic::Application for AppModel {
         }
         widget::column::with_capacity(2)
             .push(header.padding(spacing.space_m))
-            .push(widget::scrollable(body.padding(spacing.space_m)).height(Length::Fill))
+            .push(
+                widget::scrollable(body.padding(spacing.space_m))
+                    .id(self.body_scroll.clone())
+                    .height(Length::Fill),
+            )
             .height(Length::Fill)
             .width(Length::Fill)
             .into()
@@ -2254,6 +2270,7 @@ impl cosmic::Application for AppModel {
                 self.show_deployment_results = show;
                 self.confirm_apply = false;
                 self.picker_open = false;
+                return self.scroll_to_top();
             }
             Message::ReviewTargets => self.review_targets = !self.review_targets,
             Message::HostPage(page) => self.host_page = page,
@@ -2279,18 +2296,24 @@ impl cosmic::Application for AppModel {
             Message::AiSetupOpen => {
                 self.ai_setup_step = Some(0);
                 self.ai_setup_tested = false;
-                return self.ai_setup_action(0, vec!["ai-setup-status".into()]);
+                let operation = self.ai_setup_action(0, vec!["ai-setup-status".into()]);
+                return Task::batch([operation, self.scroll_to_top()]);
             }
-            Message::AiSetupClose => self.ai_setup_step = None,
+            Message::AiSetupClose => {
+                self.ai_setup_step = None;
+                return self.scroll_to_top();
+            }
             Message::AiSetupNext => {
                 if let Some(step) = self.ai_setup_step {
                     self.ai_setup_step = Some((step + 1).min(2));
                 }
+                return self.scroll_to_top();
             }
             Message::AiSetupBack => {
                 if let Some(step) = self.ai_setup_step {
                     self.ai_setup_step = Some(step.saturating_sub(1));
                 }
+                return self.scroll_to_top();
             }
             Message::AiSetupModel(model) => {
                 self.ai_setup_model = model;
@@ -2476,8 +2499,12 @@ impl cosmic::Application for AppModel {
                     self.all_tasks,
                     &self.selected,
                 );
+                return self.scroll_to_top();
             }
-            Message::CancelApply => self.confirm_apply = false,
+            Message::CancelApply => {
+                self.confirm_apply = false;
+                return self.scroll_to_top();
+            }
             Message::SettingChanged(name, value) => {
                 if let Some(setting) = self.settings.iter().find(|item| {
                     item["id"].as_str() == Some(&name) && item["editable"].as_bool() == Some(true)
@@ -2489,7 +2516,10 @@ impl cosmic::Application for AppModel {
                     }
                 }
             }
-            Message::SearchSettings(query) => self.settings_search = query,
+            Message::SearchSettings(query) => {
+                self.settings_search = query;
+                return self.scroll_to_top();
+            }
             Message::ToggleSettingsGroup(group) => {
                 toggle_settings_scope(&mut self.settings_open, group);
             }
@@ -2837,10 +2867,11 @@ impl cosmic::Application for AppModel {
                     .map(|value| advice_result(&value))
                     .unwrap_or_else(|error| format!("Error: {error}"));
                 match page {
-                    Page::Diagnostics => self.project_advice = message,
-                    Page::Deploy => self.deployment_advice = message,
-                    _ => self.feedback.set(page, message),
+                    Page::Diagnostics => self.project_advice = message.clone(),
+                    Page::Deploy => self.deployment_advice = message.clone(),
+                    _ => {}
                 }
+                self.feedback.set(page, message);
             }
             Message::DeploymentFinished(result) => {
                 self.finish_operation();
@@ -2863,6 +2894,9 @@ impl cosmic::Application for AppModel {
                         self.feedback.set(Page::Deploy, format!("Error: {error}"));
                         self.deployment_output = format!("Error: {error}");
                     }
+                }
+                if self.page == Page::Deploy {
+                    return self.scroll_to_top();
                 }
             }
             Message::Finished(page, result) => {
