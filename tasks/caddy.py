@@ -364,6 +364,7 @@ def configure_caddy():  # pylint: disable=R0914
         src="templates/dehydrated_config.j2",
         dest=f"{root}/config-files/dehydrated.conf",
         user=username, group=usergroup, mode="640", _sudo=False,
+        caddy_container=True,
     )
     env_file = files.template(
         name="Deploy Hetzner DNS API environment",
