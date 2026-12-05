@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Allow a bank-reported booked-plus-pending balance target when credit information is unavailable; report specific adjustment validation failures.
+
 - Verify Firefly duplicate responses before treating them as unchanged, distinguish pending reconciliation conflicts, and log skipped balance adjustments.
 
 - Add opt-in account-scoped FinTS available-balance adjustment with ownership validation and post-write verification.
