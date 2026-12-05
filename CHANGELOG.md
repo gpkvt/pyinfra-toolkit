@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Verify Firefly duplicate responses before treating them as unchanged, distinguish pending reconciliation conflicts, and log skipped balance adjustments.
+
 - Add opt-in account-scoped FinTS available-balance adjustment with ownership validation and post-write verification.
 
 - Add an optional read-only FinTS balance inquiry and compare bank-reported balances with the Firefly account after import.

@@ -1150,6 +1150,457 @@ BALANCE_TWIG_ADJUST = r"""    {% if balance_comparison is defined and balance_co
 
     {% if import_messages is not empty %}"""
 
+SENDER_OUTCOME_DIAGNOSTIC = r"""            if (getenv('PYINFRA_FINTS_IMPORT_PENDING') === '1') {
+                $body = $request->getBody();
+                try {
+                    $transaction->getBooked();
+                } catch (\Error $error) {
+                    $transaction->setBooked(true);
+                }
+                try {
+                    $handled = $this->pyinfraReconcile($transaction, $body);
+                } catch (\Throwable $error) {
+                    // Do not leak bank details or API responses in logs.
+                    $reason = match ($error->getCode()) {
+                        4101 => 'multiple exact pending matches',
+                        4102 => 'possible changed pending match',
+                        default => 'pending lookup or update failed',
+                    };
+                    error_log('[pyinfra-fints] Import outcome: reconciliation failed: ' . $reason);
+                    $result[] = ['transaction' => $transaction,
+                        'messages' => ['Pending reconciliation failed: ' . $reason . '. Review existing Firefly entries before retrying.']];
+                    continue;
+                }
+                if ($handled) {
+                    error_log('[pyinfra-fints] Import outcome: existing entry retained or reconciled');
+                    continue;
+                }
+                $request->setBody($body);
+            }
+            try {
+                $response = $request->post();
+            } catch (\Throwable $error) {
+                error_log('[pyinfra-fints] Import outcome: Firefly request failed; write status unknown');
+                $result[] = ['transaction' => $transaction,
+                    'messages' => ['Firefly request failed. Check whether the transaction was stored before retrying.']];
+                continue;
+            }"""
+
+SENDER_DUPLICATE_HELPER = r"""    // Account-scoped API access. Never log response bodies or tokens.
+    private function pyinfraApi(string $method, string $path, ?array $body = null): array
+    {
+        $curl = curl_init(rtrim($this->firefly_url, '/') . '/api/v1/' . $path);
+        $headers = ['Authorization: Bearer ' . $this->firefly_access_token,
+                    'Accept: application/json', 'Content-Type: application/json'];
+        curl_setopt_array($curl, [
+            CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+            CURLOPT_FOLLOWLOCATION => false,
+        ]);
+        if ($body !== null) {
+            curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+        }
+        try {
+            $result = curl_exec($curl);
+            $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($result === false || $status < 200 || $status >= 300) {
+                throw new \RuntimeException('FinTS pending reconciliation API request failed');
+            }
+            return json_decode($result, true, 512, JSON_THROW_ON_ERROR);
+        } finally {
+            curl_close($curl);
+        }
+    }
+
+    private function pyinfraPendingEntries(): array
+    {
+        $entries = [];
+        $page = 1;
+        do {
+            $result = $this->pyinfraApi('GET', 'accounts/' . $this->firefly_account_id .
+                '/transactions?limit=100&page=' . $page);
+            if (!isset($result['data'], $result['meta']['pagination']['total_pages'])) {
+                throw new \RuntimeException('FinTS pending reconciliation could not verify account transactions');
+            }
+            foreach ($result['data'] as $group) {
+                $transactions = $group['attributes']['transactions'] ?? [];
+                if (count($transactions) !== 1) {
+                    continue;
+                }
+                $entry = $transactions[0];
+                if (in_array('fints-pending', $entry['tags'] ?? [], true) &&
+                    str_starts_with($entry['external_id'] ?? '', 'pyinfra-fints-pending:' . $this->firefly_account_id . ':')) {
+                    $entries[] = [$group['id'], $entry];
+                }
+            }
+            ++$page;
+        } while ($page <= $result['meta']['pagination']['total_pages']);
+        return $entries;
+    }
+
+    private static function pyinfraFingerprint(array $entry): string
+    {
+        return hash('sha256', json_encode([
+            $entry['type'], substr($entry['date'], 0, 10),
+            number_format((float)$entry['amount'], 8, '.', ''),
+            $entry['description'], $entry['source_id'] ?? $entry['source_name'] ?? '',
+            $entry['destination_id'] ?? $entry['destination_name'] ?? '',
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function pyinfraSameCounterparty(array $incoming, array $existing): bool
+    {
+        foreach (['source', 'destination'] as $side) {
+            if (isset($incoming[$side . '_id'])) {
+                if ((string)$incoming[$side . '_id'] !== (string)($existing[$side . '_id'] ?? '')) {
+                    return false;
+                }
+            } elseif (trim($incoming[$side . '_name'] ?? '') === '' ||
+                trim($incoming[$side . '_name']) !== trim($existing[$side . '_name'] ?? '')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function pyinfraDuplicateId(array $errors): ?string
+    {
+        if (count($errors) !== 1 || !is_string($errors[0] ?? null) ||
+            !preg_match('/^Duplicate of transaction #([1-9][0-9]*)\.$/D', $errors[0], $match)) {
+            return null;
+        }
+        return $match[1];
+    }
+
+    private function pyinfraVerifiedDuplicate(array $errors, array $body): bool
+    {
+        $id = self::pyinfraDuplicateId($errors);
+        if ($id === null || count($body['transactions'] ?? []) !== 1) {
+            return false;
+        }
+        try {
+            $response = $this->pyinfraApi('GET', 'transactions/' . $id);
+            $entries = $response['data']['attributes']['transactions'] ?? [];
+            if ((string)($response['data']['id'] ?? '') !== $id || count($entries) !== 1) {
+                return false;
+            }
+            $entry = $entries[0];
+            $incoming = $body['transactions'][0];
+            $account = (string)$this->firefly_account_id;
+            if (!in_array($account, [(string)($entry['source_id'] ?? ''), (string)($entry['destination_id'] ?? '')], true) ||
+                ($entry['type'] ?? '') !== $incoming['type'] ||
+                substr($entry['date'] ?? '', 0, 10) !== substr($incoming['date'], 0, 10) ||
+                !is_numeric($entry['amount'] ?? null) ||
+                number_format((float)$entry['amount'], 8, '.', '') !== number_format((float)$incoming['amount'], 8, '.', '') ||
+                (isset($incoming['currency_code']) && ($entry['currency_code'] ?? '') !== $incoming['currency_code']) ||
+                !empty($entry['deleted_at']) ||
+                in_array('fints-pending', $entry['tags'] ?? [], true)) {
+                return false;
+            }
+            // Firefly explicitly matched the original import hash; rules may have changed the description.
+            return true;
+        } catch (\Throwable $error) {
+            return false;
+        }
+    }
+
+    private function pyinfraReconcile(Transaction $transaction, array &$body): bool
+    {
+        $data = $body['transactions'][0];
+        $pending = !$transaction->getBooked();
+        $fingerprint = self::pyinfraFingerprint($data);
+        $external = 'pyinfra-fints-pending:' . $this->firefly_account_id . ':' . $fingerprint;
+        $reference = trim($transaction->getEndToEndID());
+        if (in_array(strtoupper($reference), ['NONREF', 'NOTPROVIDED'], true)) {
+            $reference = '';
+        }
+        $exact = [];
+        $possible = [];
+        foreach ($this->pyinfraPendingEntries() as [$id, $entry]) {
+            if (($entry['external_id'] ?? '') === $external) {
+                $exact[] = [$id, $entry];
+            } elseif (($entry['type'] ?? '') === $data['type'] &&
+                (($reference !== '' && ($entry['sepa_ct_id'] ?? '') === $reference) ||
+                 ($reference === '' &&
+                  in_array(strtoupper(trim($entry['sepa_ct_id'] ?? '')), ['', 'NONREF', 'NOTPROVIDED'], true) &&
+                  $this->pyinfraSameCounterparty($data, $entry) &&
+                  number_format((float)$entry['amount'], 8, '.', '') === number_format((float)$data['amount'], 8, '.', '') &&
+                  $entry['description'] === $data['description'] &&
+                  abs(strtotime(substr($entry['date'], 0, 10)) - strtotime(substr($data['date'], 0, 10))) <= 7 * 86400))) {
+                $possible[] = [$id, $entry];
+            }
+        }
+        if (count($exact) > 1) {
+            throw new \RuntimeException('multiple exact pending matches', 4101);
+        }
+        if ($exact === [] && $possible !== []) {
+            throw new \RuntimeException('possible changed pending match', 4102);
+        }
+        if ($exact !== []) {
+            if (!$pending) {
+                [$id, $entry] = $exact[0];
+                $data['transaction_journal_id'] = $entry['transaction_journal_id'];
+                $data['tags'] = array_values(array_diff($entry['tags'], ['fints-pending']));
+                $data['external_id'] = 'pyinfra-fints-booked:' . $this->firefly_account_id . ':' . $fingerprint;
+                $this->pyinfraApi('PUT', 'transactions/' . $id, [
+                    'apply_rules' => false, 'transactions' => [$data],
+                ]);
+            }
+            return true;
+        }
+        if ($pending) {
+            $body['transactions'][0]['external_id'] = $external;
+            $body['transactions'][0]['tags'] = ['fints-pending'];
+            $body['apply_rules'] = false;
+        }
+        return false;
+    }
+
+    private $transactions;"""
+
+POST_VERIFIED = r"""            if ($response instanceof ValidationErrorResponse) {
+                if ($this->pyinfraVerifiedDuplicate($response->errors->all(), $request->getBody())) {
+                    error_log('[pyinfra-fints] Import outcome: verified duplicate; unchanged');
+                    continue;
+                }
+                error_log('[pyinfra-fints] Import outcome: rejected by Firefly; not a verified duplicate');"""
+
+BALANCE_BATCH_DIAGNOSTIC = r"""function PyinfraAdjustmentApi(string $method, string $path, ?array $payload = null): array
+{
+    global $session;
+    $curl = curl_init(rtrim($session->get('firefly_url'), '/') . '/api/v1/' . $path);
+    try {
+        curl_setopt_array($curl, [
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $session->get('firefly_access_token'),
+                'Accept: application/json', 'Content-Type: application/json',
+            ],
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+            CURLOPT_FOLLOWLOCATION => false,
+        ]);
+        if ($payload !== null) {
+            curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($payload, JSON_THROW_ON_ERROR));
+        }
+        $body = curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        if ($body === false || $status < 200 || $status >= 300) {
+            throw new \RuntimeException('Balance adjustment API request failed');
+        }
+        return $status === 204 ? [] : json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+    } finally {
+        curl_close($curl);
+    }
+}
+
+function PyinfraAdjustmentTarget(array $snapshot): ?int
+{
+    // Available funds may include credit and may be floored at zero.
+    // Do not infer a ledger balance from absent credit information or a zero available amount.
+    if (($snapshot['currency'] ?? '') !== 'EUR' ||
+        !is_numeric($snapshot['available'] ?? null) || !is_numeric($snapshot['credit'] ?? null) ||
+        $snapshot['credit'] < 0 || $snapshot['available'] <= 0) {
+        return null;
+    }
+    return (int)round(($snapshot['available'] - $snapshot['credit']) * 100);
+}
+
+function PyinfraAdjustBalance(array $snapshot, string $id, array $importMessages): array
+{
+    $snapshot['adjustment_status'] = 'not applied';
+    if ($importMessages !== []) {
+        $snapshot['adjustment_status'] = 'skipped: import warnings require review';
+        error_log('[pyinfra-fints] Balance adjustment: ' . $snapshot['adjustment_status']);
+        return $snapshot;
+    }
+    $target = PyinfraAdjustmentTarget($snapshot);
+    if ($target === null || time() - ($snapshot['retrieved_at'] ?? 0) > 900 ||
+        ($snapshot['retrieved_at'] ?? 0) > time()) {
+        $snapshot['adjustment_status'] = 'skipped: fresh unambiguous EUR available balance required';
+        error_log('[pyinfra-fints] Balance adjustment: ' . $snapshot['adjustment_status']);
+        return $snapshot;
+    }
+    $snapshot['adjustment_target'] = $target / 100;
+    $external = 'pyinfra-fints-balance-adjustment:' . $id;
+    $tag = 'fints-balance-adjustment';
+    $label = 'FinTS balance adjustment';
+    // Serialize adjustment requests for this account inside the importer container.
+    $lock = fopen(sys_get_temp_dir() . '/pyinfra-fints-adjust-' . hash('sha256', $id) . '.lock', 'c');
+    if ($lock === false) {
+        $snapshot['adjustment_status'] = 'skipped: cannot acquire lock';
+        error_log('[pyinfra-fints] Balance adjustment: ' . $snapshot['adjustment_status']);
+        return $snapshot;
+    }
+    try {
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            $snapshot['adjustment_status'] = 'skipped: another adjustment is running';
+            error_log('[pyinfra-fints] Balance adjustment: ' . $snapshot['adjustment_status']);
+            return $snapshot;
+        }
+        $account = PyinfraAdjustmentApi('GET', 'accounts/' . $id);
+        $attrs = $account['data']['attributes'] ?? [];
+        if ((string)($account['data']['id'] ?? '') !== $id ||
+            ($attrs['currency_code'] ?? '') !== $snapshot['currency'] ||
+            !is_numeric($attrs['current_balance'] ?? null)) {
+            throw new \RuntimeException('Cannot verify current Firefly balance');
+        }
+        $current = (int)round((float)$attrs['current_balance'] * 100);
+        $matches = [];
+        for ($page = 1; ; ++$page) {
+            $response = PyinfraAdjustmentApi('GET', 'accounts/' . $id . '/transactions?limit=100&page=' . $page);
+            $total = $response['meta']['pagination']['total_pages'] ?? null;
+            if (!is_numeric($total) || !is_array($response['data'] ?? null) || $page > 10000) {
+                throw new \RuntimeException('Cannot verify existing adjustments');
+            }
+            foreach ($response['data'] as $group) {
+                $splits = $group['attributes']['transactions'] ?? [];
+                foreach ($splits as $entry) {
+                    if (($entry['external_id'] ?? '') !== $external) {
+                        continue;
+                    }
+                    if (count($splits) !== 1 || !in_array($tag, $entry['tags'] ?? [], true) ||
+                        ($entry['description'] ?? '') !== $label ||
+                        ($entry['currency_code'] ?? '') !== $snapshot['currency'] ||
+                        !is_numeric($entry['amount'] ?? null) ||
+                        !ctype_digit((string)($group['id'] ?? '')) ||
+                        !ctype_digit((string)($entry['transaction_journal_id'] ?? ''))) {
+                        throw new \RuntimeException('Existing adjustment is not an unmodified owned transaction');
+                    }
+                    $sign = ($entry['type'] === 'deposit' && (string)$entry['destination_id'] === $id &&
+                        $entry['source_name'] === $label) ? 1 :
+                        (($entry['type'] === 'withdrawal' && (string)$entry['source_id'] === $id &&
+                        $entry['destination_name'] === $label) ? -1 : 0);
+                    if ($sign === 0 || !empty($entry['has_attachments']) || !empty($entry['reconciled']) ||
+                        !empty($entry['notes']) || count($entry['tags']) !== 1 ||
+                        !empty($entry['budget_id']) || !empty($entry['category_id']) || !empty($entry['bill_id'])) {
+                        throw new \RuntimeException('Existing adjustment was modified; review required');
+                    }
+                    $matches[] = [$group['id'], $entry, $sign * (int)round((float)$entry['amount'] * 100)];
+                }
+            }
+            if ($page >= (int)$total) {
+                break;
+            }
+        }
+        if (count($matches) > 1) {
+            throw new \RuntimeException('Multiple owned adjustments require review');
+        }
+        $existing = $matches[0] ?? null;
+        $old = $existing[2] ?? 0;
+        $desired = $target - ($current - $old);
+        if ($desired === $old) {
+            $snapshot['adjustment_status'] = 'unchanged';
+        } else {
+            // Firefly may not support changing transaction direction in place.
+            // Remove only the precisely identified unmodified adjustment when neutralizing or reversing.
+            if ($existing !== null && ($desired === 0 || ($desired > 0) !== ($old > 0))) {
+                PyinfraAdjustmentApi('DELETE', 'transactions/' . $existing[0]);
+                $existing = null;
+            }
+            if ($desired !== 0) {
+                $entry = [
+                    'type' => $desired > 0 ? 'deposit' : 'withdrawal',
+                    'date' => date('Y-m-d'), 'amount' => number_format(abs($desired) / 100, 2, '.', ''),
+                    'currency_code' => $snapshot['currency'], 'description' => $label,
+                    'external_id' => $external, 'tags' => [$tag],
+                ];
+                if ($desired > 0) {
+                    $entry['source_name'] = $label;
+                    $entry['destination_id'] = $id;
+                } else {
+                    $entry['source_id'] = $id;
+                    $entry['destination_name'] = $label;
+                }
+                $payload = ['apply_rules' => false, 'fire_webhooks' => false, 'transactions' => [$entry]];
+                if ($existing === null) {
+                    $payload['error_if_duplicate_hash'] = true;
+                    PyinfraAdjustmentApi('POST', 'transactions', $payload);
+                } else {
+                    $payload['transactions'][0]['transaction_journal_id'] = $existing[1]['transaction_journal_id'];
+                    PyinfraAdjustmentApi('PUT', 'transactions/' . $existing[0], $payload);
+                }
+            }
+            $snapshot['adjustment_status'] = 'updated; verification pending';
+        }
+        $verified = PyinfraAdjustmentApi('GET', 'accounts/' . $id);
+        $attrs = $verified['data']['attributes'] ?? [];
+        if ((string)($verified['data']['id'] ?? '') !== $id ||
+            ($attrs['currency_code'] ?? '') !== $snapshot['currency'] ||
+            !is_numeric($attrs['current_balance'] ?? null)) {
+            throw new \RuntimeException('Cannot verify adjusted balance');
+        }
+        $snapshot['firefly'] = (float)$attrs['current_balance'];
+        $snapshot['booked_difference'] = $snapshot['firefly'] - $snapshot['booked'];
+        $snapshot['available_difference'] = $snapshot['firefly'] - $snapshot['available'];
+        $snapshot['adjustment_status'] = (int)round($snapshot['firefly'] * 100) === $target
+            ? ($desired === $old ? 'unchanged; verified' : 'updated; verified')
+            : 'verification mismatch; review required';
+    } catch (\Throwable $error) {
+        $snapshot['adjustment_status'] = 'failed or write status uncertain; review before retrying';
+    } finally {
+        fclose($lock);
+    }
+    error_log('[pyinfra-fints] Balance adjustment: ' . $snapshot['adjustment_status']);
+    return $snapshot;
+}
+
+function PyinfraBalanceComparison(array $importMessages = [])
+{
+    global $session;
+    if (getenv('PYINFRA_FINTS_RECONCILE_BALANCE') !== '1') {
+        return null;
+    }
+    $snapshot = $session->get('pyinfra_bank_balance', ['status' => 'unavailable']);
+    if ($snapshot['status'] !== 'available') {
+        return $snapshot;
+    }
+    $snapshot['firefly_status'] = 'unavailable';
+    try {
+        $id = (string)$session->get('firefly_account');
+        if (!ctype_digit($id)) {
+            return $snapshot;
+        }
+        $curl = curl_init(rtrim($session->get('firefly_url'), '/') . '/api/v1/accounts/' . $id);
+        try {
+            curl_setopt_array($curl, [
+                CURLOPT_HTTPHEADER => [
+                    'Authorization: Bearer ' . $session->get('firefly_access_token'),
+                    'Accept: application/json',
+                ],
+                CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+                CURLOPT_FOLLOWLOCATION => false,
+            ]);
+            $body = curl_exec($curl);
+            if ($body === false || curl_getinfo($curl, CURLINFO_RESPONSE_CODE) !== 200) {
+                return $snapshot;
+            }
+            $account = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } finally {
+            curl_close($curl);
+        }
+        $attributes = $account['data']['attributes'] ?? [];
+        if ((string)($account['data']['id'] ?? '') !== $id ||
+            ($attributes['currency_code'] ?? '') !== $snapshot['currency'] ||
+            !is_numeric($attributes['current_balance'] ?? null)) {
+            $snapshot['firefly_status'] = 'account or currency mismatch';
+            return $snapshot;
+        }
+        $snapshot['firefly'] = (float)$attributes['current_balance'];
+        $snapshot['booked_difference'] = $snapshot['firefly'] - $snapshot['booked'];
+        $snapshot['available_difference'] = $snapshot['available'] !== null
+            ? $snapshot['firefly'] - $snapshot['available'] : null;
+        $snapshot['firefly_status'] = 'available';
+        if (getenv('PYINFRA_FINTS_AUTO_ADJUST_BALANCE') === '1') {
+            $snapshot = PyinfraAdjustBalance($snapshot, $id, $importMessages);
+        }
+    } catch (\Throwable $error) {
+        $snapshot['firefly_status'] = 'unavailable';
+    }
+    return $snapshot;
+}
+
+function RunImportWithJS()"""
+
 PATCHES = {
     TARGET: ((OLD, NEW),),
     "/app/public/html/macros.twig": ((MACRO_OLD, MACRO_NEW),),
@@ -1157,10 +1608,10 @@ PATCHES = {
         (REVIEW_OLD, REVIEW_NEW), (CAMT_REVIEW_OLD, CAMT_REVIEW_NEW),
         (BALANCE_SELECT_OLD, BALANCE_SELECT_NEW), (BALANCE_READ_OLD, BALANCE_READ_ADJUST)),
     "/app/public/html/show-transactions.twig": ((TWIG_OLD, TWIG_NEW),),
-    "/app/TransactionsToFireflySender.php": ((SENDER_OLD, SENDER_OUTCOME),
-        (SENDER_HELPER_OLD, SENDER_SCOPED_HELPER), (POST_OLD, POST_NEW), (SUCCESS_OLD, SUCCESS_NEW)),
+    "/app/TransactionsToFireflySender.php": ((SENDER_OLD, SENDER_OUTCOME_DIAGNOSTIC),
+        (SENDER_HELPER_OLD, SENDER_DUPLICATE_HELPER), (POST_OLD, POST_VERIFIED), (SUCCESS_OLD, SUCCESS_NEW)),
     "/app/public/html/done.twig": ((CONFIRM_OLD, CONFIRM_NEW), (BALANCE_TWIG_OLD, BALANCE_TWIG_ADJUST)),
-    "/app/RunImportBatched.php": ((BALANCE_BATCH_OLD, BALANCE_BATCH_ADJUST),
+    "/app/RunImportBatched.php": ((BALANCE_BATCH_OLD, BALANCE_BATCH_DIAGNOSTIC),
         (BALANCE_JS_OLD, BALANCE_JS_ADJUST), (BALANCE_NOJS_OLD, BALANCE_NOJS_ADJUST)),
     "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": ((MT_OLD, MT_EXTENDED),
         (PENDING_PROPERTY_OLD, PENDING_PROPERTY_NEW), (PENDING_END_OLD, PENDING_END_NEW),
@@ -1188,22 +1639,31 @@ def patch_source(source, patches):
             if result.count(previous) == 1:
                 result = result.replace(previous, PENDING_METHOD_OLD, 1)
     # Normalize exact earlier sender versions before applying the current patch.
-    for old, current, previous, broken in (
+    for old, _current, previous, broken in (
         (SENDER_OLD, SENDER_OUTCOME, SENDER_NEW, SENDER_NEW.replace(r"\Error", r"\\Error")),
         (SENDER_HELPER_OLD, SENDER_SCOPED_HELPER, SENDER_HELPER_NEW,
          SENDER_HELPER_NEW.replace(r"\RuntimeException", r"\\RuntimeException")),
     ):
-        if (old, current) in patches:
+        if any(anchor == old for anchor, _new in patches):
             for version in (previous, broken):
                 if result.count(version) == 1:
                     result = result.replace(version, old, 1)
     # Upgrade installed read-only balance comparison blocks exactly.
-    for old, previous, current in (
+    for old, previous, _current in (
         (BALANCE_READ_OLD, BALANCE_READ_NEW, BALANCE_READ_ADJUST),
         (BALANCE_BATCH_OLD, BALANCE_BATCH_NEW, BALANCE_BATCH_ADJUST),
         (BALANCE_JS_OLD, BALANCE_JS_NEW, BALANCE_JS_ADJUST),
         (BALANCE_NOJS_OLD, BALANCE_NOJS_NEW, BALANCE_NOJS_ADJUST),
         (BALANCE_TWIG_OLD, BALANCE_TWIG_NEW, BALANCE_TWIG_ADJUST),
+    ):
+        if any(anchor == old for anchor, _new in patches) and result.count(previous) == 1:
+            result = result.replace(previous, old, 1)
+    # Upgrade exact blocks from the previous automatic-adjustment release.
+    for old, previous, current in (
+        (SENDER_OLD, SENDER_OUTCOME, SENDER_OUTCOME_DIAGNOSTIC),
+        (SENDER_HELPER_OLD, SENDER_SCOPED_HELPER, SENDER_DUPLICATE_HELPER),
+        (POST_OLD, POST_NEW, POST_VERIFIED),
+        (BALANCE_BATCH_OLD, BALANCE_BATCH_ADJUST, BALANCE_BATCH_DIAGNOSTIC),
     ):
         if (old, current) in patches and result.count(previous) == 1:
             result = result.replace(previous, old, 1)
