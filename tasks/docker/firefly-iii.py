@@ -62,6 +62,7 @@ deploy_docker_service(
     domain=firefly.get("domain", "firefly.21x9.org"),
     fints_image=firefly.get("fints_image", "docker.io/benkl/firefly-iii-fints-importer:latest"),
     import_pending_transactions=firefly.get("import_pending_transactions", False),
+    fints_reconcile_balance=firefly.get("fints_reconcile_balance", False),
     fints_port=firefly.get("fints_port", 8024),
     fints_domain=firefly.get("fints_domain", "fints.21x9.org"),
     timezone=host.data.get("timezone", "UTC"),
