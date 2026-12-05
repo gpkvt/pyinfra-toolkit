@@ -320,3 +320,23 @@ def test_cancel_worker_during_batch_keeps_completed_cache_and_reaps_server(local
             if worker.poll() is None:
                 worker.terminate()
                 worker.wait(timeout=6)
+
+
+def test_setting_validation_and_failed_regeneration_preserve_cached_answer(monkeypatch, local_engine):
+    model, events, _session = local_engine
+    context = {"path": "proton.pass", "kind": "boolean", "uses": [
+        {"task": "proton", "use": "if install_pass: install_app()"},
+    ]}
+    monkeypatch.setattr(support, "request_completion", lambda *_args: "Install Proton Pass.")
+    assert support.local_description(context, subject="configuration setting")["status"] == "generated"
+    monkeypatch.setattr(support, "request_completion", lambda *_args: "The password for Proton services.")
+    result = support.local_description(context, subject="configuration setting", refresh=True)
+    assert result["status"] == "invalid-output"
+    cached = support.local_description(context, subject="configuration setting", cache_only=True)
+    assert cached["description"] == "Install Proton Pass."
+    assert cached["last_failure"] == "invalid-output"
+    monkeypatch.setattr(support, "request_completion", lambda *_args: "Enable Proton Pass installation.")
+    assert support.local_description(context, subject="configuration setting", refresh=True)["status"] == "generated"
+    assert "last_failure" not in support.local_description(context, subject="configuration setting", cache_only=True)
+    assert not events.exists()
+    assert model.is_file()

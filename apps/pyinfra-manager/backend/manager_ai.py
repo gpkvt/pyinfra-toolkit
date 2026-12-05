@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import signal
@@ -240,3 +241,46 @@ def ai_worker(parent, handler):
             print(json.dumps(response), flush=True)
     finally:
         stop_server()
+
+
+def valid_setting_answer(value, kind):
+    """Reject clear type contradictions and non-description output before caching."""
+    if value.strip().rstrip(".").upper() == "UNKNOWN":
+        return True
+    if re.search(r"https?://|\x60|[<>{}]|(?:^|\s)(?:sudo|curl|wget)\s", value, re.IGNORECASE):
+        return False
+    if kind == "boolean" and re.search(
+            r"\b(?:is|stores?|contains?|specifies?|sets?)\s+(?:(?:the|a|an|your|user's)\s+)?"
+            r"(?:password|passphrase|credential|api key|access token)\b|\bpassword for\b",
+            value, re.IGNORECASE):
+        return False
+    return True
+
+
+def write_private_json(path, value):
+    """Atomically replace a cache file with a private JSON value."""
+    fd, temporary = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(value, stream)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def cached_failure(path):
+    """Read only fixed diagnostic statuses, never raw model output."""
+    if path.is_file() and not path.is_symlink():
+        try:
+            status = json.loads(path.read_text(encoding="utf-8"))
+            if status in ("invalid-output", "timeout", "engine-error", "unavailable"):
+                return {"last_failure": status}
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def record_description_failure(path, status):
+    """Record a safe reason without changing a previously validated answer."""
+    if status in ("invalid-output", "timeout", "engine-error", "unavailable"):
+        write_private_json(path, status)

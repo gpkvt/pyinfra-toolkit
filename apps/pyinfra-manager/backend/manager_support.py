@@ -11,7 +11,10 @@ import shutil
 import tempfile
 import urllib.request
 
-from manager_ai import ServerError, request_completion, stop_server
+from manager_ai import (
+    ServerError, cached_failure, record_description_failure, request_completion,
+    stop_server, valid_setting_answer, write_private_json,
+)
 
 
 def inference_context(source):
@@ -78,20 +81,6 @@ def model_status():
     return {"status": model_configuration()[0]}
 
 
-def valid_setting_answer(value, kind):
-    """Reject clear type contradictions and non-description output before caching."""
-    if value.strip().rstrip(".").upper() == "UNKNOWN":
-        return True
-    if re.search(r"https?://|\x60|[<>{}]|(?:^|\s)(?:sudo|curl|wget)\s", value, re.IGNORECASE):
-        return False
-    if kind == "boolean" and re.search(
-            r"\b(?:is|stores?|contains?|specifies?|sets?)\s+(?:(?:the|a|an|your|user's)\s+)?"
-            r"(?:password|passphrase|credential|api key|access token)\b|\bpassword for\b",
-            value, re.IGNORECASE):
-        return False
-    return True
-
-
 def local_description(source, subject="task", cache_only=False, refresh=False, supplied=None):
     """Generate an advisory description with an explicitly configured local model."""
     status = model_status()["status"]
@@ -134,6 +123,7 @@ def local_advice(prompt, cache_only=False, refresh=False, tokens=96, max_chars=5
     if status != "ready":
         return {"status": status, "description": ""}
     directory = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "pyinfra-manager" / "descriptions"
+    failure = None
     try:
         info = model.stat()
         executable_info = Path(executable[0]).stat()
@@ -150,6 +140,7 @@ def local_advice(prompt, cache_only=False, refresh=False, tokens=96, max_chars=5
         if directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
             return {"status": "unsafe-cache", "description": ""}
         cache = directory / (key + ".json")
+        failure = directory / (key + ".status.json")
         if max_chars is not None and not refresh and cache.is_file() and not cache.is_symlink():
             try:
                 value = json.loads(cache.read_text(encoding="utf-8"))
@@ -157,9 +148,11 @@ def local_advice(prompt, cache_only=False, refresh=False, tokens=96, max_chars=5
                 value = None
             if isinstance(value, str) and 0 < len(value) <= max_chars and value.isprintable():
                 if validator is None or validator(value):
-                    return {"status": "cached", "description": value}
+                    return {"status": "cached", "description": value,
+                            **(cached_failure(failure) if validator is not None else {})}
         if cache_only:
-            return {"status": "not-cached", "description": ""}
+            return {"status": "not-cached", "description": "",
+                    **(cached_failure(failure) if validator is not None else {})}
         if supplied is not None:
             value = supplied
         elif response_schema is not None:
@@ -171,20 +164,24 @@ def local_advice(prompt, cache_only=False, refresh=False, tokens=96, max_chars=5
             reason = ("No generated answer received" if not value else
                       "Answer contains nonprintable characters" if not value.isprintable() else
                       f"Generated answer has {len(value)} characters; limit is {max_chars}")
+            if validator is not None:
+                record_description_failure(failure, "invalid-output")
             return {"status": "invalid-output", "description": "", "detail": reason}
         if validator is not None and not validator(value):
+            record_description_failure(failure, "invalid-output")
             return {"status": "invalid-output", "description": "", "detail": "Description conflicts with setting type or format"}
         if max_chars is None:
             return {"status": "generated", "description": value}
-        fd, temporary = tempfile.mkstemp(dir=directory)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                json.dump(value, stream)
-            os.replace(temporary, cache)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        write_private_json(cache, value)
+        if validator is not None:
+            failure.unlink(missing_ok=True)
         return {"status": "generated", "description": value}
     except ServerError as error:
+        if validator is not None and not cache_only and failure is not None:
+            try:
+                record_description_failure(failure, error.status)
+            except OSError:
+                return {"status": error.status, "description": "", "detail": error.detail + " Could not record diagnostic."}
         return {"status": error.status, "description": "", "detail": error.detail}
     except (OSError, ValueError):
         return {"status": "unavailable", "description": ""}

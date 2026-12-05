@@ -63,7 +63,7 @@ def test_quality_report_does_not_expose_values():
         {"path": "app.other", "description_status": "no-evidence", "value": "synthetic-private-89723"},
     ])
     assert result == {"counts": {"cached": 1, "no-evidence": 1},
-                      "missing": [{"path": "app.other", "status": "no-evidence"}], "conflicts": []}
+                      "missing": [{"path": "app.other", "status": "no-evidence"}], "conflicts": [], "failures": []}
     assert "synthetic-private-89723" not in repr(result)
 
 

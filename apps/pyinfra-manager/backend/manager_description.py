@@ -182,6 +182,8 @@ def populate_descriptions(rows, kind, root, contexts, describe, cache_only, repo
             counts["skipped"] += 1
             continue
         row["description_status"] = result["status"]
+        if result.get("last_failure"):
+            row["description_last_failure"] = result["last_failure"]
         if result["description"]:
             row["description"] = "AI suggestion: " + result["description"] + ("\n" + row["readonly_reason"] if row.get("readonly_reason") else "")
             counts["generated" if result["status"] == "generated" else "cached"] += 1
@@ -204,7 +206,7 @@ def populate_descriptions(rows, kind, root, contexts, describe, cache_only, repo
 
 def quality_report(rows):
     """Report coverage and missing reasons without returning any setting values."""
-    counts, missing, conflicts = {}, [], []
+    counts, missing, conflicts, failures = {}, [], [], []
     for row in rows:
         status = row.get("description_status", "unknown")
         counts[status] = counts.get(status, 0) + 1
@@ -212,4 +214,6 @@ def quality_report(rows):
             missing.append({"path": row["path"], "status": status})
         if row.get("description_conflicts"):
             conflicts.append({"path": row["path"], "sources": row["description_conflicts"]})
-    return {"counts": counts, "missing": missing, "conflicts": conflicts}
+        if row.get("description_last_failure"):
+            failures.append({"path": row["path"], "status": row["description_last_failure"]})
+    return {"counts": counts, "missing": missing, "conflicts": conflicts, "failures": failures}
