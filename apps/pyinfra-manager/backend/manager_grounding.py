@@ -132,7 +132,11 @@ def references(node, aliases):
             key = child.left.value
             if isinstance(key, str) and re.fullmatch(r"[a-zA-Z0-9_@-]+", key) and not sensitive_setting(key):
                 paths.add((*parent, key))
-    return paths
+    # A mapping-entry alias used only as the base of a deeper literal read
+    # does not prove that the entry itself is a scalar configuration field.
+    return {path for path in paths if path[-1] != "*" or not any(
+        len(other) > len(path) and other[:len(path)] == path for other in paths
+    )}
 
 
 def changed_names(node):

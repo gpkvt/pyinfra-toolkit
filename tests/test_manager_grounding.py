@@ -279,3 +279,16 @@ def test_readonly_mapping_can_have_a_grounded_description_without_becoming_edita
     assert not row["editable"] and row["value"] is None
     assert rows["unused"]["description"] == rows["unused"]["readonly_reason"]
     assert target.read_text(encoding="utf-8") == source
+
+
+def test_mapping_values_used_directly_remain_valid_evidence(project):
+    """Dynamic entries may themselves be scalar values if directly consumed."""
+    (project / "operations.py").write_text(
+        "for label in host.data.get('labels', {}).values():\n"
+        "    install_label(label)\n",
+        encoding="utf-8")
+    keys = {"labels.first", "labels.second", "labels.first.unrelated"}
+    uses = setting_evidence(project, ["operations.py"], keys)
+    for key in ("labels.first", "labels.second"):
+        assert any("install_label" in item["use"] for item in uses[key])
+    assert not uses["labels.first.unrelated"]
