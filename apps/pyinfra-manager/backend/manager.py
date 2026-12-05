@@ -106,7 +106,7 @@ def ensure_config_files(only=None) -> dict[str, str]:
 
 
 def backup_directory():
-    """Use only the controller's owned, nonredirected Manager backup directory."""
+    """Create or tighten owned Manager directories without following symlinks."""
     state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     if not state_home.is_absolute():
         raise ManagerError("XDG_STATE_HOME must be absolute")
@@ -114,15 +114,26 @@ def backup_directory():
     backup_dir = manager_dir / "backups"
     for folder in (manager_dir, backup_dir):
         if folder.is_symlink():
-            raise ManagerError("Refusing symlinked Manager backup directory")
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        info = folder.stat()
-        if folder.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o022:
-            raise ManagerError("Unsafe Manager backup directory")
-    # Earlier versions created this dedicated directory with the process umask.
-    # Migrate its permissions without changing the state root or unrelated files.
-    if backup_dir.stat().st_mode & 0o077:
-        backup_dir.chmod(0o700)
+            raise ManagerError(f"Refusing symlinked Manager backup directory: {folder}")
+        try:
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError as error:
+            raise ManagerError(f"Cannot open Manager backup directory: {folder}: {error.strerror}") from error
+        try:
+            info = os.fstat(fd)
+            if info.st_uid != os.getuid():
+                raise ManagerError(f"Manager backup directory is not owned by the current user: {folder}")
+            # Older versions used the process umask. Tighten only these
+            # dedicated directories, never follow links or touch old backups.
+            if stat.S_IMODE(info.st_mode) != 0o700:
+                os.fchmod(fd, 0o700)
+            if folder.is_symlink() or not os.path.samestat(info, folder.stat()):
+                raise ManagerError(f"Manager backup directory changed during preparation: {folder}")
+        except OSError as error:
+            raise ManagerError(f"Cannot secure Manager backup directory: {folder}: {error.strerror}") from error
+        finally:
+            os.close(fd)
     return backup_dir
 
 

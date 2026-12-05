@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Repair owned legacy Manager backup directory permissions before external editing; retain symlink and ownership protection and identify the failing directory.
+
 - Generate related missing settings in small schema-constrained groups, validate evidence references and type consistency, cache answers independently, and provide individual regeneration and cache-only quality diagnostics.
 
 - Enrich task-grounded Manager suggestions with bounded Markdown retrieval, task purpose, recognized semantic operation facts and source provenance.
