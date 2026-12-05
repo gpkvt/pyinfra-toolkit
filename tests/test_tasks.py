@@ -535,7 +535,7 @@ def test_wireguard_skips_service_when_host_is_on_local_network(pyinfra_task_harn
     assert len(active_calls) == 1
     assert active_calls[0]["service"] == "wg-quick@home"
     assert active_calls[0]["enabled"] is False
-    assert "running" not in active_calls[0]
+    assert active_calls[0]["running"] is None
 
 
 def test_wireguard_ignores_loopback_and_link_local_addresses(pyinfra_task_harness):

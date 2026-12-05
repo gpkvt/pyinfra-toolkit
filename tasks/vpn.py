@@ -61,6 +61,7 @@ on_local_network = any(
 server.service(
     name="Disable automatic home VPN startup at boot",
     service=f"wg-quick@{wireguard_interface}",
+    running=None,
     enabled=False,
     _sudo=True,
     _if=lambda: on_local_network,
