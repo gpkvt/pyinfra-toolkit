@@ -58,7 +58,9 @@ def test_upgrade_reconciliation_preview_patch():
 def test_repair_invalid_php_namespace_escapes():
     patches = HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
     expected = "\n".join(new for _old, new in patches)
-    broken = expected.replace(r"\Error", r"\\Error").replace(r"\RuntimeException", r"\\RuntimeException")
+    broken = expected.replace(HELPER["SENDER_OUTCOME"], HELPER["SENDER_NEW"]).replace(
+        HELPER["SENDER_SCOPED_HELPER"], HELPER["SENDER_HELPER_NEW"]
+    ).replace(r"\Error", r"\\Error").replace(r"\RuntimeException", r"\\RuntimeException")
     assert broken != expected
     assert HELPER["patch_source"](broken, patches) == (expected, "needed")
     assert HELPER["patch_source"](expected, patches) == (expected, "already patched")
@@ -71,7 +73,8 @@ def test_generated_sender_php_syntax(tmp_path):
     source = (
         "<?php\nclass Sender {\n"
         "public function send_transactions() { foreach ($this->transactions as $transaction) {\n"
-        + HELPER["SENDER_OLD"] + "\n}}\n"
+        + HELPER["SENDER_OLD"] + "\n"
+        + HELPER["POST_OLD"] + "\n" + HELPER["SUCCESS_OLD"] + "\n}\n}}\n"
         + HELPER["SENDER_HELPER_OLD"] + "\n}\n"
     )
     patched, status = HELPER["patch_source"](
@@ -81,3 +84,16 @@ def test_generated_sender_php_syntax(tmp_path):
     target = tmp_path / "sender.php"
     target.write_text(patched, encoding="utf-8")
     subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
+
+
+def test_migrate_pending_sender_and_report_outcomes():
+    patches = HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
+    expected = "\n".join(new for _old, new in patches)
+    previous = expected.replace(HELPER["SENDER_OUTCOME"], HELPER["SENDER_NEW"]).replace(
+        HELPER["SENDER_SCOPED_HELPER"], HELPER["SENDER_HELPER_NEW"]
+    )
+    previous = previous.replace(HELPER["POST_NEW"], HELPER["POST_OLD"]).replace(
+        HELPER["SUCCESS_NEW"], HELPER["SUCCESS_OLD"]
+    )
+    assert HELPER["patch_source"](previous, patches) == (expected, "needed")
+    assert HELPER["patch_source"](expected, patches) == (expected, "already patched")

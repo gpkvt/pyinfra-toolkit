@@ -501,13 +501,188 @@ CAMT_REVIEW_NEW = r"""                    foreach ($camt_transactions as $camt_t
                     }
                     $transactions = array_merge($transactions, $camt_transactions);"""
 
+SENDER_OUTCOME = r"""            if (getenv('PYINFRA_FINTS_IMPORT_PENDING') === '1') {
+                $body = $request->getBody();
+                try {
+                    $transaction->getBooked();
+                } catch (\Error $error) {
+                    $transaction->setBooked(true);
+                }
+                try {
+                    $handled = $this->pyinfraReconcile($transaction, $body);
+                } catch (\Throwable $error) {
+                    // Do not leak bank details or API responses in logs.
+                    error_log('[pyinfra-fints] Import outcome: reconciliation failed; review required');
+                    $result[] = ['transaction' => $transaction,
+                        'messages' => ['Pending reconciliation failed. Review existing Firefly entries before retrying.']];
+                    continue;
+                }
+                if ($handled) {
+                    error_log('[pyinfra-fints] Import outcome: existing entry retained or reconciled');
+                    continue;
+                }
+                $request->setBody($body);
+            }
+            try {
+                $response = $request->post();
+            } catch (\Throwable $error) {
+                error_log('[pyinfra-fints] Import outcome: Firefly request failed; write status unknown');
+                $result[] = ['transaction' => $transaction,
+                    'messages' => ['Firefly request failed. Check whether the transaction was stored before retrying.']];
+                continue;
+            }"""
+
+SENDER_SCOPED_HELPER = r"""    // Account-scoped API access. Never log response bodies or tokens.
+    private function pyinfraApi(string $method, string $path, ?array $body = null): array
+    {
+        $curl = curl_init(rtrim($this->firefly_url, '/') . '/api/v1/' . $path);
+        $headers = ['Authorization: Bearer ' . $this->firefly_access_token,
+                    'Accept: application/json', 'Content-Type: application/json'];
+        curl_setopt_array($curl, [
+            CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+            CURLOPT_FOLLOWLOCATION => false,
+        ]);
+        if ($body !== null) {
+            curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+        }
+        try {
+            $result = curl_exec($curl);
+            $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($result === false || $status < 200 || $status >= 300) {
+                throw new \RuntimeException('FinTS pending reconciliation API request failed');
+            }
+            return json_decode($result, true, 512, JSON_THROW_ON_ERROR);
+        } finally {
+            curl_close($curl);
+        }
+    }
+
+    private function pyinfraPendingEntries(): array
+    {
+        $entries = [];
+        $page = 1;
+        do {
+            $result = $this->pyinfraApi('GET', 'accounts/' . $this->firefly_account_id .
+                '/transactions?limit=100&page=' . $page);
+            if (!isset($result['data'], $result['meta']['pagination']['total_pages'])) {
+                throw new \RuntimeException('FinTS pending reconciliation could not verify account transactions');
+            }
+            foreach ($result['data'] as $group) {
+                $transactions = $group['attributes']['transactions'] ?? [];
+                if (count($transactions) !== 1) {
+                    continue;
+                }
+                $entry = $transactions[0];
+                if (in_array('fints-pending', $entry['tags'] ?? [], true) &&
+                    str_starts_with($entry['external_id'] ?? '', 'pyinfra-fints-pending:' . $this->firefly_account_id . ':')) {
+                    $entries[] = [$group['id'], $entry];
+                }
+            }
+            ++$page;
+        } while ($page <= $result['meta']['pagination']['total_pages']);
+        return $entries;
+    }
+
+    private static function pyinfraFingerprint(array $entry): string
+    {
+        return hash('sha256', json_encode([
+            $entry['type'], substr($entry['date'], 0, 10),
+            number_format((float)$entry['amount'], 8, '.', ''),
+            $entry['description'], $entry['source_id'] ?? $entry['source_name'] ?? '',
+            $entry['destination_id'] ?? $entry['destination_name'] ?? '',
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function pyinfraSameCounterparty(array $incoming, array $existing): bool
+    {
+        foreach (['source', 'destination'] as $side) {
+            if (isset($incoming[$side . '_id'])) {
+                if ((string)$incoming[$side . '_id'] !== (string)($existing[$side . '_id'] ?? '')) {
+                    return false;
+                }
+            } elseif (trim($incoming[$side . '_name'] ?? '') === '' ||
+                trim($incoming[$side . '_name']) !== trim($existing[$side . '_name'] ?? '')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function pyinfraReconcile(Transaction $transaction, array &$body): bool
+    {
+        $data = $body['transactions'][0];
+        $pending = !$transaction->getBooked();
+        $fingerprint = self::pyinfraFingerprint($data);
+        $external = 'pyinfra-fints-pending:' . $this->firefly_account_id . ':' . $fingerprint;
+        $reference = trim($transaction->getEndToEndID());
+        if (in_array(strtoupper($reference), ['NONREF', 'NOTPROVIDED'], true)) {
+            $reference = '';
+        }
+        $exact = [];
+        $possible = [];
+        foreach ($this->pyinfraPendingEntries() as [$id, $entry]) {
+            if (($entry['external_id'] ?? '') === $external) {
+                $exact[] = [$id, $entry];
+            } elseif (($entry['type'] ?? '') === $data['type'] &&
+                (($reference !== '' && ($entry['sepa_ct_id'] ?? '') === $reference) ||
+                 ($reference === '' &&
+                  in_array(strtoupper(trim($entry['sepa_ct_id'] ?? '')), ['', 'NONREF', 'NOTPROVIDED'], true) &&
+                  $this->pyinfraSameCounterparty($data, $entry) &&
+                  (number_format((float)$entry['amount'], 8, '.', '') === number_format((float)$data['amount'], 8, '.', '') ||
+                   $entry['description'] === $data['description'])))) {
+                $possible[] = [$id, $entry];
+            }
+        }
+        if (count($exact) > 1 || ($exact === [] && $possible !== [])) {
+            throw new \RuntimeException('Ambiguous FinTS pending transaction; review pending entries in Firefly before retrying');
+        }
+        if ($exact !== []) {
+            if (!$pending) {
+                [$id, $entry] = $exact[0];
+                $data['transaction_journal_id'] = $entry['transaction_journal_id'];
+                $data['tags'] = array_values(array_diff($entry['tags'], ['fints-pending']));
+                $data['external_id'] = 'pyinfra-fints-booked:' . $this->firefly_account_id . ':' . $fingerprint;
+                $this->pyinfraApi('PUT', 'transactions/' . $id, [
+                    'apply_rules' => false, 'transactions' => [$data],
+                ]);
+            }
+            return true;
+        }
+        if ($pending) {
+            $body['transactions'][0]['external_id'] = $external;
+            $body['transactions'][0]['tags'] = ['fints-pending'];
+            $body['apply_rules'] = false;
+        }
+        return false;
+    }
+
+    private $transactions;"""
+
+POST_OLD = r"""            if ($response instanceof ValidationErrorResponse) {"""
+
+POST_NEW = r"""            if ($response instanceof ValidationErrorResponse) {
+                error_log('[pyinfra-fints] Import outcome: rejected by Firefly');"""
+
+SUCCESS_OLD = r"""            } else if ($response instanceof PostTransactionResponse) {
+                //everything went fine :)"""
+
+SUCCESS_NEW = r"""            } else if ($response instanceof PostTransactionResponse) {
+                error_log('[pyinfra-fints] Import outcome: created');"""
+
+CONFIRM_OLD = r"""    <p>{{ total_num_transactions }} transactions have been sent to Firefly III.</p>"""
+
+CONFIRM_NEW = r"""    <p>{{ total_num_transactions }} transactions processed (including unchanged entries and entries requiring review).</p>"""
+
 PATCHES = {
     TARGET: ((OLD, NEW),),
     "/app/public/html/macros.twig": ((MACRO_OLD, MACRO_NEW),),
     "/app/GetImportData.php": ((GUARD_OLD, GUARD_NEW), (DONE_OLD, DONE_NEW),
         (REVIEW_OLD, REVIEW_NEW), (CAMT_REVIEW_OLD, CAMT_REVIEW_NEW)),
     "/app/public/html/show-transactions.twig": ((TWIG_OLD, TWIG_NEW),),
-    "/app/TransactionsToFireflySender.php": ((SENDER_OLD, SENDER_NEW), (SENDER_HELPER_OLD, SENDER_HELPER_NEW)),
+    "/app/TransactionsToFireflySender.php": ((SENDER_OLD, SENDER_OUTCOME),
+        (SENDER_HELPER_OLD, SENDER_SCOPED_HELPER), (POST_OLD, POST_NEW), (SUCCESS_OLD, SUCCESS_NEW)),
+    "/app/public/html/done.twig": ((CONFIRM_OLD, CONFIRM_NEW),),
     "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": ((MT_OLD, MT_EXTENDED),
         (PENDING_PROPERTY_OLD, PENDING_PROPERTY_NEW), (PENDING_END_OLD, PENDING_END_NEW),
         (PENDING_METHOD_OLD, PENDING_IMPORT_METHOD),
@@ -533,12 +708,16 @@ def patch_source(source, patches):
         for previous in (PENDING_METHOD_NEW, PENDING_PREVIEW_METHOD):
             if result.count(previous) == 1:
                 result = result.replace(previous, PENDING_METHOD_OLD, 1)
-    # Repair exact blocks installed by the first pending-import release.
-    for previous, corrected in ((SENDER_NEW.replace(r"\Error", r"\\Error"), SENDER_NEW),
-                                (SENDER_HELPER_NEW.replace(r"\RuntimeException", r"\\RuntimeException"),
-                                 SENDER_HELPER_NEW)):
-        if any(new == corrected for _old, new in patches) and result.count(previous) == 1:
-            result = result.replace(previous, corrected, 1)
+    # Normalize exact earlier sender versions before applying the current patch.
+    for old, current, previous, broken in (
+        (SENDER_OLD, SENDER_OUTCOME, SENDER_NEW, SENDER_NEW.replace(r"\Error", r"\\Error")),
+        (SENDER_HELPER_OLD, SENDER_SCOPED_HELPER, SENDER_HELPER_NEW,
+         SENDER_HELPER_NEW.replace(r"\RuntimeException", r"\\RuntimeException")),
+    ):
+        if (old, current) in patches:
+            for version in (previous, broken):
+                if result.count(version) == 1:
+                    result = result.replace(version, old, 1)
     for old, new in patches:
         # Some replacements include the original anchor.
         if result.count(new) == 1 and result.replace(new, "", 1).count(old) == 0:
