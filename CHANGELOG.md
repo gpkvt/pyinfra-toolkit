@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Enrich task-grounded Manager suggestions with bounded Markdown retrieval, task purpose, recognized semantic operation facts and source provenance.
+
 - Trace AI setting evidence through mapping-entry loops and local helper calls, including APT repository configuration fields.
 
 - Ground Manager setting suggestions in statically observed deployment task usage and setting types; skip unreferenced keys, preserve privacy and recover documentation from optional commented example entries.

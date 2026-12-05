@@ -87,7 +87,9 @@ def local_description(source, subject="task", cache_only=False):
         if not isinstance(source, dict) or not source.get("uses"):
             return {"status": "no-evidence", "description": ""}
         prompt = ("Describe what this configuration setting controls, in one short sentence. "
-                  "Use ONLY the matched task usage and setting type below. "
+                  "Use the matched task usage, setting type and extracted facts below. "
+                  "Task behavior takes precedence over supplementary documentation; if they conflict, follow the task. "
+                  "Do not interpret task fallback values as the user's current configuration. "
                   "Do not infer meaning from the key name alone. Boolean settings are switches, not passwords. "
                   "The reference identifies the matched configuration path; * means one arbitrary mapping entry. "
                   "REDACTED represents an omitted literal, not a value. "

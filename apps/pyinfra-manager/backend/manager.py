@@ -24,6 +24,7 @@ from zoneinfo import available_timezones
 
 from manager_ai import ai_worker
 from manager_grounding import optional_example_comments, setting_context, setting_evidence
+from manager_knowledge import DocumentationIndex
 from manager_support import (
     assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, literal_kind, local_description,
     ai_setup_status, ai_setup_test, download_model, save_ai_preferences,
@@ -802,6 +803,7 @@ def description_catalog(kind, cache_only=True, report_status=False):
             evidence = setting_evidence(ROOT, project_analysis()["includes"], wanted)
         except ManagerError:
             pass  # Standalone data without a discoverable deployment stays editable.
+    documentation = DocumentationIndex(ROOT) if any(evidence.values()) else None
     counts = {"generated": 0, "cached": 0, "failed": 0, "skipped": 0}
     first_error = {}
     stopped = False
@@ -819,7 +821,7 @@ def description_catalog(kind, cache_only=True, report_status=False):
             if not evidence.get(row["path"]):
                 counts["skipped"] += 1
                 continue
-            source = setting_context(row, evidence[row["path"]])
+            source = setting_context(row, evidence[row["path"]], documentation)
             subject = "configuration setting"
         try:
             result = local_description(source, subject=subject, cache_only=True)
@@ -830,6 +832,8 @@ def description_catalog(kind, cache_only=True, report_status=False):
             continue
         if result["description"]:
             row["description"] = "AI suggestion: " + result["description"] + ("\n" + row["readonly_reason"] if row.get("readonly_reason") else "")
+            if kind == "settings" and (sources := {item["source"] for item in source["uses"] + source.get("documentation", []) if item.get("source")}):
+                row["description_sources"] = sorted(sources)
             counts["generated" if result["status"] == "generated" else "cached"] += 1
         elif result["status"] == "insufficient-evidence":
             counts["skipped"] += 1
@@ -988,7 +992,6 @@ def worker_request(request):
     if status:
         return {"error": json.loads(errors.getvalue())["error"]}
     return {"value": json.loads(output.getvalue())}
-
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--ai-worker":

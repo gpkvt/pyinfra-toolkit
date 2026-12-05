@@ -61,7 +61,9 @@ def test_proton_task_evidence_contains_actual_guard_and_operation(project):
         assert any(f"install_{name} =" in line for line in snippets)
         assert any(f"if install_{name}:" in line for line in snippets)
     assert any("flatpak_apps.append" in item["use"] for item in uses["proton.pass"])
-    assert "me.proton.Pass" not in repr(uses)
+    assert all("me.proton.Pass" not in item["use"] for item in uses["proton.pass"])
+    assert any("Application ID: me.proton.Pass" in item.get("facts", []) for item in uses["proton.pass"])
+    assert any("Task fallback: True" in item.get("facts", []) for item in uses["proton.pass"])
 
 
 def test_no_name_only_suggestions_and_no_private_values_in_prompt(monkeypatch, project):
