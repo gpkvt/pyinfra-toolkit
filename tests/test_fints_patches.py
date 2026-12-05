@@ -58,8 +58,8 @@ def test_upgrade_reconciliation_preview_patch():
 def test_repair_invalid_php_namespace_escapes():
     patches = HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
     expected = "\n".join(new for _old, new in patches)
-    broken = expected.replace(HELPER["SENDER_OUTCOME_DIAGNOSTIC"], HELPER["SENDER_NEW"]).replace(
-        HELPER["SENDER_DUPLICATE_HELPER"], HELPER["SENDER_HELPER_NEW"]
+    broken = expected.replace(HELPER["SENDER_CROSS_STATE"], HELPER["SENDER_NEW"]).replace(
+        HELPER["SENDER_CROSS_STATE_HELPER"], HELPER["SENDER_HELPER_NEW"]
     ).replace(r"\Error", r"\\Error").replace(r"\RuntimeException", r"\\RuntimeException")
     assert broken != expected
     assert HELPER["patch_source"](broken, patches) == (expected, "needed")
@@ -89,8 +89,8 @@ def test_generated_sender_php_syntax(tmp_path):
 def test_migrate_pending_sender_and_report_outcomes():
     patches = HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
     expected = "\n".join(new for _old, new in patches)
-    previous = expected.replace(HELPER["SENDER_OUTCOME_DIAGNOSTIC"], HELPER["SENDER_NEW"]).replace(
-        HELPER["SENDER_DUPLICATE_HELPER"], HELPER["SENDER_HELPER_NEW"]
+    previous = expected.replace(HELPER["SENDER_CROSS_STATE"], HELPER["SENDER_NEW"]).replace(
+        HELPER["SENDER_CROSS_STATE_HELPER"], HELPER["SENDER_HELPER_NEW"]
     )
     previous = previous.replace(HELPER["POST_VERIFIED"], HELPER["POST_OLD"]).replace(
         HELPER["SUCCESS_NEW"], HELPER["SUCCESS_OLD"]
@@ -150,7 +150,7 @@ def test_duplicate_recognition_is_strict(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for duplicate classification test")
-    helper = HELPER["SENDER_DUPLICATE_HELPER"]
+    helper = HELPER["SENDER_CROSS_STATE_HELPER"]
     source = (
         "<?php\nclass Sender {\n" + helper + "\n"
         "public static function classify($errors) { return self::pyinfraDuplicateId($errors); }\n"
@@ -161,6 +161,42 @@ def test_duplicate_recognition_is_strict(tmp_path):
         "if (Sender::classify(['Internal exception: Duplicate of transaction #123.']) !== null) exit(4);\n"
     )
     target = tmp_path / "duplicate.php"
+    target.write_text(source, encoding="utf-8")
+    subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
+    subprocess.run([php, str(target)], check=True, capture_output=True, text=True)
+
+
+def test_cross_state_duplicate_classification(tmp_path):
+    php = shutil.which("php")
+    if php is None:
+        pytest.skip("PHP CLI required for cross-state reconciliation test")
+    helper = HELPER["SENDER_CROSS_STATE_HELPER"]
+    source = (
+        "<?php\nclass Sender {\n" + helper + "\n"
+        "private $firefly_account_id = 1;\n"
+        "public function classify($incoming, $entries, $pending) {\n"
+        "return $this->pyinfraClassifyExisting($incoming, $entries, $pending); }\n"
+        "}\n"
+        "$sender = new Sender();\n"
+        "$incoming = ['type'=>'withdrawal','date'=>'2026-12-05','amount'=>'12.34',"
+        "'description'=>'Example','source_id'=>1,'destination_name'=>'Merchant','currency_code'=>'EUR'];\n"
+        "$booked = $incoming + ['destination_id'=>2,'tags'=>[]];\n"
+        "if ($sender->classify($incoming, [['5',$booked]], true) !== [null,['5',$booked]]) exit(1);\n"
+        "if ($sender->classify($incoming, [['5',$booked]], false) !== [null,['5',$booked]]) exit(2);\n"
+        "$pending = array_replace($booked, ['tags'=>['fints-pending'],"
+        "'external_id'=>'pyinfra-fints-pending:1:legacy']);\n"
+        "if ($sender->classify($incoming, [['6',$pending]], false) !== [['6',$pending],null]) exit(3);\n"
+        "try { $sender->classify($incoming, [['5',$booked],['6',$pending]], false); exit(4); }"
+        " catch (RuntimeException $e) { if ($e->getCode() !== 4101) exit(5); }\n"
+        "$different = array_replace($booked, ['amount'=>'13.34']);\n"
+        "if ($sender->classify($incoming, [['7',$different]], true) !== [null,null]) exit(6);\n"
+        "$changed = array_replace($pending, ['date'=>'2026-12-04']);\n"
+        "try { $sender->classify($incoming, [['6',$changed]], false); exit(7); }"
+        " catch (RuntimeException $e) { if ($e->getCode() !== 4102) exit(8); }\n"
+        "$other = array_replace($booked, ['source_id'=>9]);\n"
+        "if ($sender->classify($incoming, [['8',$other]], true) !== [null,null]) exit(9);\n"
+    )
+    target = tmp_path / "cross_state.php"
     target.write_text(source, encoding="utf-8")
     subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
     subprocess.run([php, str(target)], check=True, capture_output=True, text=True)
