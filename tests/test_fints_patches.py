@@ -103,7 +103,7 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for balance comparison test")
-    helper = HELPER["BALANCE_BATCH_FALLBACK"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_LEDGER"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "class FakeSession { function get($key, $default = null) { return $default; } }\n"
@@ -119,23 +119,24 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
     subprocess.run([php, str(target)], check=True, capture_output=True, text=True)
 
 
-def test_balance_adjustment_target_requires_explicit_credit(tmp_path):
+def test_balance_adjustment_target_ignores_credit_and_available_funds(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for adjustment test")
-    helper = HELPER["BALANCE_BATCH_FALLBACK"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_LEDGER"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
-        "$base = ['currency' => 'EUR', 'available' => 1000.12, 'credit' => 200.00];\n"
+        "putenv('PYINFRA_FINTS_IMPORT_PENDING=1');\n"
+        "$base = ['currency' => 'EUR', 'booked' => 1000.12, 'pending' => -200.00];\n"
         "if (PyinfraAdjustmentTarget($base) !== 80012) exit(1);\n"
-        "if (PyinfraAdjustmentTarget(array_replace($base, ['credit' => null])) !== null) exit(2);\n"
-        "if (PyinfraAdjustmentTarget(array_replace($base, ['available' => 0])) !== null) exit(3);\n"
+        "if (PyinfraAdjustmentTarget($base + ['credit' => 5000, 'available' => 5800]) !== 80012) exit(2);\n"
+        "if (PyinfraAdjustmentTarget($base + ['available' => 0]) !== 80012) exit(3);\n"
         "if (PyinfraAdjustmentTarget(array_replace($base, ['currency' => 'USD'])) !== null) exit(4);\n"
-        "$fallback = ['currency' => 'EUR', 'booked' => 1000, 'pending' => -100, 'available' => 900, 'credit' => null];\n"
-        "if (PyinfraAdjustmentTarget($fallback) !== 90000) exit(6);\n"
-        "if (PyinfraAdjustmentTarget(array_replace($fallback, ['available' => 901])) !== null) exit(7);\n"
-        "if (PyinfraAdjustmentTarget(array_replace($fallback, ['available' => null])) !== 90000) exit(8);\n"
-        "if (PyinfraAdjustmentTarget(array_replace($fallback, ['booked' => 100, 'pending' => -200, 'available' => 0])) !== -10000) exit(9);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['pending' => null])) !== null) exit(6);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['pending' => 0])) !== 100012) exit(7);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['booked' => 100, 'pending' => -200])) !== -10000) exit(8);\n"
+        "putenv('PYINFRA_FINTS_IMPORT_PENDING=0');\n"
+        "if (PyinfraAdjustmentTarget($base) !== 100012) exit(9);\n"
         "$result = PyinfraAdjustBalance($base, '1', ['warning']);\n"
         "if ($result['adjustment_status'] !== 'skipped: import warnings require review') exit(5);\n"
     )
