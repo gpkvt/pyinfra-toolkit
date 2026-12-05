@@ -443,6 +443,9 @@ fn description_quality_summary(report: &Value) -> String {
 }
 
 fn description_quality_details(report: &Value) -> String {
+    if report["counts"].as_object().is_none() {
+        return description_quality_summary(report);
+    }
     let mut lines = Vec::new();
     for (field, label) in [
         ("missing", "Missing descriptions"),
@@ -3213,6 +3216,10 @@ mod tests {
         assert!(details.contains("docs/app.md:2"));
         assert!(details.contains("app.other: Invalid answer"));
         assert!(!details.contains("synthetic-private-89723"));
+        assert_eq!(
+            description_quality_details(&serde_json::json!({"error": "Report unavailable."})),
+            "Report unavailable."
+        );
         assert!(!can_regenerate_description(
             &serde_json::json!({"description_status":"documented", "description_sources":["x.py"]})
         ));
