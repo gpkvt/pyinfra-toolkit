@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from manager_support import configuration_reference, literal_kind, sensitive_setting
+from manager_knowledge import semantic_facts, task_docstring
 
 MAX_EVIDENCE = 5
 MAX_SNIPPET = 320
@@ -259,7 +260,7 @@ class EvidenceScanner:
             matches = [key for key, parts in self.wanted.get((pattern[0], len(pattern)), ())
                        if match_path(pattern, parts)]
             if matches:
-                use = (".".join(pattern), snippet(statement))
+                use = (".".join(pattern), snippet(statement), semantic_facts(statement, aliases, pattern))
                 for key in matches:
                     self.evidence[key].append(use)
 
@@ -362,13 +363,24 @@ def setting_evidence(root, sources, wanted):
             # Guarded operations are more useful than isolated reads when
             # the evidence budget is exhausted.
             ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
-            for reference, use in ordered:
+            for reference, use, facts in ordered:
                 if len(result[key]) >= MAX_EVIDENCE:
                     break
-                result[key].append({"task": path.stem, "reference": reference, "use": use})
+                item = {"task": path.stem, "source": relative, "reference": reference, "use": use}
+                if facts:
+                    item["facts"] = list(facts)
+                purpose = task_docstring(tree)
+                if purpose:
+                    item["task_purpose"] = purpose
+                result[key].append(item)
     return result
 
 
-def setting_context(row, evidence):
-    """Return only type and matched task usage, never actual values or defaults."""
-    return {"path": row["path"], "kind": row["kind"], "uses": evidence}
+def setting_context(row, evidence, documentation=None):
+    """Return type, task evidence and relevant project documentation, never inventory values."""
+    context = {"path": row["path"], "kind": row["kind"], "uses": evidence}
+    if documentation is not None:
+        passages = documentation.relevant(row["path"], evidence)
+        if passages:
+            context["documentation"] = passages
+    return context
