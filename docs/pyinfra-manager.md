@@ -28,8 +28,8 @@ Inventory groups are discovered from literal host lists (including host/options
 tuples) and simple dictionary-items comprehensions with an optional literal disabled-host exclusion without executing
 inventory Python. Unsupported dynamic declarations are reported. Group selection
 updates the same deduplicated enabled-host selection as individual checkboxes.
-The responsive host grid renders at most 96 hosts per page, supports hostname
-and group filtering, 24-host pages, a separate selected-host review and selecting all matching hosts across
+The responsive host grid renders at most 24 hosts per page, supports hostname
+and group filtering, a separate selected-host review and selecting all matching hosts across
 pages. Confirmation shows every selected host and task in the scrollable review, with explicit confirmation controls above it.
 The backend validates these explicit names again before deployment and passes one exact literal glob limit per selected host. This avoids pyinfra interpreting a comma-separated selection as one pattern or expanding a same-named ordinary inventory group. File-based group-name collisions are avoided; arbitrary runtime groups and connector-generated names still require a trusted project.
 
@@ -293,6 +293,8 @@ PYINFRA_MANAGER_MODEL= pyinfra-manager
 | Diagnostics | Analyze project with local AI | Summarize anonymous static project evidence. |
 | Diagnostics | Refresh AI analysis | Regenerate the project summary. |
 | Deploy / Settings | Generate missing AI descriptions | Generate all eligible missing descriptions in the selected catalog; keep existing documentation and cached answers. |
+| Settings | Description details / Regenerate description | Inspect source references and status; regenerate one eligible undocumented setting. |
+| Diagnostics | Description quality | Review cached coverage, missing reasons, conflicts and failures without running inference. |
 | Deploy, after failure | Explain last failure with local AI | Suggest possible causes from recognized failure categories. |
 | Deploy, after failure | Refresh failure explanation | Regenerate the explanation. |
 | During inference | Cancel local operation | Stop the local inference process group and wait for exit. |
