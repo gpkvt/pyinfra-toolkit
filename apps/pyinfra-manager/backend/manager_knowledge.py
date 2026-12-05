@@ -44,6 +44,32 @@ def public_identifier(value, pattern):
     return isinstance(value, str) and pattern.fullmatch(value) and not PRIVATE.search(value)
 
 
+def operation_facts(call, receiver):
+    """Recognize operation labels and package identifiers, not command strings."""
+    facts = set()
+    for keyword in call.keywords:
+        value = keyword.value
+        if keyword.arg == "name" and isinstance(value, ast.Constant):
+            if public_identifier(value.value, OPERATION):
+                facts.add("Operation label: " + value.value)
+        if receiver == "apt" and call.func.attr == "packages" and keyword.arg == "packages":
+            if isinstance(value, (ast.List, ast.Tuple)):
+                facts.update("APT package: " + item.value for item in value.elts[:8]
+                             if isinstance(item, ast.Constant) and public_identifier(item.value, IDENTIFIER))
+    return facts
+
+
+def fallback_fact(call, aliases, reference):
+    """Extract only an explicit safe fallback for this exact configuration read."""
+    if configuration_reference(call, aliases) != reference or len(call.args) != 2:
+        return None
+    if isinstance(call.args[1], ast.Constant):
+        value = call.args[1].value
+        if isinstance(value, bool) or value is None:
+            return "Task fallback: " + repr(value)
+    return None
+
+
 def semantic_facts(node, aliases, reference):
     """Extract code defaults and operation labels without retaining arbitrary literals."""
     facts = set()
@@ -52,27 +78,19 @@ def semantic_facts(node, aliases, reference):
             continue
         name = child.func.attr
         receiver = child.func.value
-        if name == "get" and configuration_reference(child, aliases) == reference:
-            if len(child.args) == 2 and isinstance(child.args[1], ast.Constant):
-                value = child.args[1].value
-                if isinstance(value, bool) or value is None:
-                    facts.add("Task fallback: " + repr(value))
-        if name == "append" and isinstance(receiver, ast.Name) and receiver.id.endswith("_apps"):
+        if name == "get":
+            fallback = fallback_fact(child, aliases, reference)
+            if fallback:
+                facts.add(fallback)
+        if not isinstance(receiver, ast.Name):
+            continue
+        if name == "append" and receiver.id.endswith("_apps"):
             if len(child.args) == 1 and isinstance(child.args[0], ast.Constant):
                 value = child.args[0].value
                 if public_identifier(value, APP_ID):
                     facts.add("Application ID: " + value)
-        if isinstance(receiver, ast.Name) and receiver.id in {"apt", "files", "server", "systemd", "docker"}:
-            for keyword in child.keywords:
-                if keyword.arg == "name" and isinstance(keyword.value, ast.Constant):
-                    value = keyword.value.value
-                    if public_identifier(value, OPERATION):
-                        facts.add("Operation label: " + value)
-                if receiver.id == "apt" and name == "packages" and keyword.arg == "packages":
-                    if isinstance(keyword.value, (ast.List, ast.Tuple)):
-                        for item in keyword.value.elts[:8]:
-                            if isinstance(item, ast.Constant) and public_identifier(item.value, IDENTIFIER):
-                                facts.add("APT package: " + item.value)
+        if receiver.id in {"apt", "files", "server", "systemd", "docker"}:
+            facts.update(operation_facts(child, receiver.id))
     return tuple(sorted(facts)[:6])
 
 
