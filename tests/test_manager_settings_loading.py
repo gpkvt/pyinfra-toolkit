@@ -15,6 +15,16 @@ def data_directory_fixture(monkeypatch, tmp_path):
     monkeypatch.setenv("PYINFRA_MANAGER_MODEL", "")
     directory = tmp_path / "group_data"
     directory.mkdir()
+    (tmp_path / "deploy.py").write_text(
+        "host.data.get('proton', {}).get('pass')\n"
+        "host.data.get('proton', {}).get('vpn')\n"
+        "host.data.get('proton', {}).get('class')\n"
+        "host.data.get('feature')\n"
+        "host.data.get('service', {}).get('pass')\n"
+        "host.data.get('service', {}).get('test-key')\n"
+        "host.data.get('service', {}).get('retry')\n"
+        "host.data.one\nhost.data.two\nhost.data.three\nhost.data.four\n",
+        encoding="utf-8")
     return directory
 
 
@@ -28,7 +38,8 @@ def test_ai_catalog_accepts_keyword_dictionary_keys(monkeypatch, data_directory)
     def describe(expression, subject, cache_only):
         assert subject == "configuration setting"
         assert cache_only
-        calls.append(expression)
+        assert expression['uses']
+        calls.append(expression['path'])
         return {"status": "cached", "description": "Optional feature"}
 
     monkeypatch.setattr(manager, "local_description", describe)
@@ -126,7 +137,7 @@ def test_description_generation_propagates_safe_failure_detail(monkeypatch, data
     (data_directory / "node.py").write_text("feature = True\n", encoding="utf-8")
 
     def describe(source, subject, cache_only=False):
-        assert source == "feature"
+        assert source["path"] == "feature" and source["uses"]
         assert subject == "configuration setting"
         if cache_only:
             return {"status": "not-cached", "description": ""}
@@ -150,8 +161,10 @@ def test_generate_all_missing_descriptions_resumes_and_preserves_documentation(m
     attempted = []
     failures = {"service.retry"}
 
-    def describe(path, subject, cache_only=False):
+    def describe(context, subject, cache_only=False):
         assert subject == "configuration setting"
+        assert context["uses"]
+        path = context["path"]
         if path in cache:
             return {"status": "cached", "description": cache[path]}
         if cache_only:
@@ -186,8 +199,10 @@ def test_batch_continues_after_bad_answer_but_stops_after_engine_failure(monkeyp
     (data_directory / "node.py").write_text("one = True\ntwo = True\nthree = True\nfour = True\n", encoding="utf-8")
     attempted = []
 
-    def describe(path, subject, cache_only=False):
+    def describe(context, subject, cache_only=False):
         assert subject == "configuration setting"
+        assert context["uses"]
+        path = context["path"]
         if cache_only:
             return {"status": "not-cached", "description": ""}
         attempted.append(path)

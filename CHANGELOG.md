@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Ground Manager setting suggestions in statically observed deployment task usage and setting types; skip unreferenced keys, preserve privacy and recover documentation from optional commented example entries.
+
 - Replace interactive llama.cpp CLI parsing with a private authenticated Unix-socket JSON server, reuse loaded models in a cancellable desktop worker, unload idle models, and generate all missing eligible descriptions per action (including keyword and hyphenated setting keys).
 
 - Extract generated answers from llama.cpp console transcripts before validating and caching descriptions; explain invalid outputs and verify settings editing without example files.

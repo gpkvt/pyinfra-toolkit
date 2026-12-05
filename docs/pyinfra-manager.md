@@ -297,7 +297,7 @@ PYINFRA_MANAGER_MODEL= pyinfra-manager
 | Deploy, after failure | Refresh failure explanation | Regenerate the explanation. |
 | During inference | Cancel local operation | Stop the local inference process group and wait for exit. |
 
-Existing documentation takes precedence over generated descriptions. Cached
+Existing documentation takes precedence over generated descriptions. Optional commented-out dictionary entries in matching examples can supply descriptions for existing, type-compatible settings. AI uses actual task usage and type rather than guessing from the name; settings with no statically observed usage are skipped. The changed prompts invalidate previous name-only suggestions without deleting cache files. Cached
 suggestions are searchable. One generation action attempts all missing eligible descriptions, including dictionary keys containing Python keywords or hyphens. Invalid individual answers do not block later items; an engine failure stops new inference. Completed results remain cached on cancellation, so repeat the action to resume. The completion report distinguishes generated, cached, missing and skipped entries. Refreshed descriptions are displayed even if settings edits are staged; the edited values and original validation snapshot remain unchanged. Files that disappear or become unparseable during a batch are skipped. AI is advisory: verify suggestions against static
 analysis, actual configuration, source and deployment output. It does not
 select targets, authorize tasks, edit settings, access a vault or execute
@@ -337,7 +337,7 @@ Explanations are hypotheses, not confirmed diagnoses.
 | Inference | Input supplied to the executable |
 | --- | --- |
 | Task description | Bounded Python syntax tree with literals and comments removed; identifiers can reveal project information. |
-| Setting description | Setting identifier only, never its configured value. |
+| Setting description | Setting identifier, editor type, and bounded sanitized usage from statically reachable deployment tasks. No configured values, defaults, raw task literals, comments or vault contents. Identifiers and task module names can reveal project information. Without observed usage, no AI suggestion is generated. |
 | Project summary | Anonymous include graph, reference counts, known operation categories and fixed documentation-topic labels. No raw documentation, paths, hostnames or configuration values. |
 | Failure explanation | Preview/apply mode and allowlisted failure classifications, never raw logs. |
 

@@ -443,12 +443,14 @@ def test_description_catalog_only_changes_missing_presentation_fields(monkeypatc
             {"path": "documented.py", "description": "Existing documentation", "selectable": True}]
     monkeypatch.setattr(manager, "discover_tasks", lambda: rows)
     # Settings use identifiers, not current values or defaults.
-    settings = [{"path": "service.enabled", "description": "", "value": "synthetic-private-43211",
+    settings = [{"path": "service.enabled", "kind": "boolean", "description": "", "value": "synthetic-private-43211",
                  "editable": False, "choices": []}]
     monkeypatch.setattr(manager, "setting_catalog", lambda: settings)
+    monkeypatch.setattr(manager, "project_analysis", lambda: {"includes": {"deploy.py": []}})
+    monkeypatch.setattr(manager, "setting_evidence", lambda *_args: {"service.enabled": [{"task": "deploy", "use": "host.data.service.enabled"}]})
 
     def fake_description(source, subject="task", cache_only=False):
-        assert source == "service.enabled"
+        assert source == {"path": "service.enabled", "kind": "boolean", "uses": [{"task": "deploy", "use": "host.data.service.enabled"}]}
         assert subject == "configuration setting"
         assert cache_only
         return {"status": "cached", "description": "Enable the service."}
@@ -753,8 +755,10 @@ def test_generic_catalog_follows_relative_and_nested_includes_without_selectabil
 
 
 def test_description_generation_reports_timeout_without_claiming_success(monkeypatch):
-    rows = [{"path": "service.enabled", "description": "", "editable": False}]
+    rows = [{"path": "service.enabled", "kind": "boolean", "description": "", "editable": False}]
     monkeypatch.setattr(manager, "setting_catalog", lambda: rows)
+    monkeypatch.setattr(manager, "project_analysis", lambda: {"includes": {"deploy.py": []}})
+    monkeypatch.setattr(manager, "setting_evidence", lambda *_args: {"service.enabled": [{"task": "deploy", "use": "host.data.service.enabled"}]})
 
     def fake_description(_source, subject="task", cache_only=False):
         assert subject == "configuration setting"
