@@ -177,10 +177,13 @@ def setting_evidence(root, sources, wanted):
     for relative in sorted(set(sources)):
         path = root / relative
         try:
-            if (path.suffix != ".py" or path.is_symlink() or path.resolve() != path
-                    or not path.is_relative_to(root) or not path.is_file()
-                    or path.stat().st_size > 1024 * 1024
-                    or any(part in {"group_data", "host_data"} for part in Path(relative).parts)):
+            if path.suffix != ".py" or not path.is_relative_to(root) or path.is_symlink():
+                continue
+            if path.resolve() != path or not path.is_file():
+                continue
+            if path.stat().st_size > 1024 * 1024:
+                continue
+            if any(part in {"group_data", "host_data"} for part in Path(relative).parts):
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             found = {key: [] for key in wanted}
