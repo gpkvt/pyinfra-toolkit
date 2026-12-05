@@ -1378,12 +1378,12 @@ def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, sche
     }}})
     pyinfra_task_harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": config}})
     operations = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
-                  if kwargs.get("name") == "Apply upstream FinTS TAN polling fix"]
+                  if kwargs.get("name") == "Apply FinTS importer compatibility fixes"]
     assert bool(operations) is scheduled
     if scheduled:
-        for status in ("unchanged", "", "needed"):
+        for status in ("already patched", "", "needed", "unsupported"):
             pyinfra_task_harness.host.get_fact = lambda *args, **kwargs: status  # pylint: disable=cell-var-from-loop
-            assert operations[0]["_if"]() is (status == "needed")
+            assert operations[0]["_if"]() is (status in {"needed", "unsupported"})
 
 
 def test_fints_patch_exact_match_and_idempotency():
