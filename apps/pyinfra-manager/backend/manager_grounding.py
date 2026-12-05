@@ -216,7 +216,7 @@ def helper_aliases(function, call, aliases):
 def match_path(pattern, concrete):
     """A wildcard matches exactly one dictionary-key component, not a subtree."""
     return len(pattern) == len(concrete) and all(
-        part == "*" or part == key for part, key in zip(pattern, concrete)
+        part in {"*", key} for part, key in zip(pattern, concrete)
     )
 
 
