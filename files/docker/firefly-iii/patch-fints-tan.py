@@ -166,13 +166,125 @@ MT_EXTENDED = r"""            $this->rawMT940 .= $hikaz->getGebuchteUmsaetze()->
             }
             if ($this->includeUnbooked and $hikaz->getNichtGebuchteUmsaetze() !== null) {"""
 
+RECONCILIATION_CLASS_OLD = r"""class GetStatementOfAccount extends PaginateableAction"""
+
+RECONCILIATION_CLASS_NEW = r"""final class PyinfraPendingReconciliation
+{
+    // Match reference AND direction/amount/counterparty, never a reference alone.
+    public static function key(array $entry): ?string
+    {
+        $ref = trim($entry['reference'] ?? '');
+        if ($ref === '' || in_array(strtoupper($ref), ['NONREF', 'NOTPROVIDED'], true)) {
+            return null;
+        }
+        return hash('sha256', json_encode([
+            $ref, $entry['direction'], $entry['amount'], $entry['counterparty']
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    public static function plan(array $pending, array $booked): array
+    {
+        $counts = ['pending' => count($pending), 'matched' => 0, 'unmatched' => 0, 'ambiguous' => 0];
+        $pendingKeys = array_count_values(array_filter(array_map([self::class, 'key'], $pending)));
+        $bookedKeys = array_count_values(array_filter(array_map([self::class, 'key'], $booked)));
+        foreach ($pending as $entry) {
+            $key = self::key($entry);
+            if ($key === null || $pendingKeys[$key] !== 1 || ($bookedKeys[$key] ?? 0) > 1) {
+                ++$counts['ambiguous'];
+            } elseif (($bookedKeys[$key] ?? 0) === 1) {
+                ++$counts['matched'];
+            } else {
+                ++$counts['unmatched'];
+            }
+        }
+        return $counts;
+    }
+
+    public static function entries(array $statements): array
+    {
+        $entries = [];
+        foreach ($statements as $statement) {
+            foreach ($statement['transactions'] ?? [] as $transaction) {
+                $description = $transaction['description'];
+                $entries[] = [
+                    'reference' => $description['description']['EREF'] ?? '',
+                    'direction' => $transaction['credit_debit'],
+                    'amount' => $transaction['amount'],
+                    'counterparty' => [$description['bank_code'], $description['account_number'], $description['name']],
+                ];
+            }
+        }
+        return $entries;
+    }
+}
+
+class GetStatementOfAccount extends PaginateableAction"""
+
+PENDING_PREVIEW_METHOD = r"""    private function pyinfraReportPending(): void
+    {
+        if (!$this->pyinfraPendingSeen) {
+            error_log('[pyinfra-fints] Pending reference coverage: unavailable');
+            return;
+        }
+        try {
+            $raw = $this->pyinfraPendingMT940;
+            if ($raw === '') {
+                error_log('[pyinfra-fints] Pending reference coverage: empty');
+                return;
+            }
+            if (str_contains(strtolower($this->bankName), 'sparda')) {
+                $parser = new SpardaMT940();
+            } elseif (str_contains(strtolower($this->bankName), 'postbank')) {
+                $parser = new PostbankMT940();
+            } else {
+                $parser = new MT940();
+            }
+            if (!mb_detect_encoding($raw, 'UTF-8', true)) {
+                $raw = mb_convert_encoding($raw, 'UTF-8', 'ISO-8859-1');
+            }
+            $parsed = $parser->parse($raw);
+            $plan = PyinfraPendingReconciliation::plan(
+                PyinfraPendingReconciliation::entries($parsed),
+                PyinfraPendingReconciliation::entries($this->parsedMT940)
+            );
+            error_log(sprintf(
+                '[pyinfra-fints] Reconciliation preview: pending=%d booked_matches=%d unmatched=%d ambiguous=%d',
+                $plan['pending'], $plan['matched'], $plan['unmatched'], $plan['ambiguous']
+            ));
+            $count = 0;
+            $refs = [];
+            $balance = false;
+            foreach ($parsed as $statement) {
+                $balance = $balance || isset($statement['end_balance']['amount']);
+                foreach ($statement['transactions'] ?? [] as $transaction) {
+                    ++$count;
+                    $ref = trim($transaction['description']['description']['EREF'] ?? '');
+                    if ($ref !== '' && !in_array(strtoupper($ref), ['NOTPROVIDED', 'NONREF'], true)) {
+                        $refs[] = $ref;
+                    }
+                }
+            }
+            error_log(sprintf(
+                '[pyinfra-fints] Pending reference coverage: transactions=%d references=%d unique=%d closing_balance=%s',
+                $count, count($refs), count(array_unique($refs)), $balance ? 'present' : 'absent'
+            ));
+        } catch (\Throwable $error) {
+            // Diagnostics must not interrupt the booked import or leak raw financial data.
+            error_log('[pyinfra-fints] Pending reference coverage: parse failed');
+        }
+    }
+
+    private function parseMt940()
+    {"""
+
 PATCHES = {
     TARGET: ((OLD, NEW),),
     "/app/public/html/macros.twig": ((MACRO_OLD, MACRO_NEW),),
     "/app/GetImportData.php": ((GUARD_OLD, GUARD_NEW), (DONE_OLD, DONE_NEW)),
     "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": ((MT_OLD, MT_EXTENDED),
         (PENDING_PROPERTY_OLD, PENDING_PROPERTY_NEW), (PENDING_END_OLD, PENDING_END_NEW),
-        (PENDING_METHOD_OLD, PENDING_METHOD_NEW)),
+        (PENDING_METHOD_OLD, PENDING_PREVIEW_METHOD),
+        (RECONCILIATION_CLASS_OLD, RECONCILIATION_CLASS_NEW)),
     "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccountXML.php": ((CAMT_OLD, CAMT_NEW),),
 }
 
@@ -190,6 +302,8 @@ def patch_source(source, patches):
     # Upgrade the earlier diagnostic block as well as an unmodified image.
     if (MT_OLD, MT_EXTENDED) in patches and result.count(MT_NEW) == 1:
         result = result.replace(MT_NEW, MT_OLD, 1)
+    if (PENDING_METHOD_OLD, PENDING_PREVIEW_METHOD) in patches and result.count(PENDING_METHOD_NEW) == 1:
+        result = result.replace(PENDING_METHOD_NEW, PENDING_METHOD_OLD, 1)
     for old, new in patches:
         # Some replacements include the original anchor.
         if result.count(new) == 1 and result.replace(new, "", 1).count(old) == 0:

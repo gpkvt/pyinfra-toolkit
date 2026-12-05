@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Add a read-only FinTS pending/booked reconciliation preview with conservative unique reference matching.
+
 - Inspect separate pending MT940 data for reference coverage and closing-balance availability without changing booked imports or logging banking values.
 
 - Prevent duplicate FinTS form and completed statement submissions; report pending transaction payload availability without logging banking data or importing provisional entries.
