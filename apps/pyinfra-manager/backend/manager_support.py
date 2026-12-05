@@ -112,7 +112,7 @@ def local_description(source, subject="task", cache_only=False, refresh=False, s
         options["validator"] = lambda value: valid_setting_answer(value, source["kind"])
     result = local_advice(prompt, **options)
     if subject == "configuration setting" and result["description"].strip().rstrip(".").upper() == "UNKNOWN":
-        return {"status": "insufficient-evidence", "description": "", "detail": "Task usage did not establish a purpose"}
+        return {**result, "status": "insufficient-evidence", "description": "", "detail": "Task usage did not establish a purpose"}
     return result
 
 
@@ -129,9 +129,10 @@ def local_advice(prompt, cache_only=False, refresh=False, tokens=96, max_chars=5
         executable_info = Path(executable[0]).stat()
         identity = (str(model), info.st_size, info.st_mtime_ns,
                     executable, executable_info.st_size, executable_info.st_mtime_ns)
-        key = hashlib.sha256(json.dumps([
-            "local-server-v1", prompt, tokens, max_chars, identity, response_schema,
-        ]).encode()).hexdigest()
+        key_parts = ["local-server-v1", prompt, tokens, max_chars, identity]
+        if response_schema is not None:
+            key_parts.append(response_schema)
+        key = hashlib.sha256(json.dumps(key_parts).encode()).hexdigest()
         if directory.is_symlink():
             return {"status": "unsafe-cache", "description": ""}
         if cache_only and not directory.exists():

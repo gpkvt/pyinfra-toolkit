@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 
 from manager_grounding import setting_context, setting_evidence
-from manager_knowledge import DocumentationIndex, semantic_facts
+from manager_knowledge import DocumentationIndex, semantic_facts, task_docstring
 
 
 def test_relevant_docs_require_code_evidence_and_exclude_private_examples(tmp_path):
@@ -138,3 +138,16 @@ def test_conflicting_documentation_default_is_excluded(tmp_path):
     assert context["documentation_conflicts"] == ["docs/guide.md:1"]
     assert "documentation" not in context
     assert "Task fallback: True" in repr(context)
+
+
+def test_docstring_uses_safe_purpose_paragraph_even_with_secret_section():
+    tree = ast.parse('"""Install the application.\n\nCredentials: synthetic-private-doc-1234\n"""\n')
+    assert task_docstring(tree) == "Install the application."
+
+
+def test_documentation_retrieval_can_be_disabled(monkeypatch, tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text("app.enabled: Enable the application.\n", encoding="utf-8")
+    monkeypatch.setenv("PYINFRA_MANAGER_AI_DOCS", "0")
+    assert not DocumentationIndex(tmp_path).passages

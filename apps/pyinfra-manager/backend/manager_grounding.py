@@ -312,7 +312,7 @@ class EvidenceScanner:
                        if match_path(pattern, parts)]
             if matches:
                 use = (".".join(pattern), snippet(statement), semantic_facts(statement, aliases, pattern),
-                       *self.origin)
+                       *self.origin, statement.lineno)
                 for key in matches:
                     self.evidence[key].append(use)
 
@@ -455,10 +455,11 @@ def setting_evidence(root, sources, wanted):
             # Guarded operations are more useful than isolated reads when
             # the evidence budget is exhausted.
             ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
-            for reference, use, facts, source, purpose in ordered:
+            for reference, use, facts, source, purpose, line in ordered:
                 if len(result[key]) >= MAX_EVIDENCE:
                     break
-                item = {"task": path.stem, "source": source, "reference": reference, "use": use}
+                item = {"task": path.stem, "task_source": relative, "source": source, "line": line,
+                        "reference": reference, "use": use}
                 if facts:
                     item["facts"] = list(facts)
                 if purpose:

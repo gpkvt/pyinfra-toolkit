@@ -11,6 +11,7 @@ import time
 import pytest
 
 import manager_ai
+from manager_description import generate_group
 from manager_grounding import setting_context, setting_evidence
 import manager_support as support
 
@@ -124,7 +125,8 @@ def local_engine_fixture(monkeypatch, tmp_path):
                 request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 assert request["stream"] is False
                 prompt = request["messages"][0]["content"]
-                event({"request": prompt, "tokens": request["max_tokens"]})
+                event({"request": prompt, "tokens": request["max_tokens"],
+                       "structured": "response_format" in request})
                 if '"slow_feature"' in prompt:
                     time.sleep(30)
                 if prompt == "http-error":
@@ -136,6 +138,17 @@ def local_engine_fixture(monkeypatch, tmp_path):
                 answer = "Inference works." if "inference followed by works" in prompt else "Configure the feature."
                 if prompt == "long":
                     answer = "x" * 501
+                if "numbered configuration setting" in prompt:
+                    format_spec = request["response_format"]
+                    assert format_spec["type"] == "json_schema"
+                    assert format_spec["schema"]["required"] == ["0", "1"]
+                    if "schema-rejection" in prompt:
+                        self.reply(400, {"error": "Unsupported response schema"})
+                        return
+                    answer = json.dumps({
+                        "0": {"description": "Enable the first application.", "evidence": [0]},
+                        "1": {"description": "Enable the second application.", "evidence": [0]},
+                    })
                 self.reply(200, {"choices": [{"finish_reason": "stop", "message": {
                     "role": "assistant", "content": answer,
                     "reasoning_content": "synthetic-private-reasoning",
@@ -340,3 +353,24 @@ def test_setting_validation_and_failed_regeneration_preserve_cached_answer(monke
     assert "last_failure" not in support.local_description(context, subject="configuration setting", cache_only=True)
     assert not events.exists()
     assert model.is_file()
+
+
+@pytest.mark.parametrize("reject_schema", [False, True])
+def test_grouped_inference_uses_real_json_protocol_and_individual_cache(local_engine, reject_schema):
+    """One HTTP request when supported; independent fallback on schema rejection."""
+    _model, events, session = local_engine
+    task = "schema-rejection" if reject_schema else "app"
+    contexts = [{"path": f"app.{name}", "kind": "boolean", "uses": [
+        {"task": task, "source": "tasks/app.py", "use": f"if {name}: install_app()"},
+    ]} for name in ("one", "two")]
+    results = generate_group(contexts, support.local_description)
+    assert all(result["status"] == "generated" for result in results)
+    requests = [item for item in read_events(events) if "request" in item]
+    assert len(requests) == (3 if reject_schema else 1)
+    assert requests[0]["structured"]
+    assert session.process is not None
+    assert len([item for item in read_events(events) if "start" in item]) == 1
+    for context, result in zip(contexts, results):
+        cached = support.local_description(context, subject="configuration setting", cache_only=True)
+        assert cached == {"status": "cached", "description": result["description"]}
+    assert len([item for item in read_events(events) if "request" in item]) == len(requests)

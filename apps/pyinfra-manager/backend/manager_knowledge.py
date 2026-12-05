@@ -192,6 +192,8 @@ class DocumentationIndex:
     def __init__(self, root):
         self.passages = []
         folder = root / "docs"
+        if os.environ.get("PYINFRA_MANAGER_AI_DOCS", "1") == "0":
+            return
         if folder.is_symlink() or not folder.is_dir():
             return
         for path in documentation_files(folder):
@@ -209,7 +211,7 @@ class DocumentationIndex:
         keys = {setting}
         keys.update(item["reference"] for item in evidence if "reference" in item)
         parent = setting.split(".")[0]
-        sources = {item["source"] for item in evidence if item.get("source")}
+        sources = {item[field] for item in evidence for field in ("source", "task_source") if item.get(field)}
         if not sources:
             return []
         ranked = []
@@ -234,7 +236,11 @@ class DocumentationIndex:
 
 def task_docstring(tree):
     """A module purpose is useful context, not proof of an individual setting."""
-    return safe_prose(ast.get_docstring(tree) or "")
+    for paragraph in re.split(r"\n\s*\n", ast.get_docstring(tree) or ""):
+        purpose = safe_prose(paragraph)
+        if purpose:
+            return purpose
+    return ""
 
 
 def check_documentation_defaults(passages, evidence):

@@ -100,7 +100,7 @@ def group_candidates(contexts):
     buckets = {}
     for key, context in contexts.items():
         parent, separator, _ = context["path"].rpartition(".")
-        tasks = tuple(sorted({item["task"] for item in context["uses"]}))
+        tasks = tuple(sorted({item.get("task_source", item["task"]) for item in context["uses"]}))
         if separator and tasks:
             buckets.setdefault((parent, tasks), []).append(key)
     for keys in buckets.values():
@@ -159,7 +159,8 @@ def populate_descriptions(rows, kind, root, contexts, describe, cache_only, repo
                 counts["skipped"] += 1
                 continue
             subject = "configuration setting"
-            sources = {item["source"] for item in source["uses"] + source.get("documentation", []) if item.get("source")}
+            sources = {f"{item['source']}:{item['line']}" if item.get("line") else item["source"]
+                       for item in source["uses"] + source.get("documentation", []) if item.get("source")}
             if sources:
                 row["description_sources"] = sorted(sources)
             if source.get("documentation_conflicts"):
