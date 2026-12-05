@@ -138,7 +138,7 @@ VPN-related settings:
 | `wireguard_interface` | Interface name used by the VPN service task. |
 | `wireguard_config` | Mapping of interface names to WireGuard interface settings. |
 
-The VPN task currently checks globally scoped IPv4 addresses only. It starts/enables `wg-quick@<wireguard_interface>` when none belongs to the configured local CIDR. It does not evaluate IPv6 network membership.
+The VPN task currently checks globally scoped IPv4 addresses only. It disables boot enablement on every deployment and starts `wg-quick@<wireguard_interface>` only during deployment when none belongs to the configured local CIDR. At home it leaves the current running state unchanged. It does not evaluate IPv6 network membership.
 
 ## Packages and repositories
 
