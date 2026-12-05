@@ -58,8 +58,8 @@ def test_upgrade_reconciliation_preview_patch():
 def test_repair_invalid_php_namespace_escapes():
     patches = HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
     expected = "\n".join(new for _old, new in patches)
-    broken = expected.replace(HELPER["SENDER_OUTCOME"], HELPER["SENDER_NEW"]).replace(
-        HELPER["SENDER_SCOPED_HELPER"], HELPER["SENDER_HELPER_NEW"]
+    broken = expected.replace(HELPER["SENDER_OUTCOME_DIAGNOSTIC"], HELPER["SENDER_NEW"]).replace(
+        HELPER["SENDER_DUPLICATE_HELPER"], HELPER["SENDER_HELPER_NEW"]
     ).replace(r"\Error", r"\\Error").replace(r"\RuntimeException", r"\\RuntimeException")
     assert broken != expected
     assert HELPER["patch_source"](broken, patches) == (expected, "needed")
@@ -89,10 +89,10 @@ def test_generated_sender_php_syntax(tmp_path):
 def test_migrate_pending_sender_and_report_outcomes():
     patches = HELPER["PATCHES"]["/app/TransactionsToFireflySender.php"]
     expected = "\n".join(new for _old, new in patches)
-    previous = expected.replace(HELPER["SENDER_OUTCOME"], HELPER["SENDER_NEW"]).replace(
-        HELPER["SENDER_SCOPED_HELPER"], HELPER["SENDER_HELPER_NEW"]
+    previous = expected.replace(HELPER["SENDER_OUTCOME_DIAGNOSTIC"], HELPER["SENDER_NEW"]).replace(
+        HELPER["SENDER_DUPLICATE_HELPER"], HELPER["SENDER_HELPER_NEW"]
     )
-    previous = previous.replace(HELPER["POST_NEW"], HELPER["POST_OLD"]).replace(
+    previous = previous.replace(HELPER["POST_VERIFIED"], HELPER["POST_OLD"]).replace(
         HELPER["SUCCESS_NEW"], HELPER["SUCCESS_OLD"]
     )
     assert HELPER["patch_source"](previous, patches) == (expected, "needed")
@@ -103,7 +103,7 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for balance comparison test")
-    helper = HELPER["BALANCE_BATCH_ADJUST"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_DIAGNOSTIC"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "class FakeSession { function get($key, $default = null) { return $default; } }\n"
@@ -123,7 +123,7 @@ def test_balance_adjustment_target_requires_explicit_credit(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for adjustment test")
-    helper = HELPER["BALANCE_BATCH_ADJUST"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_DIAGNOSTIC"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "$base = ['currency' => 'EUR', 'available' => 1000.12, 'credit' => 200.00];\n"
@@ -135,6 +135,26 @@ def test_balance_adjustment_target_requires_explicit_credit(tmp_path):
         "if ($result['adjustment_status'] !== 'skipped: import warnings require review') exit(5);\n"
     )
     target = tmp_path / "adjustment.php"
+    target.write_text(source, encoding="utf-8")
+    subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
+    subprocess.run([php, str(target)], check=True, capture_output=True, text=True)
+
+
+def test_duplicate_recognition_is_strict(tmp_path):
+    php = shutil.which("php")
+    if php is None:
+        pytest.skip("PHP CLI required for duplicate classification test")
+    helper = HELPER["SENDER_DUPLICATE_HELPER"]
+    source = (
+        "<?php\nclass Sender {\n" + helper + "\n"
+        "public static function classify($errors) { return self::pyinfraDuplicateId($errors); }\n"
+        "}\n"
+        "if (Sender::classify(['Duplicate of transaction #123.']) !== '123') exit(1);\n"
+        "if (Sender::classify(['Duplicate of transaction #0.']) !== null) exit(2);\n"
+        "if (Sender::classify(['Duplicate of transaction #123.', 'Other error']) !== null) exit(3);\n"
+        "if (Sender::classify(['Internal exception: Duplicate of transaction #123.']) !== null) exit(4);\n"
+    )
+    target = tmp_path / "duplicate.php"
     target.write_text(source, encoding="utf-8")
     subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
     subprocess.run([php, str(target)], check=True, capture_output=True, text=True)
