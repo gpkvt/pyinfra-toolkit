@@ -175,3 +175,120 @@ def test_unproven_purpose_is_not_displayed(monkeypatch, project):
     evidence = setting_evidence(project, ["operations.py"], {"enabled"})
     context = setting_context({"path": "enabled", "kind": "boolean"}, evidence["enabled"])
     assert support.local_description(context, subject="configuration setting")["status"] == "insufficient-evidence"
+
+
+def test_apt_repository_fields_follow_mapping_entries_and_local_helpers(project):
+    """Real APT task reads dynamically named repository fields and signing keys."""
+    repository = Path(__file__).resolve().parents[1]
+    shutil.copyfile(repository / "tasks/apt.py", project / "operations.py")
+    fields = ("enabled", "repository.url", "repository.distribution", "repository.components",
+              "repository.architectures", "repository.types", "key.path", "key.url", "key.keyid")
+    keys = {f"apt_sources.custom.{field}" for field in fields}
+    keys.add("apt_sources.custom.unused")
+    uses = setting_evidence(project, ["operations.py"], keys)
+    for field in fields:
+        assert uses[f"apt_sources.custom.{field}"], field
+    assert not uses["apt_sources.custom.unused"]
+    assert any(item["reference"] == "apt_sources.*.repository.url"
+               for item in uses["apt_sources.custom.repository.url"])
+    assert "https://" not in repr(uses)
+
+
+def test_loop_patterns_match_exact_fields_and_do_not_escape_scope(project):
+    """A mapping entry is not evidence for every arbitrary child or unrelated key."""
+    (project / "operations.py").write_text(
+        "def configure(entry):\n"
+        "    if entry.get('enabled'):\n"
+        "        configure_service(entry['port'])\n"
+        "def nested(entry):\n"
+        "    configure(entry)\n"
+        "for name, entry in host.data.get('services', {}).items():\n"
+        "    nested(entry)\n"
+        "    for option in entry.get('options', {}).values():\n"
+        "        apply_option(option['value'])\n"
+        "entry = {}\n"
+        "entry.get('unrelated')\n"
+        "for entry in secrets.values():\n"
+        "    configure(entry)\n",
+        encoding="utf-8")
+    keys = {"services.one.enabled", "services.two.port", "services.one.options.x.value",
+            "services.one.unrelated", "services.one.options.value", "other.one.enabled"}
+    uses = setting_evidence(project, ["operations.py"], keys)
+    assert any("configure_service" in item["use"] for item in uses["services.two.port"])
+    assert any("if " in item["use"] for item in uses["services.one.enabled"])
+    assert any("apply_option" in item["use"] for item in uses["services.one.options.x.value"])
+    for key in ("services.one.unrelated", "services.one.options.value", "other.one.enabled"):
+        assert not uses[key]
+
+
+def test_singleton_mapping_fallback_is_traced_without_treating_mapping_keys_as_values(project):
+    """Follow explicit list fallback, but do not assume normal mapping iteration yields values."""
+    (project / "operations.py").write_text(
+        "def configure(entry):\n"
+        "    configure_service(entry['port'])\n"
+        "config = host.data.get('app', {})\n"
+        "entries = config.get('entries', [config['entry']] if 'entry' in config else [])\n"
+        "for entry in entries:\n"
+        "    configure(entry)\n"
+        "for entry in config.get('other', {}):\n"
+        "    configure(entry)\n"
+        "entries = []\n"
+        "for entry in entries:\n"
+        "    configure_service(entry['unrelated'])\n",
+        encoding="utf-8")
+    keys = {"app.entry.port", "app.other.any.port", "app.entry.unrelated"}
+    uses = setting_evidence(project, ["operations.py"], keys)
+    assert any("configure_service" in item["use"] for item in uses["app.entry.port"])
+    assert not uses["app.other.any.port"]
+    assert not uses["app.entry.unrelated"]
+
+
+def test_shadowed_helper_names_are_not_followed(project):
+    """Do not resolve calls through potentially rebound local helper names."""
+    (project / "operations.py").write_text(
+        "def configure(entry):\n"
+        "    configure_service(entry['port'])\n"
+        "def run():\n"
+        "    configure = unrelated_callback\n"
+        "    for entry in host.data.get('services', {}).values():\n"
+        "        configure(entry)\n"
+        "run()\n",
+        encoding="utf-8")
+    assert not setting_evidence(project, ["operations.py"], {"services.one.port"})["services.one.port"]
+
+
+def test_readonly_mapping_can_have_a_grounded_description_without_becoming_editable(monkeypatch, project):
+    """A read-only editor warning is not a description of the setting's purpose."""
+    target = project / "group_data/node.py"
+    source = "apt_sources = {}\nunused = {}\n"
+    target.write_text(source, encoding="utf-8")
+    repository = Path(__file__).resolve().parents[1]
+    shutil.copyfile(repository / "tasks/apt.py", project / "operations.py")
+
+    def describe(context, subject, cache_only=True):
+        assert subject == "configuration setting"
+        assert cache_only and context["path"] == "apt_sources"
+        assert any("apt_sources" in item["use"] for item in context["uses"])
+        return {"status": "cached", "description": "Configure third-party APT repositories."}
+
+    monkeypatch.setattr(manager, "local_description", describe)
+    rows = {row["path"]: row for row in manager.description_catalog("settings")}
+    row = rows["apt_sources"]
+    assert row["description"].startswith("AI suggestion: Configure third-party APT repositories.")
+    assert row["readonly_reason"] in row["description"]
+    assert not row["editable"] and row["value"] is None
+    assert rows["unused"]["description"] == rows["unused"]["readonly_reason"]
+    assert target.read_text(encoding="utf-8") == source
+
+
+def test_mapping_values_used_directly_remain_valid_evidence(project):
+    """Dynamic entries may themselves be scalar values if directly consumed."""
+    (project / "operations.py").write_text(
+        "for label in host.data.get('labels', {}).values():\n"
+        "    install_label(label)\n",
+        encoding="utf-8")
+    keys = {"labels.first", "labels.second", "labels.first.unrelated"}
+    uses = setting_evidence(project, ["operations.py"], keys)
+    for key in ("labels.first", "labels.second"):
+        assert any("install_label" in item["use"] for item in uses[key])
+    assert not uses["labels.first.unrelated"]

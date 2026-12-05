@@ -797,7 +797,7 @@ def description_catalog(kind, cache_only=True, report_status=False):
     else:
         raise ManagerError("Unknown description catalog")
     evidence = {}
-    if kind == "settings" and (wanted := {row["path"] for row in rows if not row["description"]}):
+    if kind == "settings" and (wanted := {row["path"] for row in rows if not row["description"] or row.get("readonly_reason")}):
         try:
             evidence = setting_evidence(ROOT, project_analysis()["includes"], wanted)
         except ManagerError:
@@ -806,7 +806,7 @@ def description_catalog(kind, cache_only=True, report_status=False):
     first_error = {}
     stopped = False
     for row in rows:
-        if row["description"]:
+        if row["description"] and not row.get("readonly_reason"):
             continue
         if kind == "tasks":
             try:
@@ -829,7 +829,7 @@ def description_catalog(kind, cache_only=True, report_status=False):
             counts["skipped"] += 1
             continue
         if result["description"]:
-            row["description"] = "AI suggestion: " + result["description"]
+            row["description"] = "AI suggestion: " + result["description"] + ("\n" + row["readonly_reason"] if row.get("readonly_reason") else "")
             counts["generated" if result["status"] == "generated" else "cached"] += 1
         elif result["status"] == "insufficient-evidence":
             counts["skipped"] += 1
