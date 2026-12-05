@@ -200,3 +200,13 @@ deployment against a personal or production system.
   its exit status and advisory signals. Explicitly request a local AI explanation
   and verify it is separate from the deployment log. Check that applying still
   requires confirmation and that cancellation never implies rollback.
+
+## Manager layout acceptance checks
+
+Use the native [COSMIC interface concepts](https://pop-os.github.io/libcosmic-book/cosmic-concepts.html), theme spacing and responsive layout widgets. Check the UI at normal size and narrow/short window sizes (for example 800×600), and with increased system font scaling. Use a disposable project only.
+
+- Scroll Settings to the end of a large data file, edit a setting, save or validate, and verify feedback and cancellation remain above the content. Dismiss feedback and verify staged edits survive group collapse and searching.
+- Open a list with more than six tags; verify the count is visible before expansion. Add, edit and remove entries; collapse/reopen without losing pending changes. Check small lists remain editable directly.
+- Select hosts via search and groups, review selected hosts, switch between Configure and Results, and verify selections survive. Empty host selection or empty partial task selection must disable preview/apply.
+- Preview a disposable deployment; verify Results appears without scrolling to the end of the task list. Check success, failure and cancellation, and switch back to Configure. Apply must present the exact host/task review and require confirmation. Do not deploy to personal or production systems.
+- Test AI setup, generation, validation and vault actions while scrolled: inspect visible status, cancellation, feedback and explicit discard confirmation. Verify controls wrap rather than clip. Check keyboard navigation and both light/dark COSMIC themes. Verify switching views and searching reset the content scroll position. Verify that task-reference details are hidden until enabled in Advanced configuration, and validation displays its actual result.
