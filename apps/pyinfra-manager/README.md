@@ -28,3 +28,5 @@ The backend can also be run directly from any project directory using the absolu
 ## Development
 
 Run make check for Rust formatting, Clippy and tests. The app can be built and installed independently of its enclosing repository.
+
+The Deploy page separates configuration, apply review and results. Settings keeps its action controls above the scrolling content and collapses large lists by default. Operation feedback is visible independently of page scroll position.
