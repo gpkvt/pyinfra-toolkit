@@ -130,3 +130,9 @@ docker cp "$assets/fints-bank-snapshot.php" "$app:/tmp/fints-bank-snapshot.php"
 docker cp tests/fixtures/fints-live-api.php "$app:/tmp/fints-live-api.php"
 echo 'Exercise the actual Firefly transaction API and verify the calculated ledger balance.'
 docker exec -e FINTS_TEST_TOKEN="$token" "$app" php /tmp/fints-live-api.php /tmp/fints-bank-snapshot.php
+
+echo 'Run the actual patched importer, including booked submission, duplicate handling, and rendered completion.'
+docker start "$importer" >/dev/null
+docker network connect "$network" "$importer"
+docker cp tests/fixtures/fints-importer-flow.php "$importer:/tmp/fints-importer-flow.php"
+docker exec -e FINTS_TEST_TOKEN="$token" -e FINTS_TEST_APP="$app" "$importer" php /tmp/fints-importer-flow.php
