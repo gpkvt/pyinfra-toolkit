@@ -157,7 +157,7 @@ def test_explicit_cleanup_and_cosmic_selection(monkeypatch):
 
 
 def test_legacy_workstation_wrapper_is_rejected(monkeypatch):
-    with pytest.raises(ValueError, match="Migrate the workstation dictionary"):
+    with pytest.raises(PyinfraError, match="Migrate the workstation dictionary"):
         run_deploy(monkeypatch, {"workstation": {"backup": {"enabled": True}}})
 
 
@@ -194,4 +194,16 @@ def test_invalid_feature_aborts_before_initialization(monkeypatch, selection):
     events = []
     with pytest.raises(PyinfraError, match="cosmic: expected dictionary, got tuple"):
         run_deploy(monkeypatch, {"cosmic": ({"enabled": True},)}, events=events)
+    assert not events
+
+
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_obsolete_configuration_aborts_before_initialization(monkeypatch, selection):
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    events = []
+    with pytest.raises(PyinfraError, match="obsolete key dehydrated_domains"):
+        run_deploy(monkeypatch, {"dehydrated_domains": []}, events=events)
     assert not events
