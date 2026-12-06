@@ -100,18 +100,31 @@ curl -fsS --max-time 30 -b "$work/cookies" -c "$work/cookies" \
     --data-urlencode "password=$password" --data-urlencode "password_confirmation=$password" \
     http://127.0.0.1:18080/register > /dev/null
 
-docker exec "$app" php artisan passport:client --personal --name="FinTS CI personal access" --provider=users --no-interaction >/dev/null
+echo "Initialize Passport personal access client."
+docker exec "$app" php artisan passport:client --personal --name="FinTS CI personal access" --provider=users --no-interaction > "$work/passport.log" || { echo "Passport client creation failed"; exit 1; }
+echo "Generate synthetic user token."
 
-token="$(docker exec -i "$app" php <<'PHP'
+docker exec -i "$app" php <<'PHP'
 <?php
 require '/var/www/html/vendor/autoload.php';
 $app = require '/var/www/html/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $user = FireflyIII\User::where('email', 'fints-ci@example.invalid')->firstOrFail();
-echo $user->createToken('fints-ci')->accessToken;
+try {
+    $token = $user->createToken('fints-ci')->accessToken;
+    if (!is_string($token) || $token === '') {
+        throw new RuntimeException('Empty token');
+    }
+    file_put_contents('/tmp/fints-ci-token', $token, LOCK_EX);
+    chmod('/tmp/fints-ci-token', 0600);
+} catch (Throwable $error) {
+    fwrite(STDERR, 'Synthetic token generation failed: ' . get_class($error) . PHP_EOL);
+    exit(1);
+}
 PHP
-)"
-[[ "$token" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]
+token="$(docker exec "$app" cat /tmp/fints-ci-token)"
+docker exec "$app" rm /tmp/fints-ci-token
+test -n "$token" || { echo "Token file was empty"; exit 1; }
 echo "::add-mask::$token"
 docker cp "$assets/fints-bank-snapshot.php" "$app:/tmp/fints-bank-snapshot.php"
 docker cp tests/fixtures/fints-live-api.php "$app:/tmp/fints-live-api.php"
