@@ -109,12 +109,12 @@ def test_real_task_corpus_has_evidence_for_docker_firewall_and_workstation():
     sources = ["tasks/docker_container.py", "tasks/docker/miniflux.py", "tasks/ufw.py",
                "tasks/workstation/cosmic/deploy.py", "tasks/system.py"]
     keys = {"docker.miniflux", "docker.miniflux.port", "ufw",
-            "workstation.cosmic.enabled", "keyboard", "timezone"}
+            "cosmic.enabled", "keyboard", "timezone"}
     uses = setting_evidence(root, sources, keys)
     for key in keys:
         assert uses[key], key
     assert any("Task fallback: False" in item.get("facts", [])
-               for item in uses["workstation.cosmic.enabled"])
+               for item in uses["cosmic.enabled"])
 
 
 def test_task_defaults_and_comparisons_are_not_current_values():

@@ -77,7 +77,7 @@ def test_ci_inventory_runs_tmux_without_personal_workstation_features():
         ],
     }
     assert data["ssh_authorized_keys_enabled"] is False
-    assert data["workstation"] == {
+    expected = {
         "backup": {"enabled": False},
         "power": {"enabled": False},
         "hardware": {"enabled": True},
@@ -90,6 +90,8 @@ def test_ci_inventory_runs_tmux_without_personal_workstation_features():
         "maintenance": {"enabled": True},
         "cosmic": {"enabled": False},
     }
+    assert {key: data[key] for key in expected} == expected
+    assert "workstation" not in data
 
 
 

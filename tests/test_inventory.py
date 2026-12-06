@@ -21,10 +21,10 @@ def test_disabled_hosts_are_excluded_from_production():
 
 def test_workstation_group_data_has_expected_features_and_defaults():
     group_data = runpy.run_path(str(ROOT / "group_data/workstation.py.example"))
-    workstation = group_data["workstation"]
+    workstation = {key: value for key, value in group_data.items() if not key.startswith("__")}
 
     expected_features = {
-        "backup", "power", "hardware", "storage",
+        "power", "hardware", "storage",
         "peripherals", "desktop", "maintenance", "cosmic", "limusic",
     }
     assert set(workstation) == expected_features

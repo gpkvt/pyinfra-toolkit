@@ -31,15 +31,19 @@ def test_local_example_has_safe_portable_defaults():
     assert data["vscodium_enabled"] is True
     assert data["proton"] == {"drive_cli_version": "latest"}
     assert data["ufw"] == {}
+    assert data["backup"] == {"enabled": False, "backend": "borgmatic"}
+    assert "workstation" not in data
 
 
 def test_workstation_example_disables_machine_specific_features_by_default():
     """Workstation features require explicit opt-in and hardware selection."""
     data = runpy.run_path(str(ROOT / "group_data/workstation.py.example"))
-    config = data["workstation"]
+    config = {key: value for key, value in data.items() if not key.startswith("__")}
+    assert "backup" not in config
+    assert "workstation" not in config
 
     assert {
-        "backup", "power", "hardware", "storage", "peripherals",
+        "power", "hardware", "storage", "peripherals",
         "desktop", "maintenance", "limusic",
     } <= config.keys()
     assert all(section["enabled"] is False for section in config.values())

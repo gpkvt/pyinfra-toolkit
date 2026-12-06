@@ -269,20 +269,18 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
         elif relative_path.startswith("tasks/workstation/cosmic/"):
             monkeypatch.delitem(sys.modules, "helpers.cosmic_config", raising=False)
             data = {
-                "workstation": {
-                    "cosmic": {
-                        "enabled": True,
-                        "appearance": {"enabled": True},
-                        "window_management": {"enabled": True, "autotile": False},
-                        "input": {"enabled": True, "default": "()"},
-                        "shortcuts": {"enabled": True, "ron": "{}"},
-                        "dock": {"enabled": True},
-                        "panel": {"enabled": True},
-                        "workspaces": {"enabled": True, "ron": "[]"},
-                        "config_files": {
-                            "custom": {"src": "files", "dest": ".config/cosmic/custom"}
-                        },
-                    }
+                "cosmic": {
+                    "enabled": True,
+                    "appearance": {"enabled": True},
+                    "window_management": {"enabled": True, "autotile": False},
+                    "input": {"enabled": True, "default": "()"},
+                    "shortcuts": {"enabled": True, "ron": "{}"},
+                    "dock": {"enabled": True},
+                    "panel": {"enabled": True},
+                    "workspaces": {"enabled": True, "ron": "[]"},
+                    "config_files": {
+                        "custom": {"src": "files", "dest": ".config/cosmic/custom"}
+                    },
                 },
                 "username": "tester",
                 "usergroup": "tester",
@@ -338,7 +336,7 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
             config = {"enabled": True}
             if feature == "peripherals":
                 config["printing"] = True
-            data = {"workstation": {feature: config}}
+            data = {feature: config}
             if feature == "limusic":
                 release = {
                     "tag_name": "v1.3.0",

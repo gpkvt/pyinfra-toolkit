@@ -94,7 +94,7 @@ def task_environment(monkeypatch):
     monkeypatch.setitem(sys.modules, "pyinfra.operations", operations)
 
     def load(feature, config):
-        pyinfra.host.data = Data(workstation={feature: config})
+        pyinfra.host.data = Data({feature: config})
         return load_module(
             f"tasks/workstation/{feature}.py",
             f"tested_workstation_{feature}",
