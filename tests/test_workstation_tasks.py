@@ -342,8 +342,8 @@ def test_restic_upstream_rclone_version_guard(pyinfra_task_harness):
     assert not operation["_if"]()
 
 
-@pytest.fixture
-def restic_runner(pyinfra_task_harness, tmp_path):
+@pytest.fixture(name="restic_runner")
+def fixture_restic_runner(pyinfra_task_harness, tmp_path):
     """Run the actual generated wrapper using a disposable fake Restic binary."""
     def create(**policy):
         home = tmp_path / "home"

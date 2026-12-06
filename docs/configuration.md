@@ -65,6 +65,20 @@ editor = "vim"
 
 ## Workstation role
 
+### Obsolete configuration keys
+
+The mandatory preflight rejects explicitly retired keys in loaded group and inline host configuration for active targets, even when their values are empty or disabled. It reports the host, conventional source and migration advice without printing values. Unknown custom variables and supported aliases remain valid. As with duplicate checking, files already merged by pyinfra under the same group name cannot be distinguished; explicit CLI overrides are not file sources.
+
+| Retired key | Migration |
+| --- | --- |
+| `workstation` | Independent top-level feature dictionaries (see below). |
+| `dehydrated_domains` | Use `hostnames`, `dehydrated_zones`, `dehydrated_wildcards`. |
+| `proton.drive_cll_version` | Rename to `proton.drive_cli_version`. |
+| `docker.firefly-iii.import_pending_transactions` | Review the opt-in `fints_bank_sync` mode; do not automatically enable it. |
+| `docker.firefly-iii.fints_reconcile_balance`, `docker.firefly-iii.fints_auto_adjust_balance` | Remove these retired options; review the current bank synchronization behavior in [Docker services](docker.md). |
+
+No configuration is rewritten automatically.
+
 ### Migrating existing configuration
 
 The former `workstation` dictionary is no longer accepted by `deploy.py`. Back up your ignored inventory files privately before editing. In both `group_data/workstation.py` and `group_data/@local.py`, remove the outer assignment and convert each feature entry into its own assignment (for example, `"power": {...}` becomes `power = {...}`). Keep the contents unchanged, including enabled flags and COSMIC component nesting. Move `backup` to `@local.py` and remove it from shared workstation data. If a feature already exists at the top level, reconcile the two dictionaries manually and keep only the intended definition; do not rely on recursive merging. Review all other applicable group/host files for the same keys. Keep encrypted credentials and existing backup repositories unchanged. Run the normal dry deployment and review the diff before applying. The inventory group name `workstation` and task paths have not changed.

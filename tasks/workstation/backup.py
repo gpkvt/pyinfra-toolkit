@@ -67,7 +67,7 @@ def restic_settings(config, home):
 
 def check_interval(value, key):
     """Parse fixed-duration check intervals; zero disables the check."""
-    if type(value) is int and value == 0:
+    if isinstance(value, int) and not isinstance(value, bool) and value == 0:
         return 0
     match = re.fullmatch(r"([1-9]\d{0,5}) (day|week|month)s?", value) if isinstance(value, str) else None
     if not match:
@@ -87,7 +87,7 @@ def restic_policy(config):
     for period, default in (("daily", 7), ("weekly", 4), ("monthly", 6), ("yearly", 2)):
         key = f"keep_{period}"
         count = config.get(key, default)
-        if type(count) is not int or count < 0:
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
             raise ValueError(f"backup.{key} must be a nonnegative integer")
         if count:
             retention.extend([f"--keep-{period}", str(count)])
