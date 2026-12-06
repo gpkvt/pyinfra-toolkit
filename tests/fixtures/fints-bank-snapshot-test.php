@@ -169,7 +169,7 @@ function check(bool $value, string $reason): void
     }
 }
 
-$bank = ['iban' => 'DE001234', 'currency' => 'EUR', 'booked' => 100000, 'pending' => 100000, 'captured_at' => time()];
+$bank = ['iban' => 'DE001234', 'currency' => 'EUR', 'booked' => 120000, 'pending' => 100000, 'captured_at' => time()];
 $item = ['date' => '2026-12-06', 'amount' => -1000, 'name' => 'Example', 'description' => 'Provisional purchase', 'reference' => '', 'counterparty' => ''];
 $ledger = new FakeBankLedger();
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'booked', true);
@@ -193,13 +193,13 @@ $ledger->openingDate = null;
 $result = PyinfraSyncBalance($ledger, '77', $bank, [], 'booked', true);
 check($ledger->opening === 10000 && $ledger->openingDate === '2025-12-01T00:00:00+01:00' &&
     $ledger->balance() === 100000, 'create missing opening balance at account creation');
-$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['booked' => 90000]), [], 'booked', true);
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => 90000]), [], 'booked', true);
 check($ledger->opening === 0 && $ledger->openingDate === null && $ledger->balance() === 90000 &&
     $result['opening_balance_changed'], 'native zero opening balance');
 $writes = $ledger->writes;
-$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['booked' => 90000]), [], 'booked', true);
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => 90000]), [], 'booked', true);
 check($ledger->writes === $writes, 'zero opening balance no-op');
-$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['booked' => 80000]), [], 'booked', true);
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => 80000]), [], 'booked', true);
 check($ledger->opening === -10000 && $ledger->balance() === 80000, 'negative opening balance');
 $result = PyinfraSyncBalance($ledger, '77', $bank, [], 'booked', true);
 check($ledger->opening === 10000 && $ledger->balance() === 100000 && $ledger->entries === [], 'opening balance sign reversal');
@@ -275,8 +275,8 @@ foreach ([['captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'], ['captured
 $ledger = new FakeBankLedger();
 $result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['currency' => 'USD']), [$item], 'booked', true);
 check($ledger->writes === 0 && str_contains($result['status'], 'Unsupported bank balance currency'), 'specific currency failure');
-$result = PyinfraSyncBalance($ledger, '77', array_diff_key($bank, ['booked' => true]), [$item], 'booked', true);
-check($ledger->writes === 0 && str_contains($result['status'], 'Bank booked balance'), 'missing balance blocked');
+$result = PyinfraSyncBalance($ledger, '77', array_diff_key($bank, ['pending' => true]), [$item], 'booked', true);
+check($ledger->writes === 0 && str_contains($result['status'], 'Bank provisional net amount unavailable'), 'missing target leaves opening balance unchanged in booked mode');
 $failedPending = new FakeBankLedger();
 $failedPending->rejectProvisional = true;
 $result = PyinfraSyncBalance($failedPending, '77', $bank, [$item], 'effective', true);
@@ -315,8 +315,10 @@ check($result['status'] === 'verified; balance corrected' && $ledger->balance() 
     'effective target independent of presence of booked balance');
 $ledger = new FakeBankLedger();
 $result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => -99999, 'available' => 999999]), null, 'booked', true);
-check($result['target'] === '1000.00' && $ledger->balance() === 100000 && $result['target_source'] === 'bank booked balance',
-    'booked-only mode retains booked balance semantics');
+check($result['target'] === '-999.99' && $ledger->balance() === -99999 && $result['target_source'] === 'bank provisional net amount' &&
+    $ledger->entries === [] && $ledger->clearing === null, 'booked-only mode uses the identical balance target without importing provisional entries');
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['booked' => 999999, 'pending' => -99999]), null, 'booked', true);
+check($result['adjustment'] === '0.00' && $ledger->writes === 1, 'booked-mode repeat ignores unrelated booked amount');
 
 
 // A confirmed booked transaction replaces one provisional occurrence even with an
