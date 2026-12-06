@@ -153,7 +153,6 @@ async function viewFile(uri?: vscode.Uri): Promise<void> {
     throw new Error("Save the encrypted file before viewing it.");
   }
   await regularFile(target.fsPath);
-  const ciphertext = await fs.readFile(target.fsPath);
   // Capture plaintext directly from GPG rather than staging it on disk.
   let output: Buffer;
   try {
