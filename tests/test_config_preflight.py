@@ -24,7 +24,7 @@ def test_disjoint_sources_are_accepted_even_when_inactive_groups_overlap():
         [target], {"@local": {"backup": {"enabled": False}}, "workstation": {"cosmic": {"enabled": True}}},
         defaults={"locale": "C.UTF-8"}, host_data={"@local": {"_sudo": True}},
     )
-    assert configuration_conflicts(inventory) == []
+    assert not configuration_conflicts(inventory)
 
 
 @pytest.mark.parametrize("local, shared", [(None, None), (False, False), ({}, {}), ([], []), ("same", "same"), (False, True)])
@@ -47,7 +47,9 @@ def test_all_group_and_inline_host_data_conflicts_include_all_origins():
         [target], {"workstation": {"power": {}}, "servers": {"power": {}}},
         defaults={"power": {}}, host_data={"node": {"power": {}}},
     )
-    message, = configuration_conflicts(inventory)
+    conflicts = configuration_conflicts(inventory)
+    assert len(conflicts) == 1
+    message = conflicts[0]
     for origin in ("group_data/all.py", "group_data/workstation.py",
                    "group_data/servers.py", "inventory host data"):
         assert origin in message
@@ -59,7 +61,7 @@ def test_separate_targets_can_use_the_same_key():
         SimpleNamespace(name="server1", groups=["servers"]),
     ]
     groups = {"workstation": {"backup": {}}, "servers": {"backup": {}}}
-    assert configuration_conflicts(inventory_for(targets, groups)) == []
+    assert not configuration_conflicts(inventory_for(targets, groups))
 
 
 def test_conflicts_are_complete_deterministic_and_do_not_render_values():
@@ -89,4 +91,4 @@ def test_conflicts_are_complete_deterministic_and_do_not_render_values():
 
 
 def test_no_active_hosts_is_a_noop():
-    assert configuration_conflicts(inventory_for([], {})) == []
+    assert not configuration_conflicts(inventory_for([], {}))

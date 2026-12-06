@@ -182,4 +182,4 @@ def test_conflicting_active_host_aborts_before_initialization(monkeypatch, selec
         run_deploy(monkeypatch, {}, inventory=inventory, events=events)
     assert "other" in str(error.value)
     assert "backup" in str(error.value)
-    assert events == []
+    assert not events
