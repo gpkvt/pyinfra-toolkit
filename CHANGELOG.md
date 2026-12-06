@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Extend Restic backup configuration with CACHEDIR.TAG exclusion, zstd compression, daily/weekly/monthly/yearly retention and interval-based manual integrity checks. Keep backup, snapshot removal and pruning explicit; never perform repository maintenance during deployment.
+
 - Validate workstation feature and COSMIC component types during mandatory preflight; report accidental tuple assignments, non-Boolean enable flags and unattached COSMIC configuration-file settings before initialization.
 
 - Add a mandatory configuration preflight before deployment initialization. Abort full and partial deployments, including dry runs, on duplicate top-level keys across active group and host data; report conflicting targets and source names without values.

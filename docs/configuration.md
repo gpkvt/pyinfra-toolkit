@@ -138,6 +138,14 @@ backup = {
     "repository": "rclone:protondrive:Backups/workstation",
     "sources": [homedir],
     "exclude": ["**/.cache", "**/node_modules", "**/.local/share/Trash"],
+    "exclude_caches": True,
+    "keep_daily": 7,
+    "keep_weekly": 4,
+    "keep_monthly": 6,
+    "keep_yearly": 2,
+    "check_frequency": "1 week",
+    "read_data_frequency": "1 month",
+    "compression": "auto",
     "install_rclone": True,
     "rclone_program": "/usr/local/bin/rclone",
 }
@@ -173,7 +181,22 @@ Initialize a **new** repository once, then test and run backups explicitly:
 ~/.config/pyinfra-restic/run check
 ```
 
-Skip initialization for an existing repository. Test a restore into a separate directory before relying on backups. Run as the configured user, not root; files inaccessible to that user are not backed up. Use a separate repository from Borgmatic; switching backends does not migrate or delete existing archives or disable existing independently configured jobs. No automatic backup schedule, retention, pruning, initialization or remote access occurs during deployment.
+Skip initialization for an existing repository. Test a restore into a separate directory before relying on backups. Run as the configured user, not root; files inaccessible to that user are not backed up. Use a separate repository from Borgmatic; switching backends does not migrate or delete existing archives or disable existing independently configured jobs. No automatic backup schedule, retention, pruning, initialization or repository access occurs during deployment.
+
+The options above are defaults; existing exclusions remain unchanged. `exclude_caches` skips contents of directories marked by a valid `CACHEDIR.TAG`. `compression` accepts `auto`, `max` or `off`; zstd compression requires Restic repository format v2 (new repositories on Restic 0.14+ default to v2). Existing v1 repositories are not migrated automatically.
+
+Use the wrapper for manual maintenance:
+
+```bash
+~/.config/pyinfra-restic/run forget --dry-run
+~/.config/pyinfra-restic/run forget
+~/.config/pyinfra-restic/run prune
+~/.config/pyinfra-restic/run maintenance
+```
+
+Review the preview before running `forget`, which removes snapshots permanently. The policy filters to the current hostname and configured source paths, grouped by host and paths. Restic path filters match snapshots containing a configured path; use a dedicated repository for this backup set. Zero disables a retention tier; all zero refuses `forget`. Pruning is separate and reclaims unused data repository-wide; it can be expensive on remote storage. Neither command runs implicitly after backup or maintenance.
+
+`maintenance` checks elapsed time since the last successful maintenance check: a full `check --read-data` takes precedence and also satisfies the metadata check. The initial invocation runs the full check when enabled. Intervals accept positive whole days, weeks or months (a month is 30 days), or integer `0` to disable. Success timestamps and a concurrency lock are stored privately under the generated configuration directory, keyed by configured repository address. A failed check remains due. Manual `check` and `check --read-data` are still available independently and do not update maintenance timestamps. Run maintenance regularly yourself or via your own scheduler; deployment installs no timer. A full data check downloads the entire repository, which can be expensive over Proton Drive.
 
 ## Network and name resolution
 
