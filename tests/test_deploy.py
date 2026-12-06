@@ -6,11 +6,12 @@ import sys
 import types
 
 import pytest
+from pyinfra.api.exceptions import PyinfraError
 
 from conftest import Data, load_module
 
 
-def run_deploy(monkeypatch, features, cron_jobs=None, docker=None):
+def run_deploy(monkeypatch, features, cron_jobs=None, docker=None, *, inventory=None, events=None):
     included = []
     data = Data(
         ssh_config=False,
@@ -19,8 +20,22 @@ def run_deploy(monkeypatch, features, cron_jobs=None, docker=None):
         docker_sablier={"enabled": True},
         **features,
     )
-    host = types.SimpleNamespace(data=data)
-    local = types.SimpleNamespace(include=included.append)
+    host = types.SimpleNamespace(data=data, name="@local", groups=["@local", "workstation"])
+    if inventory is None:
+        inventory = types.SimpleNamespace(
+            get_active_hosts=lambda: [host],
+            get_data=lambda: {},
+            get_group_data=lambda _group: {},
+            get_host_data=lambda _name: data,
+        )
+    host.inventory = inventory
+
+    def include(path):
+        included.append(path)
+        if events is not None:
+            events.append(path)
+
+    local = types.SimpleNamespace(include=include)
 
     pyinfra = types.ModuleType("pyinfra")
     pyinfra.host = host
@@ -29,6 +44,8 @@ def run_deploy(monkeypatch, features, cron_jobs=None, docker=None):
     common = types.ModuleType("common")
 
     def initialize(_host, check_flatpak=False):
+        if events is not None:
+            events.append("initialize")
         builtins.flatpak = False
         builtins.secrets = {}
 
@@ -142,3 +159,27 @@ def test_explicit_cleanup_and_cosmic_selection(monkeypatch):
 def test_legacy_workstation_wrapper_is_rejected(monkeypatch):
     with pytest.raises(ValueError, match="Migrate the workstation dictionary"):
         run_deploy(monkeypatch, {"workstation": {"backup": {"enabled": True}}})
+
+
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_conflicting_active_host_aborts_before_initialization(monkeypatch, selection):
+    """Even a conflict on another active target aborts before preparing operations."""
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    events = []
+    clean = types.SimpleNamespace(name="@local", groups=["@local"])
+    conflicting = types.SimpleNamespace(name="other", groups=["workstation", "servers"])
+    groups = {"@local": {}, "workstation": {"backup": {}}, "servers": {"backup": {}}}
+    inventory = types.SimpleNamespace(
+        get_active_hosts=lambda: [clean, conflicting],
+        get_data=lambda: {},
+        get_group_data=groups.__getitem__,
+        get_host_data=lambda _name: {},
+    )
+    with pytest.raises(PyinfraError, match="Duplicate configuration keys detected") as error:
+        run_deploy(monkeypatch, {}, inventory=inventory, events=events)
+    assert "other" in str(error.value)
+    assert "backup" in str(error.value)
+    assert events == []
