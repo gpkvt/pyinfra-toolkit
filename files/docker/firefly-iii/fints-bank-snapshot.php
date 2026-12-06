@@ -82,11 +82,14 @@ function PyinfraAccount(callable $api, string $id, array $bank): array
     if ($iban !== '' && $iban !== $bank['iban']) {
         throw new PyinfraBankException('Selected Firefly account IBAN does not match');
     }
-    $date = substr($a['current_balance_date'] ?? '', 0, 10);
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) {
-        throw new PyinfraBankException('Missing Firefly balance date');
+    $timestamp = $a['current_balance_date'] ?? '';
+    if (!is_string($timestamp) ||
+        !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/D', $timestamp) ||
+        strtotime($timestamp) === false) {
+        throw new PyinfraBankException('Missing or invalid Firefly balance timestamp');
     }
-    return ['amount' => PyinfraCents($a['current_balance']), 'date' => $date];
+    return ['amount' => PyinfraCents($a['current_balance']), 'date' => substr($timestamp, 0, 10),
+        'timestamp' => $timestamp];
 }
 
 function PyinfraClearing(callable $api, string $id, string $currency, bool $create): ?string
@@ -129,6 +132,16 @@ function PyinfraTransfer(string $id, string $clearing, string $currency, string 
         'description' => $description, 'external_id' => $external, 'notes' => $notes, 'tags' => [$tag], 'reconciled' => false];
 }
 
+// Firefly can serialize an explicit timestamp in a different timezone.
+function PyinfraMatchesTransactionDate(string $actual, string $expected): bool
+{
+    if (strlen($expected) === 10) {
+        return substr($actual, 0, 10) === $expected;
+    }
+    $time = strtotime($expected);
+    return $time !== false && strtotime($actual) === $time;
+}
+
 function PyinfraMatchesTransfer(array $entry, array $expected): bool
 {
     foreach (['type', 'currency_code', 'source_id', 'destination_id', 'description', 'external_id', 'notes'] as $key) {
@@ -137,7 +150,7 @@ function PyinfraMatchesTransfer(array $entry, array $expected): bool
         }
     }
     return PyinfraCents($entry['amount'] ?? '') === PyinfraCents($expected['amount']) &&
-        substr($entry['date'] ?? '', 0, 10) === $expected['date'] && ($entry['tags'] ?? null) === $expected['tags'] &&
+        PyinfraMatchesTransactionDate($entry['date'] ?? '', $expected['date']) && ($entry['tags'] ?? null) === $expected['tags'] &&
         ($entry['reconciled'] ?? null) === false && empty($entry['category_id']) && empty($entry['budget_id']) &&
         empty($entry['bill_id']) && empty($entry['piggy_bank_id']) && empty($entry['has_attachments']);
 }
@@ -251,7 +264,7 @@ function PyinfraLivePending(callable $api, array $old): array
 }
 
 function PyinfraSyncPending(callable $api, string $id, ?string $clearing, string $currency,
-    array $pending, array &$progress, bool $removeObsolete, array $booked = []): void
+    string $today, array $pending, array &$progress, bool $removeObsolete, array $booked = []): void
 {
     $wanted = [];
     $positions = [];
@@ -269,7 +282,9 @@ function PyinfraSyncPending(callable $api, string $id, ?string $clearing, string
         $key = PyinfraPendingKey($item, $counts[$base]);
         $positions[$key] = $index;
         $wanted[$key] = ['item' => $item, 'occurrence' => $counts[$base],
-            'date' => $item['date'], 'nonce' => bin2hex(random_bytes(8))];
+            // Keep the original value date in item/identity, but make the provisional
+            // movement count towards Firefly's current balance immediately.
+            'date' => min($item['date'], $today), 'nonce' => bin2hex(random_bytes(8))];
     }
     $existing = [];
     $prefix = 'pyinfra-fints-pending:v1:' . $id . ':';
@@ -306,21 +321,26 @@ function PyinfraSyncPending(callable $api, string $id, ?string $clearing, string
     // Keep distinct occurrences; the exact snapshot key is the idempotency key.
     foreach ($wanted as $key => $record) {
         $old = $existing[$key] ?? null;
-        if ($old !== null && !$old['legacy']) {
+        $needsDateUpdate = $old !== null && $old['record']['date'] > $today;
+        if ($old !== null && !$old['legacy'] && !$needsDateUpdate) {
             $progress['items'][$positions[$key]] = 'already imported';
             ++$progress['unchanged'];
             continue;
         }
-        $entry = PyinfraPendingEntry($id, $currency, $old['record'] ?? $record);
+        $record = $old['record'] ?? $record;
+        $record['date'] = min($record['date'], $today);
+        $entry = PyinfraPendingEntry($id, $currency, $record);
         if ($old !== null) {
-            // Upgrade only an unchanged importer-owned transfer, in the same journal.
+            // Convert or redate only an unchanged importer-owned entry, in the same journal.
             $live = PyinfraLivePending($api, $old);
             $journal = (string)($live['transaction_journal_id'] ?? '');
             if (!ctype_digit($journal)) {
-                throw new PyinfraBankException('Missing provisional journal ID for conversion');
+                throw new PyinfraBankException('Missing provisional journal ID for update');
             }
+            // A date-only migration must preserve the existing counterparty and other fields.
+            $update = $old['legacy'] ? $entry : ['date' => $entry['date'], 'notes' => $entry['notes']];
             $row = $api('PUT', 'transactions/' . $old['id'], ['apply_rules' => false, 'fire_webhooks' => false,
-                'transactions' => [$entry + ['transaction_journal_id' => $journal]]])['data'] ?? [];
+                'transactions' => [$update + ['transaction_journal_id' => $journal]]])['data'] ?? [];
         } else {
             $row = $api('POST', 'transactions', ['apply_rules' => false, 'fire_webhooks' => false,
                 'error_if_duplicate_hash' => true, 'transactions' => [$entry]])['data'] ?? [];
@@ -330,7 +350,8 @@ function PyinfraSyncPending(callable $api, string $id, ?string $clearing, string
             count($entries) !== 1 || !PyinfraMatchesPending($entries[0], $entry)) {
             throw new PyinfraBankException('Firefly did not confirm the requested provisional transaction');
         }
-        $progress['items'][$positions[$key]] = $old === null ? 'imported' : 'converted to normal transaction';
+        $progress['items'][$positions[$key]] = $old === null ? 'imported' :
+            ($old['legacy'] ? 'converted to normal transaction' : 'future date corrected');
         ++$progress[$old === null ? 'created' : 'unchanged'];
     }
     $obsolete = array_diff_key($existing, $wanted);
@@ -405,7 +426,7 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
                 'items' => array_fill(0, count($wantedPending), 'not confirmed')];
             try {
                 $clearing = PyinfraClearing($api, $id, $bank['currency'], false);
-                PyinfraSyncPending($api, $id, $clearing, $bank['currency'], $wantedPending,
+                PyinfraSyncPending($api, $id, $clearing, $bank['currency'], $before['date'], $wantedPending,
                     $result['provisional'], $removeObsolete, $booked);
             } catch (\Throwable $error) {
                 $result['warnings'][] = 'Provisional import incomplete: ' .
@@ -414,24 +435,32 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
                     '; review provisional results separately.';
             }
         }
-        $stage = 'read balance after provisional synchronization';
+        // This is the first balance used in the correction calculation. All booked
+        // and provisional writes (including date migrations) have already finished.
+        $stage = 'read balance after all transaction imports';
         $current = PyinfraAccount($api, $id, $bank);
         $result['before'] = PyinfraMoney($current['amount']);
-        if ($current['date'] !== $before['date']) {
-            throw new PyinfraBankException('Firefly balance date changed during import');
-        }
-        $delta = $target - $current['amount'];
-        $result['adjustment'] = PyinfraMoney($delta);
-        $result['balance_date'] = $current['date'];
-        if ($delta !== 0) {
+        $result['adjustment'] = PyinfraMoney($target - $current['amount']);
+        $result['balance_date'] = $current['timestamp'];
+        if ($current['amount'] !== $target) {
             $stage = 'prepare balance transfer';
             $clearing = $clearing ?? PyinfraClearing($api, $id, $bank['currency'], true);
-            if (PyinfraAccount($api, $id, $bank) !== $current) {
+            $fresh = PyinfraAccount($api, $id, $bank);
+            if ($fresh['amount'] !== $current['amount']) {
                 throw new PyinfraBankException('Firefly balance changed before adjustment');
             }
+            // Use the last current-balance response, including its full time. Do
+            // not backdate the correction to midnight or to a bank value date.
+            $current = $fresh;
+        }
+        $delta = $target - $current['amount'];
+        $result['before'] = PyinfraMoney($current['amount']);
+        $result['adjustment'] = PyinfraMoney($delta);
+        $result['balance_date'] = $current['timestamp'];
+        if ($delta !== 0) {
             $nonce = bin2hex(random_bytes(12));
             $stage = 'post balance transfer';
-            $entry = PyinfraTransfer($id, $clearing, $bank['currency'], $current['date'], $delta,
+            $entry = PyinfraTransfer($id, $clearing, $bank['currency'], $current['timestamp'], $delta,
                 'FinTS bank balance adjustment [' . $nonce . ']', 'pyinfra-fints-balance:v1:' . $id . ':' . $nonce,
                 'Synthetic balance correction; not a bank transaction.', 'fints-bank-balance');
             $result['transfer_id'] = PyinfraPostTransfer($api, $entry);
@@ -439,7 +468,7 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
         $stage = 'verify resulting balance';
         $after = PyinfraAccount($api, $id, $bank);
         $result['after'] = PyinfraMoney($after['amount']);
-        if ($after['date'] !== $current['date'] || $after['amount'] !== $target) {
+        if ($after['amount'] !== $target) {
             throw new PyinfraBankException('Firefly balance does not equal bank target');
         }
         $result['status'] = $delta === 0 ? 'verified; no balance correction needed' : 'verified; balance corrected';
