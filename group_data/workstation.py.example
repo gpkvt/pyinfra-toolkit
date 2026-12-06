@@ -138,4 +138,3 @@ cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.
 limusic = {  # Optional LiMusic AppImage and COSMIC launcher.
     "enabled": False,  # Installs the latest stable x86-64 LiMusic AppImage and COSMIC desktop launcher.
 }
-
