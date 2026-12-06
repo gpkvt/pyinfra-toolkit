@@ -1,6 +1,7 @@
 """Unit tests for workstation task selection and validation."""
 
 import base64
+import builtins
 import json
 import os
 import shlex
@@ -342,8 +343,8 @@ def test_restic_upstream_rclone_version_guard(pyinfra_task_harness):
     assert not operation["_if"]()
 
 
-@pytest.fixture
-def restic_runner(pyinfra_task_harness, tmp_path):
+@pytest.fixture(name="restic_runner")
+def fixture_restic_runner(pyinfra_task_harness, tmp_path):
     """Run the actual generated wrapper using a disposable fake Restic binary."""
     def create(**policy):
         home = tmp_path / "home"
@@ -451,3 +452,50 @@ def test_restic_disabled_policy(restic_runner):
     result, calls = run("maintenance")
     assert result.returncode == 0
     assert not calls
+
+
+def test_protondrive_vault_config_is_sent_only_via_stdin(pyinfra_task_harness, monkeypatch):
+    harness = pyinfra_task_harness
+    keys = ("username", "password", "2fa", "mailbox_password", "client_uid",
+            "client_access_token", "client_refresh_token", "client_salted_key_pass")
+    values = {key: f"synthetic-private-{key}-771" for key in keys}
+    monkeypatch.setattr(builtins, "secrets", {"backup": {"protondrive": values}})
+    config = {"enabled": True, "backend": "restic", "target": "protondrive",
+              "repository": "rclone:custom:repo", "install_rclone": False, "configure_rclone": True}
+    original = harness.host.get_fact
+
+    def status(fact, command, **kwargs):
+        assert fact.__name__ == "Command"
+        assert shlex.split(command)[3:] == [
+            "status", "/home/tester/.config/rclone/rclone.conf", "custom", "tester",
+        ]
+        assert kwargs["_sudo_user"] == "tester"
+        return "needed"
+
+    harness.host.get_fact = status
+    harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
+        "homedir": "/home/tester", "backup": config})
+    operation = next(kwargs for namespace, name, kwargs in harness.calls
+                     if (namespace, name) == ("server", "shell"))
+    assert operation["_sudo_user"] == "tester"
+    assert operation["_if"]()
+    assert operation["_stdin"].startswith("[custom]\ntype = protondrive\n")
+    for key, value in values.items():
+        assert f"{key} = {value}\n" in operation["_stdin"]
+        assert value not in str(operation["commands"])
+        assert all(value not in str(kwargs) for namespace, _, kwargs in harness.calls
+                   if namespace != "server")
+    harness.host.get_fact = original
+    wrapper = next(kwargs["src"].getvalue() for namespace, name, kwargs in harness.calls
+                   if (namespace, name) == ("files", "put") and kwargs["dest"].endswith("/run"))
+    assert "export RCLONE_CONFIG=/home/tester/.config/rclone/rclone.conf" in wrapper
+
+
+def test_protondrive_missing_vault_fails_before_operations(pyinfra_task_harness):
+    with pytest.raises(ValueError, match="secrets.backup.protondrive"):
+        pyinfra_task_harness.load("workstation/backup.py", {
+            "username": "tester", "usergroup": "tester", "homedir": "/home/tester",
+            "backup": {"enabled": True, "backend": "restic", "target": "protondrive",
+                       "repository": "rclone:custom:repo", "configure_rclone": True},
+        })
+    assert not pyinfra_task_harness.calls
