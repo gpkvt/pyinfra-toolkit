@@ -72,8 +72,8 @@ $account = $api('POST', 'accounts', ['name' => 'Synthetic importer flow account'
     'account_role' => 'defaultAsset', 'currency_code' => 'EUR', 'active' => true, 'include_net_worth' => true,
     'opening_balance' => '900.00', 'opening_balance_date' => $day])['data'];
 $id = (string)$account['id'];
-$bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000,
-    'available' => null, 'captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'];
+$bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 120000, 'pending' => 100000,
+    'available' => 180000, 'captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'];
 $pending = [['date' => (new \DateTimeImmutable($day))->modify('+2 days')->format('Y-m-d'),
     'amount' => -1000, 'name' => 'Synthetic provisional merchant',
     'description' => 'Pending purchase', 'reference' => 'SYNTHETIC-E2E-1', 'counterparty' => '']];
@@ -112,12 +112,14 @@ checkFlow(str_contains($html, 'Provisional transactions imported: 0;') && str_co
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'Repeat importer flow changed the balance');
 checkFlow(count(flowEntries($api, $id)) === count($entries), 'Repeat importer created extra entries');
 
-// An inconsistent provisional sum must be shown as a warning, not a synchronization failure.
-$bank['pending'] = -2500;
+// The reported provisional net amount is already the full account balance.
+$bank['booked'] = 150000;
+$bank['available'] = 200000;
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
 checkFlow(str_contains($html, 'verified; no balance correction needed') &&
-    str_contains($html, 'Retrieved provisional sum differs') && str_contains($html, 'Bank target: 1000.00'),
-    'Mismatched pending total must not prevent authoritative balance correction');
+    str_contains($html, 'Bank target: 1000.00 (bank provisional net amount)') &&
+    !str_contains($html, 'Retrieved provisional sum differs'),
+    'Booked and available amounts must not affect effective target');
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'Actual importer mismatched snapshot balance');
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
 checkFlow(str_contains($html, 'verified; no balance correction needed') && PyinfraAccount($api, $id, $bank)['amount'] === 100000,
@@ -131,7 +133,8 @@ $posted = (new \Fhp\Model\StatementOfAccount\Transaction())
     ->setName('Synthetic provisional merchant')->setAccountNumber('')->setBookingText('Booked pending purchase')
     ->setDescription1('Booked pending purchase')->setStructuredDescription(['SVWZ' => 'Booked pending purchase',
         'CURR' => 'EUR', 'EREF' => 'SYNTHETIC-E2E-1'])->setIsStorno(false);
-$bank['booked'] = 99000;
+$bank['booked'] = 130000;
+$bank['pending'] = 99000;
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], true);
 checkFlow(str_contains($html, 'already booked') && str_contains($html, 'obsolete provisional transactions removed: 1.'), 'Booked replacement was not reported');
 $entries = flowEntries($api, $id);
@@ -142,5 +145,11 @@ checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'Direct balance 
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], true);
 checkFlow(str_contains($html, 'verified; no balance correction needed') && count(flowEntries($api, $id)) === count($entries),
     'Booked repeat with stale provisional response is idempotent');
+
+$bank['pending'] = null;
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], true);
+checkFlow(str_contains($html, 'Bank provisional net amount unavailable') &&
+    PyinfraAccount($api, $id, $bank)['amount'] === 99000 && count(flowEntries($api, $id)) === count($entries),
+    'Missing final balance never falls back to booked balance');
 
 echo "Actual FinTS importer booked/provisional ordering and duplicate completion verified.\n";
