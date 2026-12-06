@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Synchronize FinTS balances independently of booked/provisional import outcomes and mismatched pending totals; use only bank-reported balances, retain uncertain provisional entries, and report warnings separately from verified balance corrections.
+
 - Treat verified Firefly booked duplicates as successful imports even when counterparty metadata changed or duplicate errors are repeated or nested; show booked import, duplicate and failure counts and keep genuine failures distinct.
 
 - Remove FinTS bank balance expiration, report the exact validation failure, and count and label new and already-imported provisional transfers before correcting the balance. Upgrade the previous verified source patch without recreating containers.

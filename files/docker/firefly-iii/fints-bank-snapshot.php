@@ -167,7 +167,7 @@ function PyinfraPendingEntry(string $id, string $clearing, string $currency, arr
         'pyinfra-fints-pending:v1:' . $id . ':' . $key, json_encode($record, JSON_THROW_ON_ERROR), 'fints-provisional');
 }
 
-function PyinfraSyncPending(callable $api, string $id, string $clearing, string $currency, string $date, array $pending, array &$progress): void
+function PyinfraSyncPending(callable $api, string $id, string $clearing, string $currency, string $date, array $pending, array &$progress, bool $removeObsolete): void
 {
     $wanted = [];
     $positions = [];
@@ -195,7 +195,7 @@ function PyinfraSyncPending(callable $api, string $id, string $clearing, string 
                 continue;
             }
             $key = substr($entry['external_id'], strlen($prefix));
-            $record = json_decode($entry['notes'] ?? '', true, 512, JSON_THROW_ON_ERROR);
+            $record = json_decode($entry['notes'] ?? '', true);
             if (count($entries) !== 1 || isset($existing[$key]) || !ctype_digit((string)($row['id'] ?? '')) ||
                 !is_array($record) || !is_array($record['item'] ?? null) || !is_int($record['occurrence'] ?? null) ||
                 !is_string($record['nonce'] ?? null) || !preg_match('/^[0-9a-f]{16}$/D', $record['nonce']) ||
@@ -206,9 +206,9 @@ function PyinfraSyncPending(callable $api, string $id, string $clearing, string 
             $existing[$key] = ['id' => (string)$row['id'], 'expected' => PyinfraPendingEntry($id, $clearing, $currency, $record)];
         }
     }
-    // Create missing provisional entries before removing stale ones. A failed operation stops balance correction.
+    // Create missing provisional entries before considering removal; incomplete data never authorizes deletion.
     $created = array_diff_key($wanted, $existing);
-    $removed = array_diff_key($existing, $wanted);
+    $removed = $removeObsolete ? array_diff_key($existing, $wanted) : [];
     foreach (array_intersect_key($wanted, $existing) as $key => $record) {
         $progress['items'][$positions[$key]] = 'already imported';
         ++$progress['unchanged'];
@@ -243,12 +243,13 @@ function PyinfraSyncPending(callable $api, string $id, string $clearing, string 
 
 function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pending, string $mode, bool $importOk): array
 {
-    $result = ['status' => 'not synchronized', 'target' => null, 'before' => null, 'after' => null, 'transfer_id' => null, 'provisional' => null];
+    $result = ['status' => 'not synchronized', 'target' => null, 'before' => null, 'after' => null, 'transfer_id' => null, 'provisional' => null,
+        'target_source' => null, 'warnings' => []];
     $stage = 'validate snapshot';
     try {
-        // The bank's reported balance is authoritative for this import regardless of its age.
+        // Transaction outcomes are independent of the authoritative bank balance.
         if (!$importOk) {
-            throw new PyinfraBankException('Booked transaction import reported failures; balance not changed');
+            $result['warnings'][] = 'Booked transaction import reported failures; review the import results separately.';
         }
         if (!ctype_digit($id)) {
             throw new PyinfraBankException('Invalid selected Firefly account ID');
@@ -263,33 +264,50 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
             throw new PyinfraBankException('Unsupported balance synchronization mode');
         }
         $target = $bank['booked'];
+        $result['target_source'] = 'bank booked balance';
+        $wantedPending = $mode === 'effective' ? $pending : [];
+        $removeObsolete = $mode === 'booked';
         if ($mode === 'effective') {
+            if (is_int($bank['pending'] ?? null)) {
+                $target += $bank['pending'];
+                $result['target_source'] = 'bank booked balance plus bank-reported signed provisional balance';
+            } else {
+                $result['warnings'][] = 'Bank provisional balance unavailable; using the reported booked balance, not a transaction-derived estimate.';
+            }
             if ($pending === null) {
-                throw new PyinfraBankException('Provisional transactions unavailable; balance not changed');
+                $result['warnings'][] = 'Provisional data unavailable; existing provisional transfers retained.';
+            } elseif (!is_int($bank['pending'] ?? null)) {
+                $result['warnings'][] = 'Provisional completeness cannot be confirmed; existing unmatched transfers retained.';
+            } elseif (array_sum(array_column($pending, 'amount')) !== $bank['pending']) {
+                $result['warnings'][] = 'Retrieved provisional sum differs from the bank-reported provisional amount; existing unmatched transfers retained.';
+            } else {
+                $removeObsolete = true;
             }
-            if (!is_int($bank['pending'] ?? null)) {
-                throw new PyinfraBankException('Bank did not supply the signed provisional balance');
-            }
-            if (array_sum(array_column($pending, 'amount')) !== $bank['pending']) {
-                throw new PyinfraBankException('Bank pending total does not match the retrieved provisional transactions');
-            }
-            $target += $bank['pending'];
         }
         $result['target'] = PyinfraMoney($target);
         $stage = 'read selected account';
         $before = PyinfraAccount($api, $id, $bank);
-        $result['before'] = PyinfraMoney($before['amount']);
-        $stage = 'find clearing account';
-        $clearing = PyinfraClearing($api, $id, $bank['currency'], $before['amount'] !== $target || ($mode === 'effective' && $pending !== []));
-        $wantedPending = $mode === 'effective' ? $pending : [];
-        $result['provisional'] = ['created' => 0, 'unchanged' => 0, 'removed' => 0,
-            'items' => array_fill(0, count($wantedPending), 'not confirmed')];
-        if ($clearing !== null) {
-            $stage = 'synchronize provisional transfers';
-            PyinfraSyncPending($api, $id, $clearing, $bank['currency'], $before['date'], $wantedPending, $result['provisional']);
+        $clearing = null;
+        // Finish the provisional import attempt before measuring the balance to correct.
+        if ($wantedPending !== null) {
+            $result['provisional'] = ['created' => 0, 'unchanged' => 0, 'removed' => 0,
+                'items' => array_fill(0, count($wantedPending), 'not confirmed')];
+            try {
+                $clearing = PyinfraClearing($api, $id, $bank['currency'], $wantedPending !== []);
+                if ($clearing !== null) {
+                    PyinfraSyncPending($api, $id, $clearing, $bank['currency'], $before['date'], $wantedPending,
+                        $result['provisional'], $removeObsolete);
+                }
+            } catch (\Throwable $error) {
+                $result['warnings'][] = 'Provisional import incomplete: ' .
+                    ($error instanceof PyinfraBankException ? $error->getMessage() : 'unexpected error') .
+                    ($error->getCode() >= 400 && $error->getCode() <= 599 ? ' (HTTP ' . $error->getCode() . ')' : '') .
+                    '; review provisional results separately.';
+            }
         }
         $stage = 'read balance after provisional synchronization';
         $current = PyinfraAccount($api, $id, $bank);
+        $result['before'] = PyinfraMoney($current['amount']);
         if ($current['date'] !== $before['date']) {
             throw new PyinfraBankException('Firefly balance date changed during import');
         }

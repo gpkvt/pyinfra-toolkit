@@ -15,6 +15,7 @@ final class FakeBankLedger
     public int $writes = 0;
     public bool $ignoreTransfer = false;
     public bool $rejectTransfer = false;
+    public bool $rejectProvisional = false;
     public bool $ignoreDelete = false;
     public bool $changeBeforeTransfer = false;
     public string $iban = 'DE001234';
@@ -51,7 +52,8 @@ final class FakeBankLedger
                 'meta' => ['pagination' => ['total_pages' => 1]]];
         }
         if ($method === 'POST' && $path === 'transactions') {
-            if ($this->rejectTransfer) {
+            if ($this->rejectTransfer || ($this->rejectProvisional &&
+                $payload['transactions'][0]['tags'] === ['fints-provisional'])) {
                 throw new PyinfraBankException('Firefly API request failed', 500);
             }
             $entry = $payload['transactions'][0];
@@ -132,15 +134,41 @@ check($ledger->balance() === 99000 && count($ledger->entries) === 1 && $result['
 $ledger->entries[100]['notes'] = 'edited by user';
 $writes = $ledger->writes;
 $result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => 0]), [], 'effective', true);
-check(str_starts_with($result['status'], 'failed: synchronize provisional transfers') && $ledger->writes === $writes, 'edited provisional protected');
+check($result['status'] === 'verified; balance corrected' && $ledger->balance() === 100000 &&
+    $ledger->writes === $writes + 1 && $ledger->entries[100]['notes'] === 'edited by user' &&
+    $result['provisional']['removed'] === 0 && str_contains(implode(' ', $result['warnings']), 'Modified or ambiguous provisional'),
+    'edited provisional protected, bank balance independently corrected');
+
+// The bank's balance is authoritative even when the retrieved transaction sum differs.
 $ledger = new FakeBankLedger();
-$result = PyinfraSyncBalance($ledger, '77', $bank, [], 'effective', true);
-check($ledger->writes === 0 && str_starts_with($result['status'], 'failed: validate snapshot'), 'mismatched pending total');
-$result = PyinfraSyncBalance($ledger, '77', $bank, null, 'effective', true);
-check($ledger->writes === 0, 'unavailable pending is not empty');
-$result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'booked', false);
-check($ledger->writes === 0, 'failed booked import blocks synchronization');
-check(str_contains($result['status'], 'Booked transaction import reported failures'), 'specific booked import failure');
+$mismatch = array_replace($bank, ['pending' => -2500]);
+$result = PyinfraSyncBalance($ledger, '77', $mismatch, [$item], 'effective', true);
+check($result['status'] === 'verified; balance corrected' && $result['target'] === '975.00' &&
+    $result['before'] === '890.00' && $ledger->balance() === 97500 &&
+    $result['provisional']['created'] === 1 && str_contains(implode(' ', $result['warnings']), 'sum differs'),
+    'mismatched provisional sum is a warning, not a balance prerequisite');
+check(array_column($ledger->entries, 'tags') === [['fints-provisional'], ['fints-bank-balance']], 'mismatched provisional imported before correction');
+$writes = $ledger->writes;
+$result = PyinfraSyncBalance($ledger, '77', $mismatch, [$item], 'effective', true);
+check($result['status'] === 'verified; no balance correction needed' && $ledger->writes === $writes &&
+    $result['provisional']['unchanged'] === 1, 'repeated mismatched snapshot no-op');
+$result = PyinfraSyncBalance($ledger, '77', $mismatch, [], 'effective', true);
+check($ledger->writes === $writes && $result['provisional']['removed'] === 0 && $ledger->balance() === 97500,
+    'mismatched empty snapshot does not delete provisional entries');
+$result = PyinfraSyncBalance($ledger, '77', $mismatch, null, 'effective', true);
+check($result['status'] === 'verified; no balance correction needed' && $ledger->writes === $writes &&
+    $result['provisional'] === null && str_contains(implode(' ', $result['warnings']), 'Provisional data unavailable'),
+    'unavailable pending retains existing entries and verifies balance');
+$result = PyinfraSyncBalance($ledger, '77', array_diff_key($bank, ['pending' => true]), [$item], 'effective', true);
+check($result['status'] === 'verified; balance corrected' && $ledger->balance() === 100000 &&
+    $result['target_source'] === 'bank booked balance' && $result['provisional']['unchanged'] === 1 &&
+    str_contains(implode(' ', $result['warnings']), 'Bank provisional balance unavailable'),
+    'missing bank provisional amount falls back to actual booked balance, never transaction sum');
+$ledger = new FakeBankLedger();
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', false);
+check($result['status'] === 'verified; balance corrected' && $ledger->balance() === 99000 &&
+    $result['provisional']['created'] === 1 && str_contains(implode(' ', $result['warnings']), 'Booked transaction import reported failures'),
+    'booked import failures do not block provisional import or authoritative balance');
 // A bank-supplied balance never expires, regardless of timestamp or review duration.
 foreach ([['captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'], ['captured_at' => PHP_INT_MAX], []] as $metadata) {
     $oldLedger = new FakeBankLedger();
@@ -150,14 +178,18 @@ foreach ([['captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'], ['captured
     check(array_column($oldLedger->entries, 'tags') === [['fints-provisional'], ['fints-bank-balance']], 'provisional imported before correction');
     check($result['provisional'] === ['created' => 1, 'unchanged' => 0, 'removed' => 0, 'items' => ['imported']], 'confirmed provisional count');
 }
+$ledger = new FakeBankLedger();
 $result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['currency' => 'USD']), [$item], 'booked', true);
 check($ledger->writes === 0 && str_contains($result['status'], 'Unsupported bank balance currency'), 'specific currency failure');
 $result = PyinfraSyncBalance($ledger, '77', array_diff_key($bank, ['booked' => true]), [$item], 'booked', true);
 check($ledger->writes === 0 && str_contains($result['status'], 'Bank booked balance'), 'missing balance blocked');
 $failedPending = new FakeBankLedger();
-$failedPending->rejectTransfer = true;
+$failedPending->rejectProvisional = true;
 $result = PyinfraSyncBalance($failedPending, '77', $bank, [$item], 'effective', true);
-check(str_starts_with($result['status'], 'failed: synchronize provisional transfers') && $failedPending->entries === [] && $result['transfer_id'] === null && $result['provisional']['items'] === ['not confirmed'], 'failed provisional import blocks balance correction');
+check($result['status'] === 'verified; balance corrected' && $failedPending->balance() === 99000 &&
+    $result['transfer_id'] !== null && $result['provisional']['items'] === ['not confirmed'] &&
+    str_contains(implode(' ', $result['warnings']), 'Provisional import incomplete: Firefly API request failed (HTTP 500)'),
+    'failed provisional import is reported independently of successful balance correction');
 $ledger->iban = 'DEOTHER';
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'booked', true);
 check($ledger->writes === 0 && str_starts_with($result['status'], 'failed: read selected account'), 'wrong bank account');
