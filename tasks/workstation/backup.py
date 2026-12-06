@@ -1,11 +1,13 @@
 """Configure Borgmatic or Restic without initializing or running backups."""
 
+import builtins
 from hashlib import sha256
 from io import StringIO
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import re
 import shlex
 
+from jinja2 import StrictUndefined, Template
 from pyinfra import host
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
@@ -169,6 +171,64 @@ def restic_wrapper(args, directory, sources, policy):
     )
 
 
+PROTON_FIELDS = (
+    "password", "2fa", "mailbox_password", "username", "client_uid",
+    "client_access_token", "client_refresh_token", "client_salted_key_pass",
+)
+
+
+def protondrive_config(config, target, repository):
+    """Render the eight vault-backed fields without accepting INI injection."""
+    enabled = config.get("configure_rclone", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("backup.configure_rclone must be a bool")
+    if not enabled:
+        return None
+    if target != "protondrive":
+        raise ValueError("backup.configure_rclone requires target protondrive")
+    remote = repository.split(":", 2)[1]
+    if remote == "DEFAULT":
+        raise ValueError("Unsupported Proton Drive remote name")
+    backup_secrets = getattr(builtins, "secrets", {}).get("backup", {})
+    values = backup_secrets.get("protondrive", {}) if isinstance(backup_secrets, dict) else {}
+    for key in PROTON_FIELDS:
+        value = values.get(key) if isinstance(values, dict) else None
+        if (not isinstance(value, str) or value != value.strip()
+                or any(ord(char) < 32 or ord(char) == 127 for char in value)
+                or (key in ("username", "password") and not value)):
+            raise ValueError(f"Missing or invalid secrets.backup.protondrive.{key}")
+    template = Path("templates/workstation/rclone.conf.j2").read_text(encoding="utf-8")
+    return remote, Template(template, undefined=StrictUndefined, keep_trailing_newline=True).render(
+        remote_name=remote, protondrive=values,
+    )
+
+
+def deploy_protondrive(remote_config, home, owner, group):
+    """Inspect only status, then send the template over stdin with no content diff."""
+    remote, payload = remote_config
+    path = f"{home.rstrip('/')}/.config/rclone/rclone.conf"
+    script = Path("helpers/rclone_config.py").read_text(encoding="utf-8")
+
+    def command(mode):
+        return shlex.join(["/usr/bin/python3", "-c", script, mode, path, remote, group])
+
+    def needs_config():
+        result = command_output_text(host.get_fact(
+            Command, command("status"), _sudo=True, _sudo_user=owner,
+        )).strip()
+        if result not in ("needed", "current"):
+            raise ValueError("Cannot safely inspect rclone configuration; inspect it privately")
+        return result == "needed"
+
+    if needs_config():
+        server.shell(
+            name="Seed private Proton Drive configuration",
+            commands=[command("apply")], _stdin=payload, _sudo=True, _sudo_user=owner,
+            _if=needs_config,
+        )
+    return path
+
+
 def install_upstream_rclone(version):
     """Resolve the stable release read-only, then install only on version drift."""
     if version == "latest":
@@ -212,6 +272,7 @@ def deploy_restic(config):
     home = host.data.get("homedir")
     target, repository, sources, exclude, program, install_rclone, version = restic_settings(config, home)
     policy = restic_policy(config)
+    remote_config = protondrive_config(config, target, repository)
     owner = host.data.get("username")
     group = host.data.get("usergroup")
     if not owner or not group:
@@ -237,6 +298,9 @@ def deploy_restic(config):
     if target != "local":
         args.extend(["-o", f"rclone.program={program}"])
     script = restic_wrapper(args, directory, sources, policy)
+    if remote_config:
+        config_path = deploy_protondrive(remote_config, home, owner, group)
+        script = script.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(config_path)}\n", 1)
     files.put(name="Configure Restic backup command", src=StringIO(script),
               dest=f"{directory}/run", user=owner, group=group, mode="0700", _sudo=True,
               create_remote_dir=False)

@@ -160,6 +160,7 @@ backup = {
     "check_frequency": "1 week",
     "read_data_frequency": "1 month",
     "compression": "auto",
+    "configure_rclone": True,
     "install_rclone": True,
     "rclone_program": "/usr/local/bin/rclone",
 }
@@ -174,7 +175,7 @@ By default remote targets resolve the latest stable upstream rclone release, ver
 /usr/local/bin/rclone lsd protondrive:
 ```
 
-Create a remote named `protondrive` with backend `protondrive`; complete authentication interactively. Keep the rclone configuration private and retain the independent Restic repository password in your encrypted password store. The deployment deliberately does not read or write credentials, avoiding disclosure in deployment diffs. Create the required password file manually using a trusted secret manager or an interactive prompt:
+With `configure_rclone: True` (default `False`), deployment seeds the remote named in `repository` from all eight fields in encrypted `backup.protondrive` secrets; see [Secrets management](secrets.md). Copy the values verbatim from a working rclone configuration, including obscured password fields and reusable tokens. Empty optional values are accepted. The template creates or appends the section in `~/.config/rclone/rclone.conf` with mode `0600`; the wrapper explicitly selects that file. Existing Proton Drive sections are preserved, including refreshed tokens and settings, rather than overwritten on redeployment. Other remotes and comments are retained. A conflicting backend, encrypted/unparseable configuration or unsafe file path aborts deployment. Do not edit the file or run rclone concurrently with provisioning. To change an existing remote's credentials, use rclone's interactive configuration; vault values are used for initial seeding only. With provisioning disabled, create the remote manually as shown above. No login is attempted during deployment. Keep the independent Restic repository password in your encrypted password store. Create the required password file manually using a trusted secret manager or an interactive prompt:
 
 ```bash
 umask 077
