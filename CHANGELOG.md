@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [06.12.2026]
+
+- Verify removal of the legacy FinTS adjustment directly, then reconcile using the actual stable Firefly balance, even if its change differs from the deleted transaction's amount. Preserve the previous native patch for installed-container upgrades.
+
 ## [05.12.2026]
 
 - Match Firefly directly to the FinTS booked balance using native reconciliation journals, without separately adding or subtracting pending amounts. Migrate only unmodified importer-owned legacy adjustments, preserve reconciliation history, and verify the resulting balance.

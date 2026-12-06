@@ -742,12 +742,18 @@ BALANCE_TWIG_BOOKED = BALANCE_TWIG_SYNC.replace(
 NATIVE_RECONCILIATION = Path(__file__).with_name("fints-reconcile.php").read_text(
     encoding="utf-8"
 ).removeprefix("<?php\n").rstrip() + "\n\n"
-BALANCE_BATCH_NATIVE = (
-    BALANCE_BATCH_BOOKED.split("function PyinfraAdjustBalance(", 1)[0]
-    + NATIVE_RECONCILIATION
-    + "function PyinfraBalanceComparison("
-    + BALANCE_BATCH_BOOKED.split("function PyinfraBalanceComparison(", 1)[1]
-)
+def native_balance_batch(reconciliation):
+    """Assemble native reconciliation code while preserving exact migration anchors."""
+    return (
+        BALANCE_BATCH_BOOKED.split("function PyinfraAdjustBalance(", 1)[0]
+        + reconciliation
+        + "function PyinfraBalanceComparison("
+        + BALANCE_BATCH_BOOKED.split("function PyinfraBalanceComparison(", 1)[1]
+    )
+
+
+BALANCE_BATCH_NATIVE_PREVIOUS = native_balance_batch(history_block("NATIVE_RECONCILIATION_V1"))
+BALANCE_BATCH_NATIVE = native_balance_batch(NATIVE_RECONCILIATION)
 BALANCE_TWIG_NATIVE = BALANCE_TWIG_BOOKED.replace(
     "Balance adjustment:", "Balance reconciliation:", 1
 ).replace(
@@ -833,6 +839,7 @@ def patch_source(source, patches):
         (BALANCE_BATCH_OLD, BALANCE_BATCH_LEDGER, BALANCE_BATCH_NATIVE),
         (BALANCE_BATCH_OLD, BALANCE_BATCH_SYNC, BALANCE_BATCH_NATIVE),
         (BALANCE_BATCH_OLD, BALANCE_BATCH_BOOKED, BALANCE_BATCH_NATIVE),
+        (BALANCE_BATCH_OLD, BALANCE_BATCH_NATIVE_PREVIOUS, BALANCE_BATCH_NATIVE),
         (BALANCE_TWIG_OLD, BALANCE_TWIG_ADJUST, BALANCE_TWIG_NATIVE),
         (BALANCE_TWIG_OLD, BALANCE_TWIG_LEDGER, BALANCE_TWIG_NATIVE),
         (BALANCE_TWIG_OLD, BALANCE_TWIG_SYNC, BALANCE_TWIG_NATIVE),
