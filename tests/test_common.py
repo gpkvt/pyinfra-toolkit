@@ -221,3 +221,30 @@ def test_select_host_secrets_rejects_invalid_sections(monkeypatch):
         common.select_host_secrets({"shared": {}, "hosts": []}, "test-host")
     with pytest.raises(ValueError, match="Invalid secrets for host"):
         common.select_host_secrets({"hosts": {"test-host": []}}, "test-host")
+
+
+@pytest.mark.parametrize("data", [
+    {"backup": {}},
+    {"shared": {"backup": {}}},
+    {"hosts": {"@local": {"backup": {}}}},
+    {"hosts": {}, "backup": {}},
+])
+def test_retired_backup_vault_key_is_rejected(monkeypatch, data):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_backup_migration")
+    with pytest.raises(ValueError, match="Rename the encrypted vault key backup to backup_secrets"):
+        common.select_host_secrets(data, "test-host", "@local")
+
+
+def test_backup_secrets_are_selected_without_inventory_collision(monkeypatch):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_backup_namespace")
+    credentials = {"restic_password": "synthetic-namespace-password"}
+    data = {"hosts": {"@local": {"backup_secrets": credentials},
+                      "other": {"backup": {}}}}
+    assert common.select_host_secrets(data, "test-host", "@local") == {
+        "backup_secrets": credentials,
+    }
+    assert common.select_host_secrets({"backup_secrets": credentials}, "test-host") == {
+        "backup_secrets": credentials,
+    }

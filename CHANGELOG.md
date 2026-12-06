@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Rename the encrypted backup credential namespace to `backup_secrets`, retaining the inventory `backup` setting and rejecting the retired vault key before deployment.
+
 - Provision the Restic password file from encrypted secrets, or preserve an existing password; fail when neither is available. Never generate or rotate credentials automatically.
 
 - Display repository usage and synchronization hints during mandatory deployment preflight.

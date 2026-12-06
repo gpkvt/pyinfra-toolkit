@@ -465,7 +465,7 @@ def test_protondrive_vault_config_is_sent_only_via_stdin(pyinfra_task_harness, m
     keys = ("username", "password", "2fa", "mailbox_password", "client_uid",
             "client_access_token", "client_refresh_token", "client_salted_key_pass")
     values = {key: f"synthetic-private-{key}-771" for key in keys}
-    monkeypatch.setattr(builtins, "secrets", {"backup": {"protondrive": values}})
+    monkeypatch.setattr(builtins, "secrets", {"backup_secrets": {"protondrive": values}})
     config = {"enabled": True, "backend": "restic", "target": "protondrive",
               "repository": "rclone:custom:repo", "install_rclone": False, "configure_rclone": True}
     original = harness.host.get_fact
@@ -499,7 +499,7 @@ def test_protondrive_vault_config_is_sent_only_via_stdin(pyinfra_task_harness, m
 
 
 def test_protondrive_missing_vault_fails_before_operations(pyinfra_task_harness):
-    with pytest.raises(ValueError, match="secrets.backup.protondrive"):
+    with pytest.raises(ValueError, match="secrets.backup_secrets.protondrive"):
         pyinfra_task_harness.load("workstation/backup.py", {
             "username": "tester", "usergroup": "tester", "homedir": "/home/tester",
             "backup": {"enabled": True, "backend": "restic", "target": "protondrive",
@@ -512,7 +512,7 @@ def test_protondrive_missing_vault_fails_before_operations(pyinfra_task_harness)
 def test_restic_vault_password_provisioning(pyinfra_task_harness, monkeypatch, status):
     harness = pyinfra_task_harness
     password = "synthetic-password-never-log-9517"
-    monkeypatch.setattr(builtins, "secrets", {"backup": {"restic_password": password}})
+    monkeypatch.setattr(builtins, "secrets", {"backup_secrets": {"restic_password": password}})
 
     def inspect(command, **kwargs):
         assert shlex.split(command)[3:] == [

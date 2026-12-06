@@ -16,6 +16,8 @@ from pathlib import Path
 
 from pyinfra.facts.server import Command
 
+from tasks.config_preflight import validate_secret_keys
+
 
 def command_output_text(output: str | list[str] | None) -> str:
     """Normalize pyinfra Command fact output (a list of lines) to text."""
@@ -57,6 +59,7 @@ def select_host_secrets(data, hostname, inventory_name=None):
         raise ValueError("Invalid secrets.json structure: expected a JSON object")
 
     # Preserve compatibility with existing flat secrets.json files.
+    validate_secret_keys(data)
     if "shared" not in data and "hosts" not in data:
         return data
 
@@ -81,6 +84,8 @@ def select_host_secrets(data, hostname, inventory_name=None):
     if not isinstance(host_secrets, dict):
         raise ValueError(f"Invalid secrets for host: {selected_name}")
 
+    validate_secret_keys(shared)
+    validate_secret_keys(host_secrets)
     return merge_secrets(shared, host_secrets)
 
 
