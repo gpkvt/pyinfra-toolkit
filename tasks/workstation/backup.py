@@ -1,5 +1,6 @@
 """Configure Borgmatic or Restic without initializing or running backups."""
 
+from hashlib import sha256
 from io import StringIO
 from pathlib import PurePosixPath
 import re
@@ -64,6 +65,110 @@ def restic_settings(config, home):
     return target, repository, sources, exclude, program, install_rclone, version
 
 
+def check_interval(value, key):
+    """Parse fixed-duration check intervals; zero disables the check."""
+    if type(value) is int and value == 0:
+        return 0
+    match = re.fullmatch(r"([1-9]\d{0,5}) (day|week|month)s?", value) if isinstance(value, str) else None
+    if not match:
+        raise ValueError(f"backup.{key} must be 0 or a positive day, week or month interval")
+    return int(match[1]) * {"day": 86400, "week": 604800, "month": 2592000}[match[2]]
+
+
+def restic_policy(config):
+    """Validate opt-in backup policy before any deployment operations."""
+    caches = config.get("exclude_caches", True)
+    compression = config.get("compression", "auto")
+    if not isinstance(caches, bool):
+        raise ValueError("backup.exclude_caches must be a bool")
+    if compression not in ("auto", "max", "off"):
+        raise ValueError("backup.compression must be auto, max or off")
+    retention = []
+    for period, default in (("daily", 7), ("weekly", 4), ("monthly", 6), ("yearly", 2)):
+        key = f"keep_{period}"
+        count = config.get(key, default)
+        if type(count) is not int or count < 0:
+            raise ValueError(f"backup.{key} must be a nonnegative integer")
+        if count:
+            retention.extend([f"--keep-{period}", str(count)])
+    checks = (
+        check_interval(config.get("check_frequency", "1 week"), "check_frequency"),
+        check_interval(config.get("read_data_frequency", "1 month"), "read_data_frequency"),
+    )
+    return caches, compression, retention, checks
+
+
+def restic_wrapper(args, directory, sources, policy):
+    """Build a manual CLI with scoped retention and success-based check intervals."""
+    caches, compression, retention, checks = policy
+    command = shlex.join(args)
+    cache_flag = " --exclude-caches" if caches else ""
+    # Separate timestamps by configured repository, not by the backup source paths.
+    identity = sha256(args[2].encode()).hexdigest()
+    state = shlex.quote(f"{directory}/checks-{identity}")
+    password = shlex.quote(f"{directory}/password")
+    exclusions = shlex.quote(f"{directory}/exclude.txt")
+    source_args = shlex.join(sources)
+    path_filters = shlex.join([arg for source in sources for arg in ("--path", source)])
+    retain = shlex.join(retention)
+    if retention:
+        forget = (
+            '    case "$#" in\n'
+            '        0) ;;\n'
+            '        1) [ "$1" = --dry-run ] || { echo "Use forget [--dry-run]" >&2; exit 2; } ;;\n'
+            '        *) echo "Use forget [--dry-run]" >&2; exit 2 ;;\n'
+            '    esac\n'
+            f'    exec {command} forget --host "$(hostname)" --group-by host,paths {path_filters} {retain} "$@"\n'
+        )
+    else:
+        forget = '    echo "Retention is disabled; no snapshots removed." >&2\n    exit 2\n'
+    return (
+        "#!/bin/sh\nset -eu\numask 077\n"
+        'if [ "$#" -eq 0 ]; then\n'
+        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | init | snapshots | check | prune | restore ..." >&2\n'
+        "    exit 2\nfi\n"
+        f"if [ ! -r {password} ]; then\n"
+        '    echo "Restic password file missing or unreadable; configure it first." >&2\n'
+        "    exit 1\nfi\n"
+        "due() {\n"
+        '    [ "$2" -gt 0 ] || return 1\n'
+        '    [ -f "$1" ] || return 0\n'
+        '    last=$(stat -c %Y -- "$1") || exit 1\n'
+        '    now=$(date +%s) || exit 1\n'
+        '    [ "$last" -gt "$now" ] || [ "$((now - last))" -ge "$2" ]\n'
+        "}\n"
+        'case "$1" in\n'
+        "backup)\n"
+        "    shift\n"
+        f'    exec {command} backup --compression {compression}{cache_flag} --exclude-file {exclusions} "$@" -- {source_args}\n'
+        "    ;;\n"
+        "forget)\n"
+        "    shift\n"
+        + forget +
+        "    ;;\n"
+        "maintenance)\n"
+        '    [ "$#" -eq 1 ] || { echo "Use maintenance without arguments" >&2; exit 2; }\n'
+        f"    state={state}\n"
+        '    mkdir -p -- "$state"\n'
+        '    exec 9>"$state/lock"\n'
+        '    flock -n 9 || { echo "Restic maintenance already running or lock unavailable" >&2; exit 1; }\n'
+        f'    if due "$state/data" {checks[1]}; then\n'
+        f"        {command} check --read-data\n"
+        '        touch -- "$state/data" "$state/repository"\n'
+        f'    elif due "$state/repository" {checks[0]}; then\n'
+        f"        {command} check\n"
+        '        touch -- "$state/repository"\n'
+        "    else\n"
+        '        echo "No Restic integrity checks due."\n'
+        "    fi\n"
+        "    ;;\n"
+        "*)\n"
+        f'    exec {command} "$@"\n'
+        "    ;;\n"
+        "esac\n"
+    )
+
+
 def install_upstream_rclone(version):
     """Resolve the stable release read-only, then install only on version drift."""
     if version == "latest":
@@ -106,6 +211,7 @@ def deploy_restic(config):
     """Deploy user-owned configuration; leave credentials and repositories alone."""
     home = host.data.get("homedir")
     target, repository, sources, exclude, program, install_rclone, version = restic_settings(config, home)
+    policy = restic_policy(config)
     owner = host.data.get("username")
     group = host.data.get("usergroup")
     if not owner or not group:
@@ -130,21 +236,7 @@ def deploy_restic(config):
     args = ["/usr/bin/restic", "--repo", repository, "--password-file", password]
     if target != "local":
         args.extend(["-o", f"rclone.program={program}"])
-    command = shlex.join(args)
-    script = (
-        "#!/bin/sh\nset -eu\n"
-        'if [ "$#" -eq 0 ]; then\n'
-        '    echo "Usage: run backup [--dry-run] | init | snapshots | check | restore ..." >&2\n'
-        "    exit 2\nfi\n"
-        f"if [ ! -r {shlex.quote(password)} ]; then\n"
-        '    echo "Restic password file missing or unreadable; configure it first." >&2\n'
-        "    exit 1\nfi\n"
-        'if [ "$1" = backup ]; then\n'
-        '    shift\n'
-        f'    exec {command} backup --exclude-file {shlex.quote(exclusion_file)} "$@" -- {shlex.join(sources)}\n'
-        "fi\n"
-        f'exec {command} "$@"\n'
-    )
+    script = restic_wrapper(args, directory, sources, policy)
     files.put(name="Configure Restic backup command", src=StringIO(script),
               dest=f"{directory}/run", user=owner, group=group, mode="0700", _sudo=True,
               create_remote_dir=False)

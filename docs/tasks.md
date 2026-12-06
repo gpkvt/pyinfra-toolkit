@@ -90,7 +90,7 @@ The modules below are included by `deploy.py` only when the matching top-level f
 
 | Module | Responsibility | Configuration |
 | --- | --- | --- |
-| `tasks/workstation/backup.py` | Deploys Borgmatic (default) or Restic with a dedicated exclusion file and local/rclone/Proton Drive repository configuration. Does not initialize, schedule or run backups. | `backup.enabled` |
+| `tasks/workstation/backup.py` | Deploys Borgmatic (default) or Restic with a dedicated exclusion file, cache filtering, compression, retention and manual integrity maintenance for local/rclone/Proton Drive repositories. Does not initialize, schedule or run backups. | `backup.enabled` |
 | `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `power.enabled`, `power.manager` |
 | `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `hardware.enabled`, `hardware.cpu_vendor` (`intel`, `amd` or unset) |
 | `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; does not configure polling or alerting. | `storage.enabled` |

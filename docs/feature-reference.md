@@ -73,7 +73,7 @@ Workstation tasks require the matching top-level feature dictionary with enabled
 
 | Feature | Module | Configuration | Effect / limitations |
 | --- | --- | --- | --- |
-| Backup tools | tasks/workstation/backup.py | backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories and inventory-managed exclusions. No automatic backup execution. |
+| Backup tools | tasks/workstation/backup.py | backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories, inventory-managed exclusions, cache filtering, compression, retention and manual integrity maintenance. No automatic backup execution. |
 | Power management | tasks/workstation/power.py | power.enabled, manager | Selects tlp or power-profiles-daemon and removes the conflicting manager. |
 | Firmware/microcode | tasks/workstation/hardware.py | hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
 | Storage inspection | tasks/workstation/storage.py | storage.enabled | Installs SMART/NVMe tools; no polling or alerting is configured. |
