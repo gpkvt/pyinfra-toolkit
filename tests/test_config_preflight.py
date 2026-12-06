@@ -21,17 +21,17 @@ def inventory_for(targets, groups, defaults=None, host_data=None):
 def test_disjoint_sources_are_accepted_even_when_inactive_groups_overlap():
     target = SimpleNamespace(name="@local", groups=["@local", "workstation", "all", "@local"])
     inventory = inventory_for(
-        [target], {"@local": {"backup": {}}, "workstation": {"cosmic": {}}},
+        [target], {"@local": {"backup": {"enabled": False}}, "workstation": {"cosmic": {"enabled": True}}},
         defaults={"locale": "C.UTF-8"}, host_data={"@local": {"_sudo": True}},
     )
     assert configuration_conflicts(inventory) == []
 
 
-@pytest.mark.parametrize("value", [None, False, {}, [], "same"])
-def test_duplicate_is_rejected_regardless_of_value(value):
+@pytest.mark.parametrize("local, shared", [(None, None), (False, False), ({}, {}), ([], []), ("same", "same"), (False, True)])
+def test_duplicate_is_rejected_regardless_of_value(local, shared):
     target = SimpleNamespace(name="@local", groups=["workstation", "@local"])
     inventory = inventory_for(
-        [target], {"@local": {"backup": value}, "workstation": {"backup": value}},
+        [target], {"@local": {"backup": local}, "workstation": {"backup": shared}},
     )
     conflicts = configuration_conflicts(inventory)
     assert len(conflicts) == 1
