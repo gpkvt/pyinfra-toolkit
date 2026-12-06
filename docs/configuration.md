@@ -57,7 +57,7 @@ The tracked `group_data/workstation.py.example` defines a shared, nested `workst
 
 | Setting | Default in tracked example | Effect |
 | --- | --- | --- |
-| `workstation.backup.enabled` | `False` | Installs Restic, Borg, rsync and Borgmatic, and renders `/etc/borgmatic/config.yaml`. It does not create or run a backup job; repository locations, credentials, sources, retention and restore testing still need configuration. |
+| `workstation.backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration only; no backup job is run or scheduled. |
 | `workstation.power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. |
 | `workstation.hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
 | `workstation.storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; no monitoring schedule or alerting is configured. |
@@ -111,7 +111,58 @@ workstation = {
 
 The source directories are synchronized as supplied, with files owned by the configured user and group. Keep machine-specific files and secrets out of tracked source directories. Do not put display/output configuration in these directories if the goal is to keep display layouts machine-specific.
 
-The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. In particular, the backup task only installs tools and deploys a Borgmatic configuration template; it does not configure repository credentials or schedule backups. The current Borgmatic template also contains a literal fallback encryption passphrase (`B0rgm4t1C!`) and the generated file is mode `0600`; do not use that fallback for real backups. See [Templates and static assets](templates.md) for the security caveat.
+The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. The backup task deploys the selected backend's tools and configuration; it does not configure repository credentials or schedule backups. The current Borgmatic template also contains a literal fallback encryption passphrase (`B0rgm4t1C!`) and the generated file is mode `0600`; do not use that fallback for real backups. See [Templates and static assets](templates.md) for the security caveat.
+
+### Restic backup to Proton Drive
+
+Set the backup block in your host's `group_data/@local.py` workstation mapping (preserve other workstation features):
+
+```python
+workstation = {
+    "backup": {
+        "enabled": True,
+        "backend": "restic",
+        "target": "protondrive",
+        "repository": "rclone:protondrive:Backups/workstation",
+        "sources": [homedir],
+        "exclude": ["**/.cache", "**/node_modules", "**/.local/share/Trash"],
+        "install_rclone": False,
+        "rclone_program": "/usr/local/bin/rclone",
+    },
+}
+```
+
+For a local repository, use `target: "local"` and an absolute repository path outside the sources. For another rclone remote, use `target: "rclone"`. Both remote targets use Restic's native rclone transport; the remote name is configured in rclone, not hardcoded. Sources default to the configured home directory. Exclusions default to an empty list; the generated configuration directory and standard rclone configuration directory are always excluded. Restic patterns are written verbatim, one per line, to `~/.config/pyinfra-restic/exclude.txt` (0600). The generated wrapper is `~/.config/pyinfra-restic/run` (0700). Inventory changes replace the managed exclusion file, not other user files.
+
+By default remote targets install the distribution's rclone package and use `/usr/bin/rclone`. Proton Drive requires rclone 1.64 or newer; use a current compatible release from [rclone](https://rclone.org/downloads/) if the distribution package is too old, as shown above. The [Proton Drive backend](https://rclone.org/protondrive/) is beta and may fail with some accounts. Run the following as the configured backup user after deployment, using the configured rclone binary:
+
+```bash
+/usr/local/bin/rclone config
+/usr/local/bin/rclone lsd protondrive:
+```
+
+Create a remote named `protondrive` with backend `protondrive`; complete authentication interactively. Keep the rclone configuration private and retain the independent Restic repository password in your encrypted password store. The deployment deliberately does not read or write credentials, avoiding disclosure in deployment diffs. Create the required password file manually using a trusted secret manager or an interactive prompt:
+
+```bash
+umask 077
+read -r -s -p 'Restic repository password: ' password
+printf '\n'
+printf '%s\n' "$password" > ~/.config/pyinfra-restic/password
+unset password
+chmod 600 ~/.config/pyinfra-restic/password
+```
+
+Initialize a **new** repository once, then test and run backups explicitly:
+
+```bash
+~/.config/pyinfra-restic/run init
+~/.config/pyinfra-restic/run backup --dry-run
+~/.config/pyinfra-restic/run backup
+~/.config/pyinfra-restic/run snapshots
+~/.config/pyinfra-restic/run check
+```
+
+Skip initialization for an existing repository. Test a restore into a separate directory before relying on backups. Run as the configured user, not root; files inaccessible to that user are not backed up. Use a separate repository from Borgmatic; switching backends does not migrate or delete existing archives or disable existing independently configured jobs. No automatic backup schedule, retention, pruning, initialization or remote access occurs during deployment.
 
 ## Network and name resolution
 

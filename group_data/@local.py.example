@@ -417,3 +417,21 @@ ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH
 # Deb822 imports can use "inline_key" (ASCII public key armor) and "inline_fingerprints" (validated fingerprints).
 
 # Optional repository "options" mapping: additional Deb822 fields, e.g. {"By-Hash": "yes", "Architectures-Remove": ["i386"]}.
+
+# Optional host-specific Restic backup settings (merge into your workstation mapping).
+# workstation = {  # Host-specific workstation features; preserve other configured features.
+#     "backup": {  # Backup configuration.
+#         "enabled": True,  # Deploy Restic configuration, not a backup job.
+#         "backend": "restic",  # Select Restic instead of Borgmatic.
+#         "target": "protondrive",  # Use an authenticated Proton Drive rclone remote.
+#         "repository": "rclone:protondrive:Backups/workstation",  # Remote name and repository path.
+#         "sources": [homedir],  # Directories and files to back up.
+#         "exclude": [  # Patterns written to the dedicated Restic exclusion file.
+#             "**/.cache",  # Application caches.
+#             "**/node_modules",  # Reproducible JavaScript dependencies.
+#             "**/.local/share/Trash",  # Desktop trash.
+#         ],
+#         "install_rclone": False,  # Use an independently installed compatible rclone.
+#         "rclone_program": "/usr/local/bin/rclone",  # Path to that binary.
+#     },
+# }

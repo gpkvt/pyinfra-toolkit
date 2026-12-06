@@ -7,8 +7,15 @@ specific hardware or that a desktop session is installed.
 """
 
 workstation = {
-    "backup": {  # Optional Borgmatic backup tooling and configuration.
-        "enabled": False,  # Installs backup tooling and renders Borgmatic configuration; does not run backups.
+    "backup": {  # Optional Borgmatic or Restic backup configuration.
+        "enabled": False,  # Deploy configuration only; never run backups automatically.
+        "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic".
+        # "target": "protondrive",  # Restic target: local, rclone or protondrive.
+        # "repository": "rclone:protondrive:Backups/workstation",  # Restic repository, no credentials.
+        # "sources": ["/home/YOUR_USERNAME"],  # Absolute source paths; defaults to homedir.
+        # "exclude": ["**/.cache", "**/node_modules"],  # Restic exclusion patterns, one per line.
+        # "install_rclone": True,  # Install distro rclone for remote targets; False for external installation.
+        # "rclone_program": "/usr/bin/rclone",  # Absolute path to a compatible rclone binary.
     },
     "power": {  # Select and configure one power-management daemon.
         "enabled": False,  # Installs and configures the selected power-management daemon.

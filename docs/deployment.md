@@ -93,7 +93,7 @@ The workstation role is assigned through inventory group membership, not by nami
 
 | Setting | Module | Notes |
 | --- | --- | --- |
-| `workstation.backup.enabled` | `tasks/workstation/backup.py` | Installs backup tools and renders Borgmatic configuration; does not schedule or run backups. |
+| `workstation.backup.enabled` | `tasks/workstation/backup.py` | Deploys the selected Borgmatic or Restic configuration; does not schedule or run backups. |
 | `workstation.power.enabled` | `tasks/workstation/power.py` | Installs/enables either TLP or Power Profiles Daemon and removes the conflicting manager. |
 | `workstation.hardware.enabled` | `tasks/workstation/hardware.py` | Installs fwupd and optional Intel/AMD microcode; no unattended firmware updates. |
 | `workstation.storage.enabled` | `tasks/workstation/storage.py` | Installs SMART/NVMe inspection tools; no polling or alert schedule. |
