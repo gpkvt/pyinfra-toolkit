@@ -12,8 +12,8 @@ import pytest
 from conftest import load_module
 
 
-@pytest.fixture
-def patch():
+@pytest.fixture(name="patch")
+def rfp_patch():
     """Load the container launcher without executing its entry point."""
     return load_module("files/docker/timetagger/rfp-compat.py", "timetagger_rfp_compat")
 
