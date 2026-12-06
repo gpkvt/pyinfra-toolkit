@@ -13,6 +13,7 @@ never print the credential hash.
 import builtins
 
 from pyinfra import host
+from pyinfra.operations import files
 
 from tasks.docker import deploy_docker_service
 
@@ -37,6 +38,21 @@ if (
 homedir = host.data.get("homedir", getattr(builtins, "homedir", "/root"))
 username = host.data.get("username", "root")
 usergroup = host.data.get("usergroup", "root")
+rfp_compatibility = timetagger.get("rfp_compatibility", False)
+if not isinstance(rfp_compatibility, bool):
+    raise ValueError("docker.timetagger.rfp_compatibility must be boolean")
+patch_file = None
+if rfp_compatibility:
+    patch_file = files.put(
+        name="Deploy TimeTagger RFP compatibility launcher",
+        src="files/docker/timetagger/rfp-compat.py",
+        dest=f"{homedir}/.docker/timetagger/rfp-compat.py",
+        user=username,
+        group=usergroup,
+        mode="640",
+        _sudo=False,
+    )
+
 deploy_docker_service(
     service="timetagger",
     description="TimeTagger Docker Service",
@@ -45,5 +61,7 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     port=timetagger.get("port", 8080),
+    rfp_compatibility=rfp_compatibility,
+    restart_if=patch_file,
     private_env={"TIMETAGGER_CREDENTIALS": credentials},
 )

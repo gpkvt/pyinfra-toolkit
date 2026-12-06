@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Add an experimental, opt-in TimeTagger Firefox/Mullvad compatibility startup patch for canvas sizing and login initialization; keep the upstream image and persistent data unchanged.
+
 - Skip general APT installation and conflicting power-manager removal when APT's read-only simulation confirms no changes, including multiarch packages and absent packages with virtual providers.
 
 - Use the provisional net amount as the sole FinTS balance target in both enabled import modes; display the active balance policy, transaction mode and selected Firefly account ID to identify deployed behavior.

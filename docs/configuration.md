@@ -325,7 +325,7 @@ Service-specific behavior:
 
 - **Huginn** requires `docker.huginn.domain` (public hostname without scheme), and defaults to loopback HTTP port `8028`. Optional settings are `image`, `postgres_image`, `port`, `seed_username` and `enable_smokescreen` (defaults to `true`). It deploys web, background worker and PostgreSQL containers; PostgreSQL data is bound below `~/.docker/huginn/postgres/`, with a private `.env` containing `secrets.docker.huginn.postgres_password`, `app_secret_token`, `seed_password` and `invitation_code`. All four secrets are required and should be distinct random URL-safe values. HTTPS is generated from the configured Docker domain. Keep the application secret stable to preserve login sessions and the password stable for the seeded account. PostgreSQL major upgrades require data migration; agent scheduling requires the worker to keep running.
 - **Miniflux** runs with a PostgreSQL companion container. Set `docker.miniflux.postgres_version` explicitly and optionally configure `port`; credentials are supplied through `secrets.docker.miniflux`. Deployment fails if the PostgreSQL version is missing or invalid.
-- **TimeTagger** mounts its persistent directory at the container's `/root/_timetagger`.
+- **TimeTagger** mounts its persistent directory at the container's `/root/_timetagger`. An optional `rfp_compatibility` flag enables the experimental compatibility patch below.
 - **Grav** supports `image`, `port`, `channel`, `setup`, `scheduler` and `fix_permissions` options.
 - **Forgejo** supports `image`, `port`, `ssh_port`, `ssh_server` and `domain`. HTTP and SSH bind to loopback by default. The configurable HTTP host port defaults to `8027` and maps to container port `3000`. If an existing host sets `docker.forgejo.port` explicitly, update it and the corresponding Caddy `reverse_proxy` target together.
 - **Portainer** mounts the Docker socket, giving it administrative control over the Docker host. Keep its interface private or protect the reverse-proxy route with strong authentication.
@@ -444,6 +444,39 @@ The task sets default incoming policy to deny and outgoing policy to allow, appl
 ### UFW reverse sync
 
 Run `python3 scripts/sync-ufw.py` to preview and add `--write` to import additional manually configured allow/deny rules into the local inventory. The read-only command `sudo ufw show added` works with configured user rules, including when the firewall is inactive. The tool does not change the live firewall or default policies. It excludes matching literal rules from all actual `group_data/*.py` files (not examples), repository-managed UFW application profiles, and incoming Samba allow rules (TCP 139/445, UDP 137/138 and Samba profiles), regardless of configured networks. This includes port lists and ranges overlapping those services. Explicit deny rules and outgoing allowances remain eligible; existing inventory rules are not removed. This conservative scan can exclude a rule configured for another host. Dynamic firewall mappings cannot be safely evaluated and cause an error. Existing rules, comments and configuration are preserved; generated custom rule names are stable. Unsupported commands (including limit, reject and routed rules) are counted and skipped. By default no rules are removed from inventory; an actionable warning reports the number of potentially obsolete rules and recommends `--remove`, even with `--no-verbose`. If discovery is ambiguous, additive mode warns that obsolete rules could not be determined. Pass `--remove` to preview removal of obsolete rules from the selected inventory only; combine with `--write` to apply. Existing Samba allowances are preserved, and malformed or unsupported firewall discovery aborts removal mode. No live firewall rules or other inventory files are modified. Use `--remove` only when the selected inventory represents the current host. Review imported policy and group-data precedence before deployment: synchronization does not reproduce overall firewall rule priority on another host. Use the existing shared `--target`, `--inventory` and `--dry-run` options.
+
+
+### TimeTagger Firefox compatibility
+
+For [upstream issue #640](https://github.com/almarklein/timetagger/issues/640), opt in with `docker.timetagger.rfp_compatibility = True` in the existing TimeTagger mapping. The default is off. The patch keeps canvas geometry in CSS pixels, binds the login form on DOMContentLoaded instead of waiting for all page resources, and reports login request or browser storage errors without logging credentials. It does not change browser fingerprinting settings, timezone, token handling, API authorization or IndexedDB behavior.
+
+The official image remains unchanged; a read-only mounted launcher patches the container-local Python/Markdown sources before TimeTagger compiles assets on startup. The existing service-worker content hash changes with the modified assets. Repeated starts accept already-patched sources; incompatible upstream source changes stop the opted-in container with an explicit error. Turn the flag off and redeploy to restore the normal upstream startup. The database and existing credentials are preserved. No container needs to be woken solely to apply the patch.
+
+This is an experimental mitigation reviewed against upstream v26.1.3, not a confirmed browser fix. After deployment, test the login button and Enter key, then try the sandbox and the normal app with RFP still enabled. Resize the window and test canvas buttons, dragging and dialogs. Check the browser console for initialization errors, and the container logs for `TimeTagger RFP compatibility active`. If an existing tab still uses old assets, close and reopen it after the service worker updates; do not clear unsynced local data just to refresh the patch.
+
+For non-sensitive browser diagnostics, run the following in the affected page's developer console. It does not read tokens, credentials or stored records:
+
+```javascript
+(() => {
+    const node = document.querySelector("#canvas");
+    const box = node?.getBoundingClientRect();
+    console.log({
+        ready: document.readyState,
+        toolsLoaded: typeof window.tools !== "undefined",
+        appInitialized: Boolean(window.canvas),
+        cssWidth: box?.width,
+        cssHeight: box?.height,
+        logicalWidth: window.canvas?.w,
+        logicalHeight: window.canvas?.h,
+        pixelRatio: window.devicePixelRatio,
+        loginFormPresent: Boolean(document.querySelector("#submit_up")?.form),
+        serviceWorkerAvailable: "serviceWorker" in navigator
+    });
+})();
+```
+
+If it still fails, report the first relevant console error and whether login, sandbox and authenticated app are affected. Review console output before sharing; do not include authentication request bodies, tokens or records.
+
 
 ## Secrets-dependent configuration
 

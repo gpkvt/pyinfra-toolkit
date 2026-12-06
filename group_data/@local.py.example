@@ -314,6 +314,7 @@ docker = {
     # },
     # "timetagger": {  # TimeTagger time tracking; username:bcrypt-hash belongs in secrets.
     #     "port": 8080,  # Web interface port published on the host.
+    #     "rfp_compatibility": False,  # Opt-in experimental Firefox/Mullvad compatibility patch.
     #
     # },
     # "vaultwarden": {  # Bitwarden-compatible password manager; admin token belongs in secrets.
