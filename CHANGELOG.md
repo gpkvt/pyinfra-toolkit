@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Correct GPG Vault Explorer menu extension matching for encrypted and plaintext files.
+
 - Fix GPG Vault Explorer actions to target the clicked file; add encryption and read-only decrypted viewing, and preserve changed plaintext during encryption cleanup.
 
 - Provision Restic password files from encrypted host secrets without overwriting different existing passwords; refuse backup when the managed exclusion file is missing.
