@@ -69,7 +69,7 @@ function check(bool $condition, string $reason): void
 }
 
 putenv('PYINFRA_FINTS_IMPORT_PENDING=1');
-$snapshot = ['currency' => 'EUR', 'booked' => 1100, 'pending' => -100,
+$snapshot = ['currency' => 'EUR', 'booked' => 1000, 'pending' => -100,
     'retrieved_at' => time(), 'available' => null];
 $duplicate = [['messages' => ['Duplicate of transaction #123.']]];
 $ledger = new FakeLedger();
@@ -78,6 +78,14 @@ check($result['adjustment_status'] === 'updated; verified' && $ledger->balance()
     $result['adjustment_id'] === '88' && $ledger->writes === 1, 'create deposit despite duplicate');
 $result = PyinfraAdjustBalance($snapshot, '77', $duplicate, $ledger);
 check($result['adjustment_status'] === 'unchanged; verified' && $ledger->writes === 1, 'repeat no-op');
+$result = PyinfraAdjustBalance(array_replace($snapshot, ['pending' => 300]), '77', [], $ledger);
+check($result['adjustment_status'] === 'unchanged; verified' && $ledger->balance() === 100000 &&
+    $ledger->writes === 1, 'changed pending balance is informational');
+putenv('PYINFRA_FINTS_IMPORT_PENDING=0');
+$result = PyinfraAdjustBalance(array_replace($snapshot, ['pending' => null]), '77', [], $ledger);
+check($result['adjustment_status'] === 'unchanged; verified' && $ledger->balance() === 100000 &&
+    $ledger->writes === 1, 'pending import flag does not change the target');
+putenv('PYINFRA_FINTS_IMPORT_PENDING=1');
 $ledger->base = 95000;
 $result = PyinfraAdjustBalance($snapshot, '77', [], $ledger);
 check($ledger->balance() === 100000 && $ledger->adjustment['amount'] === '50.00' &&

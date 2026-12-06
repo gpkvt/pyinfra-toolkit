@@ -103,7 +103,7 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for balance comparison test")
-    helper = HELPER["BALANCE_BATCH_SYNC"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_BOOKED"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "class FakeSession { function get($key, $default = null) { return $default; } }\n"
@@ -119,22 +119,26 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
     subprocess.run([php, str(target)], check=True, capture_output=True, text=True)
 
 
-def test_balance_adjustment_target_ignores_credit_and_available_funds(tmp_path):
+def test_balance_adjustment_target_uses_only_booked_balance(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for adjustment test")
-    helper = HELPER["BALANCE_BATCH_SYNC"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_BOOKED"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "putenv('PYINFRA_FINTS_IMPORT_PENDING=1');\n"
         "$base = ['currency' => 'EUR', 'booked' => 1000.12, 'pending' => -200.00];\n"
-        "if (PyinfraAdjustmentTarget($base) !== 80012) exit(1);\n"
-        "if (PyinfraAdjustmentTarget($base + ['credit' => 5000, 'available' => 5800]) !== 80012) exit(2);\n"
-        "if (PyinfraAdjustmentTarget($base + ['available' => 0]) !== 80012) exit(3);\n"
+        "if (PyinfraAdjustmentTarget($base) !== 100012) exit(1);\n"
+        "if (PyinfraAdjustmentTarget($base + ['credit' => 5000, 'available' => 5800]) !== 100012) exit(2);\n"
+        "if (PyinfraAdjustmentTarget($base + ['available' => 0]) !== 100012) exit(3);\n"
         "if (PyinfraAdjustmentTarget(array_replace($base, ['currency' => 'USD'])) !== null) exit(4);\n"
-        "if (PyinfraAdjustmentTarget(array_replace($base, ['pending' => null])) !== null) exit(6);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['pending' => null])) !== 100012) exit(6);\n"
         "if (PyinfraAdjustmentTarget(array_replace($base, ['pending' => 0])) !== 100012) exit(7);\n"
-        "if (PyinfraAdjustmentTarget(array_replace($base, ['booked' => 100, 'pending' => -200])) !== -10000) exit(8);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['booked' => -100, 'pending' => -200])) !== -10000) exit(8);\n"
+        "if (PyinfraAdjustmentTarget(['currency' => 'EUR', 'booked' => 1000.12]) !== 100012) exit(10);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['pending' => 200])) !== 100012) exit(11);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['booked' => null])) !== null) exit(12);\n"
+        "if (PyinfraAdjustmentTarget(array_replace($base, ['booked' => 0])) !== 0) exit(13);\n"
         "putenv('PYINFRA_FINTS_IMPORT_PENDING=0');\n"
         "if (PyinfraAdjustmentTarget($base) !== 100012) exit(9);\n"
         "$result = PyinfraAdjustBalance($base, '1', [['messages' => ['Firefly request failed.']]]);\n"
@@ -206,7 +210,7 @@ def test_balance_synchronization_lifecycle(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for balance synchronization test")
-    helper = HELPER["BALANCE_BATCH_SYNC"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_BOOKED"].replace("function RunImportWithJS()", "")
     source = tmp_path / "balance-sync.php"
     source.write_text("<?php\nnamespace App\\StepFunction;\n" + helper, encoding="utf-8")
     fixture = Path(__file__).with_name("fixtures") / "fints_balance_sync.php"
@@ -216,8 +220,10 @@ def test_balance_synchronization_lifecycle(tmp_path):
 
 
 @pytest.mark.parametrize("target,old,new", [
-    ("/app/RunImportBatched.php", "BALANCE_BATCH_LEDGER", "BALANCE_BATCH_SYNC"),
-    ("/app/public/html/done.twig", "BALANCE_TWIG_LEDGER", "BALANCE_TWIG_SYNC"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_LEDGER", "BALANCE_BATCH_BOOKED"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_SYNC", "BALANCE_BATCH_BOOKED"),
+    ("/app/public/html/done.twig", "BALANCE_TWIG_LEDGER", "BALANCE_TWIG_BOOKED"),
+    ("/app/public/html/done.twig", "BALANCE_TWIG_SYNC", "BALANCE_TWIG_BOOKED"),
 ])
 def test_migrate_previous_balance_sync(target, old, new):
     patches = HELPER["PATCHES"][target]

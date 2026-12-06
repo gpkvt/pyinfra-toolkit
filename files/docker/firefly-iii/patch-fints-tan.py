@@ -2756,6 +2756,61 @@ BALANCE_TWIG_SYNC = r"""    {% if balance_comparison is defined and balance_comp
 
     {% if import_messages is not empty %}"""
 
+# Keep previous exact blocks for migrations; change only the target calculation.
+BALANCE_BATCH_BOOKED = BALANCE_BATCH_SYNC.replace(r"""function PyinfraAdjustmentTarget(array $snapshot): ?int
+{
+    // Credit limits and available funds describe spending power, not account assets.
+    if (($snapshot['currency'] ?? '') !== 'EUR' || !is_numeric($snapshot['booked'] ?? null)) {
+        return null;
+    }
+    $pending = $snapshot['pending'] ?? null;
+    if (getenv('PYINFRA_FINTS_IMPORT_PENDING') === '1') {
+        if (!is_numeric($pending)) {
+            return null;
+        }
+    } else {
+        $pending = 0;
+    }
+    return (int)round(($snapshot['booked'] + $pending) * 100);
+}
+
+function PyinfraAdjustmentTargetReason(array $snapshot): string
+{
+    if (($snapshot['currency'] ?? '') !== 'EUR') {
+        return 'unsupported currency';
+    }
+    if (!is_numeric($snapshot['booked'] ?? null)) {
+        return 'booked balance not reported';
+    }
+    return 'signed pending balance not reported';
+}
+
+""", r"""function PyinfraAdjustmentTarget(array $snapshot): ?int
+{
+    // Match the bank-reported booked balance directly. Pending transactions
+    // are already reflected in Firefly's current balance after import.
+    if (($snapshot['currency'] ?? '') !== 'EUR' || !is_numeric($snapshot['booked'] ?? null)) {
+        return null;
+    }
+    return (int)round($snapshot['booked'] * 100);
+}
+
+function PyinfraAdjustmentTargetReason(array $snapshot): string
+{
+    if (($snapshot['currency'] ?? '') !== 'EUR') {
+        return 'unsupported currency';
+    }
+    return 'booked balance not reported';
+}
+
+""", 1)
+BALANCE_TWIG_BOOKED = BALANCE_TWIG_SYNC.replace(
+    "<dt>Booked balance</dt>", "<dt>Bank booked balance</dt>", 1
+).replace(
+    "<dt>Pending balance</dt>", "<dt>Pending balance (informational)</dt>", 1
+).replace("Account balance target:", "Account balance target (bank booked balance):", 1)
+
+
 PATCHES = {
     TARGET: ((OLD, NEW),),
     "/app/public/html/macros.twig": ((MACRO_OLD, MACRO_NEW),),
@@ -2765,8 +2820,8 @@ PATCHES = {
     "/app/public/html/show-transactions.twig": ((TWIG_OLD, TWIG_NEW),),
     "/app/TransactionsToFireflySender.php": ((SENDER_OLD, SENDER_CROSS_STATE),
         (SENDER_HELPER_OLD, SENDER_CROSS_STATE_HELPER), (POST_OLD, POST_VERIFIED), (SUCCESS_OLD, SUCCESS_NEW)),
-    "/app/public/html/done.twig": ((CONFIRM_OLD, CONFIRM_NEW), (BALANCE_TWIG_OLD, BALANCE_TWIG_SYNC)),
-    "/app/RunImportBatched.php": ((BALANCE_BATCH_OLD, BALANCE_BATCH_SYNC),
+    "/app/public/html/done.twig": ((CONFIRM_OLD, CONFIRM_NEW), (BALANCE_TWIG_OLD, BALANCE_TWIG_BOOKED)),
+    "/app/RunImportBatched.php": ((BALANCE_BATCH_OLD, BALANCE_BATCH_BOOKED),
         (BALANCE_JS_OLD, BALANCE_JS_ADJUST), (BALANCE_NOJS_OLD, BALANCE_NOJS_ADJUST)),
     "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": ((MT_OLD, MT_EXTENDED),
         (PENDING_PROPERTY_OLD, PENDING_PROPERTY_NEW), (PENDING_END_OLD, PENDING_END_NEW),
@@ -2820,12 +2875,14 @@ def patch_source(source, patches):
         (SENDER_HELPER_OLD, SENDER_SCOPED_HELPER, SENDER_CROSS_STATE_HELPER),
         (SENDER_HELPER_OLD, SENDER_DUPLICATE_HELPER, SENDER_CROSS_STATE_HELPER),
         (POST_OLD, POST_NEW, POST_VERIFIED),
-        (BALANCE_BATCH_OLD, BALANCE_BATCH_ADJUST, BALANCE_BATCH_SYNC),
-        (BALANCE_BATCH_OLD, BALANCE_BATCH_DIAGNOSTIC, BALANCE_BATCH_SYNC),
-        (BALANCE_BATCH_OLD, BALANCE_BATCH_FALLBACK, BALANCE_BATCH_SYNC),
-        (BALANCE_BATCH_OLD, BALANCE_BATCH_LEDGER, BALANCE_BATCH_SYNC),
-        (BALANCE_TWIG_OLD, BALANCE_TWIG_ADJUST, BALANCE_TWIG_SYNC),
-        (BALANCE_TWIG_OLD, BALANCE_TWIG_LEDGER, BALANCE_TWIG_SYNC),
+        (BALANCE_BATCH_OLD, BALANCE_BATCH_ADJUST, BALANCE_BATCH_BOOKED),
+        (BALANCE_BATCH_OLD, BALANCE_BATCH_DIAGNOSTIC, BALANCE_BATCH_BOOKED),
+        (BALANCE_BATCH_OLD, BALANCE_BATCH_FALLBACK, BALANCE_BATCH_BOOKED),
+        (BALANCE_BATCH_OLD, BALANCE_BATCH_LEDGER, BALANCE_BATCH_BOOKED),
+        (BALANCE_BATCH_OLD, BALANCE_BATCH_SYNC, BALANCE_BATCH_BOOKED),
+        (BALANCE_TWIG_OLD, BALANCE_TWIG_ADJUST, BALANCE_TWIG_BOOKED),
+        (BALANCE_TWIG_OLD, BALANCE_TWIG_LEDGER, BALANCE_TWIG_BOOKED),
+        (BALANCE_TWIG_OLD, BALANCE_TWIG_SYNC, BALANCE_TWIG_BOOKED),
     ):
         if (old, current) in patches and result.count(previous) == 1:
             result = result.replace(previous, old, 1)
