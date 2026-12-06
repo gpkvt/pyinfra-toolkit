@@ -9,7 +9,7 @@ import os
 
 from pyinfra import host, local
 
-cosmic = host.data.get("workstation", {}).get("cosmic", {})
+cosmic = host.data.get("cosmic", {})
 
 selection = os.environ.get("PYINFRA_TOOLKIT_TASKS")
 selected = set(selection.split(",")) if selection is not None else None
