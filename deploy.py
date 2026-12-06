@@ -18,10 +18,12 @@ import os
 from pathlib import Path
 
 from pyinfra import host, local
+from pyinfra.api.exceptions import PyinfraError
 
 from common import initialize
 from helpers.task_selection import selectable_tasks
 from helpers.docker_config import resolve_docker_config
+from tasks.config_preflight import configuration_conflicts
 
 # Static selection interface for independent frontends. The project still validates
 # selections against its own orchestration at execution time.
@@ -116,6 +118,12 @@ def include_selected(path):
         if any(task.startswith("tasks/workstation/cosmic/") for task in selected_tasks):
             local.include(path)
 
+
+# Mandatory read-only preflight, including partial deployments and dry runs.
+# Check every active target before any initialization or operation preparation.
+conflicts = configuration_conflicts(host.inventory)
+if conflicts:
+    raise PyinfraError("Duplicate configuration keys detected; deployment aborted:\n" + "\n".join(conflicts))
 
 if host.data.get("workstation") is not None:
     raise ValueError("Migrate the workstation dictionary to independent top-level feature keys before deployment")

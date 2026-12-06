@@ -16,7 +16,7 @@ Core tasks establish the baseline, optional tasks add services only when enabled
 ## How tasks are applied
 
 1. **Inventory.** Inventory membership and host/group data define the target machines and their desired configuration.
-2. **Gate.** `deploy.py` always includes core modules and evaluates feature flags before loading optional modules.
+2. **Gate.** `deploy.py` first validates active configuration sources for duplicate keys, then includes core modules and evaluates feature flags before loading optional modules.
 3. **Configure.** Task modules use pyinfra operations and templates to install packages and manage system or user configuration.
 4. **Reconcile.** Change-aware operations avoid unnecessary restarts and updates; rerunning deployment converges toward the same state.
 
@@ -42,10 +42,11 @@ The sections below describe the task modules, their inclusion conditions and the
 
 ## Core tasks
 
-These task modules are included on every full deployment.
+The mandatory `tasks/config_preflight.py` check runs before initialization on every full or partial `deploy.py` run, including dry runs. It is not a selectable operation. The following task modules are included on every full deployment.
 
 | Module | Responsibility | Main configuration |
 | --- | --- | --- |
+| `tasks/config_preflight.py` | Aborts preparation on duplicate top-level configuration keys across active sources; no operations or secret reads. | [Duplicate configuration keys](configuration.md#duplicate-configuration-keys) |
 | `tasks/apt.py` | Downloads configured repository keys, writes APT source lists, updates package indexes, upgrades packages when the index changes, and installs packages. | `apt_sources`, `apt_packages` |
 | `tasks/hosts.py` | Manages `/etc/hosts` mappings. | `hostnames` |
 | `tasks/sudo.py` | Writes custom sudoers rules to `/etc/sudoers.d/99-local`, validates with `visudo`, and sets restrictive permissions. | `sudoers_rules` |

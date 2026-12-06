@@ -41,6 +41,7 @@
   "tasks/apparmor.py": "deployment",
   "tasks/apt.py": "deployment",
   "tasks/caddy.py": "deployment",
+  "tasks/config_preflight.py": "preflight",
   "tasks/cron.py": "deployment",
   "tasks/dehydrated.py": "deployment",
   "tasks/docker.py": "deployment",

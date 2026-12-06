@@ -50,6 +50,7 @@ These requirements apply throughout the repository. pyinfra-toolkit uses Python 
 - Sync commands default to grouped reviewable `--diff` and `--verbose` discovery diagnostics in preview and write modes. Support `--no-diff` for concise change counts and `--no-verbose` to hide routine per-item diagnostics; keep routine discovery summaries out of diff-only output while retaining actionable warnings. Display complete ordinary configuration values without category-specific output allowlists. Escape terminal controls, summarize bulky public key material, and protect detected credentials; never print unrelated raw inventory. Avoid duplicate collector output.
 - Sync commands default to read-only preview; require `--write`, support `--dry-run`, `--target` and `--inventory`, and use shared safe inventory helpers.
 
+- Keep each top-level configuration key unique across the loaded group and host data applicable to a target; disjoint targets may reuse keys. Keep the mandatory duplicate-key preflight before initialization and independent of task selection.
 - Follow existing configuration structures, naming conventions and helpers. Use host data and encrypted secrets rather than hardcoded usernames, home directories, hostnames, credentials or machine-specific values.
 - Provide sensible defaults and preserve backward compatibility where practical. Document breaking changes and migrations explicitly.
 - Every configuration option in example `group_data` files must have an inline explanatory comment.

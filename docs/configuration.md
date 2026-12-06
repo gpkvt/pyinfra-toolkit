@@ -20,11 +20,19 @@ Edit both files for the target machine. Replace every identity placeholder, veri
 
 ## Which files are used?
 
-The inventory target name determines its host-data file: the local target uses the ignored `group_data/@local.py`, and a target named `web01` uses `group_data/web01.py`. Inventory groups can add shared configuration for a role or class of hosts. For example, `workstation = ["@local"]` in `inventory.py` makes `@local` a member of the `workstation` group, so pyinfra also loads the ignored `group_data/workstation.py`. Group data and host data are both available through `host.data`; keep role-wide defaults in the workstation file and host-specific overrides in the local file.
+Pyinfra loads configuration for the groups a target actually belongs to. The local connector automatically assigns `@local` to the `@local` group, so it receives the ignored `group_data/@local.py`. For a remote target named `web01`, assign it to a group named `web01` if you want to use `group_data/web01.py`. Inventory groups can also add shared configuration for a role or class of hosts. For example, `workstation = ["@local"]` in `inventory.py` makes `@local` a member of the `workstation` group, so pyinfra also loads the ignored `group_data/workstation.py`. Group data and host data are both available through `host.data`; keep shared role settings in the workstation file and distinct host-specific settings in the local file.
 
-The workstation group is optional and supplies shared role defaults. Any host can enable a feature in its own host data. Pyinfra resolves duplicate top-level keys as whole values, not recursive merges. Define a feature in only one applicable file unless you intentionally replace its entire dictionary.
+The workstation group is optional and supplies shared role defaults. Any host can enable a feature in its own host data. Pyinfra resolves duplicate top-level keys as whole values, not recursive merges. The toolkit rejects duplicate top-level keys across the active configuration sources rather than permitting silent overrides. Define each key in only one source applicable to a target.
 
 Keep configuration data separate from task logic. Put private keys, passwords, API tokens and credential-bearing URLs in the encrypted secrets file, not in group data. Use the deployed `gpg-vault` command to manage that file without routinely handling plaintext manually. See [Secrets management](secrets.md).
+
+## Duplicate configuration keys
+
+Before initialization, every normal or partial `deploy.py` run checks the separate configuration mappings loaded by pyinfra for all active targets, including dry runs. A key defined in more than one active group (including `all` and the local connector's `@local` group) or in both a group and inline inventory host data is an error, even if the values are equal, empty or disabled. Keys may be reused by disjoint host groups. The check lists all conflicting keys, targets and logical group sources (using their conventional `group_data/<group>.py` names); it never prints values.
+
+For example, if both `group_data/workstation.py` and `group_data/@local.py` define `backup`, remove the shared definition and keep the host-specific one. Do not copy disabled example settings into another applicable file if the key already exists.
+
+The check operates on pyinfra's loaded group and host mappings, not guessed filesystem paths. Pyinfra has already merged definitions within the same logical group (including multiple files for that group) and inline host entries before the preflight; it cannot detect those earlier overwrites or repeated assignments and duplicate nested dictionary entries within a single file. Explicit CLI `--data` overrides are not configuration-file definitions and are not checked. Running an individual task file directly bypasses the `deploy.py` preflight; use its partial-task selection for checked targeted deployments.
 
 ## Common settings
 

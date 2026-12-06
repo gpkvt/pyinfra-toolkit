@@ -7,7 +7,7 @@ Prepare a target, preview the operations and apply only the changes needed to br
 - **Apply:** Run and verify changes
 
 
-Run deployments from the repository root. `deploy.py` initializes shared state and includes task modules according to the selected host's configuration and available secrets.
+Run deployments from the repository root. `deploy.py` first runs the mandatory [duplicate-key preflight](configuration.md#duplicate-configuration-keys), then initializes shared state and includes task modules according to the selected host's configuration and available secrets.
 
 ## Before the first deployment
 
@@ -41,6 +41,8 @@ The precise CLI options can vary with pyinfra versions; consult `pyinfra --help`
 ## Task selection
 
 ### Core tasks
+
+The read-only `tasks/config_preflight.py` check runs first, even for partial deployments and dry runs. Any duplicate top-level key across the active configuration sources aborts preparation for all targets before secrets are loaded or deployment operations are prepared. Resolve all reported conflicts before retrying.
 
 These modules are always included by `deploy.py`:
 

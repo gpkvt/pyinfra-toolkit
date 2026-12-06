@@ -49,7 +49,7 @@ def test_coverage_entries_use_supported_execution_kinds():
     invalid = {
         path: kind
         for path, kind in coverage.items()
-        if kind not in {"deployment", "dispatcher", "helper", "utility"}
+        if kind not in {"deployment", "dispatcher", "helper", "utility", "preflight"}
     }
 
     assert not invalid, f"Unsupported CI coverage kinds: {invalid}"
@@ -61,11 +61,13 @@ def test_coverage_entries_use_supported_execution_kinds():
         if path.startswith("tasks/")
         and path not in {
             "tasks/workstation/cosmic/deploy.py",
+            "tasks/config_preflight.py",
             "tasks/docker_container.py",
         }
     )
     assert coverage.get("tasks/workstation/cosmic/deploy.py") == "dispatcher"
     assert coverage.get("tasks/docker_container.py") == "dispatcher"
+    assert coverage.get("tasks/config_preflight.py") == "preflight"
     assert all(
         kind == "utility"
         for path, kind in coverage.items()
