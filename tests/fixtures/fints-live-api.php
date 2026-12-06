@@ -101,4 +101,50 @@ $result = PyinfraSyncBalance($api, $migrationId, $migrationBank, [$income], 'eff
 verified($result, '900.00');
 checkLive($result['transfer_id'] === null && $result['provisional']['unchanged'] === 1, 'Converted deposit is idempotent');
 
+// Verify current-balance semantics against a real future-dated transaction.
+$futureAccount = $api('POST', 'accounts', ['name' => 'Synthetic future provisional account', 'type' => 'asset',
+    'account_role' => 'defaultAsset', 'currency_code' => 'EUR', 'active' => true, 'include_net_worth' => true,
+    'opening_balance' => '900.00', 'opening_balance_date' => $day])['data'];
+$futureId = (string)$futureAccount['id'];
+$today = PyinfraAccount($api, $futureId, $bank)['date'];
+$future = array_replace($pending[0], ['date' => (new \DateTimeImmutable($today))->modify('+2 days')->format('Y-m-d')]);
+$record = ['item' => $future, 'occurrence' => 1, 'date' => $future['date'], 'nonce' => '0123456789abcdef'];
+$oldId = (string)$api('POST', 'transactions', ['apply_rules' => false, 'fire_webhooks' => false,
+    'error_if_duplicate_hash' => true, 'transactions' => [PyinfraPendingEntry($futureId, 'EUR', $record)]])['data']['id'];
+checkLive(PyinfraAccount($api, $futureId, $bank)['amount'] === 90000, 'Future entry excluded from live current balance');
+$futureBank = array_replace($bank, ['booked' => 100000, 'pending' => -1000]);
+$events = [];
+$observedApi = static function ($method, $path, $payload = null) use ($api, &$events, $futureId) {
+    $response = $api($method, $path, $payload);
+    if ($method === 'GET' && $path === 'accounts/' . $futureId) {
+        $events[] = ['balance read', PyinfraCents($response['data']['attributes']['current_balance'])];
+    }
+    if ($method === 'PUT' && str_starts_with($path, 'transactions/')) {
+        $events[] = ['provisional updated'];
+    }
+    if ($method === 'POST' && $path === 'transactions' &&
+        $payload['transactions'][0]['tags'] === ['fints-bank-balance']) {
+        $events[] = ['correction'];
+    }
+    return $response;
+};
+$result = PyinfraSyncBalance($observedApi, $futureId, $futureBank, [$future], 'effective', true);
+verified($result, '1000.00');
+$entry = $api('GET', 'transactions/' . $oldId)['data']['attributes']['transactions'][0];
+$correction = $api('GET', 'transactions/' . $result['transfer_id'])['data']['attributes']['transactions'][0];
+$correctionIndex = array_search('correction', array_column($events, 0), true);
+checkLive($result['before'] === '890.00' && $result['adjustment'] === '110.00' &&
+    $result['provisional']['items'] === ['future date corrected'] &&
+    substr($entry['date'], 0, 10) === $today &&
+    json_decode($entry['notes'], true)['item']['date'] === $future['date'] &&
+    strtotime($correction['date']) >= strtotime($entry['date']) &&
+    PyinfraMatchesTransactionDate($correction['date'], $result['balance_date']) &&
+    is_int($correctionIndex) && array_search('provisional updated', array_column($events, 0), true) < $correctionIndex &&
+    $events[$correctionIndex - 1] === ['balance read', 89000],
+    'Live future provisional migration, post-write balance read and timestamped correction');
+$result = PyinfraSyncBalance($api, $futureId, $futureBank, [$future], 'effective', true);
+verified($result, '1000.00');
+checkLive($result['transfer_id'] === null && $result['provisional']['unchanged'] === 1,
+    'Live future provisional repeat no-op');
+
 echo "Live Firefly API balance and provisional lifecycle verified.\n";

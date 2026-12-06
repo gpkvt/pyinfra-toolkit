@@ -13,6 +13,8 @@ final class FakeBankLedger
     public array $entries = [];
     public ?array $clearing = null;
     public int $writes = 0;
+    public array $events = [];
+    public string $now = '2026-12-06T12:00:00+01:00';
     public bool $ignoreTransfer = false;
     public bool $rejectTransfer = false;
     public bool $rejectProvisional = false;
@@ -25,7 +27,11 @@ final class FakeBankLedger
     {
         $result = $this->base;
         foreach ($this->entries as $entry) {
-            $result += ($entry['destination_id'] === '77' ? 1 : -1) * PyinfraCents($entry['amount']);
+            // Model Firefly's current-balance cutoff, not the sum of all journal entries.
+            $date = new \DateTimeImmutable($entry['date'], new \DateTimeZone('+01:00'));
+            if ($date->getTimestamp() <= strtotime($this->now)) {
+                $result += ($entry['destination_id'] === '77' ? 1 : -1) * PyinfraCents($entry['amount']);
+            }
         }
         return $result;
     }
@@ -33,9 +39,10 @@ final class FakeBankLedger
     public function __invoke($method, $path, $payload = null): array
     {
         if ($method === 'GET' && $path === 'accounts/77') {
+            $this->events[] = ['balance read', $this->balance()];
             return ['data' => ['id' => '77', 'attributes' => ['type' => 'asset', 'currency_code' => 'EUR',
                 'currency_decimal_places' => 2, 'iban' => $this->iban, 'current_balance' => PyinfraMoney($this->balance()),
-                'current_balance_date' => '2026-12-06T12:00:00+01:00']]];
+                'current_balance_date' => $this->now]]];
         }
         if ($method === 'GET' && $path === 'accounts?type=asset&limit=100&page=1') {
             return ['data' => $this->clearing === null ? [] : [$this->clearing], 'meta' => ['pagination' => ['total_pages' => 1]]];
@@ -58,12 +65,17 @@ final class FakeBankLedger
             }
             $entry = $payload['transactions'][0];
             check($payload['apply_rules'] === false && $payload['fire_webhooks'] === false && $payload['error_if_duplicate_hash'] === true &&
-                $entry['date'] === '2026-12-06' && $entry['currency_code'] === 'EUR', 'controlled import');
+                $entry['currency_code'] === 'EUR', 'controlled import');
             if ($entry['tags'] === ['fints-bank-balance']) {
+                check($entry['date'] === $this->now, 'correction uses fresh full timestamp');
+                $this->events[] = ['correction', $entry['amount']];
                 check($entry['type'] === 'transfer' && in_array($entry['source_id'], ['77', '9'], true) &&
                     in_array($entry['destination_id'], ['77', '9'], true) && $entry['source_id'] !== $entry['destination_id'], 'explicit correction accounts');
             } elseif ($entry['type'] !== 'transfer') {
                 $entry = $this->normalPending($entry);
+            }
+            if ($entry['tags'] === ['fints-provisional']) {
+                $this->events[] = ['provisional posted', $entry['date']];
             }
             $entry['has_attachments'] = false;
             $id = (string)$this->next++;
@@ -83,11 +95,17 @@ final class FakeBankLedger
                 return ['data' => $this->row($id, $this->entries[$id])];
             }
             if ($method === 'PUT') {
-                check($this->entries[$id]['type'] === 'transfer' &&
-                    $this->entries[$id]['tags'] === ['fints-provisional'] &&
+                check($this->entries[$id]['tags'] === ['fints-provisional'] &&
                     $payload['apply_rules'] === false && $payload['fire_webhooks'] === false &&
                     $payload['transactions'][0]['transaction_journal_id'] === $id, 'verified legacy conversion');
-                $entry = $this->normalPending($payload['transactions'][0]);
+                $update = $payload['transactions'][0];
+                if ($this->entries[$id]['type'] === 'transfer') {
+                    $entry = $this->normalPending($update);
+                } else {
+                    check(array_keys($update) === ['date', 'notes', 'transaction_journal_id'], 'date migration preserves other fields');
+                    $entry = array_replace($this->entries[$id], $update);
+                }
+                $this->events[] = ['provisional updated', $entry['date']];
                 $entry['has_attachments'] = false;
                 ++$this->writes;
                 $this->entries[$id] = $entry;
@@ -291,6 +309,51 @@ check($ledger->entries[$legacyId]['type'] === 'withdrawal' && $result['provision
 $writes = $ledger->writes;
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
 check($ledger->writes === $writes, 'converted transaction remains idempotent');
+
+// A future value date must not exclude a provisional movement from today's
+// balance. The fresh balance is read after the last write, not before.
+$ledger = new FakeBankLedger();
+$future = array_replace($item, ['date' => '2026-12-08']);
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$future], 'effective', true);
+check($result['status'] === 'verified; balance corrected' && $result['before'] === '890.00' &&
+    $result['adjustment'] === '110.00' && $ledger->balance() === 100000, 'future provisional included before correction');
+check($ledger->entries[100]['date'] === '2026-12-06' &&
+    json_decode($ledger->entries[100]['notes'], true)['item']['date'] === '2026-12-08',
+    'original bank value date preserved');
+$events = array_column($ledger->events, 0);
+$provisionalIndex = array_search('provisional posted', $events, true);
+$correctionIndex = array_search('correction', $events, true);
+check(is_int($provisionalIndex) && is_int($correctionIndex) && $correctionIndex > $provisionalIndex &&
+    $ledger->events[$correctionIndex - 1] === ['balance read', 89000],
+    'last balance read after provisional submission is the correction input');
+check(strtotime($ledger->entries[101]['date']) > strtotime($ledger->entries[100]['date']),
+    'correction is chronologically after provisional');
+$writes = $ledger->writes;
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$future], 'effective', true);
+check($ledger->writes === $writes && $result['adjustment'] === '0.00', 'repeat future pending no-op');
+
+// Migrate an existing unmodified future-dated provisional from the old version.
+$ledger = new FakeBankLedger();
+$record = ['item' => $future, 'occurrence' => 1, 'date' => $future['date'], 'nonce' => '0123456789abcdef'];
+$previous = $ledger('POST', 'transactions', ['apply_rules' => false, 'fire_webhooks' => false,
+    'error_if_duplicate_hash' => true, 'transactions' => [PyinfraPendingEntry('77', 'EUR', $record)]])['data']['id'];
+check($ledger->balance() === 90000, 'future entry excluded by current-balance API');
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$future], 'effective', true);
+check($result['before'] === '890.00' && $result['adjustment'] === '110.00' &&
+    $ledger->entries[$previous]['date'] === '2026-12-06' &&
+    $result['provisional']['items'] === ['future date corrected'] && $ledger->balance() === 100000,
+    'existing future entry updated in place before reading balance');
+$events = array_column($ledger->events, 0);
+$correctionIndex = array_search('correction', $events, true);
+check(array_search('provisional updated', $events, true) < $correctionIndex &&
+    $ledger->events[$correctionIndex - 1] === ['balance read', 89000],
+    'balance calculated after existing future date update');
+$writes = $ledger->writes;
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$future], 'effective', true);
+check($ledger->writes === $writes, 'date migration remains idempotent');
+check(PyinfraMatchesTransactionDate('2026-12-06T11:00:00Z', '2026-12-06T12:00:00+01:00') &&
+    !PyinfraMatchesTransactionDate('2026-12-06T00:00:00+01:00', '2026-12-06T12:00:00+01:00'),
+    'timestamp verification uses instant, not only day');
 
 // Firefly's duplicate reference identifies the original import hash; names and IBANs
 // in the live API reflect mutable account metadata, not necessarily the original request.

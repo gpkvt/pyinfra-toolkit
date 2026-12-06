@@ -74,7 +74,8 @@ $account = $api('POST', 'accounts', ['name' => 'Synthetic importer flow account'
 $id = (string)$account['id'];
 $bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000,
     'available' => null, 'captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'];
-$pending = [['date' => $day, 'amount' => -1000, 'name' => 'Synthetic provisional merchant',
+$pending = [['date' => (new \DateTimeImmutable($day))->modify('+2 days')->format('Y-m-d'),
+    'amount' => -1000, 'name' => 'Synthetic provisional merchant',
     'description' => 'Pending purchase', 'reference' => 'SYNTHETIC-E2E-1', 'counterparty' => '']];
 $transaction = (new \Fhp\Model\StatementOfAccount\Transaction())
     ->setBooked(true)->setCreditDebit('debit')->setAmount(20.0)
@@ -96,8 +97,11 @@ $provisional = array_values(array_filter($entries, fn($entry) => $entry['tags'] 
 $corrections = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-bank-balance']));
 checkFlow(count($booked) === 1 && PyinfraCents($booked[0]['amount']) === 2000, 'Booked entry was not imported');
 checkFlow(count($provisional) === 1 && $provisional[0]['type'] === 'withdrawal' && PyinfraCents($provisional[0]['amount']) === 1000, 'Provisional entry was not imported');
-checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) === 13000,
-    'Correction was not computed after booked and provisional imports');
+checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) === 13000 &&
+    substr($provisional[0]['date'], 0, 10) === $day &&
+    json_decode($provisional[0]['notes'], true)['item']['date'] === $pending[0]['date'] &&
+    strtotime($corrections[0]['date']) >= strtotime($provisional[0]['date']),
+    'Correction was not computed after booked and future-dated provisional imports');
 
 // Repeat through the browser's batched import path. Firefly reports a duplicate for the booked transaction.
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
