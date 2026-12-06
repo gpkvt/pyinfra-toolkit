@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Provision Restic password files from encrypted host secrets without overwriting different existing passwords; refuse backup when the managed exclusion file is missing.
+
 - Add opt-in vault-backed Proton Drive rclone configuration at `~/.config/rclone/rclone.conf`; seed missing remotes without exposing credentials or replacing refreshed tokens.
 - Reject explicitly retired configuration keys in the mandatory preflight, with host/source diagnostics and migration guidance; preserve custom variables and supported aliases.
 

@@ -130,7 +130,7 @@ def restic_wrapper(args, directory, sources, policy):
         '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | init | snapshots | check | prune | restore ..." >&2\n'
         "    exit 2\nfi\n"
         f"if [ ! -r {password} ]; then\n"
-        '    echo "Restic password file missing or unreadable; configure it first." >&2\n'
+        '    echo "Restic password file missing or unreadable; set secrets.backup.restic_password and redeploy." >&2\n'
         "    exit 1\nfi\n"
         "due() {\n"
         '    [ "$2" -gt 0 ] || return 1\n'
@@ -141,6 +141,9 @@ def restic_wrapper(args, directory, sources, policy):
         "}\n"
         'case "$1" in\n'
         "backup)\n"
+        f"    if [ ! -r {exclusions} ]; then\n"
+        '        echo "Restic exclusion file missing or unreadable; redeploy backup configuration." >&2\n'
+        "        exit 1\n    fi\n"
         "    shift\n"
         f'    exec {command} backup --compression {compression}{cache_flag} --exclude-file {exclusions} "$@" -- {source_args}\n'
         "    ;;\n"
@@ -267,11 +270,51 @@ install -m 0755 "rclone-$version-linux-$arch/rclone" /usr/local/bin/rclone
                  _if=lambda: command_output_text(host.get_fact(Command, installed)).strip() != f"rclone {version}")
 
 
+def restic_password():
+    """Read optional repository credentials exclusively from the vault."""
+    values = getattr(builtins, "secrets", {}).get("backup", {})
+    if not isinstance(values, dict):
+        raise ValueError("secrets.backup must be a mapping")
+    if "restic_password" not in values:
+        return None
+    value = values["restic_password"]
+    if (not isinstance(value, str) or not value.strip() or value != value.strip()
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        raise ValueError("Invalid secrets.backup.restic_password: expected a nonempty single-line string")
+    return value + "\n"
+
+
+def deploy_restic_password(payload, path, owner, group):
+    """Use private stdin for comparison and creation, never a content diff."""
+    script = Path("helpers/restic_password.py").read_text(encoding="utf-8")
+
+    def command(mode):
+        return shlex.join(["/usr/bin/python3", "-c", script, mode, path, group])
+
+    def needs_password():
+        result = command_output_text(host.get_fact(
+            Command, command("status"), _sudo=True, _sudo_user=owner, _stdin=payload,
+        )).strip()
+        if result == "mismatch":
+            raise ValueError("Existing Restic password differs from secrets.backup.restic_password; verify privately")
+        if result not in ("needed", "current"):
+            raise ValueError("Cannot safely inspect Restic password file")
+        return result == "needed"
+
+    if needs_password():
+        server.shell(
+            name="Provision private Restic repository password",
+            commands=[command("apply")], _stdin=payload, _sudo=True, _sudo_user=owner,
+            _if=needs_password,
+        )
+
+
 def deploy_restic(config):
-    """Deploy user-owned configuration; leave credentials and repositories alone."""
+    """Deploy configuration and optional vault credentials; leave repositories alone."""
     home = host.data.get("homedir")
     target, repository, sources, exclude, program, install_rclone, version = restic_settings(config, home)
     policy = restic_policy(config)
+    password_payload = restic_password()
     remote_config = protondrive_config(config, target, repository)
     owner = host.data.get("username")
     group = host.data.get("usergroup")
@@ -280,6 +323,8 @@ def deploy_restic(config):
     directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
     password = f"{directory}/password"
     exclusion_file = f"{directory}/exclude.txt"
+    if password_payload is not None:
+        deploy_restic_password(password_payload, password, owner, group)
     packages = ["restic"]
     if target != "local" and install_rclone:
         packages.extend(["curl", "unzip", "ca-certificates"])

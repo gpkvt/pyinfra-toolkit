@@ -175,16 +175,7 @@ By default remote targets resolve the latest stable upstream rclone release, ver
 /usr/local/bin/rclone lsd protondrive:
 ```
 
-With `configure_rclone: True` (default `False`), deployment seeds the remote named in `repository` from all eight fields in encrypted `backup.protondrive` secrets; see [Secrets management](secrets.md). Copy the values verbatim from a working rclone configuration, including obscured password fields and reusable tokens. Empty optional values are accepted. The template creates or appends the section in `~/.config/rclone/rclone.conf` with mode `0600`; the wrapper explicitly selects that file. Existing Proton Drive sections are preserved, including refreshed tokens and settings, rather than overwritten on redeployment. Other remotes and comments are retained. A conflicting backend, encrypted/unparseable configuration or unsafe file path aborts deployment. Do not edit the file or run rclone concurrently with provisioning. To change an existing remote's credentials, use rclone's interactive configuration; vault values are used for initial seeding only. With provisioning disabled, create the remote manually as shown above. No login is attempted during deployment. Keep the independent Restic repository password in your encrypted password store. Create the required password file manually using a trusted secret manager or an interactive prompt:
-
-```bash
-umask 077
-read -r -s -p 'Restic repository password: ' password
-printf '\n'
-printf '%s\n' "$password" > ~/.config/pyinfra-restic/password
-unset password
-chmod 600 ~/.config/pyinfra-restic/password
-```
+With `configure_rclone: True` (default `False`), deployment seeds the remote named in `repository` from all eight fields in encrypted `backup.protondrive` secrets; see [Secrets management](secrets.md). Copy the values verbatim from a working rclone configuration, including obscured password fields and reusable tokens. Empty optional values are accepted. The template creates or appends the section in `~/.config/rclone/rclone.conf` with mode `0600`; the wrapper explicitly selects that file. Existing Proton Drive sections are preserved, including refreshed tokens and settings, rather than overwritten on redeployment. Other remotes and comments are retained. A conflicting backend, encrypted/unparseable configuration or unsafe file path aborts deployment. Do not edit the file or run rclone concurrently with provisioning. To change an existing remote's credentials, use rclone's interactive configuration; vault values are used for initial seeding only. With provisioning disabled, create the remote manually as shown above. No login is attempted during deployment. Set `backup.restic_password` in the encrypted vault (see [Secrets management](secrets.md)). Deployment creates `~/.config/pyinfra-restic/password` with mode `0600` and the configured ownership, without displaying the value in diffs. Matching files are retained; a different existing password aborts deployment. This does not rotate repository keys. For an existing repository, use its current password. If the vault key is omitted, the previous manual password-file workflow remains supported. The `backup` wrapper always references the deployed `exclude.txt` and refuses to start if it is missing or unreadable.
 
 Initialize a **new** repository once, then test and run backups explicitly:
 

@@ -361,6 +361,7 @@ def fixture_restic_runner(pyinfra_task_harness, tmp_path):
         pyinfra_task_harness.load("workstation/backup.py", {
             "username": "tester", "usergroup": "tester", "homedir": str(home), "backup": config,
         })
+        (directory / "exclude.txt").write_text("*.tmp\n", encoding="utf-8")
         script = next(kwargs["src"].getvalue()
                       for namespace, name, kwargs in pyinfra_task_harness.calls
                       if (namespace, name) == ("files", "put") and kwargs["dest"].endswith("/run"))
@@ -388,8 +389,9 @@ def fixture_restic_runner(pyinfra_task_harness, tmp_path):
 
 
 def test_restic_backup_and_retention_commands(restic_runner):
-    run, _directory, home = restic_runner()
+    run, directory, home = restic_runner()
     result, calls = run("backup", "--dry-run")
+    assert calls[calls.index("--exclude-file") + 1] == str(directory / "exclude.txt")
     assert result.returncode == 0
     assert "--exclude-caches" in calls
     assert calls[calls.index("--compression") + 1] == "auto"
@@ -499,3 +501,50 @@ def test_protondrive_missing_vault_fails_before_operations(pyinfra_task_harness)
                        "repository": "rclone:custom:repo", "configure_rclone": True},
         })
     assert not pyinfra_task_harness.calls
+
+
+@pytest.mark.parametrize("status", ["needed", "current", "mismatch", "invalid"])
+def test_restic_vault_password_provisioning(pyinfra_task_harness, monkeypatch, status):
+    harness = pyinfra_task_harness
+    password = "synthetic-password-never-log-9517"
+    monkeypatch.setattr(builtins, "secrets", {"backup": {"restic_password": password}})
+
+    def inspect(fact, command, **kwargs):
+        assert fact.__name__ == "Command"
+        assert shlex.split(command)[3:] == [
+            "status", "/home/tester/.config/pyinfra-restic/password", "tester",
+        ]
+        assert kwargs["_stdin"] == password + "\n"
+        assert kwargs["_sudo_user"] == "tester"
+        assert password not in command
+        return status
+
+    harness.host.get_fact = inspect
+    data = {"username": "tester", "usergroup": "tester", "homedir": "/home/tester",
+            "backup": {"enabled": True, "backend": "restic", "target": "local",
+                       "repository": "/mnt/backup/repo"}}
+    if status in ("mismatch", "invalid"):
+        with pytest.raises(ValueError) as error:
+            harness.load("workstation/backup.py", data)
+        assert password not in str(error.value)
+        assert not harness.calls
+        return
+    harness.load("workstation/backup.py", data)
+    operations = [kwargs for namespace, name, kwargs in harness.calls
+                  if (namespace, name) == ("server", "shell")]
+    if status == "current":
+        assert not operations
+    else:
+        assert len(operations) == 1
+        assert operations[0]["_stdin"] == password + "\n"
+        assert operations[0]["_if"]()
+        assert password not in str(operations[0]["commands"])
+
+
+def test_restic_missing_exclusions_refuses_backup(restic_runner):
+    run, directory, _home = restic_runner()
+    (directory / "exclude.txt").unlink()
+    result, calls = run("backup")
+    assert result.returncode != 0
+    assert "exclusion file missing" in result.stderr
+    assert not calls
