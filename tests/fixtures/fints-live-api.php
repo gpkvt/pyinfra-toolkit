@@ -23,6 +23,8 @@ $account = $api('POST', 'accounts', ['name' => 'Synthetic FinTS bank account', '
     'account_role' => 'defaultAsset', 'currency_code' => 'EUR', 'active' => true, 'include_net_worth' => true,
     'opening_balance' => '900.00', 'opening_balance_date' => $day])['data'];
 $id = (string)$account['id'];
+$originalAttributes = $api('GET', 'accounts/' . $id)['data']['attributes'];
+$originalDate = $originalAttributes['opening_balance_date'];
 $bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000, 'captured_at' => 1];
 $pending = [['date' => $day, 'amount' => -1000, 'name' => 'Synthetic shop',
     'description' => 'Synthetic provisional purchase', 'reference' => '', 'counterparty' => '']];
@@ -31,6 +33,11 @@ checkLive(PyinfraAccount($api, $id, $bank)['amount'] === 90000, 'Initial live ac
 $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'booked', true);
 verified($result, '1000.00');
 checkLive($result['opening_balance_changed'] && $result['opening_balance_after'] === '1000.00', 'Positive opening balance correction');
+$updated = $api('GET', 'accounts/' . $id)['data']['attributes'];
+foreach (['name', 'iban', 'type', 'account_role', 'notes', 'currency_code', 'active', 'include_net_worth', 'virtual_balance'] as $field) {
+    checkLive($updated[$field] === $originalAttributes[$field], 'Unrelated account field changed: ' . $field);
+}
+checkLive($updated['opening_balance_date'] === $originalDate, 'Existing opening date preserved');
 $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'booked', true);
 verified($result, '1000.00');
 checkLive(!$result['opening_balance_changed'], 'Unchanged live import created a correction');
@@ -147,7 +154,6 @@ checkLive(!$result['opening_balance_changed'] && $result['provisional']['unchang
 
 // Confirm the actual account API preserves the date, handles zero/negative
 // balances, and never creates fictional transfers.
-$priorDate = PyinfraAccount($api, $futureId, $futureBank)['opening_date'];
 $result = PyinfraSyncBalance($api, $futureId, array_replace($futureBank, ['booked' => -1000]), [$future], 'effective', true);
 verified($result, '-10.00');
 $zero = PyinfraAccount($api, $futureId, $futureBank);
@@ -161,6 +167,10 @@ $result = PyinfraSyncBalance($api, $futureId, $futureBank, [$future], 'effective
 verified($result, '1000.00');
 $newDate = PyinfraAccount($api, $futureId, $futureBank)['opening_date'];
 checkLive($result['opening_balance_after'] === '1010.00' && $newDate !== null, 'Live opening balance sign reversal');
+$result = PyinfraSyncBalance($api, $futureId, $futureBank, [$future], 'effective', true);
+verified($result, '1000.00');
+checkLive(!$result['opening_balance_changed'] && PyinfraAccount($api, $futureId, $futureBank)['opening_date'] === $newDate,
+    'Live opening balance repeat is a no-op');
 foreach ([$id, $migrationId, $futureId] as $accountId) {
     foreach (PyinfraRows($api, 'accounts/' . $accountId . '/transactions') as $row) {
         foreach ($row['attributes']['transactions'] as $entry) {
