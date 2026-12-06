@@ -355,6 +355,25 @@ check(PyinfraMatchesTransactionDate('2026-12-06T11:00:00Z', '2026-12-06T12:00:00
     !PyinfraMatchesTransactionDate('2026-12-06T00:00:00+01:00', '2026-12-06T12:00:00+01:00'),
     'timestamp verification uses instant, not only day');
 
+// Firefly returns a new current timestamp on each read. A clock tick is not
+// a balance change, and unrelated future scheduled transactions remain untouched.
+$ledger = new FakeBankLedger();
+$ledger->entries[99] = ['type' => 'withdrawal', 'source_id' => '77', 'destination_id' => '8',
+    'amount' => '45.00', 'date' => '2026-12-10', 'tags' => [], 'description' => 'Unrelated scheduled payment'];
+$scheduled = $ledger->entries[99];
+$clock = static function ($method, $path, $payload = null) use ($ledger) {
+    if ($method === 'GET' && $path === 'accounts/77') {
+        $ledger->now = (new \DateTimeImmutable($ledger->now))->modify('+1 second')->format(DATE_ATOM);
+    }
+    return $ledger($method, $path, $payload);
+};
+$result = PyinfraSyncBalance($clock, '77', $bank, [$future], 'effective', true);
+check($result['status'] === 'verified; balance corrected' && $result['adjustment'] === '110.00' &&
+    $ledger->entries[99] === $scheduled && $ledger->balance() === 100000 &&
+    strtotime($ledger->entries[$result['transfer_id']]['date']) === strtotime($result['balance_date']) &&
+    strtotime($result['balance_date']) < strtotime($ledger->now),
+    'clock ticks do not prevent adjustment and unrelated scheduled entries are preserved');
+
 // Firefly's duplicate reference identifies the original import hash; names and IBANs
 // in the live API reflect mutable account metadata, not necessarily the original request.
 $expected = ['type' => 'withdrawal', 'source_id' => 77, 'destination_name' => 'Original merchant',
