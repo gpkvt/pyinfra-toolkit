@@ -2,6 +2,9 @@
 
 import base64
 import json
+import os
+import shlex
+import subprocess
 
 import pytest
 
@@ -306,6 +309,12 @@ def test_restic_deploys_config_only(pyinfra_task_harness, target, repository, pa
     {"sources": []},
     {"exclude": ["bad\npattern"]},
     {"rclone_program": "relative"},
+    {"exclude_caches": "yes"},
+    {"compression": "zstd"},
+    {"keep_daily": -1},
+    {"keep_weekly": True},
+    {"check_frequency": "tomorrow"},
+    {"read_data_frequency": False},
 ])
 def test_restic_rejects_invalid_configuration_before_changes(pyinfra_task_harness, settings):
     config = {"enabled": True, "backend": "restic", "target": "protondrive",
@@ -331,3 +340,114 @@ def test_restic_upstream_rclone_version_guard(pyinfra_task_harness):
     assert operation["_if"]()
     harness.explicit_facts[("Command", installed)] = "rclone v1.99.0"
     assert not operation["_if"]()
+
+
+@pytest.fixture
+def restic_runner(pyinfra_task_harness, tmp_path):
+    """Run the actual generated wrapper using a disposable fake Restic binary."""
+    def create(**policy):
+        home = tmp_path / "home"
+        home.mkdir()
+        directory = home / ".config/pyinfra-restic"
+        directory.mkdir(parents=True)
+        (directory / "password").write_text("synthetic-test-password\n", encoding="utf-8")
+        config = {
+            "enabled": True, "backend": "restic", "target": "local",
+            "repository": str(tmp_path / "repo"), "sources": [str(home)],
+            **policy,
+        }
+        pyinfra_task_harness.enable_strict_facts()
+        pyinfra_task_harness.load("workstation/backup.py", {
+            "username": "tester", "usergroup": "tester", "homedir": str(home), "backup": config,
+        })
+        script = next(kwargs["src"].getvalue()
+                      for namespace, name, kwargs in pyinfra_task_harness.calls
+                      if (namespace, name) == ("files", "put") and kwargs["dest"].endswith("/run"))
+        log = tmp_path / "calls"
+        fake = tmp_path / "restic"
+        fake.write_text(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> " + shlex.quote(str(log)) + "\n"
+            'exit "${RESTIC_TEST_EXIT:-0}"\n', encoding="utf-8",
+        )
+        fake.chmod(0o700)
+        wrapper = directory / "run"
+        wrapper.write_text(script.replace("/usr/bin/restic", shlex.quote(str(fake))), encoding="utf-8")
+
+        def run(*args, status=0):
+            log.unlink(missing_ok=True)
+            result = subprocess.run(
+                ["sh", str(wrapper), *args], check=False, capture_output=True, text=True,
+                env={**os.environ, "RESTIC_TEST_EXIT": str(status)}, timeout=10,
+            )
+            calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+            return result, calls
+
+        return run, directory, home
+    return create
+
+
+def test_restic_backup_and_retention_commands(restic_runner):
+    run, _directory, home = restic_runner()
+    result, calls = run("backup", "--dry-run")
+    assert result.returncode == 0
+    assert "--exclude-caches" in calls
+    assert calls[calls.index("--compression") + 1] == "auto"
+    assert calls[-2:] == ["--", str(home)]
+    assert "--dry-run" in calls
+    assert "forget" not in calls
+    result, calls = run("forget", "--dry-run")
+    assert result.returncode == 0
+    for period, count in (("daily", "7"), ("weekly", "4"), ("monthly", "6"), ("yearly", "2")):
+        assert calls[calls.index(f"--keep-{period}") + 1] == count
+    assert calls[calls.index("--path") + 1] == str(home)
+    assert "--host" in calls
+    assert "--dry-run" in calls
+    assert "--prune" not in calls
+    result, calls = run("forget", "--prune")
+    assert result.returncode != 0
+    assert not calls
+    result, calls = run("forget")
+    assert result.returncode == 0
+    assert "forget" in calls
+    assert "--dry-run" not in calls
+
+
+def test_restic_maintenance_records_only_success_and_skips_recent_checks(restic_runner):
+    run, directory, _home = restic_runner()
+    result, calls = run("maintenance", status=1)
+    assert result.returncode != 0
+    assert calls[-2:] == ["check", "--read-data"]
+    state = next(directory.glob("checks-*"))
+    assert not (state / "data").exists()
+    assert not (state / "repository").exists()
+    result, calls = run("maintenance")
+    assert result.returncode == 0
+    assert calls[-2:] == ["check", "--read-data"]
+    assert (state / "data").is_file()
+    assert (state / "repository").is_file()
+    result, calls = run("maintenance")
+    assert result.returncode == 0
+    assert not calls
+    os.utime(state / "repository", (1, 1))
+    result, calls = run("maintenance")
+    assert result.returncode == 0
+    assert calls[-1] == "check"
+    assert "--read-data" not in calls
+
+
+def test_restic_disabled_policy(restic_runner):
+    run, _directory, _home = restic_runner(
+        exclude_caches=False, compression="off",
+        keep_daily=0, keep_weekly=0, keep_monthly=0, keep_yearly=0,
+        check_frequency=0, read_data_frequency=0,
+    )
+    result, calls = run("backup")
+    assert result.returncode == 0
+    assert "--exclude-caches" not in calls
+    assert calls[calls.index("--compression") + 1] == "off"
+    result, calls = run("forget")
+    assert result.returncode != 0
+    assert not calls
+    result, calls = run("maintenance")
+    assert result.returncode == 0
+    assert not calls
