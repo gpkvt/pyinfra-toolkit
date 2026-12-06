@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Align Firefly's account balance after all FinTS imports through its native opening-balance account update instead of creating fictional transfers; preserve existing opening dates and legacy ledger history.
+
 - Include future-dated FinTS provisional transactions in the current Firefly balance by capping their ledger date, retaining their original value date, and migrating unmodified still-reported entries in place. Fetch the correction input after all imports and use the exact Firefly balance-read timestamp for the correction.
 
 - Import FinTS provisional transactions as ordinary withdrawals and deposits; convert unmodified legacy provisional transfers in place and retire confirmed booked replacements even when the pending response is incomplete or stale.
