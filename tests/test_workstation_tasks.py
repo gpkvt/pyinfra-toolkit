@@ -269,3 +269,65 @@ def test_power_removal_checks_current_apt_state(pyinfra_task_harness, output, ex
     assert not harness.fact_requests
     assert removal["_if"]() is expected
     assert harness.fact_requests == [("Command", command)]
+
+
+@pytest.mark.parametrize("target, repository, packages", [
+    ("local", "/mnt/backup/repo", ["restic"]),
+    ("protondrive", "rclone:protondrive:Backups/test", ["restic"]),
+    ("rclone", "rclone:remote:repo", ["restic"]),
+])
+def test_restic_deploys_config_only(pyinfra_task_harness, target, repository, packages):
+    harness = pyinfra_task_harness
+    config = {"enabled": True, "backend": "restic", "target": target,
+              "repository": repository, "sources": ["/home/tester"],
+              "exclude": ["**/.cache", "some space", "*.tmp"], "install_rclone": False}
+    harness.enable_strict_facts()
+    harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
+                 "homedir": "/home/tester", "workstation": {"backup": config}})
+    assert not harness.fact_requests
+    assert [kwargs["packages"] for namespace, name, kwargs in harness.calls
+            if (namespace, name) == ("apt", "packages")] == [packages]
+    uploads = {kwargs["dest"]: kwargs for namespace, name, kwargs in harness.calls
+               if (namespace, name) == ("files", "put")}
+    prefix = "/home/tester/.config/pyinfra-restic/"
+    assert set(uploads) == {prefix + "exclude.txt", prefix + "run"}
+    assert uploads[prefix + "exclude.txt"]["src"].getvalue().splitlines() == [
+        "**/.cache", "some space", "*.tmp", prefix.rstrip("/"), "/home/tester/.config/rclone"]
+    assert uploads[prefix + "exclude.txt"]["mode"] == "0600"
+    assert uploads[prefix + "run"]["mode"] == "0700"
+    assert all(item["user"] == "tester" for item in uploads.values())
+    assert all(namespace in {"apt", "files"} for namespace, _, _ in harness.calls)
+
+
+@pytest.mark.parametrize("settings", [
+    {"backend": "unknown"},
+    {"repository": "rclone:remote:"},
+    {"repository": "/home/tester/repo", "target": "local"},
+    {"sources": []},
+    {"exclude": ["bad\npattern"]},
+    {"rclone_program": "relative"},
+])
+def test_restic_rejects_invalid_configuration_before_changes(pyinfra_task_harness, settings):
+    config = {"enabled": True, "backend": "restic", "target": "protondrive",
+              "repository": "rclone:protondrive:repo", **settings}
+    with pytest.raises(ValueError):
+        pyinfra_task_harness.load("workstation/backup.py", {"username": "tester",
+            "usergroup": "tester", "homedir": "/home/tester", "workstation": {"backup": config}})
+    assert not pyinfra_task_harness.calls
+
+
+def test_restic_upstream_rclone_version_guard(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    lookup = "curl -fsSL --max-time 20 https://downloads.rclone.org/version.txt"
+    installed = " /usr/local/bin/rclone version 2>/dev/null | head -n 1"
+    harness.explicit_facts[("Command", lookup)] = "rclone v1.99.0"
+    harness.explicit_facts[("Command", installed)] = "rclone v1.98.0"
+    harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
+        "homedir": "/home/tester", "workstation": {"backup": {"enabled": True,
+        "backend": "restic", "target": "protondrive", "repository": "rclone:protondrive:repo"}}})
+    operation = next(kwargs for namespace, name, kwargs in harness.calls
+                     if (namespace, name) == ("server", "shell"))
+    assert operation["_if"]()
+    harness.explicit_facts[("Command", installed)] = "rclone v1.99.0"
+    assert not operation["_if"]()

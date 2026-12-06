@@ -72,7 +72,7 @@ Workstation tasks require the host to receive workstation group data and the mat
 
 | Feature | Module | Configuration | Effect / limitations |
 | --- | --- | --- | --- |
-| Backup tools | tasks/workstation/backup.py | workstation.backup.enabled | Installs Borg, Restic, rsync and Borgmatic and renders Borgmatic config. Does not configure repositories/credentials or run/schedule backups. |
+| Backup tools | tasks/workstation/backup.py | workstation.backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories and inventory-managed exclusions. No automatic backup execution. |
 | Power management | tasks/workstation/power.py | workstation.power.enabled, manager | Selects tlp or power-profiles-daemon and removes the conflicting manager. |
 | Firmware/microcode | tasks/workstation/hardware.py | workstation.hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
 | Storage inspection | tasks/workstation/storage.py | workstation.storage.enabled | Installs SMART/NVMe tools; no polling or alerting is configured. |
