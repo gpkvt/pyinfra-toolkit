@@ -23,7 +23,9 @@ from pyinfra.api.exceptions import PyinfraError
 from common import initialize
 from helpers.task_selection import selectable_tasks
 from helpers.docker_config import resolve_docker_config
-from tasks.config_preflight import configuration_conflicts, feature_errors, obsolete_errors
+from tasks.config_preflight import configuration_conflicts, feature_errors, obsolete_errors, print_usage
+
+print_usage()
 
 # Static selection interface for independent frontends. The project still validates
 # selections against its own orchestration at execution time.

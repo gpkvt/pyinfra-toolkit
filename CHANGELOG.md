@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Display repository usage and synchronization hints during mandatory deployment preflight.
+
 - Stop printing the system task documentation during USBGuard configuration.
 
 - Correct GPG Vault Explorer menu extension matching for encrypted and plaintext files.

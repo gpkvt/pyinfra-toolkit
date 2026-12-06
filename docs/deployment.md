@@ -7,7 +7,7 @@ Prepare a target, preview the operations and apply only the changes needed to br
 - **Apply:** Run and verify changes
 
 
-Run deployments from the repository root. `deploy.py` first runs the mandatory [duplicate-key preflight](configuration.md#duplicate-configuration-keys), then initializes shared state and includes task modules according to the selected host's configuration and available secrets.
+Run deployments from the repository root. Deployment preparation prints a compact usage guide from `tasks/config_preflight.py`, including preview, synchronization, vault and documentation commands, even for dry runs and partial deployments. `deploy.py` first runs the mandatory [duplicate-key preflight](configuration.md#duplicate-configuration-keys), then initializes shared state and includes task modules according to the selected host's configuration and available secrets.
 
 ## Before the first deployment
 

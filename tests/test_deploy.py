@@ -59,6 +59,23 @@ def run_deploy(monkeypatch, features, cron_jobs=None, docker=None, *, inventory=
     return included
 
 
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_deploy_prints_preflight_guide_before_initialization(monkeypatch, capsys, selection):
+    """Show the guide on full, partial and rejected deployments."""
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    run_deploy(monkeypatch, {})
+    output = capsys.readouterr().out
+    assert output.count("pyinfra-toolkit | Usage and configuration preflight") == 1
+    assert "python3 scripts/sync-all.py" in output
+    assert "--dry --diff" in output
+    with pytest.raises(PyinfraError):
+        run_deploy(monkeypatch, {"dehydrated_domains": []})
+    assert capsys.readouterr().out.count("pyinfra-toolkit | Usage and configuration preflight") == 1
+
+
 def test_deploy_includes_only_enabled_workstation_features(monkeypatch):
     included = run_deploy(
         monkeypatch,
