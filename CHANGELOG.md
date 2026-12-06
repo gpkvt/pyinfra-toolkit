@@ -6,7 +6,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
-- Match Firefly directly to the FinTS booked balance without separately adding or subtracting pending amounts; retain one owned correction and verify the resulting balance.
+- Match Firefly directly to the FinTS booked balance using native reconciliation journals, without separately adding or subtracting pending amounts. Migrate only unmodified importer-owned legacy adjustments, preserve reconciliation history, and verify the resulting balance.
 
 - Synchronize the authoritative account balance independently of rejected imports, preserve import warnings and report the correction transaction ID and verified remaining difference.
 

@@ -103,7 +103,7 @@ def test_balance_comparison_disabled_and_unavailable(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for balance comparison test")
-    helper = HELPER["BALANCE_BATCH_BOOKED"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_NATIVE"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "class FakeSession { function get($key, $default = null) { return $default; } }\n"
@@ -123,7 +123,7 @@ def test_balance_adjustment_target_uses_only_booked_balance(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for adjustment test")
-    helper = HELPER["BALANCE_BATCH_BOOKED"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_NATIVE"].replace("function RunImportWithJS()", "")
     source = (
         "<?php\n" + helper + "\n"
         "putenv('PYINFRA_FINTS_IMPORT_PENDING=1');\n"
@@ -210,7 +210,7 @@ def test_balance_synchronization_lifecycle(tmp_path):
     php = shutil.which("php")
     if php is None:
         pytest.skip("PHP CLI required for balance synchronization test")
-    helper = HELPER["BALANCE_BATCH_BOOKED"].replace("function RunImportWithJS()", "")
+    helper = HELPER["BALANCE_BATCH_NATIVE"].replace("function RunImportWithJS()", "")
     source = tmp_path / "balance-sync.php"
     source.write_text("<?php\nnamespace App\\StepFunction;\n" + helper, encoding="utf-8")
     fixture = Path(__file__).with_name("fixtures") / "fints_balance_sync.php"
@@ -220,10 +220,16 @@ def test_balance_synchronization_lifecycle(tmp_path):
 
 
 @pytest.mark.parametrize("target,old,new", [
-    ("/app/RunImportBatched.php", "BALANCE_BATCH_LEDGER", "BALANCE_BATCH_BOOKED"),
-    ("/app/RunImportBatched.php", "BALANCE_BATCH_SYNC", "BALANCE_BATCH_BOOKED"),
-    ("/app/public/html/done.twig", "BALANCE_TWIG_LEDGER", "BALANCE_TWIG_BOOKED"),
-    ("/app/public/html/done.twig", "BALANCE_TWIG_SYNC", "BALANCE_TWIG_BOOKED"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_ADJUST", "BALANCE_BATCH_NATIVE"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_DIAGNOSTIC", "BALANCE_BATCH_NATIVE"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_FALLBACK", "BALANCE_BATCH_NATIVE"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_LEDGER", "BALANCE_BATCH_NATIVE"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_BOOKED", "BALANCE_BATCH_NATIVE"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_SYNC", "BALANCE_BATCH_NATIVE"),
+    ("/app/public/html/done.twig", "BALANCE_TWIG_ADJUST", "BALANCE_TWIG_NATIVE"),
+    ("/app/public/html/done.twig", "BALANCE_TWIG_LEDGER", "BALANCE_TWIG_NATIVE"),
+    ("/app/public/html/done.twig", "BALANCE_TWIG_BOOKED", "BALANCE_TWIG_NATIVE"),
+    ("/app/public/html/done.twig", "BALANCE_TWIG_SYNC", "BALANCE_TWIG_NATIVE"),
 ])
 def test_migrate_previous_balance_sync(target, old, new):
     patches = HELPER["PATCHES"][target]

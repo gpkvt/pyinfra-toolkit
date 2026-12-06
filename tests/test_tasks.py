@@ -1383,6 +1383,11 @@ def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, sche
     operations = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
                   if kwargs.get("name") == "Apply FinTS importer compatibility fixes"]
     assert bool(operations) is scheduled
+    assets = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
+              if kwargs.get("name", "").startswith("Install FinTS patch asset ")]
+    assert {kwargs["src"].rsplit("/", 1)[-1] for kwargs in assets} == (
+        {"fints-patch-history.json", "fints-reconcile.php"} if scheduled else set()
+    )
     if scheduled:
         for status in ("already patched", "", "needed", "unsupported"):
             pyinfra_task_harness.host.get_fact = lambda *args, **kwargs: status  # pylint: disable=cell-var-from-loop
