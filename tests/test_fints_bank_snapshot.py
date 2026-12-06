@@ -70,6 +70,7 @@ def test_previous_snapshot_patch_upgrade(modified):
             'replacements': [[anchor, marker + '\n\n' + anchor]],
             'previous': {'helper_sha': PATCH['git_blob_sha'](PATCH['HELPER_HEADER'] + old_helper + '\n'),
                          'helper_start': '// Previous helper', 'helper_end': '\n\n' + anchor}}
+    spec['previous']['helper_sha'] = ['unknown', spec['previous']['helper_sha']]
     previous = original.replace(anchor, old_helper + '\n\n' + anchor)
     if modified:
         with pytest.raises(ValueError):
@@ -88,6 +89,7 @@ def test_previous_template_patch_upgrade():
     original = 'prefix\noriginal\nsuffix\n'
     spec = {'sha': PATCH['git_blob_sha'](original), 'replacements': [['original', 'current']],
             'previous': {'replacements': [['original', 'previous']]}}
+    spec['previous'] = [{'replacements': [['original', 'older']]}, spec['previous']]
     previous = original.replace('original', 'previous')
     desired = original.replace('original', 'current')
     assert PATCH['patch_source'](previous, spec, '') == (desired, 'needed')

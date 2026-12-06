@@ -170,3 +170,42 @@ $ledger->ignoreTransfer = true;
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'booked', true);
 check(str_starts_with($result['status'], 'failed: verify resulting balance') && $ledger->balance() === 90000, 'false success detected');
 check(PyinfraCents('-250.980000000000') === -25098 && PyinfraMoney(-25098) === '-250.98', 'exact cents');
+
+
+// Firefly's duplicate reference identifies the original import hash; names and IBANs
+// in the live API reflect mutable account metadata, not necessarily the original request.
+$expected = ['type' => 'withdrawal', 'source_id' => 77, 'destination_name' => 'Original merchant',
+    'destination_iban' => 'DE001234', 'sepa_ct_id' => 'ORIGINAL-REFERENCE', 'amount' => 20,
+    'date' => '2026-12-06', 'currency_code' => 'EUR'];
+$stored = ['type' => 'withdrawal', 'source_id' => '77', 'destination_id' => '88',
+    'destination_name' => 'Renamed merchant', 'destination_iban' => null, 'sepa_ct_id' => null,
+    'amount' => '20.00', 'date' => '2026-12-06T12:00:00+01:00', 'currency_code' => 'EUR'];
+$lookup = static function (array $entries): callable {
+    return static function ($method, $path) use ($entries): array {
+        check($method === 'GET' && $path === 'transactions/101', 'duplicate verification uses only referenced group');
+        return ['data' => ['id' => '101', 'attributes' => ['transactions' => $entries]]];
+    };
+};
+$duplicate = ['Duplicate of transaction #101.'];
+check(PyinfraVerifiedDuplicate($lookup([$stored]), $duplicate, $expected), 'renamed and normalized counterparty duplicate');
+check(PyinfraVerifiedDuplicate($lookup([$stored]), array_merge($duplicate, $duplicate), $expected), 'repeated duplicate errors');
+$http = 'Status code is 500: ' . json_encode(['message' => 'The given data was invalid.',
+    'errors' => ['transactions.0.description' => ['Internal exception: Duplicate of transaction #101.']]]);
+check(PyinfraVerifiedDuplicate($lookup([$stored]), PyinfraDuplicateHttpErrors($http), $expected), 'structured HTTP 500 duplicate');
+check(PyinfraVerifiedDuplicate($lookup([$stored]), PyinfraDuplicateHttpErrors('Status code is 500: {"message":"Duplicate of transaction #101."}'), $expected), 'direct HTTP duplicate');
+foreach ([
+    array_replace($stored, ['source_id' => '90']),
+    array_replace($stored, ['amount' => '21.00']),
+    array_replace($stored, ['currency_code' => 'USD']),
+    array_replace($stored, ['date' => '2026-12-05']),
+    array_replace($stored, ['external_id' => 'pyinfra-fints-balance:v1:77:example']),
+] as $wrong) {
+    check(!PyinfraVerifiedDuplicate($lookup([$wrong]), $duplicate, $expected), 'different financial effect is not a verified duplicate');
+}
+check(PyinfraVerifiedDuplicate($lookup([array_replace($stored, ['amount' => '12.00']),
+    array_replace($stored, ['amount' => '8.00'])]), $duplicate, $expected), 'split group with same financial effect');
+check(!PyinfraVerifiedDuplicate($lookup([]), $duplicate, $expected), 'missing transaction is not a verified duplicate');
+check(!PyinfraVerifiedDuplicate($lookup([$stored]), array_merge($duplicate, ['Unrelated validation error']), $expected), 'real validation failure not ignored');
+check(!PyinfraVerifiedDuplicate($lookup([$stored]), array_merge($duplicate, ['Duplicate of transaction #102.']), $expected), 'conflicting duplicate IDs not accepted');
+check(str_contains(PyinfraBookedFailure($duplicate), 'duplicate #101'), 'unverified duplicate ID reported');
+check(str_contains(PyinfraBookedFailure([], 500), 'HTTP 500'), 'actual HTTP failure reported');

@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Treat verified Firefly booked duplicates as successful imports even when counterparty metadata changed or duplicate errors are repeated or nested; show booked import, duplicate and failure counts and keep genuine failures distinct.
+
 - Remove FinTS bank balance expiration, report the exact validation failure, and count and label new and already-imported provisional transfers before correcting the balance. Upgrade the previous verified source patch without recreating containers.
 
 - Add an opt-in FinTS bank snapshot extension for separate MT940/CAMT provisional data, TAN-aware HKSAL balance retrieval, and verified EUR balance synchronization using explicit transfers against a dedicated excluded-net-worth clearing account. Effective mode maintains only verified importer-owned provisional transfers; booked mode previews them without posting provisional entries.
