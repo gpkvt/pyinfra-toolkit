@@ -6,6 +6,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Add an experimental, opt-in TimeTagger Firefox/Mullvad compatibility startup patch for canvas sizing and login initialization; keep the upstream image and persistent data unchanged.
 - Add an opt-in Restic workstation backup backend with local and rclone/Proton Drive targets, inventory-managed exclusion file and manual backup command; preserve Borgmatic and existing repositories.
 
 - Skip general APT installation and conflicting power-manager removal when APT's read-only simulation confirms no changes, including multiarch packages and absent packages with virtual providers.

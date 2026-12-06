@@ -11,6 +11,7 @@
   "files/scripts/runas": "utility",
   "files/scripts/shared.sh": "utility",
   "files/scripts/translate.py": "utility",
+  "helpers/apt_state.py": "helper",
   "helpers/cosmic_config.py": "helper",
   "helpers/docker_config.py": "helper",
   "helpers/homepage_config.py": "helper",
