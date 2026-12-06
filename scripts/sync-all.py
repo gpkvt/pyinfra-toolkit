@@ -20,7 +20,8 @@ def parser_for_sync():
     """Expose the shared options and explicit selection of reviewed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     add_sync_arguments(parser, default=None)
-    parser.epilog = "Without --target or --inventory, COSMIC uses workstation data and other collectors use local data."
+    parser.epilog = ("Without --target or --inventory, COSMIC uses workstation data "
+                     "and other collectors use local data.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
                            help="Run only this collector (repeatable)")
@@ -70,11 +71,8 @@ def main(argv=None):
     """Preview all selected collectors; stop writes on the first failure."""
     parser = parser_for_sync()
     args = parser.parse_args(argv)
-    try:
-        if os.getuid() == 0:
-            raise ValueError("Run as the desktop user, not root")
-    except (OSError, ValueError):
-        parser.exit(1, "Sync-all requires an existing regular inventory and a non-root user.\n")
+    if os.getuid() == 0:
+        parser.exit(1, "Run sync-all as the desktop user, not root.\n")
     selected = [name for name in COLLECTORS
                 if (args.only is None or name in args.only) and name not in args.skip]
     if not selected:
