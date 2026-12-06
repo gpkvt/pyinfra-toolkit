@@ -62,3 +62,27 @@ def test_symlink_refused(tmp_path):
     assert run_password(path, "status").stdout.strip() == "invalid"
     assert run_password(path, "apply").returncode != 0
     assert target.read_text(encoding="utf-8") == PASSWORD
+
+
+def test_automatic_password_generation_is_private_and_idempotent(tmp_path):
+    path = tmp_path / ".config/pyinfra-restic/password"
+    assert run_password(path, "auto-status", "").stdout.strip() == "needed"
+    assert not path.parent.exists()
+    result = run_password(path, "auto-apply", "")
+    assert result.returncode == 0
+    generated = path.read_text(encoding="utf-8")
+    assert len(generated.strip()) >= 64
+    assert generated.strip() not in result.stdout + result.stderr
+    assert path.stat().st_mode & 0o777 == 0o600
+    before = path.stat().st_mtime_ns
+    assert run_password(path, "auto-status", "").stdout.strip() == "current"
+    assert run_password(path, "auto-apply", "").returncode == 0
+    assert path.read_text(encoding="utf-8") == generated
+    assert path.stat().st_mtime_ns == before
+
+
+def test_automatic_password_preserves_existing_manual_password(tmp_path):
+    path = tmp_path / "pyinfra-restic/password"
+    assert run_password(path, "apply").returncode == 0
+    assert run_password(path, "auto-apply", "").returncode == 0
+    assert path.read_text(encoding="utf-8") == PASSWORD

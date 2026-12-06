@@ -5,6 +5,7 @@ import hmac
 import os
 from pathlib import Path
 import stat
+from secrets import token_urlsafe
 import sys
 import tempfile
 
@@ -27,10 +28,12 @@ def inspect_password(path, group_id, payload):
         raise ValueError("Unsafe configuration directory")
     folder = private_stat(path.parent, directory=True)
     info = private_stat(path)
-    if info is not None and not hmac.compare_digest(
+    if info is not None and payload is not None and not hmac.compare_digest(
         path.read_bytes().removesuffix(b"\n"), payload.removesuffix(b"\n")
     ):
         return "mismatch"
+    if info is not None and not path.read_bytes().strip():
+        raise ValueError("Empty existing password file")
     folder_matches = (
         folder is not None and stat.S_IMODE(folder.st_mode) == 0o700
         and folder.st_gid == group_id
@@ -61,6 +64,8 @@ def apply_password(path, group_id, payload):
         os.chown(path, -1, group_id)
         path.chmod(0o600)
         return
+    if payload is None:
+        payload = (token_urlsafe(48) + "\n").encode("ascii")
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".password-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
@@ -80,12 +85,16 @@ def main():
     try:
         path = Path(filename)
         group_id = grp.getgrnam(group).gr_gid
-        payload = sys.stdin.buffer.read()
-        if not payload.endswith(b"\n") or not payload[:-1].strip() or b"\n" in payload[:-1] or b"\r" in payload or b"\0" in payload:
+        automatic = mode in ("auto-status", "auto-apply")
+        payload = None if automatic else sys.stdin.buffer.read()
+        if payload is not None and (
+            not payload.endswith(b"\n") or not payload[:-1].strip()
+            or b"\n" in payload[:-1] or b"\r" in payload or b"\0" in payload
+        ):
             raise ValueError("Invalid password")
-        if mode == "status":
+        if mode in ("status", "auto-status"):
             print(inspect_password(path, group_id, payload))
-        elif mode == "apply":
+        elif mode in ("apply", "auto-apply"):
             apply_password(path, group_id, payload)
         else:
             raise ValueError("Invalid mode")
