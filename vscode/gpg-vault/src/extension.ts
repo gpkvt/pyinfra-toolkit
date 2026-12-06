@@ -65,62 +65,129 @@ async function transformBytes(
   });
 }
 
+async function verifyPlaintext(
+  filePath: string,
+  expected: Buffer,
+  expectedInfo: Awaited<ReturnType<typeof fs.stat>>
+): Promise<void> {
+  const info = await fs.lstat(filePath);
+  if (!info.isFile() || info.nlink !== 1 || info.dev !== expectedInfo.dev ||
+      info.ino !== expectedInfo.ino || info.size !== expected.length ||
+      info.mtimeMs !== expectedInfo.mtimeMs ||
+      !(await fs.readFile(filePath)).equals(expected)) {
+    throw new Error("Plaintext changed or is not a single regular file; encryption cancelled.");
+  }
+}
+
 async function securelyDeletePlaintext(
   filePath: string,
   expected: Buffer,
   expectedInfo: Awaited<ReturnType<typeof fs.stat>>
 ): Promise<void> {
-  // Deletion is mandatory after successful encryption. Overwriting the file
-  // first is best-effort because SSDs, CoW filesystems and open handles can
-  // prevent reliable physical erasure. Never let a failed wipe leave plaintext
-  // on disk: unlink the path in all cases.
+  await verifyPlaintext(filePath, expected, expectedInfo);
+  const handle = await fs.open(filePath, "r+");
   try {
-    const pathInfo = await fs.lstat(filePath);
-    if (
-      pathInfo.isFile() &&
-      !pathInfo.isSymbolicLink() &&
-      pathInfo.nlink === 1 &&
-      pathInfo.dev === expectedInfo.dev &&
-      pathInfo.ino === expectedInfo.ino
-    ) {
-      const handle = await fs.open(filePath, "r+");
-      try {
-        const openedInfo = await handle.stat();
-        if (
-          openedInfo.dev === expectedInfo.dev &&
-          openedInfo.ino === expectedInfo.ino &&
-          openedInfo.size === expected.length
-        ) {
-          const currentContents = await handle.readFile();
-          if (currentContents.equals(expected)) {
-            const bufferSize = 64 * 1024;
-            let position = 0;
-            while (position < openedInfo.size) {
-              const length = Math.min(bufferSize, openedInfo.size - position);
-              const randomData = randomBytes(length);
-              let written = 0;
-              while (written < length) {
-                const result = await handle.write(randomData, written, length - written, position + written);
-                if (result.bytesWritten === 0) throw new Error("Could not overwrite plaintext.");
-                written += result.bytesWritten;
-              }
-              position += length;
-            }
-            await handle.sync();
-          }
-        }
-      } finally {
-        await handle.close();
-      }
+    const info = await handle.stat();
+    if (info.dev !== expectedInfo.dev || info.ino !== expectedInfo.ino ||
+        info.nlink !== 1 || !(await handle.readFile()).equals(expected)) {
+      throw new Error("Plaintext changed; it was not removed.");
     }
-  } catch {
-    // Continue to unlink even if secure overwriting is unavailable.
+    // Wiping is best-effort, but only after verifying the actual opened file.
+    try {
+      for (let position = 0; position < expected.length;) {
+        const data = randomBytes(Math.min(64 * 1024, expected.length - position));
+        const result = await handle.write(data, 0, data.length, position);
+        if (!result.bytesWritten) throw new Error("Could not overwrite plaintext.");
+        position += result.bytesWritten;
+      }
+      await handle.sync();
+    } catch {
+      // The encrypted copy exists; physical erasure cannot be guaranteed.
+    }
+    const current = await fs.lstat(filePath);
+    if (current.dev !== info.dev || current.ino !== info.ino || current.nlink !== 1) {
+      throw new Error("Plaintext path changed; replacement was not removed.");
+    }
+    await fs.unlink(filePath);
   } finally {
-    await fs.unlink(filePath).catch(async (error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-    });
+    await handle.close();
   }
 }
+
+function fileTarget(uri?: vscode.Uri): vscode.Uri {
+  const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+  if (!target || target.scheme !== "file") {
+    throw new Error("Select or open a local file.");
+  }
+  return target;
+}
+
+function openDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
+  return vscode.workspace.textDocuments.find(document =>
+    document.uri.scheme === "file" && document.uri.fsPath === uri.fsPath
+  );
+}
+
+async function regularFile(filePath: string): Promise<Awaited<ReturnType<typeof fs.stat>>> {
+  const info = await fs.lstat(filePath);
+  if (!info.isFile()) throw new Error("Select a regular file, not a directory or symbolic link.");
+  return info;
+}
+
+async function saveTarget(uri: vscode.Uri): Promise<void> {
+  const document = openDocument(uri);
+  if (document?.isDirty && !(await document.save())) {
+    throw new Error("Could not save the selected file; operation cancelled.");
+  }
+}
+
+const VIEW_SCHEME = "gpg-vault-view";
+const views = new Map<string, string>();
+
+async function viewFile(uri?: vscode.Uri): Promise<void> {
+  const target = fileTarget(uri);
+  if (!target.fsPath.toLowerCase().endsWith(".gpg")) {
+    throw new Error("Select a .gpg file.");
+  }
+  if (openDocument(target)?.isDirty) {
+    throw new Error("Save the encrypted file before viewing it.");
+  }
+  await regularFile(target.fsPath);
+  const ciphertext = await fs.readFile(target.fsPath);
+  // Capture plaintext directly from GPG rather than staging it on disk.
+  let output: Buffer;
+  try {
+    const result = await execFileAsync(gpgExecutable(), ["--quiet", "--decrypt", target.fsPath], {
+      encoding: "buffer", windowsHide: true, timeout: 120_000, maxBuffer: 16 * 1024 * 1024
+    });
+    output = result.stdout;
+  } catch {
+    // execFile errors can contain partial decrypted stdout. Never display them.
+    throw new Error("Could not decrypt file for viewing (GPG failure or 16 MiB limit).");
+  }
+  let content: string;
+  try {
+    content = new TextDecoder("utf-8", { fatal: true }).decode(output);
+  } catch {
+    throw new Error("Read-only viewing requires UTF-8 text.");
+  } finally {
+    output.fill(0);
+  }
+  const view = vscode.Uri.from({
+    scheme: VIEW_SCHEME, path: target.path.slice(0, -4),
+    query: randomBytes(16).toString("hex")
+  });
+  const key = view.toString();
+  views.set(key, content);
+  try {
+    const document = await vscode.workspace.openTextDocument(view);
+    await vscode.window.showTextDocument(document, { preview: true });
+  } finally {
+    // The editor owns its read-only document now; retain no extra copy.
+    views.delete(key);
+  }
+}
+
 async function showFailure(action: () => Promise<void>): Promise<void> {
   try {
     await action();
@@ -130,36 +197,17 @@ async function showFailure(action: () => Promise<void>): Promise<void> {
   }
 }
 
-async function encryptFile(): Promise<void> {
-  const editor = vscode.window.activeTextEditor;
-  if (!editor) {
-    throw new Error("No active editor.");
-  }
-  const document = editor.document;
-  if (document.uri.scheme !== "file") {
-    throw new Error("File encryption is available only for local files.");
-  }
-  if (document.languageId === "binary") {
-    throw new Error("The active document is not a text document.");
-  }
-
-  const sourcePath = document.uri.fsPath;
+async function encryptFile(uri?: vscode.Uri): Promise<void> {
+  const target = fileTarget(uri);
+  const sourcePath = target.fsPath;
   if (sourcePath.toLowerCase().endsWith(".gpg")) {
-    throw new Error("The active file already has a .gpg suffix. Use Decrypt Current .gpg File.");
+    throw new Error("The selected file already has a .gpg suffix.");
   }
   const encryptedPath = `${sourcePath}.gpg`;
 
-  // Save first so the bytes encrypted are exactly the bytes that will later be
-  // securely deleted from disk. This also avoids deleting an older on-disk
-  // version while encrypting newer, unsaved editor contents.
-  if (document.isDirty) {
-    const saved = await document.save();
-    if (!saved) {
-      throw new Error("Could not save the plaintext file; encryption was cancelled.");
-    }
-  }
-
-  const plaintextInfo = await fs.stat(sourcePath);
+  await saveTarget(target);
+  const plaintextInfo = await regularFile(sourcePath);
+  if (plaintextInfo.nlink !== 1) throw new Error("Cannot encrypt a hard-linked file.");
   const plaintext = await fs.readFile(sourcePath);
   const afterReadInfo = await fs.stat(sourcePath);
   if (
@@ -171,6 +219,8 @@ async function encryptFile(): Promise<void> {
     throw new Error("Plaintext file changed while being read; encryption was cancelled.");
   }
   const ciphertext = await transformBytes("encrypt", plaintext);
+  if (openDocument(target)?.isDirty) throw new Error("Plaintext has unsaved changes; encryption cancelled.");
+  await verifyPlaintext(sourcePath, plaintext, plaintextInfo);
 
   // Stage the ciphertext beside the destination so the final operation stays
   // on the same filesystem. Rename atomically replaces an existing encrypted
@@ -181,9 +231,12 @@ async function encryptFile(): Promise<void> {
   );
   try {
     await fs.writeFile(temporaryPath, ciphertext, { flag: "wx", mode: 0o600 });
-    // Explicitly remove the previous ciphertext so replacement never invokes
-    // an editor/workspace overwrite flow or depends on platform rename rules.
-    await fs.rm(encryptedPath, { force: true });
+    // Rename directly so a failed replacement cannot delete the old ciphertext.
+    if (openDocument(vscode.Uri.file(encryptedPath))?.isDirty) {
+      throw new Error("Encrypted destination has unsaved changes.");
+    }
+    if (openDocument(target)?.isDirty) throw new Error("Plaintext has unsaved changes.");
+    await verifyPlaintext(sourcePath, plaintext, plaintextInfo);
     await fs.rename(temporaryPath, encryptedPath);
     await fs.chmod(encryptedPath, 0o600).catch(() => undefined);
   } finally {
@@ -192,6 +245,7 @@ async function encryptFile(): Promise<void> {
 
   // Always remove the plaintext after the ciphertext has been written.
   // Abort cleanup if the source changed or was replaced while GPG was running.
+  if (openDocument(target)?.isDirty) throw new Error("Plaintext has unsaved changes; it was not removed.");
   await securelyDeletePlaintext(sourcePath, plaintext, plaintextInfo);
 
   const encryptedDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(encryptedPath));
@@ -201,20 +255,14 @@ async function encryptFile(): Promise<void> {
   );
 }
 
-async function decryptFile(): Promise<void> {
-  const editor = vscode.window.activeTextEditor;
-  if (!editor) {
-    throw new Error("No active editor.");
-  }
-  const document = editor.document;
-  if (document.uri.scheme !== "file") {
-    throw new Error("File decryption is available only for local files.");
-  }
-
-  const encryptedPath = document.uri.fsPath;
+async function decryptFile(uri?: vscode.Uri): Promise<void> {
+  const target = fileTarget(uri);
+  const encryptedPath = target.fsPath;
   if (!encryptedPath.toLowerCase().endsWith(".gpg")) {
-    throw new Error("The active file must end in .gpg.");
+    throw new Error("The selected file must end in .gpg.");
   }
+  await regularFile(encryptedPath);
+  await saveTarget(target);
   const plaintextPath = encryptedPath.slice(0, -4);
 
   const ciphertext = await fs.readFile(encryptedPath);
@@ -228,6 +276,9 @@ async function decryptFile(): Promise<void> {
   );
   try {
     await fs.writeFile(temporaryPath, plaintext, { flag: "wx", mode: 0o600 });
+    if (openDocument(vscode.Uri.file(plaintextPath))?.isDirty) {
+      throw new Error("Plaintext destination has unsaved changes.");
+    }
     await fs.rename(temporaryPath, plaintextPath);
     await fs.chmod(plaintextPath, 0o600).catch(() => undefined);
   } finally {
@@ -282,11 +333,21 @@ async function transformSelection(operation: GpgOperation): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand("gpg-vault.encryptFile", () =>
-      showFailure(encryptFile)
+    vscode.workspace.registerTextDocumentContentProvider(VIEW_SCHEME, {
+      provideTextDocumentContent: uri => {
+        const content = views.get(uri.toString());
+        if (content === undefined) throw new Error("View expired; reopen the encrypted file.");
+        return content;
+      }
+    }),
+    vscode.commands.registerCommand("gpg-vault.encryptFile", (uri?: vscode.Uri) =>
+      showFailure(() => encryptFile(uri))
     ),
-    vscode.commands.registerCommand("gpg-vault.decryptFile", () =>
-      showFailure(decryptFile)
+    vscode.commands.registerCommand("gpg-vault.decryptFile", (uri?: vscode.Uri) =>
+      showFailure(() => decryptFile(uri))
+    ),
+    vscode.commands.registerCommand("gpg-vault.viewFile", (uri?: vscode.Uri) =>
+      showFailure(() => viewFile(uri))
     ),
     vscode.commands.registerCommand("gpg-vault.toggleFileEncryption", () =>
       showFailure(toggleFileEncryption)
@@ -301,5 +362,5 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
-  // No long-lived resources to release.
+  views.clear();
 }

@@ -147,7 +147,7 @@ The `view` and `decrypt` commands intentionally expose plaintext. Keep the termi
 
 ## Use the VS Code extension
 
-The `vscode/gpg-vault/` directory contains a standalone VS Code extension. It provides Command Palette commands to encrypt or decrypt the active local file, toggle a file between encrypted and decrypted states, and encrypt or decrypt selected text. The toggle command is also bound to `Ctrl+Alt+E` on Windows/Linux and `Cmd+Alt+E` on macOS. A `.gpg` file can also be decrypted from the VS Code Explorer context menu.
+The `vscode/gpg-vault/` directory contains a standalone VS Code extension. It provides Command Palette commands to encrypt or decrypt the active local file, toggle a file between encrypted and decrypted states, and encrypt or decrypt selected text. The toggle command is also bound to `Ctrl+Alt+E` on Windows/Linux and `Cmd+Alt+E` on macOS. Explorer context actions use the clicked local file: encrypt plaintext, decrypt a .gpg file, or view decrypted UTF-8 text (up to 16 MiB) in a read-only virtual editor without writing plaintext to disk. Palette commands retain active-editor behavior. Close sensitive views when finished.
 
 The extension invokes the local GPG executable and delegates passphrase entry to GPG Agent/pinentry; it does not store passphrases in VS Code. Both the VS Code extension and the command-line `gpg-vault` helper use symmetric AES-256 and produce ASCII-armored ciphertext (`-----BEGIN PGP MESSAGE-----`). Both use standard GPG decryption and remain compatible with existing binary GPG ciphertext.
 

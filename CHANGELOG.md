@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Fix GPG Vault Explorer actions to target the clicked file; add encryption and read-only decrypted viewing, and preserve changed plaintext during encryption cleanup.
+
 - Provision Restic password files from encrypted host secrets without overwriting different existing passwords; refuse backup when the managed exclusion file is missing.
 
 - Add opt-in vault-backed Proton Drive rclone configuration at `~/.config/rclone/rclone.conf`; seed missing remotes without exposing credentials or replacing refreshed tokens.

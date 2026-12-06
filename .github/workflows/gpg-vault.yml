@@ -1,0 +1,34 @@
+---
+name: GPG Vault extension
+
+'on':
+  push:
+    branches:
+      - main
+    paths:
+      - 'vscode/gpg-vault/**'
+      - '.github/workflows/gpg-vault.yml'
+  pull_request:
+    paths:
+      - 'vscode/gpg-vault/**'
+      - '.github/workflows/gpg-vault.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vscode/gpg-vault
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vscode/gpg-vault/package-lock.json
+      - run: npm ci
+      - run: npm test
