@@ -1290,3 +1290,29 @@ def test_ufw_rejects_duplicate_rule_comments(pyinfra_task_harness):
             "ssh": "Allow",
             "other-ssh": {"action": "Allow", "rule": "in to any port 22 proto tcp"},
         }})
+
+
+@pytest.mark.parametrize("output, expected", [
+    ("0 upgraded, 0 newly installed, 0 to remove and 5 not upgraded.", False),
+    ("0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.", True),
+    ("1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.", True),
+    ("0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.", True),
+    ("0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\nConf example (1.0)", True),
+])
+def test_apt_install_checks_actual_simulation(pyinfra_task_harness, output, expected):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    command = ("LC_ALL=C apt-get -s -o Dir::Cache::pkgcache= "
+               "-o Dir::Cache::srcpkgcache= install -- libexample:i386")
+    harness.explicit_facts[("Command", command)] = output.splitlines()
+    harness.load("apt.py", {"apt_packages": ["libexample:i386"], "zsh": False,
+                             "local_network_cidr": None, "mullvad_extensions": [],
+                             "powerline_fonts": False})
+    install = next(kwargs for namespace, name, kwargs in harness.calls
+                   if (namespace, name) == ("apt", "packages"))
+    assert not harness.fact_requests
+    assert install["_if"]() is expected
+    assert harness.fact_requests == [("Command", command)]
+    harness.explicit_facts[("Command", command)] = []
+    with pytest.raises(RuntimeError, match="Unable to verify"):
+        install["_if"]()

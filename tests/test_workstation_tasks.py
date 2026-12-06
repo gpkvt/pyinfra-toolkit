@@ -249,3 +249,23 @@ def test_limusic_skips_operations_when_github_api_is_rate_limited(
     })
 
     assert pyinfra_task_harness.calls == []
+
+
+@pytest.mark.parametrize("output, expected", [
+    ("Package 'power-profiles-daemon' is not installed, so not removed\n"
+     "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.", False),
+    ("Remv power-profiles-daemon [0.21]\n"
+     "0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.", True),
+])
+def test_power_removal_checks_current_apt_state(pyinfra_task_harness, output, expected):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    command = ("LC_ALL=C apt-get -s -o Dir::Cache::pkgcache= "
+               "-o Dir::Cache::srcpkgcache= remove -- power-profiles-daemon")
+    harness.explicit_facts[("Command", command)] = output
+    harness.load("workstation/power.py", {"workstation": {"power": {"enabled": True, "manager": "tlp"}}})
+    removal = next(kwargs for namespace, name, kwargs in harness.calls
+                   if (namespace, name) == ("apt", "packages") and not kwargs["present"])
+    assert not harness.fact_requests
+    assert removal["_if"]() is expected
+    assert harness.fact_requests == [("Command", command)]

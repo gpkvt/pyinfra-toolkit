@@ -8,6 +8,8 @@ selected manager; it does not guess lid, suspend or battery-charge policies.
 from pyinfra import host
 from pyinfra.operations import apt, server
 
+from helpers.apt_state import apt_change_needed
+
 config = host.data.get("workstation", {}).get("power", {})
 if config.get("enabled", False):
     manager = config.get("manager", "power-profiles-daemon")
@@ -30,6 +32,7 @@ if config.get("enabled", False):
         name=f"Remove conflicting power manager: {conflicting}",
         packages=[conflicting],
         present=False,
+        _if=lambda: apt_change_needed(host, [conflicting], present=False, _sudo=True),
         _sudo=True,
     )
     server.service(
