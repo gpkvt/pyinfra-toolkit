@@ -89,14 +89,14 @@ checkFlow(str_contains($html, 'verified; balance corrected') && str_contains($ht
 checkFlow(str_contains($html, 'Booked transactions imported: 1;'), 'First booked transaction count');
 checkFlow(str_contains($html, 'Provisional transfers imported: 1;') && str_contains($html, 'already imported (duplicates): 0;'),
     'First importer completion misreported provisional counts');
-checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'First importer flow balance');
+checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'First importer flow balance');
 $entries = flowEntries($api, $id);
 $booked = array_values(array_filter($entries, fn($entry) => $entry['type'] === 'withdrawal'));
 $provisional = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-provisional']));
 $corrections = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-bank-balance']));
 checkFlow(count($booked) === 1 && PyinfraCents($booked[0]['amount']) === 2000, 'Booked entry was not imported');
 checkFlow(count($provisional) === 1 && PyinfraCents($provisional[0]['amount']) === 1000, 'Provisional entry was not imported');
-checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) === 12000,
+checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) === 13000,
     'Correction was not computed after booked and provisional imports');
 
 // Repeat through the browser's batched import path. Firefly reports a duplicate for the booked transaction.
@@ -105,18 +105,18 @@ checkFlow(str_contains($html, 'verified; no balance correction needed'), 'Repeat
 checkFlow(str_contains($html, 'Booked transactions imported: 0;') && str_contains($html, 'already imported (duplicates): 1;'), 'Booked duplicate count');
 checkFlow(str_contains($html, 'Provisional transfers imported: 0;') && str_contains($html, 'already imported (duplicates): 1;'),
     'Repeat importer completion did not report the provisional duplicate');
-checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'Repeat importer flow changed the balance');
+checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'Repeat importer flow changed the balance');
 checkFlow(count(flowEntries($api, $id)) === count($entries), 'Repeat importer created extra entries');
 
 // An inconsistent provisional sum must be shown as a warning, not a synchronization failure.
 $bank['pending'] = -2500;
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
-checkFlow(str_contains($html, 'verified; balance corrected') &&
-    str_contains($html, 'Retrieved provisional sum differs') && str_contains($html, 'Bank target: 975.00'),
+checkFlow(str_contains($html, 'verified; no balance correction needed') &&
+    str_contains($html, 'Retrieved provisional sum differs') && str_contains($html, 'Bank target: 1000.00'),
     'Mismatched pending total must not prevent authoritative balance correction');
-checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 97500, 'Actual importer mismatched snapshot balance');
+checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'Actual importer mismatched snapshot balance');
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
-checkFlow(str_contains($html, 'verified; no balance correction needed') && PyinfraAccount($api, $id, $bank)['amount'] === 97500,
+checkFlow(str_contains($html, 'verified; no balance correction needed') && PyinfraAccount($api, $id, $bank)['amount'] === 100000,
     'Mismatched snapshot repeat must be idempotent');
 
 echo "Actual FinTS importer booked/provisional ordering and duplicate completion verified.\n";

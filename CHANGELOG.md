@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Use the bank-reported account balance directly in both FinTS synchronization modes; never add pending amounts. Display the exact required correction and Firefly balance date.
+
 - Synchronize FinTS balances independently of booked/provisional import outcomes and mismatched pending totals; use only bank-reported balances, retain uncertain provisional entries, and report warnings separately from verified balance corrections.
 
 - Treat verified Firefly booked duplicates as successful imports even when counterparty metadata changed or duplicate errors are repeated or nested; show booked import, duplicate and failure counts and keep genuine failures distinct.
