@@ -14,7 +14,7 @@ function PyinfraReconciliationBalance(callable $api, string $id, string $currenc
     return [(int)round((float)$attrs['current_balance'] * 100), $date];
 }
 
-function PyinfraLegacyAdjustment(callable $api, string $id, string $currency, string $date): ?array
+function PyinfraLegacyAdjustment(callable $api, string $id, string $currency, string $date): ?string
 {
     $external = 'pyinfra-fints-balance-adjustment:' . $id;
     $label = 'FinTS balance adjustment';
@@ -47,7 +47,7 @@ function PyinfraLegacyAdjustment(callable $api, string $id, string $currency, st
                     !isset($entry['date']) || substr($entry['date'], 0, 10) > $date) {
                     throw new \RuntimeException('Legacy adjustment is not an unmodified owned transaction');
                 }
-                $matches[] = [(string)$group['id'], $sign * (int)round((float)$entry['amount'] * 100)];
+                $matches[] = (string)$group['id'];
             }
         }
         if ($page >= (int)$total) {
@@ -58,6 +58,19 @@ function PyinfraLegacyAdjustment(callable $api, string $id, string $currency, st
         throw new \RuntimeException('Multiple owned adjustments require review');
     }
     return $matches[0] ?? null;
+}
+
+function PyinfraVerifyLegacyRemoval(callable $api, string $legacyId): void
+{
+    try {
+        $api('GET', 'transactions/' . $legacyId);
+    } catch (\RuntimeException $error) {
+        if ($error->getCode() === 404) {
+            return;
+        }
+        throw $error;
+    }
+    throw new \RuntimeException('Legacy adjustment is still present');
 }
 
 function PyinfraAdjustBalance(array $snapshot, string $id, array $importMessages, ?callable $api = null): array
@@ -101,15 +114,23 @@ function PyinfraAdjustBalance(array $snapshot, string $id, array $importMessages
         }
         if ($legacy !== null) {
             $stage = 'remove owned legacy adjustment';
-            $api('DELETE', 'transactions/' . $legacy[0]);
-            $snapshot['legacy_adjustment_removed'] = $legacy[0];
+            $api('DELETE', 'transactions/' . $legacy);
+            $stage = 'verify legacy adjustment absence';
+            PyinfraVerifyLegacyRemoval($api, $legacy);
+            $snapshot['legacy_adjustment_removed'] = $legacy;
             $changed = true;
-            $stage = 'verify legacy adjustment removal';
-            [$afterRemoval, $afterDate] = PyinfraReconciliationBalance($api, $id, $snapshot['currency']);
-            if ($afterRemoval !== $current - $legacy[1] || $afterDate !== $date) {
-                throw new \RuntimeException('Unexpected balance after removing legacy adjustment');
+            // Verify deletion independently of the reported balance change. The
+            // current balance can differ from the inferred pre-delete balance.
+            $stage = 'read stable balance after legacy removal';
+            [$current, $date] = PyinfraReconciliationBalance($api, $id, $snapshot['currency']);
+            if (PyinfraReconciliationBalance($api, $id, $snapshot['currency']) !== [$current, $date]) {
+                throw new \RuntimeException('Balance changed after removing legacy adjustment');
             }
-            $current = $afterRemoval;
+            $snapshot['firefly'] = $current / 100;
+            $snapshot['booked_difference'] = ($current - $target) / 100;
+            $snapshot['available_difference'] = ($snapshot['available'] ?? null) !== null
+                ? $snapshot['firefly'] - $snapshot['available'] : null;
+            $snapshot['adjustment_difference'] = ($current - $target) / 100;
         }
         $difference = $target - $current;
         $snapshot['adjustment_amount'] = $difference / 100;

@@ -226,6 +226,7 @@ def test_balance_synchronization_lifecycle(tmp_path):
     ("/app/RunImportBatched.php", "BALANCE_BATCH_LEDGER", "BALANCE_BATCH_NATIVE"),
     ("/app/RunImportBatched.php", "BALANCE_BATCH_BOOKED", "BALANCE_BATCH_NATIVE"),
     ("/app/RunImportBatched.php", "BALANCE_BATCH_SYNC", "BALANCE_BATCH_NATIVE"),
+    ("/app/RunImportBatched.php", "BALANCE_BATCH_NATIVE_PREVIOUS", "BALANCE_BATCH_NATIVE"),
     ("/app/public/html/done.twig", "BALANCE_TWIG_ADJUST", "BALANCE_TWIG_NATIVE"),
     ("/app/public/html/done.twig", "BALANCE_TWIG_LEDGER", "BALANCE_TWIG_NATIVE"),
     ("/app/public/html/done.twig", "BALANCE_TWIG_BOOKED", "BALANCE_TWIG_NATIVE"),
