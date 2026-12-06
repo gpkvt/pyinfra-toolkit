@@ -78,6 +78,16 @@ deploy_docker_service(
 # Docker cp also works with stopped containers, so no Sablier wake-up is needed.
 if firefly.get("fints_patch_tan", True):
     patch_path = f"{homedir}/.docker/firefly-iii/patch-fints-tan.py"  # pylint: disable=undefined-variable
+    for patch_asset in ("fints-patch-history.json", "fints-reconcile.php"):
+        files.put(
+            name=f"Install FinTS patch asset {patch_asset}",
+            src=f"files/docker/firefly-iii/{patch_asset}",
+            dest=f"{homedir}/.docker/firefly-iii/{patch_asset}",  # pylint: disable=undefined-variable
+            user=username,
+            group=usergroup,
+            mode="600",
+            _sudo=False,
+        )
     files.put(
         name="Install FinTS importer patch helper",
         src="files/docker/firefly-iii/patch-fints-tan.py",
