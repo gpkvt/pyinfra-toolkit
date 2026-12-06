@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Add an opt-in Restic workstation backup backend with local and rclone/Proton Drive targets, inventory-managed exclusion file and manual backup command; preserve Borgmatic and existing repositories.
+
 - Skip general APT installation and conflicting power-manager removal when APT's read-only simulation confirms no changes, including multiarch packages and absent packages with virtual providers.
 
 - Use the provisional net amount as the sole FinTS balance target in both enabled import modes; display the active balance policy, transaction mode and selected Firefly account ID to identify deployed behavior.
