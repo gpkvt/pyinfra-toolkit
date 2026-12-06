@@ -8,8 +8,8 @@ import pytest
 from conftest import load_module
 
 
-@pytest.fixture
-def runner(monkeypatch, tmp_path):
+@pytest.fixture(name="runner")
+def sync_runner(monkeypatch, tmp_path):
     module = load_module("scripts/sync-all.py", "tested_sync_all")
     group = tmp_path / "group_data"
     group.mkdir()
