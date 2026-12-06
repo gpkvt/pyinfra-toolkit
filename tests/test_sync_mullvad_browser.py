@@ -121,7 +121,7 @@ def test_synchronize_preserves_known_urls_and_reports_unknown(tmp_path):
     distro = fixture_browser(tmp_path)
     inventory = tmp_path / "workstation.py"
     original = (
-        'workstation = {"desktop": {"enabled": False}}\n'
+        'desktop = {"enabled": False}\n'
         'mullvad_extensions = {"Known": {"id": "known@example.invalid", '
         '"url": "https://addons.example/known.xpi"}}\n'
     )
@@ -136,7 +136,7 @@ def test_synchronize_preserves_known_urls_and_reports_unknown(tmp_path):
         "https://addons.example/known.xpi"
     )
     assert parsed["mullvad_browser_prefs"]["privacy.resistFingerprinting"] is True
-    assert "workstation = " in after
+    assert 'desktop = {"enabled": False}' in after
     inventory.write_text(after, encoding="utf-8")
     assert sync.synchronize(distro, None, distro / "user.js", inventory)[1] == after
 

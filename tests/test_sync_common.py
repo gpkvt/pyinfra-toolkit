@@ -176,7 +176,7 @@ def test_sync_reporting_modes(tmp_path, capsys, flags, diff, summary, detail):
     ("udev", {"90-custom.rules": 'SUBSYSTEM=="usb", MODE="0660"'}, "0660"),
     ("mullvad_browser_prefs", {"browser.startup.homepage": "https://example.invalid"}, "https://example.invalid"),
     ("vscodium", {"settings": {"editor.fontFamily": "Example Mono"}}, "Example Mono"),
-    ("workstation", {"cosmic": {"panel": {"size": "large"}}}, "large"),
+    ("cosmic", {"panel": {"size": "large"}}, "large"),
     ("mullvad_extensions", {"example": {"url": "https://example.invalid/addon.xpi"}}, "addon.xpi"),
 ])
 def test_reviewable_configuration_diff(name, value, expected, capsys):

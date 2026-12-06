@@ -2,13 +2,14 @@
 """Export supported live COSMIC settings into the cosmic block."""
 
 import argparse
+import ast
 import json
 import re
 import sys
 from pathlib import Path
+from pprint import pformat
 
 from sync_common import add_sync_arguments, destination, finish, repository_root
-from sync_inventory import assignment, replace_value
 
 
 COMPONENTS = {
@@ -164,21 +165,44 @@ def export_supported(config_root):
     return result
 
 
+def find_cosmic_expression(source):
+    """Locate a unique literal COSMIC assignment without evaluating inventory."""
+    tree = ast.parse(source)
+    if any(isinstance(node, ast.Name) and node.id == "workstation" for node in ast.walk(tree)):
+        raise ValueError("Migrate the workstation dictionary before synchronizing COSMIC")
+    candidates = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+        elif isinstance(node, ast.AnnAssign):
+            target = node.target
+        else:
+            continue
+        if isinstance(target, ast.Name) and target.id == "cosmic":
+            candidates.append(node.value)
+    references = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "cosmic"]
+    if len(candidates) != 1 or len(references) != 1 or not isinstance(candidates[0], ast.Dict):
+        raise ValueError("cosmic must be a unique, existing literal dictionary")
+    return candidates[0], ast.literal_eval(candidates[0])
+
+
 def update_local_config(source, exported):
     """Merge exported settings into the literal top-level cosmic dictionary."""
-    legacy, _ = assignment(source, "workstation")
-    if legacy is not None:
-        raise ValueError("Migrate the workstation dictionary before synchronizing COSMIC")
-    existing, node = assignment(source, "cosmic")
-    if node is None or not isinstance(existing, dict):
-        raise ValueError("cosmic must be an existing literal dictionary")
+    node, existing = find_cosmic_expression(source)
     merged = dict(existing)
     for component, values in exported.items():
         current = merged.get(component, {})
         if not isinstance(current, dict):
             raise ValueError(f"cosmic.{component} must be a dictionary")
         merged[component] = {**current, **values}
-    return replace_value(source, "cosmic", merged)
+    if merged == existing:
+        return source
+    replacement = pformat(merged, sort_dicts=False, width=88)
+    raw = source.encode("utf-8")
+    lines = raw.splitlines(keepends=True)
+    start = sum(map(len, lines[:node.lineno - 1])) + node.col_offset
+    end = sum(map(len, lines[:node.end_lineno - 1])) + node.end_col_offset
+    return (raw[:start] + replacement.encode("utf-8") + raw[end:]).decode("utf-8")
 
 
 def main(argv=None):

@@ -34,7 +34,8 @@ def test_preview_runs_all_inventory_collectors(runner, monkeypatch, tmp_path):
     for command, kwargs in calls:
         assert "--dry-run" in command and "--write" not in command
         assert "--diff" in command and "--verbose" in command
-        assert command[command.index("--inventory") + 1] == str(inventory)
+        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem == "sync-cosmic" else inventory
+        assert command[command.index("--inventory") + 1] == str(expected_inventory)
         assert kwargs == {"check": False}
     assert (inventory.read_bytes(), inventory.stat().st_mtime_ns) == before
 
@@ -106,4 +107,21 @@ def test_root_is_refused(runner, monkeypatch):
     monkeypatch.setattr(runner.os, "getuid", lambda: 0)
     with pytest.raises(SystemExit) as exc:
         runner.main([])
+    assert exc.value.code == 1
+
+
+def test_explicit_local_target_overrides_cosmic_default(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "cosmic", "--target", "local"]) == 0
+    assert calls[0][calls[0].index("--inventory") + 1] == str(tmp_path / "group_data/@local.py")
+
+
+def test_missing_default_destination_prevents_all_writes(runner, monkeypatch, tmp_path):
+    (tmp_path / "group_data/workstation.py").unlink()
+    monkeypatch.setattr(runner.subprocess, "run", lambda *_args, **_kwargs: pytest.fail("Unexpected collector"))
+    with pytest.raises(SystemExit) as exc:
+        runner.main(["--only", "apt", "--only", "cosmic", "--write"])
     assert exc.value.code == 1
