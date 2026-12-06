@@ -244,7 +244,7 @@ function PyinfraSyncPending(callable $api, string $id, string $clearing, string 
 function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pending, string $mode, bool $importOk): array
 {
     $result = ['status' => 'not synchronized', 'target' => null, 'before' => null, 'after' => null, 'transfer_id' => null, 'provisional' => null,
-        'target_source' => null, 'warnings' => []];
+        'target_source' => null, 'adjustment' => null, 'balance_date' => null, 'warnings' => []];
     $stage = 'validate snapshot';
     try {
         // Transaction outcomes are independent of the authoritative bank balance.
@@ -268,12 +268,6 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
         $wantedPending = $mode === 'effective' ? $pending : [];
         $removeObsolete = $mode === 'booked';
         if ($mode === 'effective') {
-            if (is_int($bank['pending'] ?? null)) {
-                $target += $bank['pending'];
-                $result['target_source'] = 'bank booked balance plus bank-reported signed provisional balance';
-            } else {
-                $result['warnings'][] = 'Bank provisional balance unavailable; using the reported booked balance, not a transaction-derived estimate.';
-            }
             if ($pending === null) {
                 $result['warnings'][] = 'Provisional data unavailable; existing provisional transfers retained.';
             } elseif (!is_int($bank['pending'] ?? null)) {
@@ -312,6 +306,8 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
             throw new PyinfraBankException('Firefly balance date changed during import');
         }
         $delta = $target - $current['amount'];
+        $result['adjustment'] = PyinfraMoney($delta);
+        $result['balance_date'] = $current['date'];
         if ($delta !== 0) {
             $stage = 'prepare balance transfer';
             $clearing = $clearing ?? PyinfraClearing($api, $id, $bank['currency'], true);
