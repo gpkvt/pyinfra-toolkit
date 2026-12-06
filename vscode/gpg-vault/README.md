@@ -60,7 +60,7 @@ To install the extension locally, package it with the VS Code Extension Manager:
 
 ```bash
 npx @vscode/vsce package
-code --install-extension pyinfra-gpg-vault-0.2.0.vsix
+code --install-extension pyinfra-gpg-vault-0.2.1.vsix
 ```
 
 For development, open this directory as a VS Code workspace and press F5 to launch an Extension Development Host (after installing dependencies).

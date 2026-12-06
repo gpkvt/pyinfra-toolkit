@@ -58,17 +58,17 @@
         {
           "command": "gpg-vault.encryptFile",
           "group": "1_modification",
-          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^(?!\\\\.gpg$).*$/i"
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^(?![.]gpg$).*$/i"
         },
         {
           "command": "gpg-vault.decryptFile",
           "group": "1_modification",
-          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /\\\\.gpg$/i"
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^[.]gpg$/i"
         },
         {
           "command": "gpg-vault.viewFile",
           "group": "1_modification",
-          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /\\\\.gpg$/i"
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^[.]gpg$/i"
         }
       ]
     }
@@ -104,5 +104,5 @@
     "vscode:prepublish": "npm run compile",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.2.0"
+  "version": "0.2.1"
 }
