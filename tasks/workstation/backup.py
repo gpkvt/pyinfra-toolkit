@@ -150,11 +150,11 @@ def deploy_restic(config):
               create_remote_dir=False)
 
 
-config = host.data.get("workstation", {}).get("backup", {})
-if config.get("enabled", False):
-    backend = config.get("backend", "borgmatic")
+backup_config = host.data.get("workstation", {}).get("backup", {})
+if backup_config.get("enabled", False):
+    backend = backup_config.get("backend", "borgmatic")
     if backend == "restic":
-        deploy_restic(config)
+        deploy_restic(backup_config)
     elif backend == "borgmatic":
         apt.packages(
             name="Install workstation backup tools",
