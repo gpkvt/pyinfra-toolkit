@@ -446,7 +446,7 @@ def test_udev_reload_uses_runtime_change_detection(pyinfra_task_harness, monkeyp
 
 
 def test_usbguard_service_restart_is_conditional_on_configuration_changes(
-    pyinfra_task_harness, monkeypatch,
+    pyinfra_task_harness, monkeypatch, capsys,
 ):
     changed = {"value": False}
     monkeypatch.setattr(
@@ -457,6 +457,7 @@ def test_usbguard_service_restart_is_conditional_on_configuration_changes(
     pyinfra_task_harness.load("system.py", {
         "usbguard": {"enabled": True, "rules": ["allow id 1234:5678", "reject"]},
     })
+    assert not capsys.readouterr().out
     restart = next(
         kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
         if namespace == "server" and name == "service"
