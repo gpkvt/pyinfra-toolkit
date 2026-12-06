@@ -53,9 +53,10 @@ services:
 
   fints:
     image: {{ fints_image }}
+{% if fints_bank_sync | default('off') != 'off' %}
     environment:
-      PYINFRA_FINTS_RECONCILE_BALANCE: "{{ '1' if fints_reconcile_balance | default(false) else '0' }}"
-      PYINFRA_FINTS_IMPORT_PENDING: "{{ '1' if import_pending_transactions | default(false) else '0' }}"
+      PYINFRA_FINTS_BANK_SYNC: "{{ fints_bank_sync }}"
+{% endif %}
     restart: unless-stopped
     depends_on:
       - app

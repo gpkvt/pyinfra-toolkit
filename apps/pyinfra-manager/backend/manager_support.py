@@ -11,15 +11,7 @@ import tempfile
 import urllib.request
 
 from manager_literals import (
-    sensitive_setting as sensitive_setting,
-    literal_kind as literal_kind,
-    DYNAMIC_MAPPINGS as DYNAMIC_MAPPINGS,
-    safe_json_literal as safe_json_literal,
-    simple_mapping as simple_mapping,
-    valid_dynamic_mapping as valid_dynamic_mapping,
-    unique_literal_keys as unique_literal_keys,
-    has_source_comments as has_source_comments,
-    structured_kind as structured_kind,
+    sensitive_setting, literal_kind, DYNAMIC_MAPPINGS, has_source_comments, structured_kind,
 )
 
 from manager_ai import (

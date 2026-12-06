@@ -29,7 +29,7 @@ from manager_description import populate_descriptions, quality_report
 from manager_grounding import optional_example_comments, setting_context, setting_evidence
 from manager_knowledge import DocumentationIndex
 from manager_support import (
-    assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, literal_kind, local_description,
+    assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, local_description,
     ai_setup_status, ai_setup_test, download_model, save_ai_preferences,
     model_status, project_advice, project_dependencies, readonly_settings, safe_data_directory,
     secret_references, single_assignment_value, settings_source, setting_warning,

@@ -4,9 +4,34 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [06.12.2026]
+
+- Add an opt-in FinTS bank snapshot extension for separate MT940/CAMT provisional data, TAN-aware HKSAL balance retrieval, and verified EUR balance synchronization using explicit transfers against a dedicated excluded-net-worth clearing account. Effective mode maintains only verified importer-owned provisional transfers; booked mode previews them without posting provisional entries.
+
+- Revert the experimental FinTS changes from PR #553 onward, including pending imports, custom duplicate handling, balance reconciliation and Firefly core patches. Retain only the original upstream TAN polling fix and image configuration. Existing financial data is not changed; recreate the two application containers and redeploy to remove previously installed source patches.
+
+- Fix Firefly III 6.7.15 native reconciliation API crashes on an unresolved source account and prevent cash-account substitution on the opposite side. Apply only for enabled automatic reconciliation, using the official image and exact-match source guards.
+
+- Verify removal of the legacy FinTS adjustment directly, then reconcile using the actual stable Firefly balance, even if its change differs from the deleted transaction's amount. Preserve the previous native patch for installed-container upgrades.
+
 ## [05.12.2026]
 
 - Edit dynamic configuration mappings as key/value tags, use multiline JSON for safe structured collections, and let text inputs fill the settings width.
+
+- Match Firefly directly to the FinTS booked balance using native reconciliation journals, without separately adding or subtracting pending amounts. Migrate only unmodified importer-owned legacy adjustments, preserve reconciliation history, and verify the resulting balance.
+
+- Synchronize the authoritative account balance independently of rejected imports, preserve import warnings and report the correction transaction ID and verified remaining difference.
+
+- Check both booked and pending Firefly entries before importing, retain booked matches on stale pending responses, and report ambiguous cross-state matches without duplicating entries.
+
+- Reconcile FinTS ledger balances directly from booked and signed pending amounts, independently of available funds and credit limits.
+
+- Allow a bank-reported booked-plus-pending balance target when credit information is unavailable; report specific adjustment validation failures.
+
+- Verify Firefly duplicate responses before treating them as unchanged, distinguish pending reconciliation conflicts, and log skipped balance adjustments.
+
+- Add opt-in account-scoped FinTS available-balance adjustment with ownership validation and post-write verification.
+
 - Add an optional read-only FinTS balance inquiry and compare bank-reported balances with the Firefly account after import.
 
 - Report FinTS per-transaction import failures and confirmed creates, narrow unreferenced pending conflict checks, and clarify completion counts.

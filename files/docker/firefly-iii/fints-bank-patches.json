@@ -1,0 +1,154 @@
+{
+  "/app/GetImportData.php": {
+    "replacements": [
+      [
+        "    $current_step = new Step($request->request->get(\"step\", Step::STEP0_SETUP));",
+        "    $current_step = new Step($request->request->get(\"step\", Step::STEP0_SETUP));\n    if (PyinfraBankSyncMode() !== 'off' && $session->get('pyinfra_statement_prepared', false)) {\n        return PyinfraFinishStatement($current_step);\n    }"
+      ],
+      [
+        "                $session->set('firefly_account', $request->request->get('firefly_account'));",
+        "                $session->set('firefly_account', $request->request->get('firefly_account'));\n                if (PyinfraBankSyncMode() !== 'off') {\n                    $session->set('pyinfra_bank_account_index', intval($request->request->get('bank_account')));\n                    $session->remove('pyinfra_bank_snapshot');\n                    $session->remove('pyinfra_bank_balance_error');\n                }"
+      ],
+      [
+        "                Logger::trace(\"CAMT XML raw data received from bank:\" . print_r($camt_xml_array, true));",
+        "                // Do not log raw bank statements."
+      ],
+      [
+        "            // Clear fallback flag on success",
+        "            if (PyinfraBankSyncMode() !== 'off') {\n                $session->set('pyinfra_provisional_snapshot', PyinfraPendingSnapshot($finished_action, $statement_format));\n            }\n\n            // Clear fallback flag on success"
+      ],
+      [
+        "            $session->set('import_messages', serialize(array()));\n\n            $fin_ts->close();",
+        "            $session->set('import_messages', serialize(array()));\n            if (PyinfraBankSyncMode() !== 'off') {\n                $session->set('pyinfra_statement_prepared', true);\n                return PyinfraFinishStatement($current_step);\n            }\n\n            $fin_ts->close();"
+      ],
+      [
+        "                    $camt_transactions = \\App\\StatementOfAccountHelper::parse_camt_xml($camt_xml);",
+        "                    $camt_transactions = \\App\\StatementOfAccountHelper::parse_camt_xml($camt_xml, PyinfraBankSyncMode() !== 'off');"
+      ]
+    ],
+    "sha": "11c33b171cadf09c9e366fd7e8aec3f8136918da"
+  },
+  "/app/RunImportBatched.php": {
+    "replacements": [
+      [
+        "function RunImport($transactions)",
+        "__PYINFRA_BANK_HELPER__\n\nfunction RunImport($transactions)"
+      ],
+      [
+        "                'fints_persistence' => base64_encode($session->get('persistedFints'))",
+        "                'fints_persistence' => base64_encode($session->get('persistedFints')),\n                'bank_snapshot' => PyinfraFinishImport($import_messages)"
+      ],
+      [
+        "            'total_num_transactions' => count($transactions)\n        )",
+        "            'total_num_transactions' => count($transactions),\n            'bank_snapshot' => PyinfraFinishImport($import_messages)\n        )"
+      ]
+    ],
+    "sha": "04252e9e5189ff44583a241d4717ef6b412cdabb"
+  },
+  "/app/StatementOfAccountHelper.php": {
+    "replacements": [
+      [
+        "public static function parse_camt_xml(string $xml): array",
+        "public static function parse_camt_xml(string $xml, bool $pyinfraStrict = false): array"
+      ],
+      [
+        "                    $transaction = new Transaction();",
+        "                    $transaction = new Transaction();\n                    $transaction->setBooked(true);\n                    $transaction->setIsStorno(false);\n                    $transaction->setStructuredDescription([]);\n                    $transaction->setName('');\n                    $transaction->setAccountNumber('');\n                    $transaction->setBookingText('');\n                    $transaction->setDescription1('');"
+      ],
+      [
+        "        } catch (\\Exception | \\Error $e) {\n            // Log the error",
+        "        } catch (\\Exception | \\Error $e) {\n            if ($pyinfraStrict) {\n                throw $e;\n            }\n            // Log the error"
+      ]
+    ],
+    "sha": "ccf0c621209ea81b834997d10eaf28d38d6a3a6e"
+  },
+  "/app/TransactionsToFireflySender.php": {
+    "replacements": [
+      [
+        "            $response = $request->post();",
+        "            try {\n                $response = $request->post();\n            } catch (\\GrumpyDictator\\FFIIIApiSupport\\Exceptions\\ApiHttpException $error) {\n                if (\\App\\StepFunction\\PyinfraBankSyncMode() === 'off') {\n                    throw $error;\n                }\n                // A duplicate HTTP 500 is accepted only if its exact referenced live entry matches.\n                $errors = [];\n                if (preg_match('/^Status code is (?:422|500): (.*)$/sD', $error->getMessage(), $match)) {\n                    $data = json_decode($match[1], true);\n                    if (is_string($data['message'] ?? null)) {\n                        $errors[] = $data['message'];\n                    }\n                }\n                if (\\App\\StepFunction\\PyinfraVerifiedDuplicate(\n                    \\App\\StepFunction\\PyinfraApi($this->firefly_url, $this->firefly_access_token),\n                    $errors, $request->getBody()['transactions'][0])) {\n                    continue;\n                }\n                $result[] = ['transaction' => $transaction,\n                    'messages' => ['Firefly request failed; verify whether the transaction was stored before retrying.']];\n                continue;\n            }"
+      ],
+      [
+        "                $errors   = $response->errors->all();",
+        "                $errors   = $response->errors->all();\n                if (\\App\\StepFunction\\PyinfraBankSyncMode() !== 'off') {\n                    if (\\App\\StepFunction\\PyinfraVerifiedDuplicate(\n                        \\App\\StepFunction\\PyinfraApi($this->firefly_url, $this->firefly_access_token),\n                        $errors, $request->getBody()['transactions'][0])) {\n                        continue;\n                    }\n                    $result[] = ['transaction' => $transaction,\n                        'messages' => ['Firefly rejected the transaction or the duplicate could not be verified.']];\n                    continue;\n                }"
+      ],
+      [
+        "                //everything went fine :)",
+        "                if (\\App\\StepFunction\\PyinfraBankSyncMode() !== 'off' && empty($response->getRawData()['id'])) {\n                    $result[] = ['transaction' => $transaction, 'messages' => ['Firefly did not confirm the stored transaction.']];\n                }"
+      ]
+    ],
+    "sha": "5d4cf86b166982945f01ce829ae5b63e499cd766"
+  },
+  "/app/public/html/done.twig": {
+    "replacements": [
+      [
+        "    <p>{{ total_num_transactions }} transactions have been sent to Firefly III.</p>",
+        "    <p>{{ total_num_transactions }} booked transactions processed (including verified duplicates).</p>\n    {% if bank_snapshot is defined and bank_snapshot is not null %}\n        <h2>Bank snapshot</h2>\n        {% if bank_snapshot.bank is not null %}\n            <p>Booked balance: {{ bank_snapshot.bank.booked }} {{ bank_snapshot.bank.currency }}\n                (bank timestamp: {{ bank_snapshot.bank.timestamp }})</p>\n            <p>Provisional net amount: {{ bank_snapshot.bank.pending ?? 'not supplied' }};\n                available funds: {{ bank_snapshot.bank.available ?? 'not supplied' }}\n                (may include overdraft credit).</p>\n        {% else %}\n            <p class=\"alert alert-warning\">Bank balance unavailable: {{ bank_snapshot.balance_error }}</p>\n        {% endif %}\n        <h3>Provisional transactions</h3>\n        {% if bank_snapshot.pending is null %}\n            <p>Provisional data unavailable or could not be parsed.</p>\n        {% elseif bank_snapshot.pending is empty %}\n            <p>No provisional transactions returned.</p>\n        {% else %}\n            <ul>\n            {% for item in bank_snapshot.pending %}\n                <li>{{ item.date }}: {{ item.amount }} \u2014 {{ item.name }} {{ item.description }}</li>\n            {% endfor %}\n            </ul>\n        {% endif %}\n        {% if bank_snapshot.mode == 'effective' %}\n            <p>Provisional transfers will be synchronized separately; the balance target is booked plus signed provisional amount.</p>\n        {% else %}\n            <p>Provisional transactions are shown for review; the balance target is the bank's booked balance.</p>\n        {% endif %}\n    {% endif %}\n    {% if bank_snapshot is defined and bank_snapshot is not null %}\n        <h3>Balance synchronization</h3>\n        <p>{{ bank_snapshot.sync.status }}</p>\n        {% if bank_snapshot.sync.target is defined and bank_snapshot.sync.target is not null %}\n            <p>Bank target: {{ bank_snapshot.sync.target }}; Firefly before: {{ bank_snapshot.sync.before ?? 'unavailable' }};\n                Firefly after: {{ bank_snapshot.sync.after ?? 'unavailable' }} {{ bank_snapshot.bank.currency }}.</p>\n            {% if bank_snapshot.sync.transfer_id is not null %}<p>Correction transaction: #{{ bank_snapshot.sync.transfer_id }}</p>{% endif %}\n            {% if bank_snapshot.sync.provisional is not null %}\n                <p>Provisional transfers created: {{ bank_snapshot.sync.provisional.created }};\n                    removed: {{ bank_snapshot.sync.provisional.removed }}.</p>\n            {% endif %}\n        {% endif %}\n    {% endif %}"
+      ]
+    ],
+    "sha": "729d3ca536c9147a0e1b4c7ba4d9d2a2d5b3c8ab"
+  },
+  "/app/public/html/show-transactions.twig": {
+    "replacements": [
+      [
+        "    <p>The following transactions will be imported to Firefly III.</p>",
+        "    {% if bank_snapshot is defined and bank_snapshot is not null %}\n        <h2>Bank snapshot</h2>\n        {% if bank_snapshot.bank is not null %}\n            <p>Booked balance: {{ bank_snapshot.bank.booked }} {{ bank_snapshot.bank.currency }}\n                (bank timestamp: {{ bank_snapshot.bank.timestamp }})</p>\n            <p>Provisional net amount: {{ bank_snapshot.bank.pending ?? 'not supplied' }};\n                available funds: {{ bank_snapshot.bank.available ?? 'not supplied' }}\n                (may include overdraft credit).</p>\n        {% else %}\n            <p class=\"alert alert-warning\">Bank balance unavailable: {{ bank_snapshot.balance_error }}</p>\n        {% endif %}\n        <h3>Provisional transactions</h3>\n        {% if bank_snapshot.pending is null %}\n            <p>Provisional data unavailable or could not be parsed.</p>\n        {% elseif bank_snapshot.pending is empty %}\n            <p>No provisional transactions returned.</p>\n        {% else %}\n            <ul>\n            {% for item in bank_snapshot.pending %}\n                <li>{{ item.date }}: {{ item.amount }} \u2014 {{ item.name }} {{ item.description }}</li>\n            {% endfor %}\n            </ul>\n        {% endif %}\n        {% if bank_snapshot.mode == 'effective' %}\n            <p>Provisional transfers will be synchronized separately; the balance target is booked plus signed provisional amount.</p>\n        {% else %}\n            <p>Provisional transactions are shown for review; the balance target is the bank's booked balance.</p>\n        {% endif %}\n    {% endif %}\n\n    <p>The following booked transactions will be imported to Firefly III.</p>"
+      ]
+    ],
+    "sha": "18215c06008207ef2b2954abb2af333196fd8872"
+  },
+  "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccount.php": {
+    "replacements": [
+      [
+        "    private $rawMT940 = '';",
+        "    private $rawMT940 = '';\n    private $pyinfraPendingMT940 = '';\n    private $pyinfraPendingSeen = false;\n    private $pyinfraPendingStatement = null;"
+      ],
+      [
+        "            $this->bankName,\n        ];",
+        "            $this->bankName,\n            $this->pyinfraPendingMT940, $this->pyinfraPendingSeen,\n        ];"
+      ],
+      [
+        "        ) = $serialized;\n\n        is_array($parentSerialized) ?",
+        "        ) = $serialized;\n        $this->pyinfraPendingMT940 = $serialized[7] ?? '';\n        $this->pyinfraPendingSeen = $serialized[8] ?? false;\n\n        is_array($parentSerialized) ?"
+      ],
+      [
+        "            $this->rawMT940 .= $hikaz->getGebuchteUmsaetze()->getData();",
+        "            $this->rawMT940 .= $hikaz->getGebuchteUmsaetze()->getData();\n            $pending = $hikaz->getNichtGebuchteUmsaetze();\n            if ($pending !== null) {\n                $this->pyinfraPendingSeen = true;\n                $this->pyinfraPendingMT940 .= $pending->getData();\n            }"
+      ],
+      [
+        "            $this->parseMt940();",
+        "            $this->parseMt940();\n            $this->pyinfraParsePending();"
+      ],
+      [
+        "    private function parseMt940()\n    {",
+        "    public function getPyinfraPendingStatement(): ?StatementOfAccount\n    {\n        $this->ensureDone();\n        return $this->pyinfraPendingStatement;\n    }\n\n    private function pyinfraParsePending(): void\n    {\n        if (!$this->pyinfraPendingSeen) {\n            return;\n        }\n        try {\n            $raw = $this->pyinfraPendingMT940;\n            if (trim($raw) === '') {\n                $this->pyinfraPendingStatement = new StatementOfAccount();\n                return;\n            }\n            if (str_contains(strtolower($this->bankName), 'sparda')) {\n                $parser = new SpardaMT940();\n            } elseif (str_contains(strtolower($this->bankName), 'postbank')) {\n                $parser = new PostbankMT940();\n            } else {\n                $parser = new MT940();\n            }\n            if (!mb_detect_encoding($raw, 'UTF-8', true)) {\n                $raw = mb_convert_encoding($raw, 'UTF-8', 'ISO-8859-1');\n            }\n            $parsed = $parser->parse($raw);\n            $count = 0;\n            foreach ($parsed as &$statement) {\n                foreach ($statement['transactions'] ?? [] as $index => $transaction) {\n                    $statement['transactions'][$index]['booked'] = false;\n                    ++$count;\n                }\n            }\n            unset($statement);\n            if ($count !== preg_match_all('/(?:^|\\r\\n|@@):61:/', $raw)) {\n                return; // A partially parsed stream is not an authoritative snapshot.\n            }\n            $this->pyinfraPendingStatement = StatementOfAccount::fromMT940Array($parsed);\n        } catch (\\Throwable $error) {\n            // Do not leak bank data or confuse parse failure with an empty snapshot.\n            $this->pyinfraPendingStatement = null;\n        }\n    }\n\n    private function parseMt940()\n    {"
+      ]
+    ],
+    "sha": "8f623ec1459d2d84798ccb1856bfc3877b896e0f"
+  },
+  "/vendor/nemiah/php-fints/lib/Fhp/Action/GetStatementOfAccountXML.php": {
+    "replacements": [
+      [
+        "    protected $xml = [];",
+        "    protected $xml = [];\n    private $pyinfraPendingXML = null;"
+      ],
+      [
+        "            $this->account, $this->camtURN, $this->from, $this->to, $this->allAccounts,\n        ];",
+        "            $this->account, $this->camtURN, $this->from, $this->to, $this->allAccounts,\n            $this->pyinfraPendingXML,\n        ];"
+      ],
+      [
+        "        ) = $serialized;\n\n        is_array($parentSerialized) ?",
+        "        ) = $serialized;\n        $this->pyinfraPendingXML = $serialized[6] ?? null;\n\n        is_array($parentSerialized) ?"
+      ],
+      [
+        "    public function getBookedXML(): array",
+        "    public function getPyinfraPendingXML(): ?array\n    {\n        $this->ensureDone();\n        return $this->pyinfraPendingXML;\n    }\n\n    public function getBookedXML(): array"
+      ],
+      [
+        "        // It seems that paginated responses, always contain a whole XML Document",
+        "        if ($responseHicaz[0]->nichtGebuchteUmsaetze !== null) {\n            $this->pyinfraPendingXML ??= [];\n            $document = $responseHicaz[0]->getNichtGebuchteUmsaetze();\n            if (trim($document) !== '') {\n                $this->pyinfraPendingXML[] = $document;\n            }\n        }\n        // It seems that paginated responses, always contain a whole XML Document"
+      ]
+    ],
+    "sha": "f4ee1a5527fc233a0aeeb9c4ba3ab702e8f7dce9"
+  }
+}
