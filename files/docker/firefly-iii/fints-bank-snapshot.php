@@ -89,7 +89,8 @@ function PyinfraAccount(callable $api, string $id, array $bank): array
         throw new PyinfraBankException('Missing or invalid Firefly balance timestamp');
     }
     return ['amount' => PyinfraCents($a['current_balance']), 'date' => substr($timestamp, 0, 10),
-        'timestamp' => $timestamp];
+        'timestamp' => $timestamp, 'opening_balance' => $a['opening_balance'] ?? null,
+        'opening_date' => $a['opening_balance_date'] ?? null, 'created_at' => $a['created_at'] ?? null];
 }
 
 function PyinfraClearing(callable $api, string $id, string $currency, bool $create): ?string
@@ -378,9 +379,35 @@ function PyinfraSyncPending(callable $api, string $id, ?string $clearing, string
     }
 }
 
+// Firefly updates the existing opening-balance journal through the account API.
+// A zero opening balance is represented by no opening-balance journal.
+function PyinfraOpeningBalanceUpdate(array $current, int $delta): array
+{
+    $old = PyinfraCents($current['opening_balance'] ?? '0');
+    $date = $current['opening_date'];
+    if ($date === null && $old !== 0) {
+        throw new PyinfraBankException('Existing opening balance date is missing');
+    }
+    if ($date === null) {
+        // For an account without an opening entry use its creation date, not
+        // a future bank value date. If unavailable, use Firefly's current date.
+        $created = $current['created_at'];
+        $date = is_string($created) && strtotime($created) !== false &&
+            strtotime($created) <= strtotime($current['timestamp']) ? $created : $current['timestamp'];
+    }
+    if (!is_string($date) || strtotime($date) === false || strtotime($date) > strtotime($current['timestamp'])) {
+        throw new PyinfraBankException('Opening balance date is invalid or in the future');
+    }
+    $new = $old + $delta;
+    $payload = $new === 0 ? ['opening_balance' => null, 'opening_balance_date' => null] :
+        ['opening_balance' => PyinfraMoney($new), 'opening_balance_date' => $date];
+    return ['before' => $old, 'after' => $new, 'date' => $new === 0 ? null : $date, 'payload' => $payload];
+}
+
 function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pending, string $mode, bool $importOk, array $booked = []): array
 {
-    $result = ['status' => 'not synchronized', 'target' => null, 'before' => null, 'after' => null, 'transfer_id' => null, 'provisional' => null,
+    $result = ['status' => 'not synchronized', 'target' => null, 'before' => null, 'after' => null, 'opening_balance_before' => null, 'opening_balance_after' => null, 'opening_balance_date' => null,
+        'opening_balance_changed' => false, 'provisional' => null,
         'target_source' => null, 'adjustment' => null, 'balance_date' => null, 'warnings' => []];
     $stage = 'validate snapshot';
     try {
@@ -435,41 +462,38 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
                     '; review provisional results separately.';
             }
         }
-        // This is the first balance used in the correction calculation. All booked
-        // and provisional writes (including date migrations) have already finished.
+        // All booked and provisional submissions are finished. Read the actual
+        // account balance and opening balance together, and update only the latter.
         $stage = 'read balance after all transaction imports';
         $current = PyinfraAccount($api, $id, $bank);
-        $result['before'] = PyinfraMoney($current['amount']);
-        $result['adjustment'] = PyinfraMoney($target - $current['amount']);
-        $result['balance_date'] = $current['timestamp'];
-        if ($current['amount'] !== $target) {
-            $stage = 'prepare balance transfer';
-            $clearing = $clearing ?? PyinfraClearing($api, $id, $bank['currency'], true);
-            $fresh = PyinfraAccount($api, $id, $bank);
-            if ($fresh['amount'] !== $current['amount']) {
-                throw new PyinfraBankException('Firefly balance changed before adjustment');
-            }
-            // Use the last current-balance response, including its full time. Do
-            // not backdate the correction to midnight or to a bank value date.
-            $current = $fresh;
-        }
         $delta = $target - $current['amount'];
         $result['before'] = PyinfraMoney($current['amount']);
         $result['adjustment'] = PyinfraMoney($delta);
         $result['balance_date'] = $current['timestamp'];
+        $change = null;
         if ($delta !== 0) {
-            $nonce = bin2hex(random_bytes(12));
-            $stage = 'post balance transfer';
-            $entry = PyinfraTransfer($id, $clearing, $bank['currency'], $current['timestamp'], $delta,
-                'FinTS bank balance adjustment [' . $nonce . ']', 'pyinfra-fints-balance:v1:' . $id . ':' . $nonce,
-                'Synthetic balance correction; not a bank transaction.', 'fints-bank-balance');
-            $result['transfer_id'] = PyinfraPostTransfer($api, $entry);
+            $stage = 'prepare opening balance update';
+            $change = PyinfraOpeningBalanceUpdate($current, $delta);
+            $result['opening_balance_before'] = PyinfraMoney($change['before']);
+            $result['opening_balance_after'] = PyinfraMoney($change['after']);
+            $result['opening_balance_date'] = $change['date'];
+            $stage = 'update opening balance';
+            $api('PUT', 'accounts/' . $id, $change['payload']);
         }
         $stage = 'verify resulting balance';
         $after = PyinfraAccount($api, $id, $bank);
         $result['after'] = PyinfraMoney($after['amount']);
         if ($after['amount'] !== $target) {
             throw new PyinfraBankException('Firefly balance does not equal bank target');
+        }
+        if ($change !== null) {
+            if (PyinfraCents($after['opening_balance'] ?? '0') !== $change['after'] ||
+                ($change['date'] !== null && (!is_string($after['opening_date']) ||
+                    !PyinfraMatchesTransactionDate($after['opening_date'], $change['date']))) ||
+                ($change['date'] === null && $after['opening_date'] !== null)) {
+                throw new PyinfraBankException('Firefly did not confirm the requested opening balance');
+            }
+            $result['opening_balance_changed'] = true;
         }
         $result['status'] = $delta === 0 ? 'verified; no balance correction needed' : 'verified; balance corrected';
     } catch (\Throwable $error) {

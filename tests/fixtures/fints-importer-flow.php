@@ -97,11 +97,11 @@ $provisional = array_values(array_filter($entries, fn($entry) => $entry['tags'] 
 $corrections = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-bank-balance']));
 checkFlow(count($booked) === 1 && PyinfraCents($booked[0]['amount']) === 2000, 'Booked entry was not imported');
 checkFlow(count($provisional) === 1 && $provisional[0]['type'] === 'withdrawal' && PyinfraCents($provisional[0]['amount']) === 1000, 'Provisional entry was not imported');
-checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) === 13000 &&
+checkFlow(count($corrections) === 0 && PyinfraCents(PyinfraAccount($api, $id, $bank)['opening_balance']) === 103000 &&
     substr($provisional[0]['date'], 0, 10) === $day &&
     json_decode($provisional[0]['notes'], true)['item']['date'] === $pending[0]['date'] &&
-    strtotime($corrections[0]['date']) >= strtotime($provisional[0]['date']),
-    'Correction was not computed after booked and future-dated provisional imports');
+    str_contains($html, 'Opening balance: 900.00') && str_contains($html, '1030.00'),
+    'Opening balance was not computed after booked and future-dated provisional imports');
 
 // Repeat through the browser's batched import path. Firefly reports a duplicate for the booked transaction.
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
