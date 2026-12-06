@@ -14,8 +14,9 @@ workstation = {
         # "repository": "rclone:protondrive:Backups/workstation",  # Restic repository, no credentials.
         # "sources": ["/home/YOUR_USERNAME"],  # Absolute source paths; defaults to homedir.
         # "exclude": ["**/.cache", "**/node_modules"],  # Restic exclusion patterns, one per line.
-        # "install_rclone": True,  # Install distro rclone for remote targets; False for external installation.
-        # "rclone_program": "/usr/bin/rclone",  # Absolute path to a compatible rclone binary.
+        # "install_rclone": True,  # Install upstream rclone for remote targets; False for external installation.
+        # "rclone_version": "latest",  # Latest stable upstream release or explicit vX.Y.Z.
+        # "rclone_program": "/usr/local/bin/rclone",  # Absolute path to a compatible rclone binary.
     },
     "power": {  # Select and configure one power-management daemon.
         "enabled": False,  # Installs and configures the selected power-management daemon.

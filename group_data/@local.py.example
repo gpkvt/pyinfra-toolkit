@@ -431,7 +431,7 @@ ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH
 #             "**/node_modules",  # Reproducible JavaScript dependencies.
 #             "**/.local/share/Trash",  # Desktop trash.
 #         ],
-#         "install_rclone": False,  # Use an independently installed compatible rclone.
+#         "install_rclone": True,  # Install current upstream rclone for the remote.
 #         "rclone_program": "/usr/local/bin/rclone",  # Path to that binary.
 #     },
 # }

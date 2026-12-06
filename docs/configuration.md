@@ -126,7 +126,7 @@ workstation = {
         "repository": "rclone:protondrive:Backups/workstation",
         "sources": [homedir],
         "exclude": ["**/.cache", "**/node_modules", "**/.local/share/Trash"],
-        "install_rclone": False,
+        "install_rclone": True,
         "rclone_program": "/usr/local/bin/rclone",
     },
 }
@@ -134,7 +134,7 @@ workstation = {
 
 For a local repository, use `target: "local"` and an absolute repository path outside the sources. For another rclone remote, use `target: "rclone"`. Both remote targets use Restic's native rclone transport; the remote name is configured in rclone, not hardcoded. Sources default to the configured home directory. Exclusions default to an empty list; the generated configuration directory and standard rclone configuration directory are always excluded. Restic patterns are written verbatim, one per line, to `~/.config/pyinfra-restic/exclude.txt` (0600). The generated wrapper is `~/.config/pyinfra-restic/run` (0700). Inventory changes replace the managed exclusion file, not other user files.
 
-By default remote targets install the distribution's rclone package and use `/usr/bin/rclone`. Proton Drive requires rclone 1.64 or newer; use a current compatible release from [rclone](https://rclone.org/downloads/) if the distribution package is too old, as shown above. The [Proton Drive backend](https://rclone.org/protondrive/) is beta and may fail with some accounts. Run the following as the configured backup user after deployment, using the configured rclone binary:
+By default remote targets resolve the latest stable upstream rclone release, verify its published SHA-256 checksum, and install it at `/usr/local/bin/rclone` only when the installed version differs. Set `rclone_version` to a release tag such as `v1.73.0` to pin it, or `install_rclone: False` to manage the binary independently. The upstream release lookup requires network access and curl already available on the target; a failed lookup stops configuration rather than selecting an outdated package. The [Proton Drive backend](https://rclone.org/protondrive/) is beta and may fail with some accounts. Run the following as the configured backup user after deployment, using the configured rclone binary:
 
 ```bash
 /usr/local/bin/rclone config
