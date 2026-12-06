@@ -45,6 +45,8 @@ def task_packages(root):
 def configured_task_packages(root, inventory, source):
     """Collect configurable package lists consumed by other deployment tasks."""
     names = set()
+    if configured(root, inventory, source, "workstation"):
+        raise ValueError("Migrate the workstation dictionary before synchronizing APT packages")
     for desktop in configured(root, inventory, source, "desktop"):
         packages = desktop.get("packages", [])
         if not isinstance(packages, list) or not all(

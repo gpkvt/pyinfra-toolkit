@@ -32,7 +32,7 @@ cp group_data/@local.py.example group_data/@local.py
 cp group_data/workstation.py.example group_data/workstation.py
 ```
 
-Review `inventory.py` and the host/group configuration. Replace placeholders, check enabled targets, connection settings and privileges, and enable only the features you need. Keep private data out of Git and credentials in the encrypted vault.
+Review `inventory.py` and the host/group configuration. Replace placeholders, check enabled targets, connection settings and privileges, and enable only the features you need. Keep private data out of Git and credentials in the encrypted vault. Existing inventories using the former `workstation` dictionary must follow the [configuration migration](docs/configuration.md#migrating-existing-configuration) before deployment.
 
 > [!WARNING]
 > Deployments can change packages, services, authentication, networking, firewall and USB authorization rules. A mistake can interrupt access. Use a disposable or recoverable target, maintain backups and never deploy the example configuration unchanged.
