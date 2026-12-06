@@ -75,7 +75,7 @@ $id = (string)$account['id'];
 $bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000,
     'available' => null, 'captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'];
 $pending = [['date' => $day, 'amount' => -1000, 'name' => 'Synthetic provisional merchant',
-    'description' => 'Pending purchase', 'reference' => '', 'counterparty' => '']];
+    'description' => 'Pending purchase', 'reference' => 'SYNTHETIC-E2E-1', 'counterparty' => '']];
 $transaction = (new \Fhp\Model\StatementOfAccount\Transaction())
     ->setBooked(true)->setCreditDebit('debit')->setAmount(20.0)
     ->setValutaDate(new \DateTime($day))->setBookingDate(new \DateTime($day))
@@ -87,15 +87,15 @@ $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], false);
 checkFlow(str_contains($html, 'verified; balance corrected') && str_contains($html, '2 transactions in this import:'),
     'First importer completion did not confirm both transaction types');
 checkFlow(str_contains($html, 'Booked transactions imported: 1;'), 'First booked transaction count');
-checkFlow(str_contains($html, 'Provisional transfers imported: 1;') && str_contains($html, 'already imported (duplicates): 0;'),
+checkFlow(str_contains($html, 'Provisional transactions imported: 1;') && str_contains($html, 'already imported or converted: 0;'),
     'First importer completion misreported provisional counts');
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'First importer flow balance');
 $entries = flowEntries($api, $id);
-$booked = array_values(array_filter($entries, fn($entry) => $entry['type'] === 'withdrawal'));
+$booked = array_values(array_filter($entries, fn($entry) => $entry['type'] === 'withdrawal' && $entry['tags'] !== ['fints-provisional']));
 $provisional = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-provisional']));
 $corrections = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-bank-balance']));
 checkFlow(count($booked) === 1 && PyinfraCents($booked[0]['amount']) === 2000, 'Booked entry was not imported');
-checkFlow(count($provisional) === 1 && PyinfraCents($provisional[0]['amount']) === 1000, 'Provisional entry was not imported');
+checkFlow(count($provisional) === 1 && $provisional[0]['type'] === 'withdrawal' && PyinfraCents($provisional[0]['amount']) === 1000, 'Provisional entry was not imported');
 checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) === 13000,
     'Correction was not computed after booked and provisional imports');
 
@@ -103,7 +103,7 @@ checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) =
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
 checkFlow(str_contains($html, 'verified; no balance correction needed'), 'Repeat importer balance was not verified');
 checkFlow(str_contains($html, 'Booked transactions imported: 0;') && str_contains($html, 'already imported (duplicates): 1;'), 'Booked duplicate count');
-checkFlow(str_contains($html, 'Provisional transfers imported: 0;') && str_contains($html, 'already imported (duplicates): 1;'),
+checkFlow(str_contains($html, 'Provisional transactions imported: 0;') && str_contains($html, 'already imported or converted: 1;'),
     'Repeat importer completion did not report the provisional duplicate');
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'Repeat importer flow changed the balance');
 checkFlow(count(flowEntries($api, $id)) === count($entries), 'Repeat importer created extra entries');
@@ -118,5 +118,25 @@ checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'Actual importe
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
 checkFlow(str_contains($html, 'verified; no balance correction needed') && PyinfraAccount($api, $id, $bank)['amount'] === 100000,
     'Mismatched snapshot repeat must be idempotent');
+
+// The same purchase now appears in the booked statement, while the bank still
+// returns it in the provisional response. It must not be booked twice.
+$posted = (new \Fhp\Model\StatementOfAccount\Transaction())
+    ->setBooked(true)->setCreditDebit('debit')->setAmount(10.0)
+    ->setValutaDate(new \DateTime($day))->setBookingDate(new \DateTime($day))
+    ->setName('Synthetic provisional merchant')->setAccountNumber('')->setBookingText('Booked pending purchase')
+    ->setDescription1('Booked pending purchase')->setStructuredDescription(['SVWZ' => 'Booked pending purchase',
+        'CURR' => 'EUR', 'EREF' => 'SYNTHETIC-E2E-1'])->setIsStorno(false);
+$bank['booked'] = 99000;
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], true);
+checkFlow(str_contains($html, 'already booked') && str_contains($html, 'obsolete provisional transactions removed: 1.'), 'Booked replacement was not reported');
+$entries = flowEntries($api, $id);
+$withdrawals = array_values(array_filter($entries, fn($entry) => $entry['type'] === 'withdrawal'));
+checkFlow(count($withdrawals) === 2 && count(array_filter($withdrawals, fn($entry) =>
+    in_array('fints-provisional', $entry['tags'], true))) === 0, 'Booking left duplicate provisional purchase');
+checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'Direct balance after booking');
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], true);
+checkFlow(str_contains($html, 'verified; no balance correction needed') && count(flowEntries($api, $id)) === count($entries),
+    'Booked repeat with stale provisional response is idempotent');
 
 echo "Actual FinTS importer booked/provisional ordering and duplicate completion verified.\n";

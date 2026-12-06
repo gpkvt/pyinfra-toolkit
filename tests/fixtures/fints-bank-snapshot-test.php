@@ -58,11 +58,16 @@ final class FakeBankLedger
             }
             $entry = $payload['transactions'][0];
             check($payload['apply_rules'] === false && $payload['fire_webhooks'] === false && $payload['error_if_duplicate_hash'] === true &&
-                $entry['type'] === 'transfer' && $entry['date'] === '2026-12-06' && $entry['currency_code'] === 'EUR' &&
-                in_array($entry['source_id'], ['77', '9'], true) && in_array($entry['destination_id'], ['77', '9'], true) &&
-                $entry['source_id'] !== $entry['destination_id'], 'explicit transfer accounts');
+                $entry['date'] === '2026-12-06' && $entry['currency_code'] === 'EUR', 'controlled import');
+            if ($entry['tags'] === ['fints-bank-balance']) {
+                check($entry['type'] === 'transfer' && in_array($entry['source_id'], ['77', '9'], true) &&
+                    in_array($entry['destination_id'], ['77', '9'], true) && $entry['source_id'] !== $entry['destination_id'], 'explicit correction accounts');
+            } elseif ($entry['type'] !== 'transfer') {
+                $entry = $this->normalPending($entry);
+            }
             $entry['has_attachments'] = false;
             $id = (string)$this->next++;
+            $entry['transaction_journal_id'] = $id;
             ++$this->writes;
             if (!$this->ignoreTransfer) {
                 $this->entries[$id] = $entry;
@@ -77,6 +82,17 @@ final class FakeBankLedger
             if ($method === 'GET') {
                 return ['data' => $this->row($id, $this->entries[$id])];
             }
+            if ($method === 'PUT') {
+                check($this->entries[$id]['type'] === 'transfer' &&
+                    $this->entries[$id]['tags'] === ['fints-provisional'] &&
+                    $payload['apply_rules'] === false && $payload['fire_webhooks'] === false &&
+                    $payload['transactions'][0]['transaction_journal_id'] === $id, 'verified legacy conversion');
+                $entry = $this->normalPending($payload['transactions'][0]);
+                $entry['has_attachments'] = false;
+                ++$this->writes;
+                $this->entries[$id] = $entry;
+                return ['data' => $this->row($id, $entry)];
+            }
             if ($method === 'DELETE') {
                 check($this->entries[$id]['tags'] === ['fints-provisional'], 'only provisional entries may be deleted');
                 ++$this->writes;
@@ -87,6 +103,21 @@ final class FakeBankLedger
             }
         }
         throw new \LogicException('Unexpected fixture request: ' . $method . ' ' . $path);
+    }
+
+    private function normalPending(array $entry): array
+    {
+        check($entry['tags'] === ['fints-provisional'], 'only provisional entries use normal posting');
+        if ($entry['type'] === 'withdrawal') {
+            check($entry['source_id'] === '77' && !isset($entry['destination_id']) &&
+                $entry['destination_name'] !== '', 'normal withdrawal counterparty');
+            $entry['destination_id'] = '8';
+        } else {
+            check($entry['type'] === 'deposit' && $entry['destination_id'] === '77' &&
+                !isset($entry['source_id']) && $entry['source_name'] !== '', 'normal deposit counterparty');
+            $entry['source_id'] = '8';
+        }
+        return $entry;
     }
 
     private function row(string $id, array $entry): array
@@ -120,11 +151,12 @@ $ledger = new FakeBankLedger();
 $ledger->base = 100000;
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
 check($ledger->balance() === 100000 && $ledger->writes === 3 && $result['adjustment'] === '10.00' && $result['provisional']['created'] === 1, 'provisional import then direct bank balance correction');
+check($ledger->entries[100]['type'] === 'withdrawal' && $ledger->entries[100]['destination_name'] === 'Example', 'normal provisional withdrawal');
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
 check($ledger->writes === 3 && $result['provisional'] === ['created' => 0, 'unchanged' => 1, 'removed' => 0, 'items' => ['already imported']], 'unchanged provisional snapshot');
 $ledger->base = 99000;
 $result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['booked' => 99000, 'pending' => 0]), [], 'effective', true);
-check($ledger->balance() === 99000 && count($ledger->entries) === 2 && $ledger->writes === 5 && $result['provisional']['removed'] === 1, 'booked transition removes provisional without extra correction');
+check($ledger->balance() === 99000 && count($ledger->entries) === 2 && $ledger->writes === 5 && $result['provisional']['removed'] === 1, 'booked transition removes provisional and corrects direct balance');
 $ledger = new FakeBankLedger();
 $ledger->base = 100000;
 $result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => -2000]), [$item, $item], 'effective', true);
@@ -210,6 +242,55 @@ foreach ([-99999, 0, 55555, null] as $pendingAmount) {
     check($result['target'] === '1000.00' && $result['adjustment'] === '0.00' && $ledger->writes === 0, 'only reported account balance determines target');
 }
 
+
+// A confirmed booked transaction replaces one provisional occurrence even with an
+// inconsistent or unavailable provisional snapshot. A still-reported real reference
+// cannot create a duplicate; separate identical occurrences must remain distinct.
+$ledger = new FakeBankLedger();
+$ledger->base = 100000;
+$referenced = array_replace($item, ['reference' => 'SYNTHETIC-E2E-1']);
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$referenced], 'effective', true);
+check($result['provisional']['created'] === 1, 'referenced provisional posted');
+$ledger->base -= 1000; // The actual booked transaction has now been stored.
+$booked = array_replace($referenced, ['date' => '2026-12-07', 'description' => 'Booked purchase']);
+$mismatchedBank = array_replace($bank, ['booked' => 99000, 'pending' => -2500]);
+$result = PyinfraSyncBalance($ledger, '77', $mismatchedBank, [$referenced], 'effective', true, [$booked]);
+check($result['status'] === 'verified; balance corrected' && $ledger->balance() === 99000 &&
+    $result['provisional']['removed'] === 1 && $result['provisional']['items'] === ['already booked'] &&
+    count(array_filter($ledger->entries, fn($entry) => $entry['tags'] === ['fints-provisional'])) === 0,
+    'confirmed booking removes stale provisional entry despite mismatched pending data');
+$writes = $ledger->writes;
+$result = PyinfraSyncBalance($ledger, '77', $mismatchedBank, [$referenced], 'effective', true, [$booked]);
+check($ledger->writes === $writes && $result['transfer_id'] === null && $result['provisional']['created'] === 0,
+    'stale bank pending repeat does not recreate booked transaction');
+$ledger = new FakeBankLedger();
+$ledger->base = 100000;
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
+$result = PyinfraSyncBalance($ledger, '77', $bank, null, 'effective', true, [$item]);
+check($result['provisional']['removed'] === 1 && $ledger->balance() === 100000,
+    'exact confirmed booked replacement with unavailable pending data');
+check(!PyinfraSameBankTransaction($item, array_replace($item, ['name' => 'Different merchant']), false),
+    'amount and date alone are insufficient');
+check(!PyinfraSameBankTransaction($item, $item, true), 'placeholder or missing reference cannot suppress current pending');
+$ledger = new FakeBankLedger();
+$ledger->base = 100000;
+$income = array_replace($item, ['amount' => 1000, 'name' => 'Refund source', 'description' => 'Refund']);
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => 1000]), [$income], 'effective', true);
+check($ledger->entries[100]['type'] === 'deposit' && $ledger->entries[100]['source_name'] === 'Refund source' &&
+    $ledger->balance() === 100000, 'normal provisional deposit and direct correction');
+
+// The previous extension's unmodified transfer can be converted in place.
+$ledger = new FakeBankLedger();
+$clearing = PyinfraClearing($ledger, '77', 'EUR', true);
+$record = ['item' => $item, 'occurrence' => 1, 'date' => $item['date'], 'nonce' => '0123456789abcdef'];
+$legacyId = PyinfraPostTransfer($ledger, PyinfraLegacyPendingEntry('77', $clearing, 'EUR', $record));
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
+check($ledger->entries[$legacyId]['type'] === 'withdrawal' && $result['provisional']['created'] === 0 &&
+    $result['provisional']['items'] === ['converted to normal transaction'] &&
+    $ledger->balance() === 100000, 'legacy conversion retains original group ID');
+$writes = $ledger->writes;
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
+check($ledger->writes === $writes, 'converted transaction remains idempotent');
 
 // Firefly's duplicate reference identifies the original import hash; names and IBANs
 // in the live API reflect mutable account metadata, not necessarily the original request.

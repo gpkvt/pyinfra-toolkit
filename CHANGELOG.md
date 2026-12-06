@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Import FinTS provisional transactions as ordinary withdrawals and deposits; convert unmodified legacy provisional transfers in place and retire confirmed booked replacements even when the pending response is incomplete or stale.
+
 - Use the bank-reported account balance directly in both FinTS synchronization modes; never add pending amounts. Display the exact required correction and Firefly balance date.
 
 - Synchronize FinTS balances independently of booked/provisional import outcomes and mismatched pending totals; use only bank-reported balances, retain uncertain provisional entries, and report warnings separately from verified balance corrections.

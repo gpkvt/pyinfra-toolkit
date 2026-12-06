@@ -43,7 +43,17 @@ checkLive($result['transfer_id'] !== null && $result['transfer_id'] !== $first, 
 
 $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'effective', true);
 verified($result, '950.00');
-checkLive($result['adjustment'] === '10.00' && $result['provisional']['created'] === 1, 'Live provisional transfer');
+checkLive($result['adjustment'] === '10.00' && $result['provisional']['created'] === 1, 'Live provisional withdrawal');
+$normal = [];
+foreach (PyinfraRows($api, 'accounts/' . $id . '/transactions') as $row) {
+    foreach ($row['attributes']['transactions'] as $entry) {
+        if ($entry['tags'] === ['fints-provisional']) {
+            $normal[] = $entry;
+        }
+    }
+}
+checkLive(count($normal) === 1 && $normal[0]['type'] === 'withdrawal' &&
+    $normal[0]['destination_name'] === 'Synthetic shop', 'Normal withdrawal uses real counterparty');
 $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'effective', true);
 verified($result, '950.00');
 checkLive($result['transfer_id'] === null && $result['provisional'] === ['created' => 0, 'unchanged' => 1, 'removed' => 0, 'items' => ['already imported']], 'Live provisional no-op');
@@ -70,5 +80,25 @@ checkLive($result['transfer_id'] === null && $result['provisional']['unchanged']
 $result = PyinfraSyncBalance($api, $id, $bank, null, 'effective', true);
 verified($result, '940.00');
 checkLive($result['provisional'] === null && $result['transfer_id'] === null, 'Unavailable pending does not block balance');
+
+// Exercise migration of the previously deployed transfer in the actual Firefly API.
+$migrationAccount = $api('POST', 'accounts', ['name' => 'Synthetic migration account', 'type' => 'asset',
+    'account_role' => 'defaultAsset', 'currency_code' => 'EUR', 'active' => true, 'include_net_worth' => true,
+    'opening_balance' => '900.00', 'opening_balance_date' => $day])['data'];
+$migrationId = (string)$migrationAccount['id'];
+$income = ['date' => $day, 'amount' => 1250, 'name' => 'Synthetic refund source',
+    'description' => 'Synthetic refund', 'reference' => 'REFUND-1', 'counterparty' => ''];
+$record = ['item' => $income, 'occurrence' => 1, 'date' => $day, 'nonce' => '0123456789abcdef'];
+$clearing = PyinfraClearing($api, $migrationId, 'EUR', true);
+$legacyId = PyinfraPostTransfer($api, PyinfraLegacyPendingEntry($migrationId, $clearing, 'EUR', $record));
+$migrationBank = array_replace($bank, ['booked' => 90000, 'pending' => 1250]);
+$result = PyinfraSyncBalance($api, $migrationId, $migrationBank, [$income], 'effective', true);
+verified($result, '900.00');
+$entry = $api('GET', 'transactions/' . $legacyId)['data']['attributes']['transactions'][0];
+checkLive($entry['type'] === 'deposit' && $entry['source_name'] === 'Synthetic refund source' &&
+    $result['provisional']['items'] === ['converted to normal transaction'], 'Live legacy transfer converted in place');
+$result = PyinfraSyncBalance($api, $migrationId, $migrationBank, [$income], 'effective', true);
+verified($result, '900.00');
+checkLive($result['transfer_id'] === null && $result['provisional']['unchanged'] === 1, 'Converted deposit is idempotent');
 
 echo "Live Firefly API balance and provisional lifecycle verified.\n";
