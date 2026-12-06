@@ -23,7 +23,7 @@ from pyinfra.api.exceptions import PyinfraError
 from common import initialize
 from helpers.task_selection import selectable_tasks
 from helpers.docker_config import resolve_docker_config
-from tasks.config_preflight import configuration_conflicts
+from tasks.config_preflight import configuration_conflicts, feature_errors
 
 # Static selection interface for independent frontends. The project still validates
 # selections against its own orchestration at execution time.
@@ -124,6 +124,10 @@ def include_selected(path):
 conflicts = configuration_conflicts(host.inventory)
 if conflicts:
     raise PyinfraError("Duplicate configuration keys detected; deployment aborted:\n" + "\n".join(conflicts))
+
+errors = feature_errors(host.inventory)
+if errors:
+    raise PyinfraError("Invalid feature configuration; deployment aborted:\n" + "\n".join(errors))
 
 if host.data.get("workstation") is not None:
     raise ValueError("Migrate the workstation dictionary to independent top-level feature keys before deployment")

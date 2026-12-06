@@ -34,6 +34,10 @@ For example, if both `group_data/workstation.py` and `group_data/@local.py` defi
 
 The check operates on pyinfra's loaded group and host mappings, not guessed filesystem paths. Pyinfra has already merged definitions within the same logical group (including multiple files for that group) and inline host entries before the preflight; it cannot detect those earlier overwrites or repeated assignments and duplicate nested dictionary entries within a single file. Explicit CLI `--data` overrides are not configuration-file definitions and are not checked. Running an individual task file directly bypasses the `deploy.py` preflight; use its partial-task selection for checked targeted deployments.
 
+### Feature types
+
+The mandatory preflight also validates every workstation feature's top-level dictionary, its Boolean `enabled` flag when present, and the COSMIC component dictionaries. A trailing comma after a closing dictionary brace creates a tuple, which is rejected with a diagnostic naming the host, key and actual type. Omitted features and empty dictionaries remain valid. For custom COSMIC directories, use `cosmic["config_files"]`; a separate `cosmic_config_files` helper variable must be attached to that dictionary. The check does not rewrite inventory or print values.
+
 ## Common settings
 
 | Setting | Purpose | Notes |
