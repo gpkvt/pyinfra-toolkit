@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply exact-match FinTS fixes and privacy-preserving response diagnostics."""
+"""Apply exact-match FinTS and Firefly reconciliation compatibility fixes."""
 
 import argparse
 import json
@@ -769,6 +769,44 @@ BALANCE_TWIG_NATIVE = BALANCE_TWIG_BOOKED.replace(
 )
 
 
+# Firefly III 6.7.15: omitted reconciliation accounts are supported by the
+# native API, but the placeholder log dereferences a missing account type.
+# Do not change validation or substitute a cash account for reconciliation.
+CORE_SOURCE_OLD = r"""    public function setSource(?Account $account): void
+    {
+        if (!$account instanceof Account) {
+            Log::debug('AccountValidator source is set to NULL');
+        }
+        if ($account instanceof Account) {
+            Log::debug(sprintf('AccountValidator source is set to #%d: "%s" (%s)', $account->id, $account->name, $account->accountType->type));
+        }
+        $this->source = $account;
+    }"""
+CORE_SOURCE_NEW = CORE_SOURCE_OLD.replace(
+    "$account->accountType->type", "$account->accountType?->type ?? 'unresolved'", 1
+)
+CORE_CASH_OLD = r"""        // there is a safety catch here. If either account is NULL, they will be replaced with the cash account.
+        if (!$destinationAccount instanceof Account) {
+            Log::warning('Destination account is NULL, will replace with cash account.');
+            $destinationAccount = $this->accountRepository->getCashAccount();
+        }
+
+        // this is the moment for a reconciliation sanity check (again).
+        if (TransactionTypeEnum::RECONCILIATION->value === $type->type) {
+            [$sourceAccount, $destinationAccount] = $this->reconciliationSanityCheck($sourceAccount, $destinationAccount);
+        }"""
+CORE_CASH_NEW = CORE_CASH_OLD.replace(
+    "if (!$destinationAccount instanceof Account) {",
+    "if (!$destinationAccount instanceof Account && TransactionTypeEnum::RECONCILIATION->value !== $type->type) {",
+    1,
+)
+
+CORE_PATCHES = {
+    "/var/www/html/app/Validation/AccountValidator.php": ((CORE_SOURCE_OLD, CORE_SOURCE_NEW),),
+    "/var/www/html/app/Factory/TransactionJournalFactory.php": ((CORE_CASH_OLD, CORE_CASH_NEW),),
+}
+
+
 PATCHES = {
     TARGET: ((OLD, NEW),),
     "/app/public/html/macros.twig": ((MACRO_OLD, MACRO_NEW),),
@@ -862,11 +900,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("container")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--firefly-core", action="store_true", help="Patch the Firefly app instead of FinTS")
     args = parser.parse_args()
+    patch_groups = CORE_PATCHES if args.firefly_core else PATCHES
+    component = "Firefly core" if args.firefly_core else "FinTS"
     changes = []
     unsupported = False
     with tempfile.TemporaryDirectory() as directory:
-        for index, (target, patches) in enumerate(PATCHES.items()):
+        for index, (target, patches) in enumerate(patch_groups.items()):
             path = Path(directory) / str(index)
             remote = f"{args.container}:{target}"
             subprocess.run(["docker", "cp", remote, str(path)], check=True,
@@ -875,7 +916,7 @@ def main():
             patched, status = patch_source(source, patches)
             if status == "unsupported":
                 unsupported = True
-                print(f"Unsupported FinTS source: {target}", file=sys.stderr)
+                print(f"Unsupported {component} source: {target}", file=sys.stderr)
             elif status == "needed":
                 changes.append((path, remote, patched))
         if unsupported:

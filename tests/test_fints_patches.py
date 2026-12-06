@@ -3,6 +3,7 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -10,9 +11,12 @@ HELPER = runpy.run_path(str(Path(__file__).resolve().parents[1] /
                             "files/docker/firefly-iii/patch-fints-tan.py"))
 
 
-@pytest.mark.parametrize("target", sorted(HELPER["PATCHES"]))
+ALL_PATCHES = {**HELPER["PATCHES"], **HELPER["CORE_PATCHES"]}
+
+
+@pytest.mark.parametrize("target", sorted(ALL_PATCHES))
 def test_patch_is_idempotent_and_rejects_unknown_source(target):
-    patches = HELPER["PATCHES"][target]
+    patches = ALL_PATCHES[target]
     source = "\n".join(old for old, _new in patches)
     expected = "\n".join(new for _old, new in patches)
     patch_source = HELPER["patch_source"]
@@ -239,3 +243,79 @@ def test_migrate_previous_balance_sync(target, old, new):
     assert previous != expected
     assert HELPER["patch_source"](previous, patches) == (expected, "needed")
     assert HELPER["patch_source"](expected, patches) == (expected, "already patched")
+
+
+@pytest.mark.parametrize("scenario", ["positive", "negative", "ordinary", "existing", "null-source"])
+def test_firefly_core_native_reconciliation(scenario, tmp_path):
+    php = shutil.which("php")
+    if php is None:
+        pytest.skip("PHP CLI required for Firefly core reconciliation regression")
+    fixture = (Path(__file__).with_name("fixtures") / "firefly_core_reconcile.php").read_text(
+        encoding="utf-8"
+    )
+    source = fixture.replace("    // SOURCE_METHOD", HELPER["CORE_SOURCE_OLD"]).replace(
+        "        // FACTORY_BLOCK", HELPER["CORE_CASH_OLD"]
+    )
+    original = tmp_path / "original.php"
+    original.write_text(source, encoding="utf-8")
+    before = subprocess.run([php, str(original), scenario], check=False, capture_output=True, text=True)
+    if scenario == "positive":
+        assert before.returncode != 0
+        assert 'Attempt to read property "type" on null' in before.stderr
+    elif scenario == "negative":
+        assert before.returncode != 0
+        assert "negative reconciliation" in before.stderr
+    else:
+        assert before.returncode == 0
+    patches = tuple(pair for group in HELPER["CORE_PATCHES"].values() for pair in group)
+    patched, status = HELPER["patch_source"](source, patches)
+    assert status == "needed"
+    target = tmp_path / "patched.php"
+    target.write_text(patched, encoding="utf-8")
+    subprocess.run([php, "-l", str(target)], check=True, capture_output=True, text=True)
+    subprocess.run([php, str(target), scenario], check=True, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ("preview", "needed"), ("apply", "patched"), ("unchanged", "already patched"),
+    ("unsupported", "unsupported"),
+])
+def test_core_patch_cli_is_read_only_or_changes_only_known_core_files(monkeypatch, capsys, mode, expected):
+    patch_groups = HELPER["CORE_PATCHES"]
+    originals = {
+        f"core:{target}": "\n".join(old for old, _new in pairs)
+        for target, pairs in patch_groups.items()
+    }
+    desired = {
+        f"core:{target}": "\n".join(new for _old, new in pairs)
+        for target, pairs in patch_groups.items()
+    }
+    actual = dict(desired if mode == "unchanged" else originals)
+    if mode == "unsupported":
+        actual[next(reversed(actual))] = "unknown source"
+    initial = dict(actual)
+    writes = []
+
+    def docker_copy(command, **_kwargs):
+        assert command[:2] == ["docker", "cp"]
+        source, destination = command[2:]
+        if source in actual:
+            Path(destination).write_text(actual[source], encoding="utf-8")
+        else:
+            assert destination in actual
+            actual[destination] = Path(source).read_text(encoding="utf-8")
+            writes.append(destination)
+
+    monkeypatch.setattr(subprocess, "run", docker_copy)
+    arguments = ["patch-fints-tan.py", "core", "--firefly-core"]
+    if mode != "preview":
+        arguments.append("--apply")
+    monkeypatch.setattr(sys, "argv", arguments)
+    if mode == "unsupported":
+        with pytest.raises(SystemExit, match="1"):
+            HELPER["main"]()
+    else:
+        HELPER["main"]()
+    assert capsys.readouterr().out.strip() == expected
+    assert actual == (desired if mode == "apply" else initial)
+    assert set(writes) == (set(desired) if mode == "apply" else set())
