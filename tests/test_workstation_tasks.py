@@ -2,11 +2,11 @@
 
 import base64
 import builtins
-from types import SimpleNamespace
 import json
 import os
 import shlex
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -548,30 +548,27 @@ def test_restic_vault_password_provisioning(pyinfra_task_harness, monkeypatch, s
 
 def existing_restic_password(command, **kwargs):
     """Explicit fixture for an already provisioned manual password."""
-    assert shlex.split(command)[3] == "auto-status"
+    assert shlex.split(command)[3] == "manual-status"
     assert kwargs["_stdin"] is None
     return True, SimpleNamespace(stdout="current")
 
 
-def test_restic_generates_password_when_vault_is_absent(pyinfra_task_harness):
+def test_restic_requires_password_when_vault_and_file_are_absent(pyinfra_task_harness):
     harness = pyinfra_task_harness
 
     def missing(command, **kwargs):
-        assert shlex.split(command)[3] == "auto-status"
+        assert shlex.split(command)[3] == "manual-status"
         assert kwargs["_stdin"] is None
-        return True, SimpleNamespace(stdout="needed")
+        return True, SimpleNamespace(stdout="missing")
 
     harness.host.run_shell_command = missing
-    harness.load("workstation/backup.py", {
-        "username": "tester", "usergroup": "tester", "homedir": "/home/tester",
-        "backup": {"enabled": True, "backend": "restic", "target": "local",
-                   "repository": "/mnt/backup/repo"},
-    })
-    operation = next(kwargs for namespace, name, kwargs in harness.calls
-                     if (namespace, name) == ("server", "shell"))
-    assert shlex.split(operation["commands"][0])[3] == "auto-apply"
-    assert operation["_stdin"] is None
-    assert operation["_if"]()
+    with pytest.raises(ValueError, match="Restic password missing"):
+        harness.load("workstation/backup.py", {
+            "username": "tester", "usergroup": "tester", "homedir": "/home/tester",
+            "backup": {"enabled": True, "backend": "restic", "target": "local",
+                       "repository": "/mnt/backup/repo"},
+        })
+    assert not harness.calls
 
 
 def test_restic_missing_exclusions_refuses_backup(restic_runner):

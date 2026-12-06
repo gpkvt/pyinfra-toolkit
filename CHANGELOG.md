@@ -6,7 +6,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
-- Automatically create a private random Restic password file when no vault password or existing file is present; never replace an existing password.
+- Provision the Restic password file from encrypted secrets, or preserve an existing password; fail when neither is available. Never generate or rotate credentials automatically.
 
 - Display repository usage and synchronization hints during mandatory deployment preflight.
 
