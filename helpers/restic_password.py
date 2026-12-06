@@ -31,9 +31,15 @@ def inspect_password(path, group_id, payload):
         path.read_bytes().removesuffix(b"\n"), payload.removesuffix(b"\n")
     ):
         return "mismatch"
-    if (folder is not None and stat.S_IMODE(folder.st_mode) == 0o700
-            and folder.st_gid == group_id and info is not None
-            and stat.S_IMODE(info.st_mode) == 0o600 and info.st_gid == group_id):
+    folder_matches = (
+        folder is not None and stat.S_IMODE(folder.st_mode) == 0o700
+        and folder.st_gid == group_id
+    )
+    file_matches = (
+        info is not None and stat.S_IMODE(info.st_mode) == 0o600
+        and info.st_gid == group_id
+    )
+    if folder_matches and file_matches:
         return "current"
     return "needed"
 
