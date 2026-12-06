@@ -16,6 +16,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [05.12.2026]
 
+- Edit dynamic configuration mappings as key/value tags, use multiline JSON for safe structured collections, and let text inputs fill the settings width.
+
 - Match Firefly directly to the FinTS booked balance using native reconciliation journals, without separately adding or subtracting pending amounts. Migrate only unmodified importer-owned legacy adjustments, preserve reconciliation history, and verify the resulting balance.
 
 - Synchronize the authoritative account balance independently of rejected imports, preserve import warnings and report the correction transaction ID and verified remaining difference.

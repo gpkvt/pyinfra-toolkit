@@ -868,8 +868,7 @@ def test_complex_workstation_values_are_readonly_and_safe_lists_remain_editable(
     rows = {row["path"]: row for row in manager.setting_catalog()}
     readonly = (
         "cosmic.input.default", "cosmic.shortcuts.ron", "cosmic.workspaces.ron",
-        "mixed", "multiline_items", "duplicate_items", "spaced_items", "empty_item",
-        "text", "commented",
+        "multiline_items", "text", "commented",
     )
     for name in readonly:
         row = rows[f"workstation.{name}"]
@@ -878,6 +877,11 @@ def test_complex_workstation_values_are_readonly_and_safe_lists_remain_editable(
         assert row["value"] is None
         with pytest.raises(manager.ManagerError, match="Unknown"):
             manager.save_settings([{"id": row["id"], "value": "(", "expected": None, "present": True}])
+    for name, value in (("mixed", ["one", 2]), ("duplicate_items", ["one", "one"]),
+                        ("spaced_items", [" one "]), ("empty_item", [""])):
+        row = rows[f"workstation.{name}"]
+        assert row["kind"] == "json" and row["editable"]
+        assert row["value"] == value
     for name in ("cosmic.panel.applets", "empty_list"):
         row = rows[f"workstation.{name}"]
         assert row["kind"] == "list"

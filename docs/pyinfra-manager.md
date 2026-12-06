@@ -91,11 +91,10 @@ Settings groups all settings by host or group configuration file. Sections start
 come from the local IANA timezone database; locale choices come from the
 distribution's supported UTF-8 locale list (not just already-generated locales).
 If the locale list is unavailable, only C.UTF-8 is offered. Existing values
-outside the local catalog are preserved unless explicitly changed. Application-specific values that do not resemble system timezones or locales remain ordinary editable text. Simple lists of distinct, nonempty single-line strings (including packages, VSCodium extensions, Zplug plugins and COSMIC applet IDs) use wrapping editable tags. Raw RON, multiline strings, structured string literals and lists that cannot be represented losslessly in the tag editor are read-only and require the external editor.
+outside the local catalog are preserved unless explicitly changed. Application-specific values that do not resemble system timezones or locales remain ordinary editable text. Simple lists of distinct, nonempty single-line strings (including packages, VSCodium extensions, Zplug plugins and COSMIC applet IDs) use wrapping editable tags. Dynamic mappings such as hostnames (IPv4/IPv6 addresses and hostname lists), sysctl parameters and browser preferences use key/value tags, preserving dotted keys and JSON value types. Other safe literal collections that cannot be represented as tags use a multiline JSON editor. Text and numeric input fields use the available width.
 Click an entry to edit it or remove it with ×. Add entries with the multiline
 input, one entry per line; commas and quotes are literal characters. Changes
-are staged until Save changes. Computed or commented lists require the external
-editor to preserve source formatting.
+are staged until Save changes. Mapping tags accept one `key = JSON value` per line; for example, `vm.swappiness = 10` or `192.0.2.1 = ["host.example"]`. Use Edit as JSON to edit an entire mapping, then Stage JSON before saving. JSON rejects duplicate keys, and the backend validates types, credentials and stale edits before writing. Unchanged mapping entries and their comments are preserved. Computed expressions, unsafe values, raw RON, multiline strings and lists with actual Python comments still require the external editor. Changes that would overwrite comments inside a mapping value are refused.
 
 A selected missing file is initialized from its `.example` template without
 overwriting existing files or initializing unrelated templates. Before opening
@@ -191,7 +190,7 @@ Navigation uses the native COSMIC navigation model. Pages automatically load rea
 
 ## Basic settings editor
 
-Settings exposes a grouped searchable schema for discovered host and group settings, including nested booleans, choices, text, numbers and editable string tags. Defaults are shown separately from explicitly configured values; computed settings and commented lists require the external editor. Save changes validates the complete batch before writing changed files with private timestamped backups. Each file is replaced atomically; a batch spanning several files does not form a single filesystem transaction. External changes to edited values are rejected. Credentials are excluded from the schema.
+Settings exposes a grouped searchable schema for discovered host and group settings, including nested booleans, choices, text, numbers, editable string and mapping tags, and JSON collections. Defaults are shown separately from explicitly configured values; computed settings and commented lists require the external editor. Save changes validates the complete batch before writing changed files with private timestamped backups. Each file is replaced atomically; a batch spanning several files does not form a single filesystem transaction. External changes to edited values are rejected. Credentials are excluded from the schema.
 
 ## Secrets
 

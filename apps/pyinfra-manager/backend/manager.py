@@ -10,7 +10,6 @@ import ast
 import contextlib
 import io
 import json
-import math
 import os
 import re
 from pathlib import Path
@@ -22,22 +21,22 @@ import tempfile
 import time
 from zoneinfo import available_timezones
 
+from manager_edit import (
+    ManagerError, setting_node, setting_value, requested_setting_value, same_setting_value, replace_mapping, insert_at, replace_node,
+)
 from manager_ai import ai_worker
 from manager_description import populate_descriptions, quality_report
 from manager_grounding import optional_example_comments, setting_context, setting_evidence
 from manager_knowledge import DocumentationIndex
 from manager_support import (
-    assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, literal_kind, local_description,
+    assignment_index, exact_host_limits, failure_advice, initialize_data_file, literal_dependencies, local_description,
     ai_setup_status, ai_setup_test, download_model, save_ai_preferences,
     model_status, project_advice, project_dependencies, readonly_settings, safe_data_directory,
     secret_references, single_assignment_value, settings_source, setting_warning,
+    has_source_comments,
 )
 
 ROOT = Path(os.environ["PYINFRA_MANAGER_PROJECT"]).resolve() if "PYINFRA_MANAGER_PROJECT" in os.environ else Path.cwd().resolve()
-
-
-class ManagerError(Exception):
-    """An expected, user-displayable manager error."""
 
 
 def config_files():
@@ -239,49 +238,6 @@ def settings_schema():
     return settings_snapshot()[0]
 
 
-def setting_node(tree, path):
-    """Locate a unique assignment and literal dictionary path without evaluating code."""
-    name, *keys = path.split(".")
-    matches = assignment_index(tree).get(name, [])
-    if not matches:
-        return None
-    try:
-        node = single_assignment_value(matches)
-    except ValueError as error:
-        raise ManagerError(f"{error}; use the external editor") from error
-    for key in keys:
-        if not isinstance(node, ast.Dict) or any(
-            not isinstance(item, ast.Constant) or not isinstance(item.value, str)
-            for item in node.keys
-        ):
-            raise ManagerError("Computed mapping; use the external editor")
-        matches = [value for item, value in zip(node.keys, node.values) if item.value == key]
-        if len(matches) > 1:
-            raise ManagerError("Duplicate mapping key; use the external editor")
-        if not matches:
-            return None
-        node = matches[0]
-    return node
-
-
-def setting_value(spec, value):
-    """Validate a typed, non-secret setting without coercing arbitrary input."""
-    kind = spec["kind"]
-    if value is None and spec["default"] is None:
-        return value
-    valid = (
-        (kind == "boolean" and isinstance(value, bool))
-        or (kind == "integer" and isinstance(value, int) and not isinstance(value, bool) and (spec.get("signed", False) or value >= 0))
-        or (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value))
-        or (kind == "text" and literal_kind(value) == "text")
-        or (kind == "choice" and value in spec["choices"])
-        or (kind == "list" and literal_kind(value) == "list")
-    )
-    if not valid:
-        raise ManagerError(f"Invalid value for {spec['label']}")
-    return value
-
-
 def supported_locales(path=Path("/usr/share/i18n/SUPPORTED")):
     """Read generatable UTF-8 locales, rather than only installed locales."""
     try:
@@ -360,14 +316,14 @@ def replace_setting(source, spec, value):
             old = setting_value(spec, ast.literal_eval(node))
         except (ValueError, TypeError) as error:
             raise ManagerError("Computed setting; use the external editor") from error
-        if old == value:
+        if same_setting_value(spec, old, value):
             return source
-        if isinstance(node, ast.List) and node.elts and any(
-            "#" in line for line in ast.get_source_segment(source, node).splitlines()
-        ):
+        if isinstance(node, ast.Dict) and spec["kind"] in {"mapping", "json"}:
+            return replace_mapping(source, spec, old, value)
+        if isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node)):
             raise ManagerError("Commented list; use the external editor to preserve comments")
         return replace_node(source, node, repr(value))
-    if value == spec["default"]:
+    if same_setting_value(spec, value, spec["default"]):
         return source
     parts = path.split(".")
     pending = value
@@ -385,20 +341,6 @@ def replace_setting(source, spec, value):
             return insert_at(source, parent.end_lineno, parent.end_col_offset - 1, f"{key!r}: {pending!r}")
         pending = {key: pending}
     return source.rstrip("\n") + f"\n{parts[0]} = {pending!r}\n"
-
-
-def insert_at(source, line, column, value):
-    encoded = source.encode("utf-8")
-    offset = sum(map(len, encoded.splitlines(keepends=True)[:line - 1])) + column
-    return (encoded[:offset] + value.encode("utf-8") + encoded[offset:]).decode("utf-8")
-
-
-def replace_node(source, node, replacement):
-    encoded = source.encode("utf-8")
-    lines = encoded.splitlines(keepends=True)
-    start = sum(map(len, lines[:node.lineno - 1])) + node.col_offset
-    end = sum(map(len, lines[:node.end_lineno - 1])) + node.end_col_offset
-    return (encoded[:start] + replacement.encode("utf-8") + encoded[end:]).decode("utf-8")
 
 
 def save_settings(changes):
@@ -423,9 +365,9 @@ def save_settings(changes):
             sources[scope] = originals[scope] = read_config(scope)
         node = setting_node(ast.parse(originals[scope]), spec["path"])
         actual = spec["default"] if node is None else setting_value(spec, ast.literal_eval(node))
-        if actual != change["expected"] or (node is not None) != change["present"]:
+        if not same_setting_value(spec, actual, change["expected"]) or (node is not None) != change["present"]:
             raise ManagerError("Configuration changed externally; reload settings")
-        value = setting_value(spec, change["value"])
+        value = requested_setting_value(spec, change["value"])
         choices = system_choices(spec, catalogs, actual)
         if choices is not None and value != actual and value not in choices:
             raise ManagerError(f"Choose a supported {spec['label']} from the local catalog")

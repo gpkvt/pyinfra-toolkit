@@ -3,13 +3,16 @@ import ast
 import fcntl
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import re
 import shutil
 import tempfile
 import urllib.request
+
+from manager_literals import (
+    sensitive_setting, literal_kind, DYNAMIC_MAPPINGS, has_source_comments, structured_kind,
+)
 
 from manager_ai import (
     ServerError, cached_failure, record_description_failure, request_completion,
@@ -492,36 +495,6 @@ def failure_advice(analysis, refresh=False):
     return local_advice(prompt, refresh=refresh, tokens=180, max_chars=1000)
 
 
-def sensitive_setting(path):
-    """Exclude obvious credentials and private settings from automatic editing."""
-    return any(part.startswith("_") or re.search(
-        r"password|passwd|passphrase|secret|token|credential|private.?key|api.?key|auth|cookie",
-        part, re.IGNORECASE,
-    ) for part in path.split("."))
-
-
-def literal_kind(value):
-    """Infer an editor type from a supported literal, never from executable code."""
-    if isinstance(value, bool):
-        return "boolean"
-    if isinstance(value, int):
-        return "integer"
-    if isinstance(value, float) and math.isfinite(value):
-        return "number"
-    if isinstance(value, str):
-        if re.search(r"-----BEGIN |://[^/\s]+:[^/\s]+@", value):
-            return None
-        if any(not char.isprintable() for char in value) or value.lstrip().startswith(("(", "{", "[")):
-            return None
-        return "text"
-    if isinstance(value, list) and all(
-        isinstance(item, str) and item.strip() == item and item
-        and literal_kind(item) == "text" for item in value
-    ) and len(set(value)) == len(value):
-        return "list"
-    return None
-
-
 def secret_reference(node, aliases):
     """Recognize literal secret access without evaluating tasks."""
     if isinstance(node, ast.Name):
@@ -820,9 +793,16 @@ def discover_literal_settings(source, scope, tree=None):
     def visit(path, node):
         if sensitive_setting(path):
             return
-        if isinstance(node, ast.Dict):
-            if not all(isinstance(key, ast.Constant) and isinstance(key.value, str)
-                       and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys):
+        try:
+            value = ast.literal_eval(node)
+        except (ValueError, TypeError):
+            value = None
+        kind = structured_kind(path, node, value)
+        if isinstance(node, ast.Dict) and kind is None:
+            if path in DYNAMIC_MAPPINGS or not all(
+                isinstance(key, ast.Constant) and isinstance(key.value, str)
+                and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys
+            ):
                 return
             keys = [key.value for key in node.keys]
             if len(keys) != len(set(keys)):
@@ -830,14 +810,10 @@ def discover_literal_settings(source, scope, tree=None):
             for key, child in zip(keys, node.values):
                 visit(f"{path}.{key}", child)
             return
-        try:
-            value = ast.literal_eval(node)
-        except (ValueError, TypeError):
-            return
-        kind = literal_kind(value)
+        kind = kind or literal_kind(value)
         if kind is None:
             return
-        if isinstance(node, ast.List) and "#" in ast.get_source_segment(source, node):
+        if isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node)):
             return
         # AST columns count UTF-8 bytes, not Unicode characters. Python's
         # line numbers count physical newlines, not Unicode line separators.
@@ -968,8 +944,10 @@ def readonly_settings(tree, scope, editable_paths):
         if sensitive_setting(path) or path in editable_paths:
             return
         if isinstance(node, ast.Dict):
-            if all(isinstance(key, ast.Constant) and isinstance(key.value, str)
-                   and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys):
+            if path not in DYNAMIC_MAPPINGS and all(
+                isinstance(key, ast.Constant) and isinstance(key.value, str)
+                and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys
+            ):
                 keys = [key.value for key in node.keys]
                 if keys and len(keys) == len(set(keys)):
                     for key, child in zip(keys, node.values):
