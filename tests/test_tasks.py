@@ -1368,8 +1368,15 @@ def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected
     assert "{{ homedir }}/.docker/firefly-iii/fints:/data/configurations" in template
 
 
-@pytest.mark.parametrize("config, scheduled", [({}, True), ({"fints_patch_tan": False}, False)])
-def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, scheduled):
+@pytest.mark.parametrize("config, scheduled, core_scheduled", [
+    ({}, True, False),
+    ({"fints_patch_tan": False}, False, False),
+    ({"fints_reconcile_balance": True}, True, False),
+    ({"fints_auto_adjust_balance": True}, True, False),
+    ({"fints_reconcile_balance": True, "fints_auto_adjust_balance": True}, True, True),
+    ({"fints_patch_tan": False, "fints_reconcile_balance": True, "fints_auto_adjust_balance": True}, False, False),
+])
+def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, scheduled, core_scheduled):
     """Patch only known vulnerable source and allow disabling the workaround."""
     docker_module = types.ModuleType("tasks.docker")
     docker_module.ensure_numeric_directory = lambda *args: None
@@ -1383,6 +1390,15 @@ def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, sche
     operations = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
                   if kwargs.get("name") == "Apply FinTS importer compatibility fixes"]
     assert bool(operations) is scheduled
+    core_operations = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
+                       if kwargs.get("name") == "Apply Firefly reconciliation API compatibility fixes"]
+    assert bool(core_operations) is core_scheduled
+    if core_scheduled:
+        assert "ps -a -q app" in core_operations[0]["commands"][0]
+        assert "--firefly-core --apply" in core_operations[0]["commands"][0]
+        for status in ("already patched", "", "needed", "unsupported"):
+            pyinfra_task_harness.host.get_fact = lambda *args, **kwargs: status  # pylint: disable=cell-var-from-loop
+            assert core_operations[0]["_if"]() is (status != "already patched")
     assets = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
               if kwargs.get("name", "").startswith("Install FinTS patch asset ")]
     assert {kwargs["src"].rsplit("/", 1)[-1] for kwargs in assets} == (

@@ -269,7 +269,7 @@ docker = {
     #     "fints_auto_adjust_balance": False,  # Use native Firefly reconciliation to match the bank booked balance (EUR asset accounts).
     #     "fints_reconcile_balance": False,  # Compare bank and Firefly balances after importing; no adjustment.
     #     "import_pending_transactions": False,  # Import MT940 pending entries; review ambiguous matches manually.
-    #     "fints_patch_tan": True,  # Apply exact-match FinTS TAN, submission and pending diagnostic fixes.
+    #     "fints_patch_tan": True,  # Apply exact-match FinTS fixes and Firefly API reconciliation compatibility fixes when enabled.
     #     "fints_port": 8024,  # Optional Firefly III FINTS importer port.
     #     "fints_domain": "fints.example.com",  # Optional FINTS importer hostname.
     #

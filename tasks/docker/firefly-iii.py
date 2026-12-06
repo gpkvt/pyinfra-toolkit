@@ -98,6 +98,22 @@ if firefly.get("fints_patch_tan", True):
         _sudo=False,
     )
     compose_path = shlex.quote(f"{homedir}/.docker/firefly-iii/docker-compose.yml")  # pylint: disable=undefined-variable
+    # Native reconciliation in Firefly 6.7.15 needs a core API compatibility fix.
+    # Do not touch the app container for ordinary FinTS or read-only comparisons.
+    if firefly.get("fints_reconcile_balance", False) and firefly.get("fints_auto_adjust_balance", False):
+        core_patch_command = (
+            f'container=$(docker compose -f {compose_path} ps -a -q app) && '
+            'test -n "$container" && '
+            f'python3 {shlex.quote(patch_path)} "$container" --firefly-core'
+        )
+        server.shell(
+            name="Apply Firefly reconciliation API compatibility fixes",
+            commands=[core_patch_command + " --apply"],
+            _sudo=False,
+            _if=lambda: command_output_text(
+                host.get_fact(Command, core_patch_command, _sudo=False)
+            ).strip() != "already patched",
+        )
     patch_command = (
         f'container=$(docker compose -f {compose_path} ps -a -q fints) && '
         'test -n "$container" && '
