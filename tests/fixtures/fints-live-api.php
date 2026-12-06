@@ -58,4 +58,17 @@ $result = PyinfraSyncBalance($api, $id, $bank, [], 'effective', true);
 verified($result, '940.00');
 checkLive($result['transfer_id'] === null && $result['provisional']['removed'] === 1, 'Live booking transition');
 
+// An incomplete provisional response and failed booked import do not veto the bank balance.
+$bank['pending'] = -2500;
+$result = PyinfraSyncBalance($api, $id, $bank, $pending, 'effective', false);
+verified($result, '915.00');
+checkLive($result['provisional']['created'] === 1 && $result['before'] === '930.00' &&
+    $result['transfer_id'] !== null && count($result['warnings']) === 2, 'Independent correction after partial import');
+$result = PyinfraSyncBalance($api, $id, $bank, $pending, 'effective', false);
+verified($result, '915.00');
+checkLive($result['transfer_id'] === null && $result['provisional']['unchanged'] === 1, 'Partial import repeat is idempotent');
+$result = PyinfraSyncBalance($api, $id, $bank, null, 'effective', true);
+verified($result, '915.00');
+checkLive($result['provisional'] === null && $result['transfer_id'] === null, 'Unavailable pending does not block balance');
+
 echo "Live Firefly API balance and provisional lifecycle verified.\n";

@@ -108,4 +108,15 @@ checkFlow(str_contains($html, 'Provisional transfers imported: 0;') && str_conta
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'Repeat importer flow changed the balance');
 checkFlow(count(flowEntries($api, $id)) === count($entries), 'Repeat importer created extra entries');
 
+// An inconsistent provisional sum must be shown as a warning, not a synchronization failure.
+$bank['pending'] = -2500;
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
+checkFlow(str_contains($html, 'verified; balance corrected') &&
+    str_contains($html, 'Retrieved provisional sum differs') && str_contains($html, 'Bank target: 975.00'),
+    'Mismatched pending total must not prevent authoritative balance correction');
+checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 97500, 'Actual importer mismatched snapshot balance');
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
+checkFlow(str_contains($html, 'verified; no balance correction needed') && PyinfraAccount($api, $id, $bank)['amount'] === 97500,
+    'Mismatched snapshot repeat must be idempotent');
+
 echo "Actual FinTS importer booked/provisional ordering and duplicate completion verified.\n";
