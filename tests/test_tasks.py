@@ -1342,6 +1342,7 @@ def test_caddy_versions_must_be_explicitly_configured(pyinfra_task_harness):
 @pytest.mark.parametrize("config, expected", [
     ({}, "docker.io/benkl/firefly-iii-fints-importer:latest"),
     ({"fints_image": "example.com/fints:patched"}, "example.com/fints:patched"),
+    ({"fints_bank_sync": "effective"}, "docker.io/benkl/firefly-iii-fints-importer:latest"),
     ({"import_pending_transactions": True, "fints_reconcile_balance": True, "fints_auto_adjust_balance": True},
      "docker.io/benkl/firefly-iii-fints-importer:latest"),
 ])
@@ -1365,7 +1366,11 @@ def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected
         encoding="utf-8"
     )
     assert "image: {{ fints_image }}" in template
-    assert "PYINFRA_FINTS_" not in template
+    assert calls[0]["fints_bank_sync"] == config.get("fints_bank_sync", "off")
+    assert "PYINFRA_FINTS_BANK_SYNC" in template
+    assert not any(key in template for key in ("PYINFRA_FINTS_AUTO_ADJUST_BALANCE",
+                                                "PYINFRA_FINTS_RECONCILE_BALANCE",
+                                                "PYINFRA_FINTS_IMPORT_PENDING"))
     assert "{{ homedir }}/.docker/firefly-iii/fints:/data/configurations" in template
 
 
