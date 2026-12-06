@@ -130,7 +130,7 @@ def restic_wrapper(args, directory, sources, policy):
         '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | init | snapshots | check | prune | restore ..." >&2\n'
         "    exit 2\nfi\n"
         f"if [ ! -r {password} ]; then\n"
-        '    echo "Restic password file missing or unreadable; set secrets.backup.restic_password and redeploy." >&2\n'
+        '    echo "Restic password file missing or unreadable; set secrets.backup_secrets.restic_password and redeploy." >&2\n'
         "    exit 1\nfi\n"
         "due() {\n"
         '    [ "$2" -gt 0 ] || return 1\n'
@@ -192,14 +192,14 @@ def protondrive_config(config, target, repository):
     remote = repository.split(":", 2)[1]
     if remote == "DEFAULT":
         raise ValueError("Unsupported Proton Drive remote name")
-    backup_secrets = getattr(builtins, "secrets", {}).get("backup", {})
+    backup_secrets = getattr(builtins, "secrets", {}).get("backup_secrets", {})
     values = backup_secrets.get("protondrive", {}) if isinstance(backup_secrets, dict) else {}
     for key in PROTON_FIELDS:
         value = values.get(key) if isinstance(values, dict) else None
         if (not isinstance(value, str) or value != value.strip()
                 or any(ord(char) < 32 or ord(char) == 127 for char in value)
                 or (key in ("username", "password") and not value)):
-            raise ValueError(f"Missing or invalid secrets.backup.protondrive.{key}")
+            raise ValueError(f"Missing or invalid secrets.backup_secrets.protondrive.{key}")
     template = Path("templates/workstation/rclone.conf.j2").read_text(encoding="utf-8")
     return remote, Template(template, undefined=StrictUndefined, keep_trailing_newline=True).render(
         remote_name=remote, protondrive=values,
@@ -272,15 +272,15 @@ install -m 0755 "rclone-$version-linux-$arch/rclone" /usr/local/bin/rclone
 
 def restic_password():
     """Read optional repository credentials exclusively from the vault."""
-    values = getattr(builtins, "secrets", {}).get("backup", {})
+    values = getattr(builtins, "secrets", {}).get("backup_secrets", {})
     if not isinstance(values, dict):
-        raise ValueError("secrets.backup must be a mapping")
+        raise ValueError("secrets.backup_secrets must be a mapping")
     if "restic_password" not in values:
         return None
     value = values["restic_password"]
     if (not isinstance(value, str) or not value.strip() or value != value.strip()
             or any(ord(char) < 32 or ord(char) == 127 for char in value)):
-        raise ValueError("Invalid secrets.backup.restic_password: expected a nonempty single-line string")
+        raise ValueError("Invalid secrets.backup_secrets.restic_password: expected a nonempty single-line string")
     return value + "\n"
 
 
@@ -299,10 +299,10 @@ def deploy_restic_password(payload, path, owner, group):
         )
         result = output.stdout.strip() if success else "invalid"
         if result == "missing":
-            raise ValueError("Restic password missing; set backup.restic_password in the encrypted secrets "
+            raise ValueError("Restic password missing; set backup_secrets.restic_password in the encrypted secrets "
                              "for this host and redeploy")
         if result == "mismatch":
-            raise ValueError("Existing Restic password differs from secrets.backup.restic_password; verify privately")
+            raise ValueError("Existing Restic password differs from secrets.backup_secrets.restic_password; verify privately")
         if result not in ("needed", "current"):
             raise ValueError("Cannot safely inspect Restic password file")
         return result == "needed"

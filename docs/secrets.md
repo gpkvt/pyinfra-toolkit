@@ -41,8 +41,8 @@ The example file documents the current data shape:
 | --- | --- | --- |
 | `shared.git_credentials` | `tasks/git.py` | Git credentials inherited by every host unless overridden. |
 | `hosts.<hostname>.wireguard` | `tasks/wireguard.py` | Interface-indexed private keys and peer values, including optional preshared keys. |
-| `hosts.<hostname>.backup.restic_password` | `tasks/workstation/backup.py` | Restic repository password (required unless an existing usable file is present), privately provisioned to `~/.config/pyinfra-restic/password` (0600); existing different passwords are refused. |
-| `hosts.<hostname>.backup.protondrive` | `tasks/workstation/backup.py` | Opt-in rclone Proton Drive seed: `username`, `password`, `2fa`, `mailbox_password`, `client_uid`, `client_access_token`, `client_refresh_token`, `client_salted_key_pass`. Copy values from a working configuration; passwords must already be rclone-obscured. All fields are strings, with empty optional fields allowed. Existing remote state is preserved. |
+| `hosts.<hostname>.backup_secrets.restic_password` | `tasks/workstation/backup.py` | Restic repository password (required unless an existing usable file is present), privately provisioned to `~/.config/pyinfra-restic/password` (0600); existing different passwords are refused. |
+| `hosts.<hostname>.backup_secrets.protondrive` | `tasks/workstation/backup.py` | Opt-in rclone Proton Drive seed: `username`, `password`, `2fa`, `mailbox_password`, `client_uid`, `client_access_token`, `client_refresh_token`, `client_salted_key_pass`. Copy values from a working configuration; passwords must already be rclone-obscured. All fields are strings, with empty optional fields allowed. Existing remote state is preserved. |
 | `hosts.<hostname>.dehydrated` | `tasks/caddy.py` | Hetzner DNS API token used by Caddy's Dehydrated DNS-01 certificate workflow. |
 | `hosts.<hostname>.docker.huginn` | `tasks/docker/huginn.py` | Required PostgreSQL password, persistent application token, seed administrator password and signup invitation code. |
 | `hosts.<hostname>.docker.miniflux` | `tasks/docker/miniflux.py` | Miniflux admin and PostgreSQL credentials. |
@@ -57,6 +57,10 @@ The example file documents the current data shape:
 | `hosts.<hostname>.ssh` | `tasks/ssh_keys.py` | Default and per-key passphrases. |
 
 
+
+### Backup credential migration
+
+Rename the encrypted vault's `backup` dictionary to `backup_secrets` in its existing scope (flat, shared or selected host). Preserve all values. The inventory key `backup` is unchanged. Deployment rejects the old vault key during initialization before preparing operations.
 
 ### Shared and host-specific values
 

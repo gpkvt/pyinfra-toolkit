@@ -149,6 +149,19 @@ OBSOLETE_KEYS = {
 }
 
 
+# Separate registry: inventory backup remains valid; only the vault key is retired.
+OBSOLETE_SECRET_KEYS = {
+    "backup": "Rename the encrypted vault key backup to backup_secrets",
+}
+
+
+def validate_secret_keys(data):
+    """Reject retired keys in a selected vault scope without exposing values."""
+    for key, guidance in OBSOLETE_SECRET_KEYS.items():
+        if key in data:
+            raise ValueError(f"Obsolete vault key {key}: {guidance}")
+
+
 def contains_key_path(data, path):
     """Check exact nested dictionary keys, including explicitly empty values."""
     for key in path[:-1]:

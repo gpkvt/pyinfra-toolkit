@@ -435,7 +435,7 @@ backup = {  # Optional Borgmatic or Restic backup configuration.
     # "check_frequency": "1 week",  # Metadata check interval for manual maintenance; 0 disables.
     # "read_data_frequency": "1 month",  # Full data check interval (30 days); 0 disables.
     # "compression": "auto",  # Repository v2 zstd compression: auto, max or off.
-    # "configure_rclone": False,  # Seed a Proton Drive remote from encrypted backup.protondrive secrets.
+    # "configure_rclone": False,  # Seed a Proton Drive remote from encrypted backup_secrets.protondrive secrets.
     # "install_rclone": True,  # Install upstream rclone for remote targets.
     # "rclone_version": "latest",  # Latest stable upstream release or explicit vX.Y.Z.
     # "rclone_program": "/usr/local/bin/rclone",  # Absolute path to a compatible rclone binary.
