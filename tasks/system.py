@@ -398,7 +398,6 @@ if udev:
 usbguard = host.data.get("usbguard", {})
 
 if usbguard:
-    print(__doc__)
     if not isinstance(usbguard, dict):
         raise ValueError("USBGuard configuration must be a dictionary")
 
