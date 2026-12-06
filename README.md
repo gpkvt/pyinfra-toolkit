@@ -13,7 +13,7 @@ Declarative Linux infrastructure and workstation automation powered by [pyinfra]
 - System configuration, package management and security
 - Networking, services and Docker application deployment
 - Desktop, workstation and developer environments
-- Inventory synchronization
+- Inventory synchronization (preview all with `python3 scripts/sync-all.py`)
 - GPG-encrypted secrets management
 - Native COSMIC deployment manager
 

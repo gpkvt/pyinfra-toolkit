@@ -22,6 +22,7 @@
   "scripts/mkdocs_changelog.py": "utility",
   "scripts/publish-release.sh": "utility",
   "scripts/stop-paused-containers.sh": "utility",
+  "scripts/sync-all.py": "utility",
   "scripts/sync-apt.py": "utility",
   "scripts/sync-cosmic.py": "utility",
   "scripts/sync-cron.py": "utility",
