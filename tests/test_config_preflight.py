@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tasks.config_preflight import configuration_conflicts
+from tasks.config_preflight import configuration_conflicts, feature_errors
 
 
 def inventory_for(targets, groups, defaults=None, host_data=None):
@@ -92,3 +92,42 @@ def test_conflicts_are_complete_deterministic_and_do_not_render_values():
 
 def test_no_active_hosts_is_a_noop():
     assert not configuration_conflicts(inventory_for([], {}))
+
+
+@pytest.mark.parametrize("feature", ["backup", "power", "hardware", "storage", "peripherals",
+                                     "desktop", "maintenance", "limusic", "cosmic"])
+def test_feature_tuple_is_rejected(feature):
+    target = SimpleNamespace(name="@local", data={feature: ({"enabled": True},)})
+    errors = feature_errors(inventory_for([target], {}))
+    assert len(errors) == 1
+    assert f"{feature}: expected dictionary, got tuple" in errors[0]
+    assert "trailing comma" in errors[0]
+
+
+def test_feature_errors_are_safe_and_cover_nested_components():
+    secret = "synthetic-secret-92631"
+    target = SimpleNamespace(name="node", data={
+        "power": {"enabled": secret},
+        "cosmic": {"enabled": False, "panel": [], "config_files": None},
+    })
+    errors = feature_errors(inventory_for([target], {}))
+    assert len(errors) == 3
+    assert any("power.enabled: expected bool, got str" in error for error in errors)
+    assert any("cosmic.panel: expected dictionary, got list" in error for error in errors)
+    assert any("cosmic.config_files: expected dictionary, got NoneType" in error for error in errors)
+    assert secret not in "\n".join(errors)
+
+
+def test_separate_cosmic_files_requires_attachment():
+    mapping = {"panel": {"src": "files/panel", "dest": ".config/panel"}}
+    target = SimpleNamespace(name="node", data={"cosmic_config_files": mapping})
+    inventory = inventory_for([target], {})
+    assert any("not a standalone setting" in error for error in feature_errors(inventory))
+    target.data["cosmic"] = {"config_files": mapping}
+    assert not feature_errors(inventory)
+
+
+def test_missing_and_disabled_features_are_valid():
+    target = SimpleNamespace(name="node", data={"backup": {}, "cosmic": {"enabled": False}})
+    assert not feature_errors(inventory_for([target], {}))
+    assert not feature_errors(inventory_for([], {}))

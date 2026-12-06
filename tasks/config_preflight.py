@@ -36,3 +36,51 @@ def configuration_conflicts(inventory):
                     + ", ".join(origins)
                 )
     return conflicts
+
+# Feature dictionaries consumed by the workstation dispatcher.
+WORKSTATION_FEATURES = (
+    "backup", "power", "hardware", "storage", "peripherals", "desktop",
+    "maintenance", "limusic", "cosmic",
+)
+COSMIC_COMPONENTS = (
+    "appearance", "window_management", "input", "shortcuts", "workspaces",
+    "panel", "dock", "config_files",
+)
+
+
+def mapping_errors(value, path, *, check_enabled=True):
+    """Validate a feature mapping without exposing its contents."""
+    if not isinstance(value, dict):
+        hint = " (check for a trailing comma after the closing brace)" if isinstance(value, tuple) else ""
+        return [f"{path}: expected dictionary, got {type(value).__name__}{hint}"]
+    if check_enabled and "enabled" in value and not isinstance(value["enabled"], bool):
+        return [f"{path}.enabled: expected bool, got {type(value['enabled']).__name__}"]
+    return []
+
+
+def feature_errors(inventory):
+    """Validate effective feature settings for every active host before initialization."""
+    errors = []
+    for target in sorted(inventory.get_active_hosts(), key=lambda item: item.name):
+        data = target.data
+        prefix = f"Host {ascii(target.name)}: "
+        for feature in WORKSTATION_FEATURES:
+            value = data.get(feature, {})
+            problems = mapping_errors(value, feature)
+            if feature == "cosmic" and isinstance(value, dict):
+                for component in COSMIC_COMPONENTS:
+                    if component in value:
+                        problems.extend(mapping_errors(
+                            value[component], f"cosmic.{component}",
+                            check_enabled=component != "config_files",
+                        ))
+            errors.extend(prefix + problem for problem in problems)
+        # A separate helper variable is harmless if it has already been attached.
+        missing = object()
+        separate = data.get("cosmic_config_files", missing)
+        cosmic = data.get("cosmic", {})
+        if separate is not missing and (
+            not isinstance(cosmic, dict) or "config_files" not in cosmic
+        ):
+            errors.append(prefix + "cosmic_config_files is not a standalone setting; move it into cosmic['config_files']")
+    return errors

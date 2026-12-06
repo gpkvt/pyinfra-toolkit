@@ -183,3 +183,15 @@ def test_conflicting_active_host_aborts_before_initialization(monkeypatch, selec
     assert "other" in str(error.value)
     assert "backup" in str(error.value)
     assert not events
+
+
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_invalid_feature_aborts_before_initialization(monkeypatch, selection):
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    events = []
+    with pytest.raises(PyinfraError, match="cosmic: expected dictionary, got tuple"):
+        run_deploy(monkeypatch, {"cosmic": ({"enabled": True},)}, events=events)
+    assert not events
