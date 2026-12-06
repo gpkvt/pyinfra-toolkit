@@ -1,0 +1,109 @@
+<?php
+namespace App\StepFunction;
+
+require '/vendor/autoload.php';
+require '/app/RunImportBatched.php';
+
+function checkFlow(bool $condition, string $reason): void
+{
+    if (!$condition) {
+        throw new \RuntimeException($reason);
+    }
+}
+
+function importFlow(string $url, string $token, string $id, array $bank, array $pending,
+    array $transactions, bool $batched): string
+{
+    global $session, $twig, $automate_without_js;
+    $session = new \Symfony\Component\HttpFoundation\Session\Session(
+        new \Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage());
+    $session->start();
+    $twig = new \Twig\Environment(new \Twig\Loader\FilesystemLoader('/app/public/html'));
+    $session->set('firefly_url', $url);
+    $session->set('firefly_access_token', $token);
+    $session->set('firefly_account', $id);
+    $session->set('transactions_to_import', serialize($transactions));
+    $session->set('num_transactions_processed', 0);
+    $session->set('import_messages', serialize([]));
+    $session->set('persistedFints', 'synthetic-persistence');
+    $session->set('pyinfra_bank_snapshot', $bank);
+    $session->set('pyinfra_provisional_snapshot', $pending);
+    $automate_without_js = !$batched;
+    if ($batched && count($transactions) > 0) {
+        ob_start();
+        try {
+            RunImportBatched();
+        } finally {
+            ob_end_clean();
+        }
+        checkFlow($session->get('num_transactions_processed') === count($transactions),
+            'Booked batch did not finish before completion');
+        checkFlow($session->get('import_messages') === serialize([]),
+            'Booked batch reported an unexpected failure');
+    }
+    ob_start();
+    try {
+        RunImportBatched();
+        return ob_get_contents();
+    } finally {
+        ob_end_clean();
+    }
+}
+
+function flowEntries(callable $api, string $id): array
+{
+    $entries = [];
+    foreach (PyinfraRows($api, 'accounts/' . $id . '/transactions') as $row) {
+        foreach ($row['attributes']['transactions'] as $entry) {
+            $entries[] = $entry;
+        }
+    }
+    return $entries;
+}
+
+$token = getenv('FINTS_TEST_TOKEN');
+$host = getenv('FINTS_TEST_APP');
+checkFlow(is_string($token) && $token !== '' && is_string($host) && $host !== '', 'Missing synthetic test configuration');
+putenv('PYINFRA_FINTS_BANK_SYNC=effective');
+$url = 'http://' . $host . ':8080';
+$api = PyinfraApi($url, $token);
+$day = date('Y-m-d');
+$account = $api('POST', 'accounts', ['name' => 'Synthetic importer flow account', 'type' => 'asset',
+    'account_role' => 'defaultAsset', 'currency_code' => 'EUR', 'active' => true, 'include_net_worth' => true,
+    'opening_balance' => '900.00', 'opening_balance_date' => $day])['data'];
+$id = (string)$account['id'];
+$bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000,
+    'available' => null, 'captured_at' => 1, 'timestamp' => '2000-01-01 00:00:00'];
+$pending = [['date' => $day, 'amount' => -1000, 'name' => 'Synthetic provisional merchant',
+    'description' => 'Pending purchase', 'reference' => '', 'counterparty' => '']];
+$transaction = (new \Fhp\Model\StatementOfAccount\Transaction())
+    ->setBooked(true)->setCreditDebit('debit')->setAmount(20.0)
+    ->setValutaDate(new \DateTime($day))->setBookingDate(new \DateTime($day))
+    ->setName('Synthetic booked merchant')->setAccountNumber('')->setBookingText('Booked purchase')
+    ->setDescription1('Booked purchase')->setStructuredDescription(['SVWZ' => 'Booked purchase', 'CURR' => 'EUR'])
+    ->setIsStorno(false);
+
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction], false);
+checkFlow(str_contains($html, 'verified; balance corrected') && str_contains($html, '2 transactions in this import:'),
+    'First importer completion did not confirm both transaction types');
+checkFlow(str_contains($html, 'Provisional transfers imported: 1;') && str_contains($html, 'already imported (duplicates): 0;'),
+    'First importer completion misreported provisional counts');
+checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'First importer flow balance');
+$entries = flowEntries($api, $id);
+$booked = array_values(array_filter($entries, fn($entry) => $entry['type'] === 'withdrawal'));
+$provisional = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-provisional']));
+$corrections = array_values(array_filter($entries, fn($entry) => $entry['tags'] === ['fints-bank-balance']));
+checkFlow(count($booked) === 1 && PyinfraCents($booked[0]['amount']) === 2000, 'Booked entry was not imported');
+checkFlow(count($provisional) === 1 && PyinfraCents($provisional[0]['amount']) === 1000, 'Provisional entry was not imported');
+checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) === 12000,
+    'Correction was not computed after booked and provisional imports');
+
+// Repeat through the browser's batched import path. Firefly reports a duplicate for the booked transaction.
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
+checkFlow(str_contains($html, 'verified; no balance correction needed'), 'Repeat importer balance was not verified');
+checkFlow(str_contains($html, 'Provisional transfers imported: 0;') && str_contains($html, 'already imported (duplicates): 1;'),
+    'Repeat importer completion did not report the provisional duplicate');
+checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'Repeat importer flow changed the balance');
+checkFlow(count(flowEntries($api, $id)) === count($entries), 'Repeat importer created extra entries');
+
+echo "Actual FinTS importer booked/provisional ordering and duplicate completion verified.\n";

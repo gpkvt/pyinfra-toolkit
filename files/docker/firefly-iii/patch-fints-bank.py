@@ -20,24 +20,55 @@ def git_blob_sha(source):
     return hashlib.sha1(f'blob {len(data)}\0'.encode() + data, usedforsecurity=False).hexdigest()
 
 
-def patch_source(source, spec, helper):
-    """Accept only the exact original or an exact fully patched source."""
-    pairs = [(old, new.replace(HELPER_MARKER, helper)) for old, new in spec['replacements']]
-    if git_blob_sha(source) == spec['sha']:
-        desired = source
-        for old, new in pairs:
-            if desired.count(old) != 1:
-                raise ValueError('Non-unique original anchor')
-            desired = desired.replace(old, new, 1)
-        return desired, 'needed'
+def restore_source(source, spec, replacements, helper):
+    """Reverse only exact patches and verify the resulting upstream blob."""
     original = source
-    for old, new in reversed(pairs):
+    for old, new in reversed(replacements):
+        new = new.replace(HELPER_MARKER, helper)
         if original.count(new) != 1:
             raise ValueError('Unrecognized source or previously installed experimental patch')
         original = original.replace(new, old, 1)
     if git_blob_sha(original) != spec['sha']:
         raise ValueError('Unrecognized source outside patched blocks')
-    return source, 'unchanged'
+    return original
+
+
+def previous_helper(source, previous, helper):
+    """Recover a previous helper only if its complete Git blob is known."""
+    if 'helper_sha' not in previous:
+        return helper
+    start, end = previous['helper_start'], previous['helper_end']
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise ValueError('Unrecognized previous helper boundaries')
+    first = source.index(start)
+    last = source.index(end, first)
+    old_helper = source[first:last]
+    if git_blob_sha(HELPER_HEADER + old_helper + '\n') != previous['helper_sha']:
+        raise ValueError('Unrecognized previous helper contents')
+    return old_helper
+
+
+def patch_source(source, spec, helper):
+    """Accept verified original, current or explicitly supported previous patches."""
+    replacements = spec['replacements']
+    original = source
+    if git_blob_sha(source) != spec['sha']:
+        try:
+            restore_source(source, spec, replacements, helper)
+        except ValueError:
+            previous = spec.get('previous')
+            if previous is None:
+                raise
+            original = restore_source(source, spec, previous.get('replacements', replacements),
+                                      previous_helper(source, previous, helper))
+        else:
+            return source, 'unchanged'
+    desired = original
+    for old, new in replacements:
+        if desired.count(old) != 1:
+            raise ValueError('Non-unique original anchor')
+        desired = desired.replace(old, new.replace(HELPER_MARKER, helper), 1)
+    return desired, 'needed'
 
 
 def main():

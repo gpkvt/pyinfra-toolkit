@@ -58,6 +58,44 @@ def test_snapshot_patch_validates_all_sources_before_writes(monkeypatch, tmp_pat
     assert set(writes) == (set(desired) if expected == 'patched' else set())
 
 
+@pytest.mark.parametrize('modified', [False, True])
+def test_previous_snapshot_patch_upgrade(modified):
+    """Upgrade exact previous patches; never accept edits to the helper or original source."""
+    original = '<?php\nfunction RunImport() {}\n'
+    marker = PATCH['HELPER_MARKER']
+    old_helper = '// Previous helper\nfunction helper() {}'
+    new_helper = '// Current helper\nfunction helper() {}'
+    anchor = 'function RunImport() {}'
+    spec = {'sha': PATCH['git_blob_sha'](original),
+            'replacements': [[anchor, marker + '\n\n' + anchor]],
+            'previous': {'helper_sha': PATCH['git_blob_sha'](PATCH['HELPER_HEADER'] + old_helper + '\n'),
+                         'helper_start': '// Previous helper', 'helper_end': '\n\n' + anchor}}
+    previous = original.replace(anchor, old_helper + '\n\n' + anchor)
+    if modified:
+        with pytest.raises(ValueError):
+            PATCH['patch_source'](previous.replace('helper() {}', 'helper() { return 1; }'), spec, new_helper)
+        with pytest.raises(ValueError):
+            PATCH['patch_source'](previous + '// unrelated edit\n', spec, new_helper)
+    else:
+        desired, status = PATCH['patch_source'](previous, spec, new_helper)
+        assert status == 'needed'
+        assert desired == original.replace(anchor, new_helper + '\n\n' + anchor)
+        assert PATCH['patch_source'](desired, spec, new_helper) == (desired, 'unchanged')
+
+
+def test_previous_template_patch_upgrade():
+    """A changed template upgrades from the exact previous replacement."""
+    original = 'prefix\noriginal\nsuffix\n'
+    spec = {'sha': PATCH['git_blob_sha'](original), 'replacements': [['original', 'current']],
+            'previous': {'replacements': [['original', 'previous']]}}
+    previous = original.replace('original', 'previous')
+    desired = original.replace('original', 'current')
+    assert PATCH['patch_source'](previous, spec, '') == (desired, 'needed')
+    assert PATCH['patch_source'](desired, spec, '') == (desired, 'unchanged')
+    with pytest.raises(ValueError):
+        PATCH['patch_source'](previous.replace('suffix', 'modified'), spec, '')
+
+
 def test_snapshot_balance_and_provisional_lifecycle():
     """Execute the actual PHP implementation using a strict isolated ledger."""
     php = shutil.which('php')
