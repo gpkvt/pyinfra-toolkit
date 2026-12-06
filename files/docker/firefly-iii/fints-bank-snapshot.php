@@ -431,11 +431,11 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
         if (!in_array($mode, ['booked', 'effective'], true)) {
             throw new PyinfraBankException('Unsupported balance synchronization mode');
         }
-        // ING supplies the final account balance in the provisional net field.
-        // Effective mode opts into using that value directly, not booked + pending.
-        // Booked mode retains its explicit booked-balance semantics.
-        $target = $bank[$mode === 'effective' ? 'pending' : 'booked'] ?? null;
-        $result['target_source'] = $mode === 'effective' ? 'bank provisional net amount' : 'bank booked balance';
+        // The configured mode controls provisional transaction imports only.
+        // ING supplies the final account balance in this field. Never select
+        // the booked balance or compute a target from the transaction list.
+        $target = $bank['pending'] ?? null;
+        $result['target_source'] = 'bank provisional net amount';
         $wantedPending = $mode === 'effective' ? $pending : [];
         $removeObsolete = $mode === 'booked' && $importOk;
         if ($mode === 'effective' && $pending === null) {
@@ -474,9 +474,7 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
         if (!is_int($target)) {
             $result['after'] = $result['before'];
             $stage = 'select bank balance';
-            throw new PyinfraBankException($mode === 'effective' ?
-                'Bank provisional net amount unavailable; opening balance unchanged' :
-                'Bank booked balance unavailable; opening balance unchanged');
+            throw new PyinfraBankException('Bank provisional net amount unavailable; opening balance unchanged');
         }
         $delta = $target - $current['amount'];
         $result['adjustment'] = PyinfraMoney($delta);
@@ -709,6 +707,7 @@ function PyinfraSnapshotView(): array
         unset($item);
     }
     return ['bank' => $bank, 'pending' => $pending, 'mode' => PyinfraBankSyncMode(),
+        'balance_policy' => 'provisional-net-only', 'firefly_account' => (string)$session->get('firefly_account'),
         'balance_error' => $session->get('pyinfra_bank_balance_error')];
 }
 

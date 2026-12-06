@@ -118,6 +118,8 @@ $bank['available'] = 200000;
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
 checkFlow(str_contains($html, 'verified; no balance correction needed') &&
     str_contains($html, 'Bank target: 1000.00 (bank provisional net amount)') &&
+    str_contains($html, 'Provisional net amount (balance target): 1000.00') &&
+    str_contains($html, 'Balance policy: provisional-net-only; transaction mode: effective; Firefly account ID: ' . $id) &&
     !str_contains($html, 'Retrieved provisional sum differs'),
     'Booked and available amounts must not affect effective target');
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 100000, 'Actual importer mismatched snapshot balance');
@@ -151,5 +153,18 @@ $html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], 
 checkFlow(str_contains($html, 'Bank provisional net amount unavailable') &&
     PyinfraAccount($api, $id, $bank)['amount'] === 99000 && count(flowEntries($api, $id)) === count($entries),
     'Missing final balance never falls back to booked balance');
+
+// The other enabled import mode must use exactly the same bank field.
+putenv('PYINFRA_FINTS_BANK_SYNC=booked');
+$bank['pending'] = 98000;
+$bank['booked'] = 150000;
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], true);
+checkFlow(str_contains($html, 'Balance policy: provisional-net-only; transaction mode: booked; Firefly account ID: ' . $id) &&
+    str_contains($html, 'Bank target: 980.00 (bank provisional net amount)') &&
+    str_contains($html, 'Provisional net amount (balance target): 980.00') &&
+    PyinfraAccount($api, $id, $bank)['amount'] === 98000 && count(flowEntries($api, $id)) === count($entries),
+    'Booked mode imports no provisional entries and uses the same direct balance target');
+$html = importFlow($url, $token, $id, $bank, $pending, [$transaction, $posted], true);
+checkFlow(str_contains($html, 'verified; no balance correction needed'), 'Booked mode repeats without adjustment');
 
 echo "Actual FinTS importer booked/provisional ordering and duplicate completion verified.\n";

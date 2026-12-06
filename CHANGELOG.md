@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Use the provisional net amount as the sole FinTS balance target in both enabled import modes; display the active balance policy, transaction mode and selected Firefly account ID to identify deployed behavior.
+
 - Use ING's reported provisional net amount directly as the final account balance in effective FinTS mode, without adding the booked balance or relying on transaction sums; preserve booked-only mode and skip opening-balance updates if the selected amount is unavailable.
 
 - Align Firefly's account balance after all FinTS imports through its native opening-balance account update instead of creating fictional transfers; preserve existing opening dates and legacy ledger history.

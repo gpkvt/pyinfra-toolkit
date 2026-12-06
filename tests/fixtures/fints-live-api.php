@@ -25,14 +25,15 @@ $account = $api('POST', 'accounts', ['name' => 'Synthetic FinTS bank account', '
 $id = (string)$account['id'];
 $originalAttributes = $api('GET', 'accounts/' . $id)['data']['attributes'];
 $originalDate = $originalAttributes['opening_balance_date'];
-$bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => 95000, 'captured_at' => 1];
+$bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 120000, 'pending' => 100000, 'captured_at' => 1];
 $pending = [['date' => $day, 'amount' => -1000, 'name' => 'Synthetic shop',
     'description' => 'Synthetic provisional purchase', 'reference' => '', 'counterparty' => '']];
 checkLive(PyinfraAccount($api, $id, $bank)['amount'] === 90000, 'Initial live account balance');
 
 $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'booked', true);
 verified($result, '1000.00');
-checkLive($result['opening_balance_changed'] && $result['opening_balance_after'] === '1000.00', 'Positive opening balance correction');
+checkLive($result['opening_balance_changed'] && $result['opening_balance_after'] === '1000.00' &&
+    $result['target_source'] === 'bank provisional net amount', 'Positive opening balance correction uses provisional net amount in booked mode');
 $updated = $api('GET', 'accounts/' . $id)['data']['attributes'];
 foreach (['name', 'iban', 'type', 'account_role', 'notes', 'currency_code', 'active', 'include_net_worth', 'virtual_balance'] as $field) {
     checkLive($updated[$field] === $originalAttributes[$field], 'Unrelated account field changed: ' . $field);
@@ -42,7 +43,8 @@ $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'booked', true);
 verified($result, '1000.00');
 checkLive(!$result['opening_balance_changed'], 'Unchanged live import created a correction');
 
-$bank['booked'] = 95000;
+$bank['booked'] = 125000;
+$bank['pending'] = 95000;
 $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'booked', true);
 verified($result, '950.00');
 checkLive($result['opening_balance_changed'] && $result['opening_balance_after'] === '950.00', 'Negative opening balance correction');
