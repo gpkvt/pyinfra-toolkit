@@ -27,6 +27,8 @@ from pyinfra import host
 from pyinfra.operations import apt, files
 from pyinfra.operations.util import any_changed
 
+from helpers.apt_state import apt_change_needed
+
 
 def update_apt_sources(repository_operations):
     """Update APT, forcing an update when repositories have changed."""
@@ -251,6 +253,7 @@ def deploy_apt():
         apt.packages(
             name="Install APT packages",
             packages=apt_packages,
+            _if=lambda: apt_change_needed(host, apt_packages),
         )
 
 
