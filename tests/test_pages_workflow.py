@@ -23,7 +23,8 @@ def test_actions_workflows_run_validation_on_prs_and_main():
     """Checks run on PRs and main without deploying or publishing."""
     found = {path.name for path in WORKFLOWS.glob("*.yml")}
     found.update(path.name for path in WORKFLOWS.glob("*.yaml"))
-    assert found == set(CHECK_COMMANDS) | {"manager-check.yml", "manager-full-validation.yml"}
+    assert found == set(CHECK_COMMANDS) | {"manager-check.yml", "manager-full-validation.yml",
+                                           "fints-integration.yml"}
 
     for filename, command in CHECK_COMMANDS.items():
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
@@ -49,7 +50,8 @@ def test_actions_workflows_run_validation_on_prs_and_main():
 
 def test_only_complexity_is_an_advisory_ci_check():
     """Functional validation cannot be masked by continue-on-error."""
-    for filename in (*CHECK_COMMANDS, "manager-check.yml", "manager-full-validation.yml"):
+    for filename in (*CHECK_COMMANDS, "manager-check.yml", "manager-full-validation.yml",
+                     "fints-integration.yml"):
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
         advisory = [step.get("run") for job in workflow["jobs"].values()
                     for step in job["steps"] if step.get("continue-on-error", False)]
@@ -166,3 +168,17 @@ def test_full_manager_validation_is_explicit_and_never_publishes():
         assert all(not step.get("continue-on-error", False) for step in steps)
         assert not any("upload-artifact" in step.get("uses", "") or "gh-pages" in step.get("uses", "")
                        or "make deploy" in step.get("run", "") for step in steps)
+
+
+def test_fints_integration_is_isolated_and_required():
+    """Run disposable API tests on relevant PRs without deployment privileges."""
+    workflow = yaml.safe_load((WORKFLOWS / "fints-integration.yml").read_text(encoding="utf-8"))
+    assert set(workflow["on"]) == {"pull_request", "workflow_dispatch"}
+    assert "files/docker/firefly-iii/**" in workflow["on"]["pull_request"]["paths"]
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["concurrency"]["cancel-in-progress"] is True
+    job = workflow["jobs"]["integration"]
+    assert not job.get("continue-on-error", False)
+    assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
+    assert any(step.get("run") == "bash .github/ci/fints-integration.sh" for step in job["steps"])
+    assert all(not step.get("continue-on-error", False) for step in job["steps"])

@@ -100,6 +100,8 @@ curl -fsS --max-time 30 -b "$work/cookies" -c "$work/cookies" \
     --data-urlencode "password=$password" --data-urlencode "password_confirmation=$password" \
     http://127.0.0.1:18080/register > /dev/null
 
+docker exec "$app" php artisan passport:client --personal --name="FinTS CI personal access" --provider=users --no-interaction >/dev/null
+
 token="$(docker exec -i "$app" php <<'PHP'
 <?php
 require '/var/www/html/vendor/autoload.php';
@@ -109,7 +111,7 @@ $user = FireflyIII\User::where('email', 'fints-ci@example.invalid')->firstOrFail
 echo $user->createToken('fints-ci')->accessToken;
 PHP
 )"
-test -n "$token"
+[[ "$token" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]
 echo "::add-mask::$token"
 docker cp "$assets/fints-bank-snapshot.php" "$app:/tmp/fints-bank-snapshot.php"
 docker cp tests/fixtures/fints-live-api.php "$app:/tmp/fints-live-api.php"
