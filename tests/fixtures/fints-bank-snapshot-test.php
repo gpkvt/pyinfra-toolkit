@@ -169,7 +169,7 @@ function check(bool $value, string $reason): void
     }
 }
 
-$bank = ['iban' => 'DE001234', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000, 'captured_at' => time()];
+$bank = ['iban' => 'DE001234', 'currency' => 'EUR', 'booked' => 100000, 'pending' => 100000, 'captured_at' => time()];
 $item = ['date' => '2026-12-06', 'amount' => -1000, 'name' => 'Example', 'description' => 'Provisional purchase', 'reference' => '', 'counterparty' => ''];
 $ledger = new FakeBankLedger();
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'booked', true);
@@ -211,29 +211,31 @@ check($ledger->entries[100]['type'] === 'withdrawal' && $ledger->entries[100]['d
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
 check($ledger->writes === 2 && $result['provisional'] === ['created' => 0, 'unchanged' => 1, 'removed' => 0, 'items' => ['already imported']], 'unchanged provisional snapshot');
 $ledger->base -= 1000;
-$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['booked' => 99000, 'pending' => 0]), [], 'effective', true);
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['booked' => 98500, 'pending' => 99000]), [], 'effective', true, [$item]);
 check($ledger->balance() === 99000 && count($ledger->entries) === 0 && $ledger->writes === 4 && $result['provisional']['removed'] === 1, 'booked transition removes provisional and corrects direct balance');
 $ledger = new FakeBankLedger();
 $ledger->base = 100000;
-$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => -2000]), [$item, $item], 'effective', true);
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$item, $item], 'effective', true);
 check($ledger->balance() === 100000 && $result['provisional']['created'] === 2, 'identical legitimate pending transactions remain distinct');
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', true);
-check($ledger->balance() === 100000 && $result['provisional']['removed'] === 1, 'one occurrence canceled');
+check($ledger->balance() === 100000 && $result['provisional']['removed'] === 0 && count($ledger->entries) === 2 &&
+    str_contains(implode(' ', $result['warnings']), 'unmatched provisional transactions retained'),
+    'ambiguous canceled occurrence retained without a verified replacement');
 $ledger->entries[100]['notes'] = 'edited by user';
 $writes = $ledger->writes;
-$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => 0]), [], 'effective', true);
+$result = PyinfraSyncBalance($ledger, '77', $bank, [], 'effective', true);
 check($result['status'] === 'verified; no balance correction needed' && $ledger->balance() === 100000 &&
     $ledger->writes === $writes && $ledger->entries[100]['notes'] === 'edited by user' &&
     $result['provisional']['removed'] === 0 && str_contains(implode(' ', $result['warnings']), 'Modified or ambiguous provisional'),
     'edited provisional protected, bank balance independently corrected');
 
-// The bank's balance is authoritative even when the retrieved transaction sum differs.
+// The reported final balance is not the sum of provisional transactions.
 $ledger = new FakeBankLedger();
-$mismatch = array_replace($bank, ['pending' => -2500]);
+$mismatch = array_replace($bank, ['booked' => 120000, 'pending' => 100000, 'available' => 180000]);
 $result = PyinfraSyncBalance($ledger, '77', $mismatch, [$item], 'effective', true);
 check($result['status'] === 'verified; balance corrected' && $result['target'] === '1000.00' && $result['adjustment'] === '110.00' &&
     $result['before'] === '890.00' && $ledger->balance() === 100000 &&
-    $result['provisional']['created'] === 1 && str_contains(implode(' ', $result['warnings']), 'sum differs'),
+    $result['provisional']['created'] === 1 && $result['target_source'] === 'bank provisional net amount',
     'mismatched provisional sum is a warning, not a balance prerequisite');
 check(array_column($ledger->entries, 'tags') === [['fints-provisional']], 'mismatched provisional imported before correction');
 $writes = $ledger->writes;
@@ -248,10 +250,14 @@ check($result['status'] === 'verified; no balance correction needed' && $ledger-
     $result['provisional'] === null && str_contains(implode(' ', $result['warnings']), 'Provisional data unavailable'),
     'unavailable pending retains existing entries and verifies balance');
 $result = PyinfraSyncBalance($ledger, '77', array_diff_key($bank, ['pending' => true]), [$item], 'effective', true);
-check($result['status'] === 'verified; no balance correction needed' && $ledger->balance() === 100000 &&
-    $result['target_source'] === 'bank booked balance' && $result['provisional']['unchanged'] === 1 &&
-    str_contains(implode(' ', $result['warnings']), 'Provisional completeness cannot be confirmed'),
-    'missing bank provisional amount falls back to actual booked balance, never transaction sum');
+check(str_contains($result['status'], 'Bank provisional net amount unavailable') && $ledger->balance() === 100000 &&
+    $result['target'] === null && $result['provisional']['unchanged'] === 1 && $ledger->writes === $writes,
+    'missing final balance never falls back to booked balance');
+$ledger = new FakeBankLedger();
+$result = PyinfraSyncBalance($ledger, '77', array_diff_key($bank, ['pending' => true]), [$item], 'effective', true);
+check($result['provisional']['created'] === 1 && $ledger->opening === 90000 && $ledger->balance() === 89000 &&
+    $ledger->writes === 1 && !$result['opening_balance_changed'],
+    'missing target still imports new provisional transaction');
 $ledger = new FakeBankLedger();
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'effective', false);
 check($result['status'] === 'verified; balance corrected' && $ledger->balance() === 100000 &&
@@ -290,13 +296,27 @@ $ledger->ignoreOpeningUpdate = true;
 $result = PyinfraSyncBalance($ledger, '77', $bank, [$item], 'booked', true);
 check(str_starts_with($result['status'], 'failed: verify resulting balance') && $ledger->balance() === 90000, 'false success detected');
 check(PyinfraCents('-250.980000000000') === -25098 && PyinfraMoney(-25098) === '-250.98', 'exact cents');
-// Changing only the bank's pending/available amounts must never change the balance target.
-$ledger = new FakeBankLedger();
-$ledger->base = 100000;
-foreach ([-99999, 0, 55555, null] as $pendingAmount) {
-    $result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => $pendingAmount, 'available' => 999999]), null, 'effective', true);
-    check($result['target'] === '1000.00' && $result['adjustment'] === '0.00' && $ledger->writes === 0, 'only reported account balance determines target');
+// Effective mode uses the exact provisional net amount, including zero and
+// negative balances, regardless of booked balance, funds or transaction totals.
+foreach ([-99999, 0, 55555] as $pendingAmount) {
+    $ledger = new FakeBankLedger();
+    $snapshot = array_replace($bank, ['pending' => $pendingAmount, 'available' => 999999]);
+    $result = PyinfraSyncBalance($ledger, '77', $snapshot, null, 'effective', true);
+    check($result['target'] === PyinfraMoney($pendingAmount) && $ledger->balance() === $pendingAmount &&
+        $result['adjustment'] === PyinfraMoney($pendingAmount - 90000) && $ledger->writes === 1 &&
+        $ledger->entries === [] && $ledger->clearing === null, 'direct signed provisional balance');
+    $result = PyinfraSyncBalance($ledger, '77', array_replace($snapshot, ['booked' => 123456, 'available' => 888888]), null, 'effective', true);
+    check($result['target'] === PyinfraMoney($pendingAmount) && $result['adjustment'] === '0.00' &&
+        $ledger->writes === 1, 'unrelated bank fields cannot change target');
 }
+$ledger = new FakeBankLedger();
+$result = PyinfraSyncBalance($ledger, '77', array_diff_key($bank, ['booked' => true]), null, 'effective', true);
+check($result['status'] === 'verified; balance corrected' && $ledger->balance() === 100000,
+    'effective target independent of presence of booked balance');
+$ledger = new FakeBankLedger();
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => -99999, 'available' => 999999]), null, 'booked', true);
+check($result['target'] === '1000.00' && $ledger->balance() === 100000 && $result['target_source'] === 'bank booked balance',
+    'booked-only mode retains booked balance semantics');
 
 
 // A confirmed booked transaction replaces one provisional occurrence even with an
@@ -309,7 +329,7 @@ $result = PyinfraSyncBalance($ledger, '77', $bank, [$referenced], 'effective', t
 check($result['provisional']['created'] === 1, 'referenced provisional posted');
 $ledger->base -= 1000; // The actual booked transaction has now been stored.
 $booked = array_replace($referenced, ['date' => '2026-12-07', 'description' => 'Booked purchase']);
-$mismatchedBank = array_replace($bank, ['booked' => 99000, 'pending' => -2500]);
+$mismatchedBank = array_replace($bank, ['booked' => 97500, 'pending' => 99000]);
 $result = PyinfraSyncBalance($ledger, '77', $mismatchedBank, [$referenced], 'effective', true, [$booked]);
 check($result['status'] === 'verified; balance corrected' && $ledger->balance() === 99000 &&
     $result['provisional']['removed'] === 1 && $result['provisional']['items'] === ['already booked'] &&
@@ -331,7 +351,7 @@ check(!PyinfraSameBankTransaction($item, $item, true), 'placeholder or missing r
 $ledger = new FakeBankLedger();
 $ledger->base = 100000;
 $income = array_replace($item, ['amount' => 1000, 'name' => 'Refund source', 'description' => 'Refund']);
-$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => 1000]), [$income], 'effective', true);
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$income], 'effective', true);
 check($ledger->entries[100]['type'] === 'deposit' && $ledger->entries[100]['source_name'] === 'Refund source' &&
     $ledger->balance() === 100000, 'normal provisional deposit and direct correction');
 
@@ -411,6 +431,18 @@ check($result['status'] === 'verified; balance corrected' && $result['adjustment
     $result['opening_balance_changed'] && $ledger->opening === 101000 &&
     strtotime($result['balance_date']) < strtotime($ledger->now),
     'clock ticks do not prevent adjustment and unrelated scheduled entries are preserved');
+
+// A balance that happens to equal the sum of a shortened provisional list
+// is not evidence that a different pending transaction has been canceled.
+$ledger = new FakeBankLedger();
+$other = array_replace($item, ['amount' => -2000, 'description' => 'Separate purchase']);
+$result = PyinfraSyncBalance($ledger, '77', $bank, [$item, $other], 'effective', true);
+$result = PyinfraSyncBalance($ledger, '77', array_replace($bank, ['pending' => -1000]), [$item], 'effective', true);
+check($result['provisional']['removed'] === 0 && count($ledger->entries) === 2 && $ledger->balance() === -1000,
+    'coincidental equality is not deletion authority');
+$result = PyinfraSyncBalance($ledger, '77', $bank, [], 'booked', true);
+check($result['provisional']['removed'] === 2 && $ledger->entries === [] && $ledger->balance() === 100000,
+    'explicit switch to booked mode removes verified provisional entries');
 
 // Old fictional transfers are never deleted or rewritten during migration.
 $ledger = new FakeBankLedger();
