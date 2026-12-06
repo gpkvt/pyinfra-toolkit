@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Add an opt-in FinTS bank snapshot extension for separate MT940/CAMT provisional data, TAN-aware HKSAL balance retrieval, and verified EUR balance synchronization using explicit transfers against a dedicated excluded-net-worth clearing account. Effective mode maintains only verified importer-owned provisional transfers; booked mode previews them without posting provisional entries.
+
 - Revert the experimental FinTS changes from PR #553 onward, including pending imports, custom duplicate handling, balance reconciliation and Firefly core patches. Retain only the original upstream TAN polling fix and image configuration. Existing financial data is not changed; recreate the two application containers and redeploy to remove previously installed source patches.
 
 - Fix Firefly III 6.7.15 native reconciliation API crashes on an unresolved source account and prevent cash-account substitution on the opposite side. Apply only for enabled automatic reconciliation, using the official image and exact-match source guards.

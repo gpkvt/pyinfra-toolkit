@@ -37,6 +37,12 @@ jobs:
             ${{ runner.os }}-uv-3.12-${{ hashFiles('pyproject.toml') }}
       - name: Install development dependencies
         run: uv sync --extra dev
+      - name: Ensure PHP CLI for FinTS regression tests
+        run: |
+          if ! command -v php >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y php-cli
+          fi
       - name: Run pytest
         id: pytest
         run: make test

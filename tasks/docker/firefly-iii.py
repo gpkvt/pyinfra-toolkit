@@ -16,6 +16,9 @@ from common import command_output_text
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 firefly = host.data.get("docker", {}).get("firefly-iii", {})
+fints_bank_sync = firefly.get("fints_bank_sync", "off")
+if fints_bank_sync not in ("off", "booked", "effective"):
+    raise ValueError("docker.firefly-iii.fints_bank_sync must be off, booked or effective")
 firefly_secrets = secrets.get("docker", {}).get("firefly-iii", {})  # pylint: disable=undefined-variable
 
 required_secrets = ("database_password", "mysql_root_password", "app_key", "cron_token")
@@ -62,6 +65,7 @@ deploy_docker_service(
     domain=firefly.get("domain", "firefly.21x9.org"),
     fints_image=firefly.get("fints_image", "docker.io/benkl/firefly-iii-fints-importer:latest"),
     fints_port=firefly.get("fints_port", 8024),
+    fints_bank_sync=fints_bank_sync,
     fints_domain=firefly.get("fints_domain", "fints.21x9.org"),
     timezone=host.data.get("timezone", "UTC"),
     private_env={
@@ -97,4 +101,33 @@ if firefly.get("fints_patch_tan", True):
         _if=lambda: command_output_text(
             host.get_fact(Command, patch_command, _sudo=False)
         ).strip() == "needed",
+    )
+
+# Separate opt-in extension; a disabled mode does not change the default image.
+if fints_bank_sync != "off":
+    bank_dir = f"{homedir}/.docker/firefly-iii"  # pylint: disable=undefined-variable
+    for asset in ("patch-fints-bank.py", "fints-bank-patches.json", "fints-bank-snapshot.php"):
+        files.put(
+            name=f"Install FinTS bank snapshot asset {asset}",
+            src=f"files/docker/firefly-iii/{asset}",
+            dest=f"{bank_dir}/{asset}",
+            user=username,
+            group=usergroup,
+            mode="700" if asset.endswith(".py") else "600",
+            _sudo=False,
+        )
+    bank_compose = shlex.quote(f"{bank_dir}/docker-compose.yml")
+    bank_helper = shlex.quote(f"{bank_dir}/patch-fints-bank.py")
+    bank_command = (
+        f'container=$(docker compose -f {bank_compose} ps -a -q fints) && '
+        'test -n "$container" && '
+        f'python3 {bank_helper} "$container"'
+    )
+    server.shell(
+        name="Apply FinTS bank snapshot extension",
+        commands=[bank_command + " --apply"],
+        _sudo=False,
+        _if=lambda: command_output_text(
+            host.get_fact(Command, bank_command, _sudo=False)
+        ).strip() != "unchanged",
     )
