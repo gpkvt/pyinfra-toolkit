@@ -25,10 +25,11 @@ A feature is selected through host/group data, not by editing deploy.py. A non-e
 
 ## Core tasks: always included
 
-These modules are included by every full deploy.py run. Individual operations inside a module can still be conditional on configuration or target facts.
+The configuration preflight runs first on every full or partial deploy.py run, including dry runs. Remaining core modules are included by every full deploy.py run. Individual operations inside a module can still be conditional on configuration or target facts.
 
 | Module | What it manages | Main inputs / notes |
 | --- | --- | --- |
+| tasks/config_preflight.py | Reject duplicate keys across loaded configuration sources. | [Duplicate configuration keys](configuration.md#duplicate-configuration-keys); no target operations. |
 | tasks/apt.py | APT repositories, signing keys, package indexes, upgrades and packages. | apt_sources, apt_packages. |
 | tasks/hosts.py | Managed /etc/hosts entries. | hostnames maps IP addresses to lists of names. |
 | tasks/sudo.py | Custom sudoers drop-in, validation and permissions. | sudoers_rules; validated with visudo. |
@@ -149,6 +150,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/apparmor.py | AppArmor profile enforcement. |
 | tasks/apt.py | APT repositories and packages. |
 | tasks/caddy.py | Caddy reverse proxy and certificate integration. |
+| tasks/config_preflight.py | Mandatory read-only configuration collision check. |
 | tasks/cron.py | Named cron jobs. |
 | tasks/dehydrated.py | Certificate renewal timer/service. |
 | tasks/docker.py | Shared Docker installation and Compose helper. |
