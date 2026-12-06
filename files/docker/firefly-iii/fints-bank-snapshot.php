@@ -167,14 +167,16 @@ function PyinfraPendingEntry(string $id, string $clearing, string $currency, arr
         'pyinfra-fints-pending:v1:' . $id . ':' . $key, json_encode($record, JSON_THROW_ON_ERROR), 'fints-provisional');
 }
 
-function PyinfraSyncPending(callable $api, string $id, string $clearing, string $currency, string $date, array $pending): array
+function PyinfraSyncPending(callable $api, string $id, string $clearing, string $currency, string $date, array $pending, array &$progress): void
 {
     $wanted = [];
+    $positions = [];
     $counts = [];
-    foreach ($pending as $item) {
+    foreach ($pending as $index => $item) {
         $base = PyinfraPendingKey($item, 0);
         $counts[$base] = ($counts[$base] ?? 0) + 1;
         $key = PyinfraPendingKey($item, $counts[$base]);
+        $positions[$key] = $index;
         $wanted[$key] = ['item' => $item, 'occurrence' => $counts[$base], 'date' => $date, 'nonce' => bin2hex(random_bytes(8))];
     }
     $existing = [];
@@ -207,8 +209,14 @@ function PyinfraSyncPending(callable $api, string $id, string $clearing, string 
     // Create missing provisional entries before removing stale ones. A failed operation stops balance correction.
     $created = array_diff_key($wanted, $existing);
     $removed = array_diff_key($existing, $wanted);
-    foreach ($created as $record) {
+    foreach (array_intersect_key($wanted, $existing) as $key => $record) {
+        $progress['items'][$positions[$key]] = 'already imported';
+        ++$progress['unchanged'];
+    }
+    foreach ($created as $key => $record) {
         PyinfraPostTransfer($api, PyinfraPendingEntry($id, $clearing, $currency, $record));
+        $progress['items'][$positions[$key]] = 'imported';
+        ++$progress['created'];
     }
     foreach ($removed as $old) {
         $group = $old['id'];
@@ -224,13 +232,13 @@ function PyinfraSyncPending(callable $api, string $id, string $clearing, string 
             $api('GET', 'transactions/' . $group);
         } catch (\RuntimeException $error) {
             if ($error->getCode() === 404) {
+                ++$progress['removed'];
                 continue;
             }
             throw $error;
         }
         throw new PyinfraBankException('Provisional transfer removal was not verified');
     }
-    return ['created' => count($created), 'removed' => count($removed)];
 }
 
 function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pending, string $mode, bool $importOk): array
@@ -238,15 +246,32 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
     $result = ['status' => 'not synchronized', 'target' => null, 'before' => null, 'after' => null, 'transfer_id' => null, 'provisional' => null];
     $stage = 'validate snapshot';
     try {
-        if (!$importOk || !ctype_digit($id) || !isset($bank['captured_at'], $bank['booked'], $bank['currency'], $bank['iban']) ||
-            time() - $bank['captured_at'] > 900 || $bank['captured_at'] > time() || $bank['currency'] !== 'EUR' ||
-            !in_array($mode, ['booked', 'effective'], true)) {
-            throw new PyinfraBankException('Import incomplete, bank snapshot expired or unsupported');
+        // The bank's reported balance is authoritative for this import regardless of its age.
+        if (!$importOk) {
+            throw new PyinfraBankException('Booked transaction import reported failures; balance not changed');
+        }
+        if (!ctype_digit($id)) {
+            throw new PyinfraBankException('Invalid selected Firefly account ID');
+        }
+        if (!is_int($bank['booked'] ?? null) || !is_string($bank['iban'] ?? null)) {
+            throw new PyinfraBankException('Bank booked balance or account identity is missing or invalid');
+        }
+        if (($bank['currency'] ?? null) !== 'EUR') {
+            throw new PyinfraBankException('Unsupported bank balance currency (EUR required)');
+        }
+        if (!in_array($mode, ['booked', 'effective'], true)) {
+            throw new PyinfraBankException('Unsupported balance synchronization mode');
         }
         $target = $bank['booked'];
         if ($mode === 'effective') {
-            if ($pending === null || !isset($bank['pending']) || array_sum(array_column($pending, 'amount')) !== $bank['pending']) {
-                throw new PyinfraBankException('Bank pending total does not match an authoritative provisional snapshot');
+            if ($pending === null) {
+                throw new PyinfraBankException('Provisional transactions unavailable; balance not changed');
+            }
+            if (!is_int($bank['pending'] ?? null)) {
+                throw new PyinfraBankException('Bank did not supply the signed provisional balance');
+            }
+            if (array_sum(array_column($pending, 'amount')) !== $bank['pending']) {
+                throw new PyinfraBankException('Bank pending total does not match the retrieved provisional transactions');
             }
             $target += $bank['pending'];
         }
@@ -256,9 +281,12 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
         $result['before'] = PyinfraMoney($before['amount']);
         $stage = 'find clearing account';
         $clearing = PyinfraClearing($api, $id, $bank['currency'], $before['amount'] !== $target || ($mode === 'effective' && $pending !== []));
+        $wantedPending = $mode === 'effective' ? $pending : [];
+        $result['provisional'] = ['created' => 0, 'unchanged' => 0, 'removed' => 0,
+            'items' => array_fill(0, count($wantedPending), 'not confirmed')];
         if ($clearing !== null) {
             $stage = 'synchronize provisional transfers';
-            $result['provisional'] = PyinfraSyncPending($api, $id, $clearing, $bank['currency'], $before['date'], $mode === 'effective' ? $pending : []);
+            PyinfraSyncPending($api, $id, $clearing, $bank['currency'], $before['date'], $wantedPending, $result['provisional']);
         }
         $stage = 'read balance after provisional synchronization';
         $current = PyinfraAccount($api, $id, $bank);

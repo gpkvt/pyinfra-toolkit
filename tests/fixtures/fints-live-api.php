@@ -23,7 +23,7 @@ $account = $api('POST', 'accounts', ['name' => 'Synthetic FinTS bank account', '
     'account_role' => 'defaultAsset', 'currency_code' => 'EUR', 'active' => true, 'include_net_worth' => true,
     'opening_balance' => '900.00', 'opening_balance_date' => $day])['data'];
 $id = (string)$account['id'];
-$bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000, 'captured_at' => time()];
+$bank = ['iban' => '', 'currency' => 'EUR', 'booked' => 100000, 'pending' => -1000, 'captured_at' => 1];
 $pending = [['date' => $day, 'amount' => -1000, 'name' => 'Synthetic shop',
     'description' => 'Synthetic provisional purchase', 'reference' => '', 'counterparty' => '']];
 checkLive(PyinfraAccount($api, $id, $bank)['amount'] === 90000, 'Initial live account balance');
@@ -46,7 +46,7 @@ verified($result, '940.00');
 checkLive($result['transfer_id'] === null && $result['provisional']['created'] === 1, 'Live provisional transfer');
 $result = PyinfraSyncBalance($api, $id, $bank, $pending, 'effective', true);
 verified($result, '940.00');
-checkLive($result['transfer_id'] === null && $result['provisional'] === ['created' => 0, 'removed' => 0], 'Live provisional no-op');
+checkLive($result['transfer_id'] === null && $result['provisional'] === ['created' => 0, 'unchanged' => 1, 'removed' => 0, 'items' => ['already imported']], 'Live provisional no-op');
 
 // Simulate the bank posting the original provisional purchase.
 $api('POST', 'transactions', ['apply_rules' => false, 'fire_webhooks' => false, 'error_if_duplicate_hash' => true,
