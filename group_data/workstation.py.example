@@ -6,73 +6,67 @@ Each feature is opt-in; this example does not assume that a machine has
 specific hardware or that a desktop session is installed.
 """
 
-workstation = {
-    "backup": {  # Optional Borgmatic or Restic backup configuration.
-        "enabled": False,  # Deploy configuration only; never run backups automatically.
-        "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic".
-        # "target": "protondrive",  # Restic target: local, rclone or protondrive.
-        # "repository": "rclone:protondrive:Backups/workstation",  # Restic repository, no credentials.
-        # "sources": ["/home/YOUR_USERNAME"],  # Absolute source paths; defaults to homedir.
-        # "exclude": ["**/.cache", "**/node_modules"],  # Restic exclusion patterns, one per line.
-        # "install_rclone": True,  # Install upstream rclone for remote targets; False for external installation.
-        # "rclone_version": "latest",  # Latest stable upstream release or explicit vX.Y.Z.
-        # "rclone_program": "/usr/local/bin/rclone",  # Absolute path to a compatible rclone binary.
-    },
-    "power": {  # Select and configure one power-management daemon.
-        "enabled": False,  # Installs and configures the selected power-management daemon.
-        "manager": "power-profiles-daemon",  # Selects "power-profiles-daemon" or "tlp".
-    },
-    "hardware": {  # Firmware tooling and optional CPU microcode.
-        "enabled": False,  # Installs firmware management and optional CPU microcode packages.
-        "cpu_vendor": None,  # Set to "intel" or "amd" to install matching microcode; None skips microcode.
-    },
-    "storage": {  # Storage inspection utilities.
-        "enabled": False,  # Installs SMART and NVMe command-line monitoring tools; no polling is configured.
-    },
-    "peripherals": {  # Printer and scanner support.
-        "enabled": False,  # Enables the optional printer/scanner package group.
-        "printing": False,  # Installs printer support and enables CUPS when True.
-        "scanning": False,  # Installs scanner support packages when True.
-    },
-    "desktop": {  # Common desktop integration packages.
-        "enabled": False,  # Installs common desktop integration utilities.
-        # "packages": [
+power = {  # Select and configure one power-management daemon.
+    "enabled": False,  # Installs and configures the selected power-management daemon.
+    "manager": "power-profiles-daemon",  # Selects "power-profiles-daemon" or "tlp".
+}
+
+hardware = {  # Firmware tooling and optional CPU microcode.
+    "enabled": False,  # Installs firmware management and optional CPU microcode packages.
+    "cpu_vendor": None,  # Set to "intel" or "amd" to install matching microcode; None skips microcode.
+}
+
+storage = {  # Storage inspection utilities.
+    "enabled": False,  # Installs SMART and NVMe command-line monitoring tools; no polling is configured.
+}
+
+peripherals = {  # Printer and scanner support.
+    "enabled": False,  # Enables the optional printer/scanner package group.
+    "printing": False,  # Installs printer support and enables CUPS when True.
+    "scanning": False,  # Installs scanner support packages when True.
+}
+
+desktop = {  # Common desktop integration packages.
+    "enabled": False,  # Installs common desktop integration utilities.
+    # "packages": [
 #             "example-package"
 #         ],  # Optional replacement package list; omit to use task defaults.
-    },
-    "maintenance": {  # Interactive system maintenance utilities.
-        "enabled": False,  # Installs interactive maintenance tools; does not enable unattended upgrades or reboots.
-    },
-    "cosmic": {  # COSMIC desktop appearance, input, layout and applet settings.
-        "enabled": False,  # Master switch for all COSMIC desktop configuration below.
+}
 
-        "appearance": {  # Theme appearance configuration.
-            "enabled": False,  # Applies the selected COSMIC appearance mode.
-            "mode": "dark",  # COSMIC theme mode: "dark" or "light".
-        },
-        "window_management": {  # COSMIC window focus, tiling and snapping behavior.
-            "enabled": False,  # Applies COSMIC window-management preferences.
-            "autotile": False,  # Enables automatic tiling of windows.
-            "autotile_behavior": "PerWorkspace",  # Controls whether autotiling is shared or tracked per workspace.
-            "focus_follows_cursor": False,  # Focuses a window when the pointer enters it.
-            "cursor_follows_focus": False,  # Moves the pointer when keyboard focus changes.
-            "edge_snap_threshold": 10,  # Distance in logical pixels used for edge snapping.
-        },
-        "input": {  # Raw mouse and touchpad settings in RON syntax.
-            "enabled": False,  # Applies raw COSMIC mouse/touchpad settings.
-            # "default": "<RON mouse settings>",  # Raw RON settings for the default mouse device.
-            # "touchpad": "<RON touchpad settings>",  # Raw RON settings for touchpad devices.
-        },
-        "shortcuts": {  # Custom keyboard shortcut map.
-            "enabled": False,  # Applies the custom COSMIC keyboard shortcut map.
-            # "ron": "<COSMIC custom shortcut map in RON syntax>",  # Complete shortcut configuration as RON.
-        },
-        "workspaces": {  # Custom workspace layout and behavior.
-            "enabled": False,  # Applies custom COSMIC workspace configuration.
-            # "ron": "<COSMIC workspace configuration in RON syntax>",  # Complete workspace configuration as RON.
-        },
-        "panel": {  # COSMIC panel position, size, visibility and applets.
-            "enabled": False,  # Configures the COSMIC top/bottom panel.
+maintenance = {  # Interactive system maintenance utilities.
+    "enabled": False,  # Installs interactive maintenance tools; does not enable unattended upgrades or reboots.
+}
+
+cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.
+    "enabled": False,  # Master switch for all COSMIC desktop configuration below.
+
+    "appearance": {  # Theme appearance configuration.
+        "enabled": False,  # Applies the selected COSMIC appearance mode.
+        "mode": "dark",  # COSMIC theme mode: "dark" or "light".
+    },
+    "window_management": {  # COSMIC window focus, tiling and snapping behavior.
+        "enabled": False,  # Applies COSMIC window-management preferences.
+        "autotile": False,  # Enables automatic tiling of windows.
+        "autotile_behavior": "PerWorkspace",  # Controls whether autotiling is shared or tracked per workspace.
+        "focus_follows_cursor": False,  # Focuses a window when the pointer enters it.
+        "cursor_follows_focus": False,  # Moves the pointer when keyboard focus changes.
+        "edge_snap_threshold": 10,  # Distance in logical pixels used for edge snapping.
+    },
+    "input": {  # Raw mouse and touchpad settings in RON syntax.
+        "enabled": False,  # Applies raw COSMIC mouse/touchpad settings.
+        # "default": "<RON mouse settings>",  # Raw RON settings for the default mouse device.
+        # "touchpad": "<RON touchpad settings>",  # Raw RON settings for touchpad devices.
+    },
+    "shortcuts": {  # Custom keyboard shortcut map.
+        "enabled": False,  # Applies the custom COSMIC keyboard shortcut map.
+        # "ron": "<COSMIC custom shortcut map in RON syntax>",  # Complete shortcut configuration as RON.
+    },
+    "workspaces": {  # Custom workspace layout and behavior.
+        "enabled": False,  # Applies custom COSMIC workspace configuration.
+        # "ron": "<COSMIC workspace configuration in RON syntax>",  # Complete workspace configuration as RON.
+    },
+    "panel": {  # COSMIC panel position, size, visibility and applets.
+        "enabled": False,  # Configures the COSMIC top/bottom panel.
 #             "position": "top",  # Panel edge: "top",
 #             "bottom",
 #             "left" or "right" where supported.
@@ -86,61 +80,62 @@ workstation = {
 #             "large",
 #             "extra_large".
 #             "autohide": False,  # Hides the panel until the pointer reaches its screen edge.
-            "extend": True,  # Extends the panel across the available screen edge.
-            "anchor_gap": 0,  # Set above zero to enable COSMIC's panel edge-gap setting; zero disables it.
-            # Omit "applets" to keep COSMIC's default panel layout. Uncomment to override it:
-            # "applets": {
-            #     "left": [
+        "extend": True,  # Extends the panel across the available screen edge.
+        "anchor_gap": 0,  # Set above zero to enable COSMIC's panel edge-gap setting; zero disables it.
+        # Omit "applets" to keep COSMIC's default panel layout. Uncomment to override it:
+        # "applets": {
+        #     "left": [
 #                     "com.system76.CosmicAppletQuickSettings"
 #                 ],  # Quick Settings applet on the left.
-            #     "center": [],  # Applets centered in the panel.
-            #     "right": [  # Status and session applets on the right.
-            #         "com.system76.CosmicAppletNotifications",
-            #         "com.system76.CosmicAppletTime",
-            #         "com.system76.CosmicAppletTempest",
-            #         "com.system76.CosmicAppletUserSession",
-            #
+        #     "center": [],  # Applets centered in the panel.
+        #     "right": [  # Status and session applets on the right.
+        #         "com.system76.CosmicAppletNotifications",
+        #         "com.system76.CosmicAppletTime",
+        #         "com.system76.CosmicAppletTempest",
+        #         "com.system76.CosmicAppletUserSession",
+        #
 #                 ],
-            #
+        #
 #             },
-        },
-        "dock": {  # COSMIC dock position, size, visibility and applets.
-            "enabled": False,  # Configures the COSMIC dock.
-            "position": "bottom",  # Dock edge: "top", "bottom", "left" or "right".
-            "size": "small",  # Dock icon size preset.
-            "autohide": False,  # Hides the dock until the pointer reaches its screen edge.
-            "extend": True,  # Extends the dock along its screen edge.
-            "anchor_gap": 0,  # Set above zero to enable COSMIC's dock edge-gap setting; zero disables it.
-            # Omit "applets" to keep COSMIC's default dock layout. Uncomment to override it:
-            # "applets": {
-            #     "left": [
+    },
+    "dock": {  # COSMIC dock position, size, visibility and applets.
+        "enabled": False,  # Configures the COSMIC dock.
+        "position": "bottom",  # Dock edge: "top", "bottom", "left" or "right".
+        "size": "small",  # Dock icon size preset.
+        "autohide": False,  # Hides the dock until the pointer reaches its screen edge.
+        "extend": True,  # Extends the dock along its screen edge.
+        "anchor_gap": 0,  # Set above zero to enable COSMIC's dock edge-gap setting; zero disables it.
+        # Omit "applets" to keep COSMIC's default dock layout. Uncomment to override it:
+        # "applets": {
+        #     "left": [
 #                     "com.system76.CosmicAppletWorkspaces"
 #                 ],  # Workspace switcher on the left.
-            #     "center": [  # App launchers and running-app controls in the center.
-            #         "com.system76.CosmicPanelAppLibraryButton",
-            #         "com.system76.CosmicPanelLauncherButton",
-            #         "com.system76.CosmicAppList",
-            #         "com.system76.CosmicAppletMinimize",
-            #
+        #     "center": [  # App launchers and running-app controls in the center.
+        #         "com.system76.CosmicPanelAppLibraryButton",
+        #         "com.system76.CosmicPanelLauncherButton",
+        #         "com.system76.CosmicAppList",
+        #         "com.system76.CosmicAppletMinimize",
+        #
 #                 ],
-            #     "right": [],  # Applets placed on the dock's right.
-            #
+        #     "right": [],  # Applets placed on the dock's right.
+        #
 #             },
-        },
+    },
 
-        # Optional directory synchronization; omitted entries are not managed.
-        # "config_files": {
-        #     "appearance": {
-        #         "src": "files/cosmic/local/appearance/",  # Repository-relative source directory.
-        #         "dest": ".config/cosmic/com.system76.CosmicTheme.Mode/v1/",  # Destination relative to homedir.
-        #
+    # Optional directory synchronization; omitted entries are not managed.
+    # "config_files": {
+    #     "appearance": {
+    #         "src": "files/cosmic/local/appearance/",  # Repository-relative source directory.
+    #         "dest": ".config/cosmic/com.system76.CosmicTheme.Mode/v1/",  # Destination relative to homedir.
+    #
 #             },
-        #
+    #
 #         },
 
-        # Display/output configuration is intentionally not managed by these tasks.
-    },
-    "limusic": {  # Optional LiMusic AppImage and COSMIC launcher.
-        "enabled": False,  # Installs the latest stable x86-64 LiMusic AppImage and COSMIC desktop launcher.
-    },
+    # Display/output configuration is intentionally not managed by these tasks.
 }
+
+limusic = {  # Optional LiMusic AppImage and COSMIC launcher.
+    "enabled": False,  # Installs the latest stable x86-64 LiMusic AppImage and COSMIC desktop launcher.
+}
+

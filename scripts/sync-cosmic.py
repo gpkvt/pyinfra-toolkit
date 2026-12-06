@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Export supported live COSMIC settings into the workstation.cosmic block."""
+"""Export supported live COSMIC settings into the cosmic block."""
 
 import argparse
-import ast
 import json
 import re
 import sys
 from pathlib import Path
-from pprint import pformat
 
 from sync_common import add_sync_arguments, destination, finish, repository_root
+from sync_inventory import assignment, replace_value
 
 
 COMPONENTS = {
@@ -165,51 +164,21 @@ def export_supported(config_root):
     return result
 
 
-def find_cosmic_expression(source):
-    """Locate the existing literal workstation.cosmic expression safely."""
-    tree = ast.parse(source)
-    candidates = []
-    for node in tree.body:
-        targets = []
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-        elif isinstance(node, ast.AnnAssign):
-            targets = [node.target]
-        if any(isinstance(target, ast.Name) and target.id == "workstation"
-               for target in targets):
-            candidates.append(node.value)
-    if len(candidates) != 1:
-        raise ValueError("Expected exactly one top-level workstation assignment")
-    workstation_node = candidates[0]
-    workstation = ast.literal_eval(workstation_node)
-    if not isinstance(workstation, dict) or not isinstance(workstation.get("cosmic"), dict):
-        raise ValueError("workstation.cosmic must be an existing literal dictionary")
-    cosmic_nodes = []
-    if isinstance(workstation_node, ast.Dict):
-        for key, value in zip(workstation_node.keys, workstation_node.values):
-            if isinstance(key, ast.Constant) and key.value == "cosmic":
-                cosmic_nodes.append(value)
-    if len(cosmic_nodes) != 1 or not isinstance(cosmic_nodes[0], ast.Dict):
-        raise ValueError("workstation.cosmic must be a literal dictionary")
-    return cosmic_nodes[0], workstation["cosmic"]
-
-
 def update_local_config(source, exported):
-    """Merge exported settings into only the existing workstation.cosmic expression."""
-    node, existing = find_cosmic_expression(source)
+    """Merge exported settings into the literal top-level cosmic dictionary."""
+    legacy, _ = assignment(source, "workstation")
+    if legacy is not None:
+        raise ValueError("Migrate the workstation dictionary before synchronizing COSMIC")
+    existing, node = assignment(source, "cosmic")
+    if node is None or not isinstance(existing, dict):
+        raise ValueError("cosmic must be an existing literal dictionary")
     merged = dict(existing)
     for component, values in exported.items():
         current = merged.get(component, {})
         if not isinstance(current, dict):
-            raise ValueError(f"workstation.cosmic.{component} must be a dictionary")
+            raise ValueError(f"cosmic.{component} must be a dictionary")
         merged[component] = {**current, **values}
-    if merged == existing:
-        return source
-    replacement = pformat(merged, sort_dicts=False, width=88)
-    lines = source.splitlines(keepends=True)
-    start = sum(len(line) for line in lines[:node.lineno - 1]) + node.col_offset
-    end = sum(len(line) for line in lines[:node.end_lineno - 1]) + node.end_col_offset
-    return source[:start] + replacement + source[end:]
+    return replace_value(source, "cosmic", merged)
 
 
 def main(argv=None):

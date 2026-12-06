@@ -45,13 +45,12 @@ def task_packages(root):
 def configured_task_packages(root, inventory, source):
     """Collect configurable package lists consumed by other deployment tasks."""
     names = set()
-    for workstation in configured(root, inventory, source, "workstation"):
-        desktop = workstation.get("desktop", {})
+    for desktop in configured(root, inventory, source, "desktop"):
         packages = desktop.get("packages", [])
         if not isinstance(packages, list) or not all(
             isinstance(package, str) and PACKAGE.fullmatch(package) for package in packages
         ):
-            raise ValueError("Invalid workstation.desktop.packages")
+            raise ValueError("Invalid desktop.packages")
         names.update(packages)
     return {name.split(":", 1)[0] for name in names}
 
