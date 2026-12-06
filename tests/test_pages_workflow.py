@@ -24,7 +24,7 @@ def test_actions_workflows_run_validation_on_prs_and_main():
     found = {path.name for path in WORKFLOWS.glob("*.yml")}
     found.update(path.name for path in WORKFLOWS.glob("*.yaml"))
     assert found == set(CHECK_COMMANDS) | {"manager-check.yml", "manager-full-validation.yml",
-                                           "fints-integration.yml"}
+                                           "fints-integration.yml", "gpg-vault.yml"}
 
     for filename, command in CHECK_COMMANDS.items():
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
@@ -51,7 +51,7 @@ def test_actions_workflows_run_validation_on_prs_and_main():
 def test_only_complexity_is_an_advisory_ci_check():
     """Functional validation cannot be masked by continue-on-error."""
     for filename in (*CHECK_COMMANDS, "manager-check.yml", "manager-full-validation.yml",
-                     "fints-integration.yml"):
+                     "fints-integration.yml", "gpg-vault.yml"):
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
         advisory = [step.get("run") for job in workflow["jobs"].values()
                     for step in job["steps"] if step.get("continue-on-error", False)]
@@ -182,3 +182,28 @@ def test_fints_integration_is_isolated_and_required():
     assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
     assert any(step.get("run") == "bash .github/ci/fints-integration.sh" for step in job["steps"])
     assert all(not step.get("continue-on-error", False) for step in job["steps"])
+
+
+def test_gpg_vault_workflow_checks_extension_without_publishing():
+    """Compile and test the extension on relevant changes with read-only permissions."""
+    filename = "gpg-vault.yml"
+    workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
+    triggers = workflow["on"]
+    assert triggers["push"]["branches"] == ["main"]
+    assert triggers["push"]["paths"] == triggers["pull_request"]["paths"]
+    assert set(triggers["push"]["paths"]) == {
+        "vscode/gpg-vault/**", f".github/workflows/{filename}",
+    }
+    assert "workflow_dispatch" in triggers
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["concurrency"]["cancel-in-progress"] is True
+    job = workflow["jobs"]["test"]
+    assert job["defaults"]["run"]["working-directory"] == "vscode/gpg-vault"
+    assert not job.get("continue-on-error", False)
+    assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
+    steps = job["steps"]
+    commands = {step["run"] for step in steps if "run" in step}
+    assert commands == {"npm ci", "npm test"}
+    assert all(not step.get("continue-on-error", False) for step in steps)
+    assert all(step.get("uses", "").startswith(("actions/checkout@", "actions/setup-node@"))
+               for step in steps if "uses" in step)
