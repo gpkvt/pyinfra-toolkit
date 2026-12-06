@@ -321,28 +321,109 @@ function PyinfraSyncBalance(callable $api, string $id, array $bank, ?array $pend
     return $result;
 }
 
+// Firefly reports duplicates as either validation errors or an HTTP exception.
+function PyinfraDuplicateReference(array $errors): ?string
+{
+    $id = null;
+    foreach ($errors as $error) {
+        if (!is_string($error) || !preg_match('/^(?:Internal exception: )?Duplicate of transaction #([1-9][0-9]*)\.$/D', trim($error), $match) ||
+            ($id !== null && $id !== $match[1])) {
+            return null;
+        }
+        $id = $match[1];
+    }
+    return $id;
+}
+
+function PyinfraDuplicateHttpErrors(string $message): array
+{
+    if (!preg_match('/^Status code is (?:422|500): (.*)$/sD', $message, $match)) {
+        return [];
+    }
+    $body = json_decode($match[1], true);
+    if (!is_array($body)) {
+        return [];
+    }
+    $errors = [];
+    if (isset($body['errors'])) {
+        if (!is_array($body['errors'])) {
+            return [];
+        }
+        foreach ($body['errors'] as $fieldErrors) {
+            if (!is_array($fieldErrors)) {
+                return [];
+            }
+            $errors = array_merge($errors, $fieldErrors);
+        }
+    }
+    $summary = $body['message'] ?? null;
+    if ($errors === []) {
+        return is_string($summary) ? [$summary] : [];
+    }
+    // A Laravel summary may repeat the first validation error. Do not ignore a conflicting duplicate reference.
+    if (is_string($summary) && PyinfraDuplicateReference([$summary]) !== null) {
+        $errors[] = $summary;
+    }
+    return $errors;
+}
+
 function PyinfraVerifiedDuplicate(callable $api, array $errors, array $expected): bool
 {
-    if (count($errors) !== 1 || !preg_match('/^Duplicate of transaction #([0-9]+)\.$/D', $errors[0], $match)) {
+    $id = PyinfraDuplicateReference($errors);
+    if ($id === null) {
         return false;
     }
     try {
-        $row = $api('GET', 'transactions/' . $match[1])['data'] ?? [];
+        $row = $api('GET', 'transactions/' . $id)['data'] ?? [];
         $entries = $row['attributes']['transactions'] ?? [];
-        if ((string)($row['id'] ?? '') !== $match[1] || count($entries) !== 1) {
+        if ((string)($row['id'] ?? '') !== $id || !is_array($entries) || $entries === []) {
             return false;
         }
-        $entry = $entries[0];
-        foreach (['type', 'source_id', 'destination_id', 'source_iban', 'destination_iban', 'source_name', 'destination_name', 'currency_code', 'sepa_ct_id'] as $key) {
-            if (isset($expected[$key]) && $expected[$key] !== '' && (string)($entry[$key] ?? '') !== (string)$expected[$key]) {
+        // Firefly already matched the original import hash. Verify the actual financial
+        // effect, not mutable counterparty names, IBAN metadata or SEPA descriptions.
+        $source = (string)($expected['source_id'] ?? '');
+        $destination = (string)($expected['destination_id'] ?? '');
+        if ($source === '' && $destination === '') {
+            return false;
+        }
+        $sum = 0;
+        foreach ($entries as $entry) {
+            if (!in_array($entry['type'] ?? '', ['withdrawal', 'deposit', 'transfer'], true) ||
+                ($source !== '' && (string)($entry['source_id'] ?? '') !== $source) ||
+                ($destination !== '' && (string)($entry['destination_id'] ?? '') !== $destination) ||
+                ($entry['currency_code'] ?? '') !== ($expected['currency_code'] ?? 'EUR') ||
+                substr($entry['date'] ?? '', 0, 10) !== $expected['date'] ||
+                str_starts_with($entry['external_id'] ?? '', 'pyinfra-fints-')) {
                 return false;
             }
+            $amount = PyinfraCents($entry['amount'] ?? '');
+            if ($amount <= 0) {
+                return false;
+            }
+            $sum += $amount;
         }
-        return PyinfraCents($entry['amount'] ?? '') === PyinfraCents($expected['amount']) &&
-            substr($entry['date'] ?? '', 0, 10) === $expected['date'];
+        return $sum === PyinfraCents($expected['amount']);
     } catch (\Throwable $error) {
         return false;
     }
+}
+
+function PyinfraRecordBookedOutcome(string $outcome): void
+{
+    global $session;
+    $counts = $session->get('pyinfra_booked_counts', ['created' => 0, 'duplicates' => 0]);
+    ++$counts[$outcome];
+    $session->set('pyinfra_booked_counts', $counts);
+}
+
+function PyinfraBookedFailure(array $errors, int $status = 0): string
+{
+    $id = PyinfraDuplicateReference($errors);
+    if ($id !== null) {
+        return 'Firefly reported duplicate #' . $id . ', but the live transaction could not be verified against the imported amount, date, currency and account.';
+    }
+    return 'Firefly did not confirm the transaction' . ($status >= 400 && $status <= 599 ? ' (HTTP ' . $status . ')' : '') .
+        '; not treated as a duplicate.';
 }
 
 function PyinfraPendingSnapshot($action, string $format): ?array
@@ -475,6 +556,8 @@ function PyinfraFinishImport(array $messages): ?array
         return null;
     }
     $view = PyinfraSnapshotView();
+    $view['booked_counts'] = $session->get('pyinfra_booked_counts', ['created' => 0, 'duplicates' => 0]);
+    $view['booked_counts']['failed'] = $messages === ['No transactions to import.'] ? 0 : count($messages);
     $bank = $session->get('pyinfra_bank_snapshot');
     if ($bank === null) {
         $view['sync'] = ['status' => 'not synchronized: bank balance unavailable'];

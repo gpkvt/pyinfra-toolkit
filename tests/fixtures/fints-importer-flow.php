@@ -86,6 +86,7 @@ $transaction = (new \Fhp\Model\StatementOfAccount\Transaction())
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], false);
 checkFlow(str_contains($html, 'verified; balance corrected') && str_contains($html, '2 transactions in this import:'),
     'First importer completion did not confirm both transaction types');
+checkFlow(str_contains($html, 'Booked transactions imported: 1;'), 'First booked transaction count');
 checkFlow(str_contains($html, 'Provisional transfers imported: 1;') && str_contains($html, 'already imported (duplicates): 0;'),
     'First importer completion misreported provisional counts');
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'First importer flow balance');
@@ -101,6 +102,7 @@ checkFlow(count($corrections) === 1 && PyinfraCents($corrections[0]['amount']) =
 // Repeat through the browser's batched import path. Firefly reports a duplicate for the booked transaction.
 $html = importFlow($url, $token, $id, $bank, $pending, [$transaction], true);
 checkFlow(str_contains($html, 'verified; no balance correction needed'), 'Repeat importer balance was not verified');
+checkFlow(str_contains($html, 'Booked transactions imported: 0;') && str_contains($html, 'already imported (duplicates): 1;'), 'Booked duplicate count');
 checkFlow(str_contains($html, 'Provisional transfers imported: 0;') && str_contains($html, 'already imported (duplicates): 1;'),
     'Repeat importer completion did not report the provisional duplicate');
 checkFlow(PyinfraAccount($api, $id, $bank)['amount'] === 99000, 'Repeat importer flow changed the balance');

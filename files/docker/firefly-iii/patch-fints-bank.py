@@ -43,7 +43,10 @@ def previous_helper(source, previous, helper):
     first = source.index(start)
     last = source.index(end, first)
     old_helper = source[first:last]
-    if git_blob_sha(HELPER_HEADER + old_helper + '\n') != previous['helper_sha']:
+    known = previous['helper_sha']
+    if isinstance(known, str):
+        known = [known]
+    if git_blob_sha(HELPER_HEADER + old_helper + '\n') not in known:
         raise ValueError('Unrecognized previous helper contents')
     return old_helper
 
@@ -56,11 +59,18 @@ def patch_source(source, spec, helper):
         try:
             restore_source(source, spec, replacements, helper)
         except ValueError:
-            previous = spec.get('previous')
-            if previous is None:
+            previous = spec.get('previous', [])
+            if isinstance(previous, dict):
+                previous = [previous]
+            for candidate in previous:
+                try:
+                    original = restore_source(source, spec, candidate.get('replacements', replacements),
+                                              previous_helper(source, candidate, helper))
+                except ValueError:
+                    continue
+                break
+            else:
                 raise
-            original = restore_source(source, spec, previous.get('replacements', replacements),
-                                      previous_helper(source, previous, helper))
         else:
             return source, 'unchanged'
     desired = original
