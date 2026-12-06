@@ -84,3 +84,44 @@ def feature_errors(inventory):
         ):
             errors.append(prefix + "cosmic_config_files is not a standalone setting; move it into cosmic['config_files']")
     return errors
+
+
+# Only confirmed retired settings belong here. Unknown user variables remain valid.
+OBSOLETE_KEYS = {
+    ("workstation",): "Migrate the workstation dictionary to independent top-level feature keys",
+    ("dehydrated_domains",): "Use hostnames, dehydrated_zones and dehydrated_wildcards",
+    ("proton", "drive_cll_version"): "Rename to proton.drive_cli_version",
+    ("docker", "firefly-iii", "import_pending_transactions"): "Review docker.firefly-iii.fints_bank_sync instead",
+    ("docker", "firefly-iii", "fints_reconcile_balance"): "Remove this retired option; review fints_bank_sync",
+    ("docker", "firefly-iii", "fints_auto_adjust_balance"): "Remove this retired option; review fints_bank_sync",
+}
+
+
+def contains_key_path(data, path):
+    """Check exact nested dictionary keys, including explicitly empty values."""
+    for key in path[:-1]:
+        if key not in data or not isinstance(data[key], dict):
+            return False
+        data = data[key]
+    return path[-1] in data
+
+
+def obsolete_errors(inventory):
+    """Report retired settings in loaded sources for active targets only."""
+    targets = sorted(inventory.get_active_hosts(), key=lambda target: target.name)
+    defaults = inventory.get_data()
+    groups = {group for target in targets for group in target.groups if group != "all"}
+    group_data = {group: inventory.get_group_data(group) for group in groups}
+    errors = []
+    for target in targets:
+        sources = [(group_source("all"), defaults)]
+        sources.extend((group_source(group), group_data[group])
+                       for group in sorted(set(target.groups) - {"all"}))
+        sources.append(("inventory host data", inventory.get_host_data(target.name)))
+        for origin, data in sources:
+            for path, guidance in OBSOLETE_KEYS.items():
+                if contains_key_path(data, path):
+                    errors.append(
+                        f"Host {ascii(target.name)}: obsolete key {'.'.join(path)} in {origin}; {guidance}"
+                    )
+    return errors

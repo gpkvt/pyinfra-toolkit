@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tasks.config_preflight import configuration_conflicts, feature_errors
+from tasks.config_preflight import configuration_conflicts, feature_errors, obsolete_errors
 
 
 def inventory_for(targets, groups, defaults=None, host_data=None):
@@ -131,3 +131,50 @@ def test_missing_and_disabled_features_are_valid():
     target = SimpleNamespace(name="node", data={"backup": {}, "cosmic": {"enabled": False}})
     assert not feature_errors(inventory_for([target], {}))
     assert not feature_errors(inventory_for([], {}))
+
+
+@pytest.mark.parametrize("data, key, guidance", [
+    ({"workstation": None}, "workstation", "independent top-level"),
+    ({"dehydrated_domains": []}, "dehydrated_domains", "dehydrated_zones"),
+    ({"proton": {"drive_cll_version": ""}}, "proton.drive_cll_version", "proton.drive_cli_version"),
+    ({"docker": {"firefly-iii": {"import_pending_transactions": False}}},
+     "docker.firefly-iii.import_pending_transactions", "fints_bank_sync"),
+    ({"docker": {"firefly-iii": {"fints_reconcile_balance": None}}},
+     "docker.firefly-iii.fints_reconcile_balance", "Remove"),
+    ({"docker": {"firefly-iii": {"fints_auto_adjust_balance": False}}},
+     "docker.firefly-iii.fints_auto_adjust_balance", "Remove"),
+])
+def test_obsolete_keys_are_rejected_even_when_disabled(data, key, guidance):
+    target = SimpleNamespace(name="node", groups=["workstation"])
+    errors = obsolete_errors(inventory_for([target], {"workstation": data}))
+    assert len(errors) == 1
+    assert key in errors[0]
+    assert guidance in errors[0]
+    assert "group_data/workstation.py" in errors[0]
+
+
+def test_obsolete_keys_report_all_active_sources_without_values():
+    target = SimpleNamespace(name="node\x1b", groups=["active", "active", "all"])
+    secret = "synthetic-secret-98341"
+    inventory = inventory_for(
+        [target], {"active": {"dehydrated_domains": secret},
+                   "inactive": {"workstation": {}}},
+        defaults={"workstation": secret},
+        host_data={target.name: {"proton": {"drive_cll_version": secret}}},
+    )
+    errors = obsolete_errors(inventory)
+    assert len(errors) == 3
+    for origin in ("group_data/all.py", "group_data/active.py", "inventory host data"):
+        assert any(origin in error for error in errors)
+    assert secret not in "\n".join(errors)
+    assert "\x1b" not in "\n".join(errors)
+
+
+def test_current_and_custom_keys_are_not_rejected():
+    target = SimpleNamespace(name="node", groups=["active"])
+    data = {"proton": {"drive_cli_version": "latest"},
+            "docker": {"firefly-iii": {"fints_bank_sync": "off"},
+                       "custom": {"fints_auto_adjust_balance": True}},
+            "custom": {"workstation": {}}, "hostnames": {}}
+    assert not obsolete_errors(inventory_for([target], {"active": data}))
+    assert not obsolete_errors(inventory_for([], {}))
