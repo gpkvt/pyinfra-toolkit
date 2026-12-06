@@ -236,7 +236,7 @@ $result = PyinfraSyncBalance($ledger, '77', $mismatch, [$item], 'effective', tru
 check($result['status'] === 'verified; balance corrected' && $result['target'] === '1000.00' && $result['adjustment'] === '110.00' &&
     $result['before'] === '890.00' && $ledger->balance() === 100000 &&
     $result['provisional']['created'] === 1 && $result['target_source'] === 'bank provisional net amount',
-    'mismatched provisional sum is a warning, not a balance prerequisite');
+    'the reported provisional net amount is used directly, not the transaction sum');
 check(array_column($ledger->entries, 'tags') === [['fints-provisional']], 'mismatched provisional imported before correction');
 $writes = $ledger->writes;
 $result = PyinfraSyncBalance($ledger, '77', $mismatch, [$item], 'effective', true);
