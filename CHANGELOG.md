@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Add a combined inventory synchronization command with read-only preview, collector selection, shared CLI flags and explicit failure reporting.
+
 - Add an experimental, opt-in TimeTagger Firefox/Mullvad compatibility startup patch for canvas sizing and login initialization; keep the upstream image and persistent data unchanged.
 - Add an opt-in Restic workstation backup backend with local and rclone/Proton Drive targets, inventory-managed exclusion file and manual backup command; preserve Borgmatic and existing repositories.
 

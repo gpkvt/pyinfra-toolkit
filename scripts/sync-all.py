@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Run the inventory synchronization utilities in a single command."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from sync_common import add_sync_arguments, destination, repository_root
+
+
+COLLECTORS = (
+    "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium",
+)
+
+
+def parser_for_sync():
+    """Expose the shared options and explicit selection of reviewed inputs."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_sync_arguments(parser)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--only", action="append", choices=COLLECTORS,
+                           help="Run only this collector (repeatable)")
+    selection.add_argument("--skip", action="append", choices=COLLECTORS,
+                           default=[], help="Skip this collector (repeatable)")
+    parser.add_argument("--sync-sources", action="store_true",
+                        help="Also import supported APT repository definitions")
+    parser.add_argument("--exclude-unverified", action="store_true",
+                        help="Exclude APT packages with unverified repository portability")
+    parser.add_argument("--rule-file", action="append", default=[], metavar="PATH",
+                        help="Select a reviewed udev rule file (repeatable)")
+    parser.add_argument("--include-command", action="append", default=[], metavar="PATH",
+                        help="Select an approved cron executable (repeatable)")
+    parser.add_argument("--sysctl-file", action="append", default=[], metavar="PATH",
+                        help="Select a persistent sysctl file (repeatable)")
+    return parser
+
+
+def collector_command(name, args, inventory):
+    """Use the current interpreter and pass only the collector's own options."""
+    command = [
+        sys.executable, str(Path(__file__).resolve().with_name(f"sync-{name}.py")),
+        "--inventory", str(inventory), "--target", args.target,
+        "--write" if args.write else "--dry-run",
+        "--diff" if args.diff else "--no-diff",
+        "--verbose" if args.verbose else "--no-verbose",
+    ]
+    if args.show_secrets:
+        command.append("--show-secrets")
+    if name == "apt":
+        if args.sync_sources:
+            command.append("--sync-sources")
+        if args.exclude_unverified:
+            command.append("--exclude-unverified")
+    for collector, flag, values in (
+        ("udev", "--rule-file", args.rule_file),
+        ("cron", "--include-command", args.include_command),
+        ("system", "--sysctl-file", args.sysctl_file),
+    ):
+        if name == collector:
+            for value in values:
+                command.extend((flag, value))
+    return command
+
+
+def main(argv=None):
+    """Preview all selected collectors; stop writes on the first failure."""
+    parser = parser_for_sync()
+    args = parser.parse_args(argv)
+    try:
+        if os.getuid() == 0:
+            raise ValueError("Run as the desktop user, not root")
+        inventory = destination(args, repository_root()).absolute()
+    except (OSError, ValueError):
+        parser.exit(1, "Sync-all requires an existing regular inventory and a non-root user.\n")
+    selected = [name for name in COLLECTORS
+                if (args.only is None or name in args.only) and name not in args.skip]
+    if not selected:
+        parser.error("No collectors selected")
+    failed = []
+    completed = []
+    for name in selected:
+        print(f"\n=== {name} ===", flush=True)
+        try:
+            result = subprocess.run(collector_command(name, args, inventory), check=False)
+            status = result.returncode
+        except OSError:
+            status = 1
+        if status:
+            print(f"{name}: failed (exit {status})", file=sys.stderr, flush=True)
+            failed.append(name)
+            if args.write:
+                break
+        else:
+            completed.append(name)
+    remaining = [name for name in selected if name not in completed and name not in failed]
+    print(f"\nSync-all {'write' if args.write else 'preview'}: "
+          f"{len(completed)} succeeded, {len(failed)} failed, {len(remaining)} not run.")
+    if failed:
+        print("Failed: " + ", ".join(failed))
+    if remaining:
+        print("Not run: " + ", ".join(remaining))
+    if args.write and failed:
+        print("Earlier successful collectors may already have updated inventory; review before retrying.")
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

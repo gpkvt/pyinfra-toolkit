@@ -1,0 +1,109 @@
+"""Regression tests for the combined inventory sync command."""
+
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from conftest import load_module
+
+
+@pytest.fixture
+def runner(monkeypatch, tmp_path):
+    module = load_module("scripts/sync-all.py", "tested_sync_all")
+    group = tmp_path / "group_data"
+    group.mkdir()
+    for name in ("@local.py", "workstation.py"):
+        (group / name).write_text("apt_packages = []\n", encoding="utf-8")
+    monkeypatch.setattr(module, "repository_root", lambda: tmp_path)
+    monkeypatch.setattr(module.os, "getuid", lambda: 1000)
+    return module
+
+
+def test_preview_runs_all_inventory_collectors(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **kwargs: calls.append((command, kwargs))
+                        or subprocess.CompletedProcess(command, 0))
+    inventory = tmp_path / "group_data/@local.py"
+    before = inventory.read_bytes(), inventory.stat().st_mtime_ns
+    assert runner.main([]) == 0
+    scripts = {Path(command[1]).stem for command, _ in calls}
+    expected = {path.stem for path in Path(runner.__file__).parent.glob("sync-*.py")}
+    assert scripts == expected - {"sync-all", "sync-linkwarden"}
+    for command, kwargs in calls:
+        assert "--dry-run" in command and "--write" not in command
+        assert "--diff" in command and "--verbose" in command
+        assert command[command.index("--inventory") + 1] == str(inventory)
+        assert kwargs == {"check": False}
+    assert (inventory.read_bytes(), inventory.stat().st_mtime_ns) == before
+
+
+def test_selected_collectors_forward_only_relevant_arguments(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "udev", "--target", "workstation",
+                        "--write", "--no-diff", "--no-verbose", "--sync-sources",
+                        "--rule-file", "/etc/udev/rules.d/90-test.rules"]) == 0
+    assert [Path(command[1]).stem for command in calls] == ["sync-apt", "sync-udev"]
+    for command in calls:
+        assert "--write" in command and "--dry-run" not in command
+        assert "--no-diff" in command and "--no-verbose" in command
+        assert command[command.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+    assert "--sync-sources" in calls[0] and "--rule-file" not in calls[0]
+    assert "--sync-sources" not in calls[1] and "--rule-file" in calls[1]
+
+
+@pytest.mark.parametrize("mode,expected", [("--dry-run", ["apt", "flatpak", "system"]),
+                                           ("--write", ["apt", "flatpak"])])
+def test_failure_reporting(runner, monkeypatch, capsys, mode, expected):
+    calls = []
+
+    def execute(command, **_kwargs):
+        name = Path(command[1]).stem.removeprefix("sync-")
+        calls.append(name)
+        return subprocess.CompletedProcess(command, int(name == "flatpak"))
+
+    monkeypatch.setattr(runner.subprocess, "run", execute)
+    assert runner.main(["--only", "apt", "--only", "flatpak", "--only", "system", mode]) == 1
+    assert calls == expected
+    captured = capsys.readouterr()
+    assert "flatpak: failed" in captured.err
+    assert "1 failed" in captured.out
+    if mode == "--write":
+        assert "Not run: system" in captured.out
+        assert "may already have updated inventory" in captured.out
+
+
+def test_invalid_destination_and_conflicting_modes_do_not_run_collectors(runner, monkeypatch, tmp_path):
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("No collector should run")
+
+    monkeypatch.setattr(runner.subprocess, "run", unexpected)
+    with pytest.raises(SystemExit) as exc:
+        runner.main(["--inventory", str(tmp_path / "missing.py")])
+    assert exc.value.code == 1
+    with pytest.raises(SystemExit) as exc:
+        runner.main(["--write", "--dry-run"])
+    assert exc.value.code == 2
+
+
+def test_skip_custom_destination_and_explicit_secret_flag(runner, monkeypatch, tmp_path):
+    calls = []
+    inventory = tmp_path / "custom.py"
+    inventory.write_text("apt_packages = []\n", encoding="utf-8")
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--inventory", str(inventory), "--skip", "ufw", "--show-secrets"]) == 0
+    assert calls and all(Path(command[1]).stem != "sync-ufw" for command in calls)
+    assert all("--show-secrets" in command and str(inventory) in command for command in calls)
+
+
+def test_root_is_refused(runner, monkeypatch):
+    monkeypatch.setattr(runner.os, "getuid", lambda: 0)
+    with pytest.raises(SystemExit) as exc:
+        runner.main([])
+    assert exc.value.code == 1

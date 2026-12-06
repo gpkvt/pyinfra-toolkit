@@ -249,6 +249,20 @@ All twelve sync utilities support `--show-secrets` to explicitly display detecte
 
 All twelve sync utilities enable `--diff` and `--verbose` by default, showing grouped additions, removals, complete ordinary configuration before/after values and detailed discovery and exclusion diagnostics. Use `--no-verbose` for changes only, `--no-diff` for change counts instead of details, or both for a concise summary. If no changes are proposed, diff-only previews print `No proposed inventory changes.` The positive flags remain supported. Actionable warnings and credential protection are independent of verbosity. Package and editor extension lists are compared by identifier; ordered rules retain their positions. Detected credentials remain hidden in the ordinary diff, including existing values being removed; withheld credentials can be displayed only with explicit consent. Public signing-key material is summarized to avoid large binary dumps. Firewall rules are shown as complete entries. Output may contain private hostnames, addresses, paths and other local configuration: review it before sharing. Unrelated Python code is never printed. Preview and write use the same reporting logic.
 
+### Run all inventory synchronization tools
+
+Run `python3 scripts/sync-all.py` from the checkout to preview all twelve inventory collectors in order. The default destination is `group_data/@local.py` for every collector, including COSMIC. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
+
+```bash
+python3 scripts/sync-all.py
+python3 scripts/sync-all.py --no-verbose --skip usbguard --skip ufw
+python3 scripts/sync-all.py --only apt --only flatpak --write
+```
+
+Use repeatable `--only NAME` or `--skip NAME` to select collectors. The names are shown by `--help`. Run as the desktop user; UFW and USBGuard may prompt for sudo during read-only discovery. Missing tools or source files are reported as collector failures. Preview continues after failures and exits nonzero; write mode stops at the first failure. Successful earlier collectors may already have written changes atomically to the inventory; the combined command is not an all-or-nothing transaction. Review the summary before retrying. No deployment is triggered.
+
+APT source import remains opt-in via `--sync-sources`; `--exclude-unverified` is supported. Udev rules, cron jobs and sysctl settings still require explicit repeatable `--rule-file`, `--include-command` and `--sysctl-file` arguments. Other advanced collector options remain available through their individual commands. Linkwarden bookmark/icon synchronization is intentionally separate because it uses authenticated API access and may write icons outside inventory.
+
 ### Additional system reverse sync
 
 All commands below use the shared preview/write and destination flags. Imports are additive: existing settings are preserved, matching declarations in actual group-data files are conservatively excluded, and no live configuration is modified. Review previews before writing and never commit private inventory.
