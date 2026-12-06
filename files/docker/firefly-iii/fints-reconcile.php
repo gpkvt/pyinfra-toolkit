@@ -168,4 +168,3 @@ function PyinfraAdjustBalance(array $snapshot, string $id, array $importMessages
     error_log('[pyinfra-fints] Balance adjustment: ' . $snapshot['adjustment_status']);
     return $snapshot;
 }
-
