@@ -61,9 +61,6 @@ deploy_docker_service(
     port=firefly.get("port", 8023),
     domain=firefly.get("domain", "firefly.21x9.org"),
     fints_image=firefly.get("fints_image", "docker.io/benkl/firefly-iii-fints-importer:latest"),
-    import_pending_transactions=firefly.get("import_pending_transactions", False),
-    fints_reconcile_balance=firefly.get("fints_reconcile_balance", False),
-    fints_auto_adjust_balance=firefly.get("fints_auto_adjust_balance", False),
     fints_port=firefly.get("fints_port", 8024),
     fints_domain=firefly.get("fints_domain", "fints.21x9.org"),
     timezone=host.data.get("timezone", "UTC"),
@@ -78,18 +75,8 @@ deploy_docker_service(
 # Docker cp also works with stopped containers, so no Sablier wake-up is needed.
 if firefly.get("fints_patch_tan", True):
     patch_path = f"{homedir}/.docker/firefly-iii/patch-fints-tan.py"  # pylint: disable=undefined-variable
-    for patch_asset in ("fints-patch-history.json", "fints-reconcile.php"):
-        files.put(
-            name=f"Install FinTS patch asset {patch_asset}",
-            src=f"files/docker/firefly-iii/{patch_asset}",
-            dest=f"{homedir}/.docker/firefly-iii/{patch_asset}",  # pylint: disable=undefined-variable
-            user=username,
-            group=usergroup,
-            mode="600",
-            _sudo=False,
-        )
     files.put(
-        name="Install FinTS importer patch helper",
+        name="Install FinTS TAN patch helper",
         src="files/docker/firefly-iii/patch-fints-tan.py",
         dest=patch_path,
         user=username,
@@ -98,32 +85,16 @@ if firefly.get("fints_patch_tan", True):
         _sudo=False,
     )
     compose_path = shlex.quote(f"{homedir}/.docker/firefly-iii/docker-compose.yml")  # pylint: disable=undefined-variable
-    # Native reconciliation in Firefly 6.7.15 needs a core API compatibility fix.
-    # Do not touch the app container for ordinary FinTS or read-only comparisons.
-    if firefly.get("fints_reconcile_balance", False) and firefly.get("fints_auto_adjust_balance", False):
-        core_patch_command = (
-            f'container=$(docker compose -f {compose_path} ps -a -q app) && '
-            'test -n "$container" && '
-            f'python3 {shlex.quote(patch_path)} "$container" --firefly-core'
-        )
-        server.shell(
-            name="Apply Firefly reconciliation API compatibility fixes",
-            commands=[core_patch_command + " --apply"],
-            _sudo=False,
-            _if=lambda: command_output_text(
-                host.get_fact(Command, core_patch_command, _sudo=False)
-            ).strip() != "already patched",
-        )
     patch_command = (
         f'container=$(docker compose -f {compose_path} ps -a -q fints) && '
         'test -n "$container" && '
         f'python3 {shlex.quote(patch_path)} "$container"'
     )
     server.shell(
-        name="Apply FinTS importer compatibility fixes",
+        name="Apply upstream FinTS TAN polling fix",
         commands=[patch_command + " --apply"],
         _sudo=False,
         _if=lambda: command_output_text(
             host.get_fact(Command, patch_command, _sudo=False)
-        ).strip() in {"needed", "unsupported"},
+        ).strip() == "needed",
     )

@@ -1341,7 +1341,9 @@ def test_caddy_versions_must_be_explicitly_configured(pyinfra_task_harness):
 
 @pytest.mark.parametrize("config, expected", [
     ({}, "docker.io/benkl/firefly-iii-fints-importer:latest"),
-    ({"fints_image": "example.com/fints:patched", "import_pending_transactions": True, "fints_reconcile_balance": True, "fints_auto_adjust_balance": True}, "example.com/fints:patched"),
+    ({"fints_image": "example.com/fints:patched"}, "example.com/fints:patched"),
+    ({"import_pending_transactions": True, "fints_reconcile_balance": True, "fints_auto_adjust_balance": True},
+     "docker.io/benkl/firefly-iii-fints-importer:latest"),
 ])
 def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected):
     """Preserve the default importer image and pass explicit overrides to Compose."""
@@ -1358,25 +1360,17 @@ def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected
     }}})
     pyinfra_task_harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": config}})
     assert calls[0]["fints_image"] == expected
-    assert calls[0]["import_pending_transactions"] is config.get("import_pending_transactions", False)
-    assert calls[0]["fints_reconcile_balance"] is config.get("fints_reconcile_balance", False)
-    assert calls[0]["fints_auto_adjust_balance"] is config.get("fints_auto_adjust_balance", False)
+    assert not {"import_pending_transactions", "fints_reconcile_balance", "fints_auto_adjust_balance"} & calls[0].keys()
     template = (ROOT / "templates/docker/firefly-iii/docker-compose.yml.j2").read_text(
         encoding="utf-8"
     )
     assert "image: {{ fints_image }}" in template
+    assert "PYINFRA_FINTS_" not in template
     assert "{{ homedir }}/.docker/firefly-iii/fints:/data/configurations" in template
 
 
-@pytest.mark.parametrize("config, scheduled, core_scheduled", [
-    ({}, True, False),
-    ({"fints_patch_tan": False}, False, False),
-    ({"fints_reconcile_balance": True}, True, False),
-    ({"fints_auto_adjust_balance": True}, True, False),
-    ({"fints_reconcile_balance": True, "fints_auto_adjust_balance": True}, True, True),
-    ({"fints_patch_tan": False, "fints_reconcile_balance": True, "fints_auto_adjust_balance": True}, False, False),
-])
-def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, scheduled, core_scheduled):
+@pytest.mark.parametrize("config, scheduled", [({}, True), ({"fints_patch_tan": False}, False)])
+def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, scheduled):
     """Patch only known vulnerable source and allow disabling the workaround."""
     docker_module = types.ModuleType("tasks.docker")
     docker_module.ensure_numeric_directory = lambda *args: None
@@ -1388,26 +1382,14 @@ def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, sche
     }}})
     pyinfra_task_harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": config}})
     operations = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
-                  if kwargs.get("name") == "Apply FinTS importer compatibility fixes"]
+                  if kwargs.get("name") == "Apply upstream FinTS TAN polling fix"]
     assert bool(operations) is scheduled
-    core_operations = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
-                       if kwargs.get("name") == "Apply Firefly reconciliation API compatibility fixes"]
-    assert bool(core_operations) is core_scheduled
-    if core_scheduled:
-        assert "ps -a -q app" in core_operations[0]["commands"][0]
-        assert "--firefly-core --apply" in core_operations[0]["commands"][0]
-        for status in ("already patched", "", "needed", "unsupported"):
-            pyinfra_task_harness.host.get_fact = lambda *args, **kwargs: status  # pylint: disable=cell-var-from-loop
-            assert core_operations[0]["_if"]() is (status != "already patched")
-    assets = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
-              if kwargs.get("name", "").startswith("Install FinTS patch asset ")]
-    assert {kwargs["src"].rsplit("/", 1)[-1] for kwargs in assets} == (
-        {"fints-patch-history.json", "fints-reconcile.php"} if scheduled else set()
-    )
+    assert not any(kwargs.get("name") == "Apply Firefly reconciliation API compatibility fixes"
+                   for _, _, kwargs in pyinfra_task_harness.calls)
     if scheduled:
-        for status in ("already patched", "", "needed", "unsupported"):
+        for status in ("unchanged", "", "needed"):
             pyinfra_task_harness.host.get_fact = lambda *args, **kwargs: status  # pylint: disable=cell-var-from-loop
-            assert operations[0]["_if"]() is (status in {"needed", "unsupported"})
+            assert operations[0]["_if"]() is (status == "needed")
 
 
 def test_fints_patch_exact_match_and_idempotency():
