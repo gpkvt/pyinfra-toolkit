@@ -7,11 +7,15 @@
     "commands": [
       {
         "command": "gpg-vault.encryptFile",
-        "title": "GPG Vault: Encrypt Current File"
+        "title": "GPG Vault: Encrypt File"
       },
       {
         "command": "gpg-vault.decryptFile",
-        "title": "GPG Vault: Decrypt Current .gpg File"
+        "title": "GPG Vault: Decrypt File"
+      },
+      {
+        "command": "gpg-vault.viewFile",
+        "title": "GPG Vault: View Decrypted File"
       },
       {
         "command": "gpg-vault.toggleFileEncryption",
@@ -52,9 +56,19 @@
     "menus": {
       "explorer/context": [
         {
+          "command": "gpg-vault.encryptFile",
+          "group": "1_modification",
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^(?!\\\\.gpg$).*$/i"
+        },
+        {
           "command": "gpg-vault.decryptFile",
           "group": "1_modification",
-          "when": "resourceExtname == .gpg"
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /\\\\.gpg$/i"
+        },
+        {
+          "command": "gpg-vault.viewFile",
+          "group": "1_modification",
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /\\\\.gpg$/i"
         }
       ]
     }
@@ -86,8 +100,9 @@
   },
   "scripts": {
     "compile": "tsc -p ./",
+    "test": "npm run compile && node --test test/*.test.cjs",
     "vscode:prepublish": "npm run compile",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
