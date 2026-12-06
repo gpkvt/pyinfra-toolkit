@@ -1,6 +1,58 @@
-"""Reject ambiguous top-level configuration before preparing deployment tasks."""
+"""pyinfra-toolkit | Usage and configuration preflight
+
+Run from the repository root (Debian/Ubuntu targets):
+  uv sync                         Install/update Python dependencies
+  source .venv/bin/activate       Activate the environment
+  make help                       List repository commands
+
+Configuration:
+  inventory.py                    Hosts, groups and connection settings
+  group_data/@local.py            Local host settings
+  group_data/workstation.py       Shared workstation settings
+  group_data/*.py.example         Examples; copy only when missing, then review
+  secrets.json.gpg                Encrypted credentials (gpg-vault create/edit)
+  Enable only needed features; keep private inventory and secrets out of Git.
+
+Deployment:
+  pyinfra inventory.py deploy.py --limit @local --dry --diff
+  pyinfra inventory.py deploy.py --limit @local --diff
+  Preview first; use the appropriate host limit and privileges for your target.
+  Optional partial deployment: PYINFRA_TOOLKIT_TASKS=tasks/system.py
+  (prefix the deployment command; normal configuration gates still apply).
+
+Import existing local settings into inventory (run as the desktop user):
+  python3 scripts/sync-all.py                   Preview supported collectors
+  python3 scripts/sync-all.py --only apt --only flatpak
+  python3 scripts/sync-all.py --skip usbguard --skip ufw
+  python3 scripts/sync-all.py --write           Write reviewed inventory changes
+  python3 scripts/sync-apt.py --sync-sources    Include APT repositories
+  python3 scripts/sync-cosmic.py                Preview COSMIC settings
+  Individual sync scripts: apt, flatpak, system, hosts, udev, cron, ssh,
+  usbguard, ufw, cosmic, mullvad-browser, vscodium (scripts/sync-NAME.py).
+  Use --help for collector-specific options, --target local/workstation
+  or --inventory PATH for destinations, --no-diff or --no-verbose for less output.
+  Default: preview only; COSMIC targets workstation, others local in sync-all.
+  --write edits inventory, not the live system; it never triggers deployment.
+  Sensitive values are withheld from inventory; manage them in the vault.
+  Linkwarden bookmark/icon sync is separate: scripts/sync-linkwarden.py --help.
+
+Other tools:
+  make docs       Build searchable local documentation (site/index.html)
+  make manager    Build the optional COSMIC deployment manager
+  make check      Run developer checks (uv sync --extra dev first)
+  gpg-vault edit  Edit the encrypted vault (after installing the helper)
+  See README.md, docs/configuration.md and docs/deployment.md for details.
+
+Preflight checks duplicate, obsolete and invalid configuration keys before
+loading secrets or preparing operations. Resolve reported errors before retrying.
+"""
 
 from collections import defaultdict
+
+
+def print_usage():
+    """Display static repository guidance without accessing host data or secrets."""
+    print(__doc__, flush=True)
 
 
 def group_source(group):
