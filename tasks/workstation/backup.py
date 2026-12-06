@@ -130,7 +130,7 @@ def restic_wrapper(args, directory, sources, policy):
         '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | init | snapshots | check | prune | restore ..." >&2\n'
         "    exit 2\nfi\n"
         f"if [ ! -r {password} ]; then\n"
-        '    echo "Restic password file missing or unreadable; set secrets.backup.restic_password and redeploy." >&2\n'
+        '    echo "Restic password file missing or unreadable; redeploy the backup task. For an existing repository, restore its original password." >&2\n'
         "    exit 1\nfi\n"
         "due() {\n"
         '    [ "$2" -gt 0 ] || return 1\n'
@@ -289,12 +289,15 @@ def deploy_restic_password(payload, path, owner, group):
     script = Path("helpers/restic_password.py").read_text(encoding="utf-8")
 
     def command(mode):
-        return shlex.join(["/usr/bin/python3", "-c", script, mode, path, group])
+        return shlex.join(["/usr/bin/python3", "-c", script,
+                           f"auto-{mode}" if payload is None else mode, path, group])
 
     def needs_password():
-        result = command_output_text(host.get_fact(
-            Command, command("status"), _sudo=True, _sudo_user=owner, _stdin=payload,
-        )).strip()
+        success, output = host.run_shell_command(
+            command("status"), _sudo=True, _sudo_user=owner,
+            _stdin=payload, print_input=False, print_output=False,
+        )
+        result = output.stdout.strip() if success else "invalid"
         if result == "mismatch":
             raise ValueError("Existing Restic password differs from secrets.backup.restic_password; verify privately")
         if result not in ("needed", "current"):
@@ -323,8 +326,7 @@ def deploy_restic(config):
     directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
     password = f"{directory}/password"
     exclusion_file = f"{directory}/exclude.txt"
-    if password_payload is not None:
-        deploy_restic_password(password_payload, password, owner, group)
+    deploy_restic_password(password_payload, password, owner, group)
     packages = ["restic"]
     if target != "local" and install_rclone:
         packages.extend(["curl", "unzip", "ca-certificates"])

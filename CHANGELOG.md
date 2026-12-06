@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Automatically create a private random Restic password file when no vault password or existing file is present; never replace an existing password.
+
 - Display repository usage and synchronization hints during mandatory deployment preflight.
 
 - Stop printing the system task documentation during USBGuard configuration.

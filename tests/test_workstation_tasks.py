@@ -2,6 +2,7 @@
 
 import base64
 import builtins
+from types import SimpleNamespace
 import json
 import os
 import shlex
@@ -286,6 +287,7 @@ def test_restic_deploys_config_only(pyinfra_task_harness, target, repository, pa
               "repository": repository, "sources": ["/home/tester"],
               "exclude": ["**/.cache", "some space", "*.tmp"], "install_rclone": False}
     harness.enable_strict_facts()
+    harness.host.run_shell_command = existing_restic_password
     harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
                  "homedir": "/home/tester", "backup": config})
     assert not harness.fact_requests
@@ -333,6 +335,7 @@ def test_restic_upstream_rclone_version_guard(pyinfra_task_harness):
     installed = " /usr/local/bin/rclone version 2>/dev/null | head -n 1"
     harness.explicit_facts[("Command", lookup)] = "rclone v1.99.0"
     harness.explicit_facts[("Command", installed)] = "rclone v1.98.0"
+    harness.host.run_shell_command = existing_restic_password
     harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
         "homedir": "/home/tester", "backup": {"enabled": True,
         "backend": "restic", "target": "protondrive", "repository": "rclone:protondrive:repo"}})
@@ -358,6 +361,7 @@ def fixture_restic_runner(pyinfra_task_harness, tmp_path):
             **policy,
         }
         pyinfra_task_harness.enable_strict_facts()
+        pyinfra_task_harness.host.run_shell_command = existing_restic_password
         pyinfra_task_harness.load("workstation/backup.py", {
             "username": "tester", "usergroup": "tester", "homedir": str(home), "backup": config,
         })
@@ -475,6 +479,7 @@ def test_protondrive_vault_config_is_sent_only_via_stdin(pyinfra_task_harness, m
         return "needed"
 
     harness.host.get_fact = status
+    harness.host.run_shell_command = existing_restic_password
     harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
         "homedir": "/home/tester", "backup": config})
     operation = next(kwargs for namespace, name, kwargs in harness.calls
@@ -509,17 +514,17 @@ def test_restic_vault_password_provisioning(pyinfra_task_harness, monkeypatch, s
     password = "synthetic-password-never-log-9517"
     monkeypatch.setattr(builtins, "secrets", {"backup": {"restic_password": password}})
 
-    def inspect(fact, command, **kwargs):
-        assert fact.__name__ == "Command"
+    def inspect(command, **kwargs):
         assert shlex.split(command)[3:] == [
             "status", "/home/tester/.config/pyinfra-restic/password", "tester",
         ]
         assert kwargs["_stdin"] == password + "\n"
         assert kwargs["_sudo_user"] == "tester"
         assert password not in command
-        return status
+        assert not kwargs["print_input"] and not kwargs["print_output"]
+        return True, SimpleNamespace(stdout=status)
 
-    harness.host.get_fact = inspect
+    harness.host.run_shell_command = inspect
     data = {"username": "tester", "usergroup": "tester", "homedir": "/home/tester",
             "backup": {"enabled": True, "backend": "restic", "target": "local",
                        "repository": "/mnt/backup/repo"}}
@@ -539,6 +544,34 @@ def test_restic_vault_password_provisioning(pyinfra_task_harness, monkeypatch, s
         assert operations[0]["_stdin"] == password + "\n"
         assert operations[0]["_if"]()
         assert password not in str(operations[0]["commands"])
+
+
+def existing_restic_password(command, **kwargs):
+    """Explicit fixture for an already provisioned manual password."""
+    assert shlex.split(command)[3] == "auto-status"
+    assert kwargs["_stdin"] is None
+    return True, SimpleNamespace(stdout="current")
+
+
+def test_restic_generates_password_when_vault_is_absent(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+
+    def missing(command, **kwargs):
+        assert shlex.split(command)[3] == "auto-status"
+        assert kwargs["_stdin"] is None
+        return True, SimpleNamespace(stdout="needed")
+
+    harness.host.run_shell_command = missing
+    harness.load("workstation/backup.py", {
+        "username": "tester", "usergroup": "tester", "homedir": "/home/tester",
+        "backup": {"enabled": True, "backend": "restic", "target": "local",
+                   "repository": "/mnt/backup/repo"},
+    })
+    operation = next(kwargs for namespace, name, kwargs in harness.calls
+                     if (namespace, name) == ("server", "shell"))
+    assert shlex.split(operation["commands"][0])[3] == "auto-apply"
+    assert operation["_stdin"] is None
+    assert operation["_if"]()
 
 
 def test_restic_missing_exclusions_refuses_backup(restic_runner):
