@@ -117,6 +117,9 @@ def include_selected(path):
             local.include(path)
 
 
+if host.data.get("workstation") is not None:
+    raise ValueError("Migrate the workstation dictionary to independent top-level feature keys before deployment")
+
 initialize(host, check_flatpak=True)
 local_network_cidr = host.data.get("local_network_cidr")
 wireguard_interface = host.data.get("wireguard_interface")
@@ -207,8 +210,7 @@ if host.data.get("proton"):
     include_selected("tasks/proton.py")
 
 # Optional workstation features. All are disabled unless explicitly enabled
-# in group_data/workstation.py.
-workstation = host.data.get("workstation", {})
+# in the applicable host or group data.
 for feature, task in (
     ("backup", "backup.py"),
     ("power", "power.py"),
@@ -220,5 +222,5 @@ for feature, task in (
     ("limusic", "limusic.py"),
     ("cosmic", "cosmic/deploy.py"),
 ):
-    if workstation.get(feature, {}).get("enabled", False):
+    if host.data.get(feature, {}).get("enabled", False):
         include_selected(f"tasks/workstation/{task}")

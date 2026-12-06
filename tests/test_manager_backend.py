@@ -245,17 +245,17 @@ def test_settings_batch_preserves_comments_and_rejects_stale_edits(monkeypatch, 
     local = tmp_path / "group_data/local.py"
     workstation = tmp_path / "group_data/workstation.py"
     local.write_text("timezone = 'UTC' # keep\nkeyboard = {'layout': 'us', 'model': 'pc105'}\n", encoding="utf-8")
-    workstation.write_text("workstation = {'power': {'enabled': False}}\n", encoding="utf-8")
+    workstation.write_text("power = {'enabled': False}\n", encoding="utf-8")
     changes = [
         {"id": "group_data/local.py:timezone", "value": "Europe/Amsterdam", "expected": "UTC", "present": True},
         {"id": "group_data/local.py:keyboard.model", "value": "pc104", "expected": "pc105", "present": True},
-        {"id": "group_data/workstation.py:workstation.power.enabled", "value": True, "expected": False, "present": True},
+        {"id": "group_data/workstation.py:power.enabled", "value": True, "expected": False, "present": True},
     ]
     assert manager.save_settings(changes)
     assert "# keep" in local.read_text(encoding="utf-8")
     rows = {row["id"]: row for row in manager.setting_catalog()}
     assert rows["group_data/local.py:keyboard.model"]["value"] == "pc104"
-    assert rows["group_data/workstation.py:workstation.power.enabled"]["value"] is True
+    assert rows["group_data/workstation.py:power.enabled"]["value"] is True
     with pytest.raises(manager.ManagerError, match="externally"):
         manager.save_settings(changes)
     assert not manager.save_settings([])

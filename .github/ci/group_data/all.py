@@ -48,12 +48,10 @@ mullvad_extensions = []
 vscodium = {}
 proton = {}
 
-workstation = {
-    "backup": {"enabled": False},
-    "power": {"enabled": False},
-    "hardware": {"enabled": False},
-    "storage": {"enabled": False},
-    "peripherals": {"enabled": False},
-    "desktop": {"enabled": False},
-    "maintenance": {"enabled": False},
-}
+backup = {"enabled": False}
+power = {"enabled": False}
+hardware = {"enabled": False}
+storage = {"enabled": False}
+peripherals = {"enabled": False}
+desktop = {"enabled": False}
+maintenance = {"enabled": False}

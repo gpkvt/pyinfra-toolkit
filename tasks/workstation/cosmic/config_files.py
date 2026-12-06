@@ -2,7 +2,7 @@
 """
 Synchronize optional, user-supplied COSMIC configuration directories.
 
-Each workstation.cosmic.config_files entry has a repository-relative "src"
+Each cosmic.config_files entry has a repository-relative "src"
 directory and a destination "dest" relative to the configured user's home.
 """
 
@@ -11,12 +11,12 @@ from pathlib import PurePosixPath
 from pyinfra import host
 from pyinfra.operations import files
 
-cosmic = host.data.get("workstation", {}).get("cosmic", {})
+cosmic = host.data.get("cosmic", {})
 
 if cosmic.get("enabled", False):
     entries = cosmic.get("config_files", {})
     if not isinstance(entries, dict):
-        raise ValueError("workstation.cosmic.config_files must be a mapping")
+        raise ValueError("cosmic.config_files must be a mapping")
 
     home = host.data.get("homedir", "/root").rstrip("/")
     user = host.data.get("username", "root")

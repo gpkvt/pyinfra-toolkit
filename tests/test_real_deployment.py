@@ -79,7 +79,7 @@ def test_real_cosmic_deployment_is_read_only_in_preview_and_idempotent(tmp_path,
         "homedir": str(home),
         "username": getpass.getuser(),
         "usergroup": grp.getgrgid(os.getgid()).gr_name,
-        "workstation": {"cosmic": {"enabled": True, "appearance": {"enabled": True, "mode": mode}}},
+        "cosmic": {"enabled": True, "appearance": {"enabled": True, "mode": mode}},
     }
     inventory.write_text(f"ci = [('@local', {config!r})]\n", encoding="utf-8")
     target = home / ".config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark"

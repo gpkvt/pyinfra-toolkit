@@ -3,7 +3,7 @@
 Configure each machine with tracked examples and private local data. Keep feature choices readable, credentials protected and task logic reusable.
 
 - **group_data/:** Host and role settings
-- **workstation:** Opt-in desktop features
+- **Workstation feature keys:** Opt-in desktop features
 - **secrets:** Encrypted credentials
 
 
@@ -22,7 +22,7 @@ Edit both files for the target machine. Replace every identity placeholder, veri
 
 The inventory target name determines its host-data file: the local target uses the ignored `group_data/@local.py`, and a target named `web01` uses `group_data/web01.py`. Inventory groups can add shared configuration for a role or class of hosts. For example, `workstation = ["@local"]` in `inventory.py` makes `@local` a member of the `workstation` group, so pyinfra also loads the ignored `group_data/workstation.py`. Group data and host data are both available through `host.data`; keep role-wide defaults in the workstation file and host-specific overrides in the local file.
 
-The workstation group is optional. Add a host to the `workstation` inventory group only if it should receive that role's configuration and eligible workstation tasks.
+The workstation group is optional and supplies shared role defaults. Any host can enable a feature in its own host data. Pyinfra resolves duplicate top-level keys as whole values, not recursive merges. Define a feature in only one applicable file unless you intentionally replace its entire dictionary.
 
 Keep configuration data separate from task logic. Put private keys, passwords, API tokens and credential-bearing URLs in the encrypted secrets file, not in group data. Use the deployed `gpg-vault` command to manage that file without routinely handling plaintext manually. See [Secrets management](secrets.md).
 
@@ -53,57 +53,58 @@ editor = "vim"
 
 ## Workstation role
 
-The tracked `group_data/workstation.py.example` defines a shared, nested `workstation` configuration. Copy it to the ignored `group_data/workstation.py` and edit it locally. `deploy.py` checks each feature's `enabled` flag and includes its corresponding task only when that flag is true. The example disables every feature until explicitly enabled.
+### Migrating existing configuration
+
+The former `workstation` dictionary is no longer accepted by `deploy.py`. Back up your ignored inventory files privately before editing. In both `group_data/workstation.py` and `group_data/@local.py`, remove the outer assignment and convert each feature entry into its own assignment (for example, `"power": {...}` becomes `power = {...}`). Keep the contents unchanged, including enabled flags and COSMIC component nesting. Move `backup` to `@local.py` and remove it from shared workstation data. If a feature already exists at the top level, reconcile the two dictionaries manually and keep only the intended definition; do not rely on recursive merging. Review all other applicable group/host files for the same keys. Keep encrypted credentials and existing backup repositories unchanged. Run the normal dry deployment and review the diff before applying. The inventory group name `workstation` and task paths have not changed.
+
+### Feature settings
+
+The tracked `group_data/workstation.py.example` defines independent top-level feature dictionaries. Copy it to the ignored `group_data/workstation.py` and edit it locally. `deploy.py` checks each feature's `enabled` flag and includes its corresponding task only when that flag is true. The example disables every feature until explicitly enabled. Backup is configured separately in `group_data/@local.py.example` and is also disabled by default.
 
 | Setting | Default in tracked example | Effect |
 | --- | --- | --- |
-| `workstation.backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration only; no backup job is run or scheduled. |
-| `workstation.power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. |
-| `workstation.hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
-| `workstation.storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; no monitoring schedule or alerting is configured. |
-| `workstation.peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
-| `workstation.desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
-| `workstation.maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; no unattended upgrades or automatic reboots are enabled. |
+| `backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration only; no backup job is run or scheduled. |
+| `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. |
+| `hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
+| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; no monitoring schedule or alerting is configured. |
+| `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
+| `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
+| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; no unattended upgrades or automatic reboots are enabled. |
 
 Example role configuration:
 
 ```python
-workstation = {
-    "backup": {"enabled": True},
-    "power": {"enabled": True, "manager": "tlp"},
-    "hardware": {"enabled": True, "cpu_vendor": "amd"},
-    "storage": {"enabled": True},
-    "peripherals": {
-        "enabled": False,
-        "printing": False,
-        "scanning": False,
-    },
-    "desktop": {"enabled": False},
-    "maintenance": {"enabled": False},
+power = {"enabled": True, "manager": "tlp"}
+hardware = {"enabled": True, "cpu_vendor": "amd"}
+storage = {"enabled": True}
+peripherals = {
+    "enabled": False,
+    "printing": False,
+    "scanning": False,
 }
+desktop = {"enabled": False}
+maintenance = {"enabled": False}
 ```
 
-COSMIC configuration is nested exclusively under `workstation.cosmic`; do not define a separate top-level `cosmic` variable in per-host data. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Display/output settings are intentionally excluded.
+COSMIC configuration uses the top-level `cosmic` dictionary; only its component dictionaries remain nested. Keep the complete dictionary in one applicable group or host file. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Display/output settings are intentionally excluded.
 
-Optional custom COSMIC configuration directories can be synchronized with `workstation.cosmic.config_files`. Each entry is a mapping with a repository-relative `src` directory and a destination `dest` relative to the configured user's home directory:
+Optional custom COSMIC configuration directories can be synchronized with `cosmic.config_files`. Each entry is a mapping with a repository-relative `src` directory and a destination `dest` relative to the configured user's home directory:
 
 ```python
-workstation = {
-    "cosmic": {
-        "enabled": True,
-        "config_files": {
-            "appearance": {
-                "src": "files/cosmic/local/appearance/",
-                "dest": ".config/cosmic/com.system76.CosmicTheme.Mode/v1/",
-            },
-            "panel": {
-                "src": "files/cosmic/local/panel/",
-                "dest": ".config/cosmic/com.system76.CosmicPanel.Panel/v1/",
-            },
-            "dock": {
-                "src": "files/cosmic/local/dock/",
-                "dest": ".config/cosmic/com.system76.CosmicPanel.Dock/v1/",
-            },
+cosmic = {
+    "enabled": True,
+    "config_files": {
+        "appearance": {
+            "src": "files/cosmic/local/appearance/",
+            "dest": ".config/cosmic/com.system76.CosmicTheme.Mode/v1/",
+        },
+        "panel": {
+            "src": "files/cosmic/local/panel/",
+            "dest": ".config/cosmic/com.system76.CosmicPanel.Panel/v1/",
+        },
+        "dock": {
+            "src": "files/cosmic/local/dock/",
+            "dest": ".config/cosmic/com.system76.CosmicPanel.Dock/v1/",
         },
     },
 }
@@ -115,20 +116,18 @@ The tracked workstation example disables all features by default. Review each fe
 
 ### Restic backup to Proton Drive
 
-Set the backup block in your host's `group_data/@local.py` workstation mapping (preserve other workstation features):
+Set the independent `backup` dictionary in your host's `group_data/@local.py`:
 
 ```python
-workstation = {
-    "backup": {
-        "enabled": True,
-        "backend": "restic",
-        "target": "protondrive",
-        "repository": "rclone:protondrive:Backups/workstation",
-        "sources": [homedir],
-        "exclude": ["**/.cache", "**/node_modules", "**/.local/share/Trash"],
-        "install_rclone": True,
-        "rclone_program": "/usr/local/bin/rclone",
-    },
+backup = {
+    "enabled": True,
+    "backend": "restic",
+    "target": "protondrive",
+    "repository": "rclone:protondrive:Backups/workstation",
+    "sources": [homedir],
+    "exclude": ["**/.cache", "**/node_modules", "**/.local/share/Trash"],
+    "install_rclone": True,
+    "rclone_program": "/usr/local/bin/rclone",
 }
 ```
 
@@ -231,10 +230,10 @@ For detailed validation, file paths and safety considerations, see [System confi
 | `tmux` | `tasks/tmux.py` | Truthy enablement value. |
 | `powerline` | `tasks/powerline.py` | Truthy enablement value. |
 | `powerline_fonts` | `tasks/fonts.py` | Boolean-like flag for optional patched fonts. |
-| `workstation.cosmic` | `tasks/workstation/cosmic/deploy.py` | COSMIC desktop settings, enabled only through the workstation role. Display/output settings are deliberately excluded. |
-| `workstation.cosmic.window_management` | `tasks/workstation/cosmic/window_management.py` | Optional `autotile`, `autotile_behavior` (`PerWorkspace` or `Global`), `focus_follows_cursor`, `cursor_follows_focus`, `edge_snap_threshold` value. |
-| `workstation.cosmic.input` | `tasks/workstation/cosmic/input.py` | Optional raw COSMIC RON strings for `default` (mouse) and `touchpad`; hardware-specific settings must be supplied explicitly. |
-| `workstation.cosmic.shortcuts` | `tasks/workstation/cosmic/shortcuts.py` | Optional raw RON map for `com.system76.CosmicSettings.Shortcuts/v1/custom`. |
+| `cosmic` | `tasks/workstation/cosmic/deploy.py` | COSMIC desktop settings, enabled only through the workstation role. Display/output settings are deliberately excluded. |
+| `cosmic.window_management` | `tasks/workstation/cosmic/window_management.py` | Optional `autotile`, `autotile_behavior` (`PerWorkspace` or `Global`), `focus_follows_cursor`, `cursor_follows_focus`, `edge_snap_threshold` value. |
+| `cosmic.input` | `tasks/workstation/cosmic/input.py` | Optional raw COSMIC RON strings for `default` (mouse) and `touchpad`; hardware-specific settings must be supplied explicitly. |
+| `cosmic.shortcuts` | `tasks/workstation/cosmic/shortcuts.py` | Optional raw RON map for `com.system76.CosmicSettings.Shortcuts/v1/custom`. |
 | `vscodium` | `tasks/vscodium.py` | Extension IDs and optional JSON-compatible user settings. |
 | `mullvad_extensions` | `tasks/mullvad_extensions.py` | Extension IDs and download URLs. |
 | `mullvad_browser_prefs` | `tasks/mullvad_extensions.py` | Optional literal `user.js` preferences mapping; synced from a managed `user.js` file. |
@@ -251,7 +250,7 @@ All twelve sync utilities enable `--diff` and `--verbose` by default, showing gr
 
 ### Run all inventory synchronization tools
 
-Run `python3 scripts/sync-all.py` from the checkout to preview all twelve inventory collectors in order. The default destination is `group_data/@local.py` for every collector, including COSMIC. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
+Run `python3 scripts/sync-all.py` from the checkout to preview all twelve inventory collectors in order. By default COSMIC targets `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
 
 ```bash
 python3 scripts/sync-all.py
@@ -270,7 +269,7 @@ All commands below use the shared preview/write and destination flags. Imports a
 | Utility | Source and scope |
 | --- | --- |
 | `scripts/sync-flatpak.py` | User-installed applications only, excluding Proton app IDs and configured applications. |
-| `scripts/sync-apt.py` | Manual APT packages with an install candidate in currently enabled local APT repository indexes, excluding literal task package names (including Zsh and playerctl installed by the Zsh task), configured `workstation.desktop.packages` and essential/required/important/standard packages. Task exclusions are conservative across inventory groups, even for disabled tasks. Existing inventory entries are preserved; computed package names and dependency provenance are not guaranteed to be identifiable. Repeat `--baseline PATH` for administrator-maintained package lists. Package provenance is incomplete. |
+| `scripts/sync-apt.py` | Manual APT packages with an install candidate in currently enabled local APT repository indexes, excluding literal task package names (including Zsh and playerctl installed by the Zsh task), configured `desktop.packages` and essential/required/important/standard packages. Task exclusions are conservative across inventory groups, even for disabled tasks. Existing inventory entries are preserved; computed package names and dependency provenance are not guaranteed to be identifiable. Repeat `--baseline PATH` for administrator-maintained package lists. Package provenance is incomplete. |
 | `scripts/sync-system.py` | Missing persistent hostname, timezone, locale, editor and keyboard settings. Repeat `--sysctl-file PATH` for selected numeric persistent parameters; excludes the managed 99-local.conf. Existing values are not overwritten. |
 | `scripts/sync-hosts.py` | Additional non-loopback addresses outside generated Docker blocks and already configured addresses. Preview and write summaries list each imported IP address and its hostname aliases. |
 | `scripts/sync-udev.py` | Explicitly selected administrator files via repeatable `--rule-file PATH`; no files selected by default. Excludes package-owned, generated and configured files and reports selected filenames without printing rule contents. Use `--help` for examples and option descriptions. |

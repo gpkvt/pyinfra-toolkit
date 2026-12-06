@@ -19,7 +19,9 @@ COLLECTORS = (
 def parser_for_sync():
     """Expose the shared options and explicit selection of reviewed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
-    add_sync_arguments(parser)
+    add_sync_arguments(parser, default=None)
+    parser.epilog = ("Without --target or --inventory, COSMIC uses workstation data "
+                     "and other collectors use local data.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
                            help="Run only this collector (repeatable)")
@@ -69,22 +71,29 @@ def main(argv=None):
     """Preview all selected collectors; stop writes on the first failure."""
     parser = parser_for_sync()
     args = parser.parse_args(argv)
-    try:
-        if os.getuid() == 0:
-            raise ValueError("Run as the desktop user, not root")
-        inventory = destination(args, repository_root()).absolute()
-    except (OSError, ValueError):
-        parser.exit(1, "Sync-all requires an existing regular inventory and a non-root user.\n")
+    if os.getuid() == 0:
+        parser.exit(1, "Run sync-all as the desktop user, not root.\n")
     selected = [name for name in COLLECTORS
                 if (args.only is None or name in args.only) and name not in args.skip]
     if not selected:
         parser.error("No collectors selected")
+    # Resolve every selected destination before starting any write.
+    try:
+        root = repository_root()
+        destinations = {}
+        for name in selected:
+            target = args.target or ("workstation" if name == "cosmic" and not args.inventory else "local")
+            options = argparse.Namespace(**{**vars(args), "target": target})
+            destinations[name] = (options, destination(options, root).absolute())
+    except (OSError, ValueError):
+        parser.exit(1, "Sync-all requires existing regular inventory files.\n")
     failed = []
     completed = []
     for name in selected:
         print(f"\n=== {name} ===", flush=True)
         try:
-            result = subprocess.run(collector_command(name, args, inventory), check=False)
+            options, inventory = destinations[name]
+            result = subprocess.run(collector_command(name, options, inventory), check=False)
             status = result.returncode
         except OSError:
             status = 1

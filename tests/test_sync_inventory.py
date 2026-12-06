@@ -334,10 +334,10 @@ def test_sync_apt_excludes_configured_task_packages(tmp_path, monkeypatch, capsy
     group = tmp_path / "group_data"
     group.mkdir()
     inventory = group / "@local.py"
-    source = "apt_packages = ['previous']\nworkstation = {'desktop': {'packages': ['local-desktop']}}\n"
+    source = "apt_packages = ['previous']\ndesktop = {'packages': ['local-desktop']}\n"
     inventory.write_text(source)
     (group / "workstation.py").write_text(
-        "workstation = {'desktop': {'enabled': True, 'packages': ['shared-desktop:amd64']}}\n"
+        "desktop = {'enabled': True, 'packages': ['shared-desktop:amd64']}\n"
     )
     tasks = tmp_path / "tasks"
     tasks.mkdir()
@@ -364,7 +364,9 @@ def test_sync_apt_excludes_configured_task_packages(tmp_path, monkeypatch, capsy
     ))
     assert apt["collect"](tmp_path, inventory, result, args) == result
     with pytest.raises(ValueError):
-        apt["configured_task_packages"](tmp_path, inventory, "workstation = {'desktop': {'packages': 'bad'}}")
+        apt["configured_task_packages"](tmp_path, inventory, "desktop = {'packages': 'bad'}")
+    with pytest.raises(ValueError, match="Migrate the workstation dictionary"):
+        apt["configured_task_packages"](tmp_path, inventory, "workstation = {'desktop': {'packages': ['legacy']}}")
 
 
 def test_apt_sync_excludes_actual_zsh_task_dependencies():

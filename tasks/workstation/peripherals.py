@@ -7,7 +7,7 @@ Printer/scanner support is opt-in because not every workstation needs it.
 from pyinfra import host
 from pyinfra.operations import apt, server
 
-config = host.data.get("workstation", {}).get("peripherals", {})
+config = host.data.get("peripherals", {})
 if config.get("enabled", False):
     packages = []
     if config.get("printing", False):

@@ -9,7 +9,7 @@ native key/action syntax and avoid imposing a generic shortcut layout.
 from pyinfra import host
 from helpers.cosmic_config import deploy_cosmic_values
 
-config = host.data.get("workstation", {}).get("cosmic", {}).get("shortcuts", {})
+config = host.data.get("cosmic", {}).get("shortcuts", {})
 
 if config.get("enabled", False):
     ron_config = config.get("ron")

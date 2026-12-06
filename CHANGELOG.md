@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [06.12.2026]
 
+- Replace the shared `workstation` dictionary with independent top-level feature settings, move backup configuration to host data, and migrate task gates, synchronization, examples and tests. Existing inventories must be migrated before deployment; see [configuration migration](docs/configuration.md#migrating-existing-configuration). Combined sync uses the workstation file for COSMIC by default.
+
 - Add a combined inventory synchronization command with read-only preview, collector selection, shared CLI flags and explicit failure reporting.
 
 - Add an experimental, opt-in TimeTagger Firefox/Mullvad compatibility startup patch for canvas sizing and login initialization; keep the upstream image and persistent data unchanged.

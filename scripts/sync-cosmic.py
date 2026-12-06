@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export supported live COSMIC settings into the workstation.cosmic block."""
+"""Export supported live COSMIC settings into the cosmic block."""
 
 import argparse
 import ast
@@ -166,50 +166,43 @@ def export_supported(config_root):
 
 
 def find_cosmic_expression(source):
-    """Locate the existing literal workstation.cosmic expression safely."""
+    """Locate a unique literal COSMIC assignment without evaluating inventory."""
     tree = ast.parse(source)
+    if any(isinstance(node, ast.Name) and node.id == "workstation" for node in ast.walk(tree)):
+        raise ValueError("Migrate the workstation dictionary before synchronizing COSMIC")
     candidates = []
     for node in tree.body:
-        targets = []
-        if isinstance(node, ast.Assign):
-            targets = node.targets
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
         elif isinstance(node, ast.AnnAssign):
-            targets = [node.target]
-        if any(isinstance(target, ast.Name) and target.id == "workstation"
-               for target in targets):
+            target = node.target
+        else:
+            continue
+        if isinstance(target, ast.Name) and target.id == "cosmic":
             candidates.append(node.value)
-    if len(candidates) != 1:
-        raise ValueError("Expected exactly one top-level workstation assignment")
-    workstation_node = candidates[0]
-    workstation = ast.literal_eval(workstation_node)
-    if not isinstance(workstation, dict) or not isinstance(workstation.get("cosmic"), dict):
-        raise ValueError("workstation.cosmic must be an existing literal dictionary")
-    cosmic_nodes = []
-    if isinstance(workstation_node, ast.Dict):
-        for key, value in zip(workstation_node.keys, workstation_node.values):
-            if isinstance(key, ast.Constant) and key.value == "cosmic":
-                cosmic_nodes.append(value)
-    if len(cosmic_nodes) != 1 or not isinstance(cosmic_nodes[0], ast.Dict):
-        raise ValueError("workstation.cosmic must be a literal dictionary")
-    return cosmic_nodes[0], workstation["cosmic"]
+    references = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "cosmic"]
+    if len(candidates) != 1 or len(references) != 1 or not isinstance(candidates[0], ast.Dict):
+        raise ValueError("cosmic must be a unique, existing literal dictionary")
+    return candidates[0], ast.literal_eval(candidates[0])
 
 
 def update_local_config(source, exported):
-    """Merge exported settings into only the existing workstation.cosmic expression."""
+    """Merge exported settings into the literal top-level cosmic dictionary."""
     node, existing = find_cosmic_expression(source)
     merged = dict(existing)
     for component, values in exported.items():
         current = merged.get(component, {})
         if not isinstance(current, dict):
-            raise ValueError(f"workstation.cosmic.{component} must be a dictionary")
+            raise ValueError(f"cosmic.{component} must be a dictionary")
         merged[component] = {**current, **values}
     if merged == existing:
         return source
     replacement = pformat(merged, sort_dicts=False, width=88)
-    lines = source.splitlines(keepends=True)
-    start = sum(len(line) for line in lines[:node.lineno - 1]) + node.col_offset
-    end = sum(len(line) for line in lines[:node.end_lineno - 1]) + node.end_col_offset
-    return source[:start] + replacement + source[end:]
+    raw = source.encode("utf-8")
+    lines = raw.splitlines(keepends=True)
+    start = sum(map(len, lines[:node.lineno - 1])) + node.col_offset
+    end = sum(map(len, lines[:node.end_lineno - 1])) + node.end_col_offset
+    return (raw[:start] + replacement.encode("utf-8") + raw[end:]).decode("utf-8")
 
 
 def main(argv=None):

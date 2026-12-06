@@ -28,11 +28,9 @@ Feature selection belongs in host or group data, not in edits to the task module
 # Example host/group data
 wireguard_config = {...}  # enables WireGuard configuration
 syncthing = True          # enables Syncthing
-workstation = {
-    "power": {
-        "enabled": True,
-        "manager": "tlp",
-    },
+power = {
+    "enabled": True,
+    "manager": "tlp",
 }
 ```
 
@@ -87,20 +85,20 @@ Use `python scripts/sync-cosmic.py --dry-run` to preview supported live COSMIC s
 
 ## Workstation role tasks
 
-The modules below are included by `deploy.py` only when the matching nested setting under `host.data.workstation` has `enabled: True`. Their shared defaults are defined in `group_data/workstation.py`; inventory membership determines which hosts receive that group data.
+The modules below are included by `deploy.py` only when the matching top-level feature dictionary in `host.data` has `enabled: True`. Shared defaults are defined in `group_data/workstation.py`; backup is defined in `group_data/@local.py`. Inventory membership determines which hosts receive group data.
 
 | Module | Responsibility | Configuration |
 | --- | --- | --- |
-| `tasks/workstation/backup.py` | Deploys Borgmatic (default) or Restic with a dedicated exclusion file and local/rclone/Proton Drive repository configuration. Does not initialize, schedule or run backups. | `workstation.backup.enabled` |
-| `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `workstation.power.enabled`, `workstation.power.manager` |
-| `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `workstation.hardware.enabled`, `workstation.hardware.cpu_vendor` (`intel`, `amd` or unset) |
-| `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; does not configure polling or alerting. | `workstation.storage.enabled` |
-| `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `workstation.peripherals.enabled`, `printing`, `scanning` |
-| `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `workstation.desktop.enabled`, optional `packages` list |
-| `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `workstation.maintenance.enabled` |
-| `tasks/workstation/limusic.py` | Installs the latest stable Limusic x86-64 AppImage, verifies its published SHA-256 digest, deploys the matching upstream icon and creates a user-level desktop launcher discoverable by COSMIC. The AppImage retains its self-updater. | `workstation.limusic.enabled` |
+| `tasks/workstation/backup.py` | Deploys Borgmatic (default) or Restic with a dedicated exclusion file and local/rclone/Proton Drive repository configuration. Does not initialize, schedule or run backups. | `backup.enabled` |
+| `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `power.enabled`, `power.manager` |
+| `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `hardware.enabled`, `hardware.cpu_vendor` (`intel`, `amd` or unset) |
+| `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; does not configure polling or alerting. | `storage.enabled` |
+| `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `peripherals.enabled`, `printing`, `scanning` |
+| `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `desktop.enabled`, optional `packages` list |
+| `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `maintenance.enabled` |
+| `tasks/workstation/limusic.py` | Installs the latest stable Limusic x86-64 AppImage, verifies its published SHA-256 digest, deploys the matching upstream icon and creates a user-level desktop launcher discoverable by COSMIC. The AppImage retains its self-updater. | `limusic.enabled` |
 
-The tracked `group_data/workstation.py.example` disables every workstation feature by default. Copy it to the ignored `group_data/workstation.py` and explicitly enable the features required by each host. Review the group data before assigning additional hosts to the workstation group. Limusic is also disabled by default; set `workstation.limusic.enabled = True` to install it for the configured user. The task uses the latest stable x86-64 AppImage from [Limusic releases](https://github.com/SimoHypers/limusic/releases), checks the release-published SHA-256 digest, installs the matching application icon under `~/.local/share/icons/`, and writes `~/.local/share/applications/limusic.desktop` so COSMIC can find it. The AppImage is stored in `~/.local/opt/limusic/` and keeps Limusic's built-in updater; the task downloads a new stable release only when the release tag changes.
+The tracked `group_data/workstation.py.example` and host-specific backup example disable every workstation feature by default. Copy it to the ignored `group_data/workstation.py` and explicitly enable the features required by each host. Review the group data before assigning additional hosts to the workstation group. Limusic is also disabled by default; set `limusic["enabled"] = True` to install it for the configured user. The task uses the latest stable x86-64 AppImage from [Limusic releases](https://github.com/SimoHypers/limusic/releases), checks the release-published SHA-256 digest, installs the matching application icon under `~/.local/share/icons/`, and writes `~/.local/share/applications/limusic.desktop` so COSMIC can find it. The AppImage is stored in `~/.local/opt/limusic/` and keeps Limusic's built-in updater; the task downloads a new stable release only when the release tag changes.
 
 
 ### Cron jobs

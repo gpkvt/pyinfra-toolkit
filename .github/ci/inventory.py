@@ -174,17 +174,15 @@ ci = [("@local", {
     ],
 
     # These four tasks only install inspection/integration packages.
-    "workstation": {
-        "backup": {"enabled": False},
-        "power": {"enabled": False},
-        "hardware": {"enabled": True},
-        "storage": {"enabled": True},
-        "peripherals": {"enabled": False},
-        "desktop": {
-            "enabled": True,
-            "packages": ["xdg-utils", "xdg-user-dirs"],
-        },
-        "maintenance": {"enabled": True},
-        "cosmic": {"enabled": False},
+    "backup": {"enabled": False},
+    "power": {"enabled": False},
+    "hardware": {"enabled": True},
+    "storage": {"enabled": True},
+    "peripherals": {"enabled": False},
+    "desktop": {
+        "enabled": True,
+        "packages": ["xdg-utils", "xdg-user-dirs"],
     },
+    "maintenance": {"enabled": True},
+    "cosmic": {"enabled": False},
 })]

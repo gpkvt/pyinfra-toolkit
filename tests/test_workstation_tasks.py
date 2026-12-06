@@ -169,7 +169,7 @@ def test_limusic_installs_release_icon_and_cosmic_launcher(pyinfra_task_harness)
         "username": "tester",
         "usergroup": "tester",
         "homedir": "/home/tester",
-        "workstation": {"limusic": {"enabled": True}},
+        "limusic": {"enabled": True},
     })
 
     operations = pyinfra_task_harness.calls
@@ -207,7 +207,7 @@ def test_limusic_skips_appimage_download_when_release_is_current(pyinfra_task_ha
         "username": "tester",
         "usergroup": "tester",
         "homedir": "/home/tester",
-        "workstation": {"limusic": {"enabled": True}},
+        "limusic": {"enabled": True},
     })
 
     assert not any(
@@ -230,7 +230,7 @@ def test_limusic_skips_operations_when_release_metadata_is_invalid(
         "username": "tester",
         "usergroup": "tester",
         "homedir": "/home/tester",
-        "workstation": {"limusic": {"enabled": True}},
+        "limusic": {"enabled": True},
     })
 
     assert pyinfra_task_harness.calls == []
@@ -245,7 +245,7 @@ def test_limusic_skips_operations_when_github_api_is_rate_limited(
         "username": "tester",
         "usergroup": "tester",
         "homedir": "/home/tester",
-        "workstation": {"limusic": {"enabled": True}},
+        "limusic": {"enabled": True},
     })
 
     assert pyinfra_task_harness.calls == []
@@ -263,7 +263,7 @@ def test_power_removal_checks_current_apt_state(pyinfra_task_harness, output, ex
     command = ("LC_ALL=C apt-get -s -o Dir::Cache::pkgcache= "
                "-o Dir::Cache::srcpkgcache= remove -- power-profiles-daemon")
     harness.explicit_facts[("Command", command)] = output
-    harness.load("workstation/power.py", {"workstation": {"power": {"enabled": True, "manager": "tlp"}}})
+    harness.load("workstation/power.py", {"power": {"enabled": True, "manager": "tlp"}})
     removal = next(kwargs for namespace, name, kwargs in harness.calls
                    if (namespace, name) == ("apt", "packages") and not kwargs["present"])
     assert not harness.fact_requests
@@ -283,7 +283,7 @@ def test_restic_deploys_config_only(pyinfra_task_harness, target, repository, pa
               "exclude": ["**/.cache", "some space", "*.tmp"], "install_rclone": False}
     harness.enable_strict_facts()
     harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
-                 "homedir": "/home/tester", "workstation": {"backup": config}})
+                 "homedir": "/home/tester", "backup": config})
     assert not harness.fact_requests
     assert [kwargs["packages"] for namespace, name, kwargs in harness.calls
             if (namespace, name) == ("apt", "packages")] == [packages]
@@ -312,7 +312,7 @@ def test_restic_rejects_invalid_configuration_before_changes(pyinfra_task_harnes
               "repository": "rclone:protondrive:repo", **settings}
     with pytest.raises(ValueError):
         pyinfra_task_harness.load("workstation/backup.py", {"username": "tester",
-            "usergroup": "tester", "homedir": "/home/tester", "workstation": {"backup": config}})
+            "usergroup": "tester", "homedir": "/home/tester", "backup": config})
     assert not pyinfra_task_harness.calls
 
 
@@ -324,8 +324,8 @@ def test_restic_upstream_rclone_version_guard(pyinfra_task_harness):
     harness.explicit_facts[("Command", lookup)] = "rclone v1.99.0"
     harness.explicit_facts[("Command", installed)] = "rclone v1.98.0"
     harness.load("workstation/backup.py", {"username": "tester", "usergroup": "tester",
-        "homedir": "/home/tester", "workstation": {"backup": {"enabled": True,
-        "backend": "restic", "target": "protondrive", "repository": "rclone:protondrive:repo"}}})
+        "homedir": "/home/tester", "backup": {"enabled": True,
+        "backend": "restic", "target": "protondrive", "repository": "rclone:protondrive:repo"}})
     operation = next(kwargs for namespace, name, kwargs in harness.calls
                      if (namespace, name) == ("server", "shell"))
     assert operation["_if"]()

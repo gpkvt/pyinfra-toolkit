@@ -5,18 +5,19 @@ import builtins
 import sys
 import types
 
+import pytest
+
 from conftest import Data, load_module
 
 
-def run_deploy(monkeypatch, workstation, cron_jobs=None, cosmic=None, docker=None):
+def run_deploy(monkeypatch, features, cron_jobs=None, docker=None):
     included = []
     data = Data(
         ssh_config=False,
-        workstation=workstation,
-        cosmic=cosmic or {},
         cron_jobs=cron_jobs or [],
         docker=docker or {},
         docker_sablier={"enabled": True},
+        **features,
     )
     host = types.SimpleNamespace(data=data)
     local = types.SimpleNamespace(include=included.append)
@@ -136,3 +137,8 @@ def test_explicit_cleanup_and_cosmic_selection(monkeypatch):
         "tasks/workstation/cosmic/deploy.py",
     ]
     assert not run_deploy(monkeypatch, {"cosmic": {"enabled": False}})
+
+
+def test_legacy_workstation_wrapper_is_rejected(monkeypatch):
+    with pytest.raises(ValueError, match="Migrate the workstation dictionary"):
+        run_deploy(monkeypatch, {"workstation": {"backup": {"enabled": True}}})

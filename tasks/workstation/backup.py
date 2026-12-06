@@ -150,7 +150,7 @@ def deploy_restic(config):
               create_remote_dir=False)
 
 
-backup_config = host.data.get("workstation", {}).get("backup", {})
+backup_config = host.data.get("backup", {})
 if backup_config.get("enabled", False):
     backend = backup_config.get("backend", "borgmatic")
     if backend == "restic":
@@ -172,4 +172,4 @@ if backup_config.get("enabled", False):
             _sudo=True,
         )
     else:
-        raise ValueError("workstation.backup.backend must be borgmatic or restic")
+        raise ValueError("backup.backend must be borgmatic or restic")

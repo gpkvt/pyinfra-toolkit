@@ -54,7 +54,7 @@ These modules are always included by `deploy.py`:
 8. `tasks/scripts.py`
 9. `tasks/mc.py`
 
-The core set can still have conditional behavior internally, but its modules are included on every deployment. `tasks/scripts.py` also deploys the `gpg-vault` utility from `files/scripts/` and creates its command link. The complete inclusion matrix, including cron, Samba, Docker lifecycle and nested workstation gates, is in the [Feature reference](feature-reference.md).
+The core set can still have conditional behavior internally, but its modules are included on every deployment. `tasks/scripts.py` also deploys the `gpg-vault` utility from `files/scripts/` and creates its command link. The complete inclusion matrix, including cron, Samba, Docker lifecycle and workstation feature gates, is in the [Feature reference](feature-reference.md).
 
 ### Optional tasks
 
@@ -87,24 +87,24 @@ Sablier and the Docker battery monitor are mutually exclusive. When Sablier is e
 
 ### Workstation role tasks
 
-The workstation role is assigned through inventory group membership, not by naming a host `workstation`. In the supplied inventory, `workstation = ["@local"]` assigns the local target to the group; its shared settings are in `group_data/workstation.py`.
+The workstation role supplies shared data through inventory group membership, not by naming a host `workstation`. Features may also be enabled in host data. In the supplied inventory, `workstation = ["@local"]` assigns the local target to the group; its shared settings are in `group_data/workstation.py`.
 
-`deploy.py` checks these nested `workstation` flags and includes the matching module only when `enabled` is true:
+`deploy.py` checks the `enabled` flags in these independent top-level feature dictionaries and includes the matching module only when `enabled` is true:
 
 | Setting | Module | Notes |
 | --- | --- | --- |
-| `workstation.backup.enabled` | `tasks/workstation/backup.py` | Deploys the selected Borgmatic or Restic configuration; does not schedule or run backups. |
-| `workstation.power.enabled` | `tasks/workstation/power.py` | Installs/enables either TLP or Power Profiles Daemon and removes the conflicting manager. |
-| `workstation.hardware.enabled` | `tasks/workstation/hardware.py` | Installs fwupd and optional Intel/AMD microcode; no unattended firmware updates. |
-| `workstation.storage.enabled` | `tasks/workstation/storage.py` | Installs SMART/NVMe inspection tools; no polling or alert schedule. |
-| `workstation.peripherals.enabled` | `tasks/workstation/peripherals.py` | Printer and scanner packages are separately controlled by `printing` and `scanning`; printing enables CUPS. |
-| `workstation.desktop.enabled` | `tasks/workstation/desktop.py` | Installs common desktop integration packages; optional `packages` replaces the defaults. |
-| `workstation.maintenance.enabled` | `tasks/workstation/maintenance.py` | Installs maintenance utilities only; no unattended upgrades or scheduled reboots. |
-| `workstation.cosmic.enabled` | `tasks/workstation/cosmic/deploy.py` | Applies independently enabled appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file synchronization. Display/output settings are not managed. |
-| `workstation.limusic.enabled` | `tasks/workstation/limusic.py` | Installs the latest stable x86-64 AppImage after SHA-256 verification and creates a desktop launcher. |
-| `workstation.limusic.enabled` | `tasks/workstation/limusic.py` | Installs the stable x86-64 AppImage after SHA-256 verification and creates its desktop launcher. |
+| `backup.enabled` | `tasks/workstation/backup.py` | Deploys the selected Borgmatic or Restic configuration; does not schedule or run backups. |
+| `power.enabled` | `tasks/workstation/power.py` | Installs/enables either TLP or Power Profiles Daemon and removes the conflicting manager. |
+| `hardware.enabled` | `tasks/workstation/hardware.py` | Installs fwupd and optional Intel/AMD microcode; no unattended firmware updates. |
+| `storage.enabled` | `tasks/workstation/storage.py` | Installs SMART/NVMe inspection tools; no polling or alert schedule. |
+| `peripherals.enabled` | `tasks/workstation/peripherals.py` | Printer and scanner packages are separately controlled by `printing` and `scanning`; printing enables CUPS. |
+| `desktop.enabled` | `tasks/workstation/desktop.py` | Installs common desktop integration packages; optional `packages` replaces the defaults. |
+| `maintenance.enabled` | `tasks/workstation/maintenance.py` | Installs maintenance utilities only; no unattended upgrades or scheduled reboots. |
+| `cosmic.enabled` | `tasks/workstation/cosmic/deploy.py` | Applies independently enabled appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file synchronization. Display/output settings are not managed. |
+| `limusic.enabled` | `tasks/workstation/limusic.py` | Installs the latest stable x86-64 AppImage after SHA-256 verification and creates a desktop launcher. |
+| `limusic.enabled` | `tasks/workstation/limusic.py` | Installs the stable x86-64 AppImage after SHA-256 verification and creates its desktop launcher. |
 
-The tracked workstation example disables all workstation features by default. Audit and explicitly enable each feature before applying a deployment.
+The tracked workstation example and the host-specific backup example disable all workstation features by default. Keep backup settings in `group_data/@local.py`. Audit and explicitly enable each feature before applying a deployment.
 
 ## Deployment behavior to understand
 

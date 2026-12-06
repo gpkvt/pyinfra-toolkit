@@ -68,23 +68,23 @@ These are the inclusion conditions currently evaluated by deploy.py. â€œTruthyâ€
 
 ## Workstation role features
 
-Workstation tasks require the host to receive workstation group data and the matching nested enabled: true flag. The sample inventory assigns @local to the workstation group. Every feature is disabled in group_data/workstation.py.example.
+Workstation tasks require the matching top-level feature dictionary with enabled: true. The sample inventory assigns @local to the workstation group. Shared features are disabled in group_data/workstation.py.example; backup is disabled in group_data/@local.py.example.
 
 | Feature | Module | Configuration | Effect / limitations |
 | --- | --- | --- | --- |
-| Backup tools | tasks/workstation/backup.py | workstation.backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories and inventory-managed exclusions. No automatic backup execution. |
-| Power management | tasks/workstation/power.py | workstation.power.enabled, manager | Selects tlp or power-profiles-daemon and removes the conflicting manager. |
-| Firmware/microcode | tasks/workstation/hardware.py | workstation.hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
-| Storage inspection | tasks/workstation/storage.py | workstation.storage.enabled | Installs SMART/NVMe tools; no polling or alerting is configured. |
-| Printers/scanners | tasks/workstation/peripherals.py | workstation.peripherals.enabled, printing, scanning | Installs selected packages; CUPS is enabled when printing is selected. |
-| Desktop utilities | tasks/workstation/desktop.py | workstation.desktop.enabled, optional packages | Installs default or supplied integration packages. |
-| Maintenance | tasks/workstation/maintenance.py | workstation.maintenance.enabled | Installs interactive maintenance tools; no unattended upgrades or reboot schedule. |
-| LiMusic | tasks/workstation/limusic.py | workstation.limusic.enabled | Installs latest stable x86-64 AppImage, verifies SHA-256 and creates icon/desktop launcher. |
-| COSMIC desktop | tasks/workstation/cosmic/deploy.py | workstation.cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Display/output layout is not managed. |
+| Backup tools | tasks/workstation/backup.py | backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories and inventory-managed exclusions. No automatic backup execution. |
+| Power management | tasks/workstation/power.py | power.enabled, manager | Selects tlp or power-profiles-daemon and removes the conflicting manager. |
+| Firmware/microcode | tasks/workstation/hardware.py | hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
+| Storage inspection | tasks/workstation/storage.py | storage.enabled | Installs SMART/NVMe tools; no polling or alerting is configured. |
+| Printers/scanners | tasks/workstation/peripherals.py | peripherals.enabled, printing, scanning | Installs selected packages; CUPS is enabled when printing is selected. |
+| Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages | Installs default or supplied integration packages. |
+| Maintenance | tasks/workstation/maintenance.py | maintenance.enabled | Installs interactive maintenance tools; no unattended upgrades or reboot schedule. |
+| LiMusic | tasks/workstation/limusic.py | limusic.enabled | Installs latest stable x86-64 AppImage, verifies SHA-256 and creates icon/desktop launcher. |
+| COSMIC desktop | tasks/workstation/cosmic/deploy.py | cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Display/output layout is not managed. |
 
 ### COSMIC subfeatures
 
-All subfeatures are nested below workstation.cosmic and have their own enabled flag.
+All subfeatures are nested below cosmic and have their own enabled flag.
 
 | Key | Module | Settings |
 | --- | --- | --- |
@@ -244,7 +244,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | mullvad_extensions, mullvad_browser_dir, mullvad_browser_enabled | Browser extensions and policy location. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
 | vscodium, vscodium_enabled | VSCodium user settings, extensions and master gate. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
 | proton | Proton components and Drive CLI version. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
-| workstation | Opt-in workstation features and COSMIC subfeatures. | [Workstation role](configuration.md#workstation-role) |
+| backup, power, hardware, storage, peripherals, desktop, maintenance, limusic, cosmic | Independent opt-in workstation feature dictionaries. | [Workstation role](configuration.md#workstation-role) |
 | secrets.json.gpg | Host-scoped/shared credentials and private keys. | [Secrets](secrets.md) |
 
 ## Operational safety and idempotency

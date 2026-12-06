@@ -419,20 +419,15 @@ ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH
 
 # Optional repository "options" mapping: additional Deb822 fields, e.g. {"By-Hash": "yes", "Architectures-Remove": ["i386"]}.
 
-# Optional host-specific Restic backup settings (merge into your workstation mapping).
-# workstation = {  # Host-specific workstation features; preserve other configured features.
-#     "backup": {  # Backup configuration.
-#         "enabled": True,  # Deploy Restic configuration, not a backup job.
-#         "backend": "restic",  # Select Restic instead of Borgmatic.
-#         "target": "protondrive",  # Use an authenticated Proton Drive rclone remote.
-#         "repository": "rclone:protondrive:Backups/workstation",  # Remote name and repository path.
-#         "sources": [homedir],  # Directories and files to back up.
-#         "exclude": [  # Patterns written to the dedicated Restic exclusion file.
-#             "**/.cache",  # Application caches.
-#             "**/node_modules",  # Reproducible JavaScript dependencies.
-#             "**/.local/share/Trash",  # Desktop trash.
-#         ],
-#         "install_rclone": True,  # Install current upstream rclone for the remote.
-#         "rclone_program": "/usr/local/bin/rclone",  # Path to that binary.
-#     },
-# }
+# Host-specific backup configuration; keep this out of shared workstation data.
+backup = {  # Optional Borgmatic or Restic backup configuration.
+    "enabled": False,  # Deploy configuration only; never run backups automatically.
+    "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic".
+    # "target": "protondrive",  # Restic target: local, rclone or protondrive.
+    # "repository": "rclone:protondrive:Backups/workstation",  # Repository path without credentials.
+    # "sources": [homedir],  # Absolute sources; defaults to the configured home directory.
+    # "exclude": ["**/.cache", "**/node_modules"],  # Restic exclusion patterns, one per line.
+    # "install_rclone": True,  # Install upstream rclone for remote targets.
+    # "rclone_version": "latest",  # Latest stable upstream release or explicit vX.Y.Z.
+    # "rclone_program": "/usr/local/bin/rclone",  # Absolute path to a compatible rclone binary.
+}

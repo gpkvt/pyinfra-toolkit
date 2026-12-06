@@ -20,7 +20,7 @@ from pyinfra.operations import files, server
 from common import command_output_text
 
 
-config = host.data.get("workstation", {}).get("limusic", {})
+config = host.data.get("limusic", {})
 
 if config.get("enabled", False):
     username = host.data.get("username")
@@ -29,7 +29,7 @@ if config.get("enabled", False):
 
     if not username or not homedir:
         raise ValueError(
-            "username and homedir must be configured for workstation.limusic"
+            "username and homedir must be configured for limusic"
         )
 
     install_dir = f"{homedir}/.local/opt/limusic"

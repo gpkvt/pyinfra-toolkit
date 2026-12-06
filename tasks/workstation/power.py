@@ -10,12 +10,12 @@ from pyinfra.operations import apt, server
 
 from helpers.apt_state import apt_change_needed
 
-config = host.data.get("workstation", {}).get("power", {})
+config = host.data.get("power", {})
 if config.get("enabled", False):
     manager = config.get("manager", "power-profiles-daemon")
     if manager not in ("power-profiles-daemon", "tlp"):
         raise ValueError(
-            "workstation.power.manager must be "
+            "power.manager must be "
             "'power-profiles-daemon' or 'tlp'"
         )
 
