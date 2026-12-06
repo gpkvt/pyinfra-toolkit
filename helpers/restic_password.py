@@ -5,7 +5,6 @@ import hmac
 import os
 from pathlib import Path
 import stat
-from secrets import token_urlsafe
 import sys
 import tempfile
 
@@ -32,8 +31,8 @@ def inspect_password(path, group_id, payload):
         path.read_bytes().removesuffix(b"\n"), payload.removesuffix(b"\n")
     ):
         return "mismatch"
-    if info is not None and not path.read_bytes().strip():
-        raise ValueError("Empty existing password file")
+    if payload is None and (info is None or not path.read_bytes().strip()):
+        return "missing"
     folder_matches = (
         folder is not None and stat.S_IMODE(folder.st_mode) == 0o700
         and folder.st_gid == group_id
@@ -50,8 +49,8 @@ def inspect_password(path, group_id, payload):
 def apply_password(path, group_id, payload):
     """Create atomically or repair permissions without rewriting a matching file."""
     status = inspect_password(path, group_id, payload)
-    if status == "mismatch":
-        raise ValueError("Existing password differs")
+    if status in ("missing", "mismatch"):
+        raise ValueError("Missing or different password")
     if status == "current":
         return
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -59,13 +58,13 @@ def apply_password(path, group_id, payload):
     os.chown(path.parent, -1, group_id)
     path.parent.chmod(0o700)
     if private_stat(path) is not None:
-        if inspect_password(path, group_id, payload) == "mismatch":
+        if inspect_password(path, group_id, payload) in ("missing", "mismatch"):
             raise ValueError("Existing password differs")
         os.chown(path, -1, group_id)
         path.chmod(0o600)
         return
     if payload is None:
-        payload = (token_urlsafe(48) + "\n").encode("ascii")
+        raise ValueError("Missing password")
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".password-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
@@ -85,21 +84,21 @@ def main():
     try:
         path = Path(filename)
         group_id = grp.getgrnam(group).gr_gid
-        automatic = mode in ("auto-status", "auto-apply")
-        payload = None if automatic else sys.stdin.buffer.read()
+        manual = mode in ("manual-status", "manual-apply")
+        payload = None if manual else sys.stdin.buffer.read()
         if payload is not None and (
             not payload.endswith(b"\n") or not payload[:-1].strip()
             or b"\n" in payload[:-1] or b"\r" in payload or b"\0" in payload
         ):
             raise ValueError("Invalid password")
-        if mode in ("status", "auto-status"):
+        if mode in ("status", "manual-status"):
             print(inspect_password(path, group_id, payload))
-        elif mode in ("apply", "auto-apply"):
+        elif mode in ("apply", "manual-apply"):
             apply_password(path, group_id, payload)
         else:
             raise ValueError("Invalid mode")
     except (OSError, ValueError, KeyError):
-        if mode == "status":
+        if mode in ("status", "manual-status"):
             print("invalid")
         else:
             print("Cannot safely provision Restic password; verify vault and file privately.", file=sys.stderr)
