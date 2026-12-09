@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [09.12.2026]
+
+- Use GitHub CLI as the HTTPS credential helper for GitHub and Gist, retaining the existing credential store for other hosts.
+
 ## [06.12.2026]
 
 - Rename the encrypted backup credential namespace to `backup_secrets`, retaining the inventory `backup` setting and rejecting the retired vault key before deployment.
