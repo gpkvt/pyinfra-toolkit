@@ -6,9 +6,21 @@ pyinfra.code-workspace
 *.code-workspace
 __pycache__
 .pytest_cache
-uv.lock
+reports/
+.coverage
 package-lock.json
 
 # Machine-specific configuration (copy the tracked .example files locally).
 group_data/@local.py
 group_data/workstation.py
+group_data/apt-sync-exclude.txt
+
+# Local uv resolution; pyproject.toml is the dependency source of truth.
+uv.lock
+
+# Generated MkDocs documentation.
+/site/
+/.cache/plugin/privacy/
+
+# Generated desktop application build artifacts.
+/apps/pyinfra-manager/target/

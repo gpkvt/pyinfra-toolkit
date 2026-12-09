@@ -8,7 +8,7 @@ Update policy remains an explicit workstation-owner decision.
 from pyinfra import host
 from pyinfra.operations import apt
 
-config = host.data.get("workstation", {}).get("maintenance", {})
+config = host.data.get("maintenance", {})
 if config.get("enabled", False):
     apt.packages(
         name="Install workstation maintenance utilities",

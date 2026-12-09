@@ -1,6 +1,8 @@
 """Docker systemd and Sablier reconciliation task tests."""
 
-from common import compose_configuration_matches
+import pytest
+
+from common import compose_configuration_matches, compose_container_images_match
 
 
 def test_docker_systemd_commands_run_as_configured_user_when_root(pyinfra_task_harness):
@@ -104,8 +106,50 @@ def test_docker_service_restarts_when_sablier_labels_drift(pyinfra_task_harness)
         and kwargs.get("name") == "Reload systemd and ensure custom is prepared"
     )
     assert reconcile_call["_if"]() is True
-    pyinfra_task_harness.result.did_change = lambda: True
+    reconciliation = next(result for _, _, kwargs, result in pyinfra_task_harness.operation_results
+                          if kwargs is reconcile_call)
+    reconciliation.changed = True
     assert restart_call["_if"]() is True
+
+
+@pytest.mark.parametrize("state", ["running", "paused", "exited", "created"])
+def test_sablier_paused_containers_do_not_trigger_docker_start(pyinfra_task_harness, state):
+    """Existing Sablier containers must not be started solely due to lifecycle state."""
+    module = pyinfra_task_harness.load("docker.py", {
+        "username": "tester",
+        "docker": {"custom": {}},
+        "docker_sablier": {"enabled": True},
+    })
+    queries = []
+
+    def get_fact(_fact, command="", **_kwargs):
+        queries.append(command)
+        if command.startswith("id -u"):
+            return "1000"
+        if "show --property=ActiveState --value custom" in command:
+            return "active"
+        if "container_ids=" in command:
+            return "match"
+        if "--dry-run up --no-deps -d" in command:
+            raise AssertionError("Sablier must not plan to start paused containers")
+        if "containers=$(docker compose" in command:
+            assert "ps -a -q" in command
+            return "match"
+        raise AssertionError(f"Unexpected fact for {state}: {command}")
+
+    pyinfra_task_harness.host.get_fact = get_fact
+    module.deploy_docker_service(
+        "custom", "Custom", "/home/tester", compose_services=["web", "db"],
+        username="tester",
+    )
+    restart_call = next(
+        kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
+        if namespace == "server" and name == "shell"
+        and kwargs.get("name") == "Reload systemd and ensure custom is prepared"
+    )
+    assert restart_call["_if"]() is False
+    assert any("containers=$(docker compose" in query for query in queries)
+    assert not any("--dry-run up --no-deps -d" in query for query in queries)
 
 
 def test_docker_service_starts_when_systemd_unit_is_inactive(pyinfra_task_harness):
@@ -240,6 +284,51 @@ def test_compose_configuration_matches_when_dry_run_is_a_noop():
     assert compose_configuration_matches(FakeHost(), "docker compose -f compose.yml")
 
 
+def test_compose_configuration_ignores_non_container_dry_run_actions():
+    """Network setup output must not restart already converged services."""
+
+    class FakeHost:
+        def get_fact(self, _fact, command, **_kwargs):
+            assert "--dry-run up --no-deps -d" in command
+            return (
+                "DRY-RUN MODE - Network app_default Created\n"
+                "DRY-RUN MODE - Container app-web-1 Running\n"
+                "DRY-RUN MODE - Container app-db-1 Healthy"
+            )
+
+    assert compose_configuration_matches(
+        FakeHost(), "docker compose -f docker-compose.yml"
+    )
+
+
+def test_compose_configuration_requires_container_status_evidence():
+    """Unrelated successful planner output cannot hide a missing container."""
+
+    class FakeHost:
+        def get_fact(self, _fact, _command, **_kwargs):
+            return "DRY-RUN MODE - Network app_default Created"
+
+    assert not compose_configuration_matches(
+        FakeHost(), "docker compose -f docker-compose.yml"
+    )
+
+
+def test_compose_configuration_recognizes_started_and_recreating_containers():
+    """Genuine container lifecycle changes still require reconciliation."""
+
+    for action in ("Creating", "Recreating", "Starting", "Removing"):
+        class FakeHost:
+            def get_fact(self, _fact, _command, expected=action, **_kwargs):
+                return (
+                    "DRY-RUN MODE - Network app_default Created\n"
+                    f"DRY-RUN MODE - Container app-web-1 {expected}"
+                )
+
+        assert not compose_configuration_matches(
+            FakeHost(), "docker compose -f docker-compose.yml"
+        )
+
+
 def test_compose_configuration_detects_recreation_in_dry_run():
     """Compose's own planner identifies stale service configuration."""
 
@@ -297,3 +386,18 @@ def test_compose_configuration_treats_empty_dry_run_as_drift():
             return ""
 
     assert not compose_configuration_matches(FakeHost(), "docker compose -f compose.yml")
+
+
+@pytest.mark.parametrize("output,expected", [
+    ("match", True), (["match"], True), ("drift", False),
+    ("", False), (None, False), ("unexpected", False),
+])
+def test_compose_image_check_requires_positive_evidence(output, expected):
+    """Missing or failed inspection output must never be treated as a match."""
+    class FakeHost:
+        def get_fact(self, _fact, command, **kwargs):
+            assert "ps -a -q" in command
+            assert kwargs == {"_sudo": False}
+            return output
+
+    assert compose_container_images_match(FakeHost(), "docker compose -f compose.yml") is expected

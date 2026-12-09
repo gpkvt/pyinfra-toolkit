@@ -32,6 +32,9 @@ def test_every_task_and_utility_has_an_explicit_coverage_entry():
 
     discovered = _discovered_files("tasks", {".py"})
     discovered |= _discovered_files("files/scripts")
+    discovered |= _discovered_files("scripts")
+    discovered |= _discovered_files("helpers", {".py"})
+    discovered |= _discovered_files("tests/fixtures", {".py"})
 
     missing = discovered - coverage.keys()
     stale = coverage.keys() - discovered
@@ -46,31 +49,29 @@ def test_coverage_entries_use_supported_execution_kinds():
     invalid = {
         path: kind
         for path, kind in coverage.items()
-        if kind not in {"deployment", "dispatcher", "helper", "utility"}
+        if kind not in {"deployment", "dispatcher", "helper", "utility", "preflight"}
     }
 
     assert not invalid, f"Unsupported CI coverage kinds: {invalid}"
-    assert coverage.get("tasks/homepage_config.py") == "helper"
-    assert coverage.get("tasks/workstation/cosmic/config.py") == "helper"
+    assert coverage.get("helpers/homepage_config.py") == "helper"
+    assert coverage.get("helpers/cosmic_config.py") == "helper"
     assert all(
         kind == "deployment"
         for path, kind in coverage.items()
         if path.startswith("tasks/")
         and path not in {
-            "tasks/homepage_config.py",
-            "tasks/workstation/cosmic/config.py",
-            "tasks/docker/linkwarden_bookmarks.py",
             "tasks/workstation/cosmic/deploy.py",
+            "tasks/config_preflight.py",
             "tasks/docker_container.py",
         }
     )
     assert coverage.get("tasks/workstation/cosmic/deploy.py") == "dispatcher"
     assert coverage.get("tasks/docker_container.py") == "dispatcher"
+    assert coverage.get("tasks/config_preflight.py") == "preflight"
     assert all(
         kind == "utility"
         for path, kind in coverage.items()
-        if path.startswith("files/scripts/")
-        or path == "tasks/docker/linkwarden_bookmarks.py"
+        if path.startswith(("files/scripts/", "scripts/"))
     )
 
 
@@ -165,15 +166,17 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
     pyinfra_task_harness, monkeypatch, relative_path
 ):  # pylint: disable=R0912,R0915
     """Evaluate every deployable module, including nested service tasks."""
-    module_path = relative_path.removeprefix("tasks/")
+    module_path = relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path
     calls_before = len(pyinfra_task_harness.calls)
     includes_before = len(pyinfra_task_harness.included)
-    if relative_path.startswith("tasks/docker/"):
+    if relative_path.startswith(("tasks/docker/", "tests/fixtures/")):
         monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
         service = Path(relative_path).stem
         docker_config = {service: {}}
         if service == "miniflux":
             docker_config[service] = {"postgres_version": 12}
+        if service == "huginn":
+            docker_config[service] = {"domain": "huginn.example.com"}
         if service == "mdmesh":
             docker_config[service] = {
                 "version": "0.5.0",
@@ -207,6 +210,12 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                         "postgres_password": "ci-linkwarden-db",
                         "nextauth_secret": "ci-linkwarden-nextauth",
                         "meili_master_key": "ci-linkwarden-meili",
+                    },
+                    "huginn": {
+                        "postgres_password": "a" * 32,
+                        "app_secret_token": "b" * 64,
+                        "seed_password": "c" * 32,
+                        "invitation_code": "d" * 32,
                     },
                     "miniflux": {
                         "postgres_password": "ci-miniflux-db",
@@ -260,22 +269,20 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                 "homedir": "/home/tester",
             }
         elif relative_path.startswith("tasks/workstation/cosmic/"):
-            monkeypatch.delitem(sys.modules, "tasks.workstation.cosmic.config", raising=False)
+            monkeypatch.delitem(sys.modules, "helpers.cosmic_config", raising=False)
             data = {
-                "workstation": {
-                    "cosmic": {
-                        "enabled": True,
-                        "appearance": {"enabled": True},
-                        "window_management": {"enabled": True, "autotile": False},
-                        "input": {"enabled": True, "default": "()"},
-                        "shortcuts": {"enabled": True, "ron": "{}"},
-                        "dock": {"enabled": True},
-                        "panel": {"enabled": True},
-                        "workspaces": {"enabled": True, "ron": "[]"},
-                        "config_files": {
-                            "custom": {"src": "files", "dest": ".config/cosmic/custom"}
-                        },
-                    }
+                "cosmic": {
+                    "enabled": True,
+                    "appearance": {"enabled": True},
+                    "window_management": {"enabled": True, "autotile": False},
+                    "input": {"enabled": True, "default": "()"},
+                    "shortcuts": {"enabled": True, "ron": "{}"},
+                    "dock": {"enabled": True},
+                    "panel": {"enabled": True},
+                    "workspaces": {"enabled": True, "ron": "[]"},
+                    "config_files": {
+                        "custom": {"src": "files", "dest": ".config/cosmic/custom"}
+                    },
                 },
                 "username": "tester",
                 "usergroup": "tester",
@@ -331,7 +338,7 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
             config = {"enabled": True}
             if feature == "peripherals":
                 config["printing"] = True
-            data = {"workstation": {feature: config}}
+            data = {feature: config}
             if feature == "limusic":
                 release = {
                     "tag_name": "v1.3.0",

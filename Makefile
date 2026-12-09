@@ -1,30 +1,40 @@
 .DEFAULT_GOAL := help
 
 UV ?= uv
-PYTHON ?= $(UV) run python
+PYTHON ?= $(UV) run --extra dev python
 PYTEST ?= $(PYTHON) -m pytest
-PRE_COMMIT ?= $(UV) run pre-commit
+PRE_COMMIT ?= $(UV) run --extra dev pre-commit
 PYINFRA ?= $(UV) run pyinfra
+MKDOCS ?= $(UV) run --extra dev mkdocs
 
 INVENTORY ?= inventory.py
 DEPLOY ?= deploy.py
 TARGET_ARGS ?= --limit @local
 
-.PHONY: help sync hooks lint test compile check dry-run deploy
+.PHONY: help sync upgrade hooks lint lint-advisory test compile docs docs-web check dry-run deploy manager manager-check
 
 help:
 	@echo "Available targets:"
 	@echo "  sync       Install runtime and development dependencies"
+	@echo "  upgrade    Resolve and install latest compatible stable dependencies"
 	@echo "  hooks      Install pre-commit Git hooks"
-	@echo "  lint       Run all pre-commit checks"
-	@echo "  test       Run pytest"
+	@echo "  lint       Run required pre-commit checks"
+	@echo "  lint-advisory  Report advisory Pylint complexity findings"
+	@echo "  test       Run pytest with a concise failure report"
+	@echo "  docs       Build offline documentation in strict mode"
+	@echo "  docs-web   Build documentation for HTTP hosting"
 	@echo "  compile    Validate Python and shell syntax"
-	@echo "  check      Run lint, tests and syntax checks"
+	@echo "  check      Run required checks and report advisory complexity findings"
 	@echo "  dry-run    Preview deployment against selected targets"
 	@echo "  deploy     Apply deployment against selected targets"
+	@echo "  manager    Build Pyinfra Manager locally"
+	@echo "  manager-check  Check the Rust desktop application"
 
 sync:
-	$(UV) sync --dev
+	$(UV) sync --extra dev
+
+upgrade:
+	$(UV) sync --extra dev --upgrade
 
 hooks:
 	$(PRE_COMMIT) install
@@ -32,19 +42,37 @@ hooks:
 lint:
 	$(PRE_COMMIT) run --all-files
 
+lint-advisory:
+	git ls-files -z -- '*.py' | xargs -0 -r $(PYTHON) -m pylint \
+		--disable=all --enable=R0911,R0912,R0913,R0914,R0915,R0917
+
 test:
-	$(PYTEST) tests/ -v
+	$(PYTEST) tests/ -q -ra --tb=short --junitxml=reports/pytest.xml \
+		--cov --cov-report=term-missing --cov-report=xml:reports/coverage.xml
+
+docs:
+	$(MKDOCS) build --strict
+
+docs-web:
+	$(MKDOCS) build --strict --config-file mkdocs-web.yml
 
 compile:
-	$(PYTHON) -m compileall -q tasks files/scripts/translate.py
+	$(PYTHON) -m compileall -q tasks helpers scripts files/scripts/translate.py
 	bash -n files/dehydrated_hook.sh
 	find files/scripts -type f ! -name '*.py' ! -path '*/__pycache__/*' -print0 | \
 		xargs -0 -r -n1 bash -n
 
-check: lint test compile
+check: lint test compile docs
+	@$(MAKE) lint-advisory || printf '%s\n' 'Advisory Pylint findings: review the output above.'
 
 dry-run:
 	$(PYINFRA) $(INVENTORY) $(DEPLOY) --dry --diff $(TARGET_ARGS)
 
 deploy:
 	$(PYINFRA) $(INVENTORY) $(DEPLOY) --diff $(TARGET_ARGS)
+
+manager:
+	$(MAKE) -C apps/pyinfra-manager build
+
+manager-check:
+	$(MAKE) -C apps/pyinfra-manager check

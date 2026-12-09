@@ -46,6 +46,7 @@ def test_command_output_text_normalizes_fact_lines_and_empty_values(monkeypatch)
 def test_initialize_without_secrets_sets_empty_dictionary(monkeypatch):
     install_pyinfra_fact_stubs(monkeypatch)
     common = load_module("common.py", "tested_common_no_secrets")
+    monkeypatch.setattr(common.Path, "is_file", lambda _path: False)
     host = types.SimpleNamespace(
         name="test-host",
         get_fact=lambda *_args, **_kwargs: None,
@@ -123,6 +124,76 @@ def test_select_host_secrets_recursively_merges_host_over_shared(monkeypatch):
     assert common.select_host_secrets(data, "host-b") == data["shared"]
 
 
+def test_select_host_secrets_falls_back_to_inventory_alias(monkeypatch):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_inventory_alias")
+    data = {
+        "shared": {"docker": {"miniflux": {"shared_value": "shared"}}},
+        "hosts": {
+            "@local": {
+                "docker": {
+                    "miniflux": {
+                        "postgres_password": "local-db-password",
+                        "admin_username": "local-admin",
+                        "admin_password": "local-admin-password",
+                    }
+                }
+            }
+        },
+    }
+
+    selected = common.select_host_secrets(data, "chao", "@local")
+
+    assert selected["docker"]["miniflux"] == {
+        "shared_value": "shared",
+        "postgres_password": "local-db-password",
+        "admin_username": "local-admin",
+        "admin_password": "local-admin-password",
+    }
+
+
+def test_select_host_secrets_prefers_hostname_over_inventory_alias(monkeypatch):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_hostname_precedence")
+    data = {
+        "hosts": {
+            "chao": {"docker": {"miniflux": {"admin_username": "hostname-user"}}},
+            "@local": {"docker": {"miniflux": {"admin_username": "alias-user"}}},
+        }
+    }
+
+    selected = common.select_host_secrets(data, "chao", "@local")
+
+    assert selected["docker"]["miniflux"]["admin_username"] == "hostname-user"
+
+
+def test_select_host_secrets_uses_alias_during_initialize(monkeypatch):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_initialize_alias")
+    monkeypatch.setattr(common.Path, "is_file", lambda _path: True)
+    secret_data = {"hosts": {"@local": {"docker": {"miniflux": {
+        "postgres_password": "db-password",
+        "admin_username": "admin",
+        "admin_password": "admin-password",
+    }}}}}
+    host = types.SimpleNamespace(
+        name="@local",
+        get_fact=lambda *_args, **_kwargs: True,
+        data={"hostname": "chao"},
+    )
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_args, **_kwargs: types.SimpleNamespace(stdout=json.dumps(secret_data)),
+    )
+
+    common.initialize(host)
+
+    assert builtins.secrets["docker"]["miniflux"]["postgres_password"] == "db-password"
+    assert builtins.secrets["docker"]["miniflux"]["admin_username"] == "admin"
+    assert builtins.secrets["docker"]["miniflux"]["admin_password"] == "admin-password"
+
+
 def test_select_host_secrets_preserves_legacy_flat_structure(monkeypatch):
     install_pyinfra_fact_stubs(monkeypatch)
     common = load_module("common.py", "tested_common_legacy")
@@ -150,3 +221,30 @@ def test_select_host_secrets_rejects_invalid_sections(monkeypatch):
         common.select_host_secrets({"shared": {}, "hosts": []}, "test-host")
     with pytest.raises(ValueError, match="Invalid secrets for host"):
         common.select_host_secrets({"hosts": {"test-host": []}}, "test-host")
+
+
+@pytest.mark.parametrize("data", [
+    {"backup": {}},
+    {"shared": {"backup": {}}},
+    {"hosts": {"@local": {"backup": {}}}},
+    {"hosts": {}, "backup": {}},
+])
+def test_retired_backup_vault_key_is_rejected(monkeypatch, data):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_backup_migration")
+    with pytest.raises(ValueError, match="Rename the encrypted vault key backup to backup_secrets"):
+        common.select_host_secrets(data, "test-host", "@local")
+
+
+def test_backup_secrets_are_selected_without_inventory_collision(monkeypatch):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_backup_namespace")
+    credentials = {"restic_password": "synthetic-namespace-password"}
+    data = {"hosts": {"@local": {"backup_secrets": credentials},
+                      "other": {"backup": {}}}}
+    assert common.select_host_secrets(data, "test-host", "@local") == {
+        "backup_secrets": credentials,
+    }
+    assert common.select_host_secrets({"backup_secrets": credentials}, "test-host") == {
+        "backup_secrets": credentials,
+    }

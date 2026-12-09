@@ -52,7 +52,11 @@ services:
         crond -f -L /dev/stdout
 
   fints:
-    image: docker.io/benkl/firefly-iii-fints-importer:latest
+    image: {{ fints_image }}
+{% if fints_bank_sync | default('off') != 'off' %}
+    environment:
+      PYINFRA_FINTS_BANK_SYNC: "{{ fints_bank_sync }}"
+{% endif %}
     restart: unless-stopped
     depends_on:
       - app

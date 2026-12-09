@@ -9,7 +9,7 @@ respective dedicated modules.
 from pyinfra import host
 from pyinfra.operations import apt
 
-config = host.data.get("workstation", {}).get("desktop", {})
+config = host.data.get("desktop", {})
 if config.get("enabled", False):
     packages = config.get(
         "packages",
@@ -18,7 +18,7 @@ if config.get("enabled", False):
     if not isinstance(packages, list) or not all(
         isinstance(package, str) and package for package in packages
     ):
-        raise ValueError("workstation.desktop.packages must be a list of package names")
+        raise ValueError("desktop.packages must be a list of package names")
 
     if packages:
         apt.packages(

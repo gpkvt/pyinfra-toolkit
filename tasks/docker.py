@@ -124,7 +124,7 @@ Notes:
       environment file trigger a service restart.
     - Service-specific operations can be supplied as additional
       restart triggers through restart_if.
-    - Docker image updates are not automatically pulled.
+    - Registry image digests are checked before pulling updates.
 """
 
 import re
@@ -136,7 +136,10 @@ from pyinfra.api import deploy
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
-from common import command_output_text, compose_configuration_matches
+from common import (
+    command_output_text, compose_configuration_matches, compose_container_images_match,
+    docker_images_need_pull,
+)
 
 
 def ensure_numeric_directory(path, uid, gid, mode, sudo=True):
@@ -257,6 +260,7 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
     sablier_enabled = (
         bool(sablier_options.get("enabled", False))
         and service_sablier.get("enabled", True)
+        and service != "mdmesh"
     )
     sablier_group = service_sablier.get("group", service)
     stop_dependencies = service_sablier.get(
@@ -326,10 +330,11 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
     compose_path = shlex.quote(
         f"{homedir}/.docker/{service}/docker-compose.yml"
     )
-    server.shell(
+    pull_images = server.shell(
         name=f"Pull {service} Docker images",
         commands=[f"docker compose -f {compose_path} pull"],
-        _sudo=False, _if=compose_file.did_change,
+        _sudo=False,
+        _if=lambda: docker_images_need_pull(host, f"docker compose -f {compose_path}"),
     )
 
     systemd_unit = files.template(
@@ -342,7 +347,7 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
         app_services=app_services, compose_files=compose_files,
         mode="644", _sudo=False,
     )
-    restart_triggers = [compose_file, override_file, systemd_unit]
+    restart_triggers = [compose_file, override_file, systemd_unit, pull_images]
     if private_env_file is not None:
         restart_triggers.append(private_env_file)
     if restart_if is not None:
@@ -428,6 +433,16 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
             _if=lambda: not sablier_labels_match(),
         )
     def compose_configuration_is_current():
+        # Sablier deliberately leaves some containers created, stopped or
+        # paused. A normal Compose "up -d" dry-run would try to start those
+        # containers and falsely report drift on every deployment. For Sablier
+        # projects, file-change triggers and the label/existence inspection
+        # above determine whether reconciliation is necessary instead.
+        if sablier_enabled:
+            return compose_container_images_match(
+                host, f"docker compose -f {compose_path} -f "
+                f"{shlex.quote(f'{homedir}/.docker/{service}/docker-compose.sablier.yml')}"
+            )
         compose_command = (
             f"docker compose -f {compose_path}"
             + (

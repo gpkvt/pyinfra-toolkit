@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "files" / "scripts" / "export_cosmic_config.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "sync-cosmic.py"
 SPEC = importlib.util.spec_from_file_location("export_cosmic_config", SCRIPT)
 EXPORTER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(EXPORTER)
@@ -47,26 +47,27 @@ def test_export_supported_preserves_raw_ron_and_applet_layout(tmp_path):
 
 def test_update_local_config_preserves_other_sections_and_management_flags():
     source = (
-        'workstation = {"cosmic": {"enabled": False, "appearance": '
-        '{"enabled": True, "mode": "light"}}, "desktop": {"enabled": True}}\n'
+        'cosmic = {"enabled": False, "appearance": '
+        '{"enabled": True, "mode": "light"}}\n'
+        'desktop = {"enabled": True}\n'
         'other = {"keep": True}\n'
     )
     updated = EXPORTER.update_local_config(source, {"appearance": {"mode": "dark"}})
     assert "'mode': 'dark'" in updated
     assert "'enabled': False" in updated
-    assert '"desktop"' in updated
+    assert 'desktop = {"enabled": True}' in updated
     assert 'other = {"keep": True}' in updated
 
 
 def test_update_local_config_requires_unambiguous_literal_target():
     with pytest.raises(ValueError):
-        EXPORTER.update_local_config("workstation = load_config()\n", {"appearance": {"mode": "dark"}})
+        EXPORTER.update_local_config("cosmic = load_config()\n", {"appearance": {"mode": "dark"}})
     with pytest.raises(ValueError):
-        EXPORTER.update_local_config("workstation = {}\n", {"appearance": {"mode": "dark"}})
+        EXPORTER.update_local_config("desktop = {}\n", {"appearance": {"mode": "dark"}})
 
 
 def test_update_local_config_is_idempotent():
-    source = 'workstation = {"cosmic": {"appearance": {"enabled": True}}}\n'
+    source = 'cosmic = {"appearance": {"enabled": True}}\n'
     first = EXPORTER.update_local_config(source, {"appearance": {"mode": "dark"}})
     assert EXPORTER.update_local_config(first, {"appearance": {"mode": "dark"}}) == first
 
@@ -93,7 +94,7 @@ def test_main_dry_run_does_not_write(tmp_path, capsys):
     setting.parent.mkdir(parents=True)
     setting.write_text("true\n", encoding="utf-8")
     local_file = tmp_path / "@local.py"
-    original = 'workstation = {"cosmic": {"appearance": {"enabled": True}}}\n'
+    original = 'cosmic = {"appearance": {"enabled": True}}\n'
     local_file.write_text(original, encoding="utf-8")
 
     assert EXPORTER.main([
@@ -102,7 +103,9 @@ def test_main_dry_run_does_not_write(tmp_path, capsys):
         "--dry-run",
     ]) == 0
     assert local_file.read_text(encoding="utf-8") == original
-    assert "'mode': 'dark'" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "cosmic:" in output
+    assert "+ appearance.mode: 'dark'" in output
 
 def test_convert_value_maps_dark_mode_values():
     assert EXPORTER.convert_value("true", "mode") == "dark"
@@ -117,14 +120,15 @@ def test_main_defaults_to_workstation_py(tmp_path, monkeypatch, capsys):
     setting.parent.mkdir(parents=True)
     setting.write_text("true\n", encoding="utf-8")
     workstation_file = tmp_path / "group_data" / "workstation.py"
-    original = 'workstation = {"cosmic": {"appearance": {"enabled": True}}}\n'
+    original = 'cosmic = {"appearance": {"enabled": True}}\n'
     workstation_file.parent.mkdir(parents=True)
+    (tmp_path / "deploy.py").touch()
     workstation_file.write_text(original, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
     assert EXPORTER.main(["--config-dir", str(config_dir), "--dry-run"]) == 0
     assert workstation_file.read_text(encoding="utf-8") == original
-    assert "'mode': 'dark'" in capsys.readouterr().out
+    assert "Preview only" in capsys.readouterr().out
 
 
 def test_main_accepts_workstation_file_option(tmp_path, capsys):
@@ -134,7 +138,7 @@ def test_main_accepts_workstation_file_option(tmp_path, capsys):
     setting.parent.mkdir(parents=True)
     setting.write_text("true\n", encoding="utf-8")
     workstation_file = tmp_path / "custom-workstation.py"
-    original = 'workstation = {"cosmic": {"appearance": {"enabled": True}}}\n'
+    original = 'cosmic = {"appearance": {"enabled": True}}\n'
     workstation_file.write_text(original, encoding="utf-8")
 
     assert EXPORTER.main([
@@ -143,4 +147,24 @@ def test_main_accepts_workstation_file_option(tmp_path, capsys):
         "--dry-run",
     ]) == 0
     assert workstation_file.read_text(encoding="utf-8") == original
-    assert "'mode': 'dark'" in capsys.readouterr().out
+    assert "Preview only" in capsys.readouterr().out
+
+
+def test_legacy_or_ambiguous_cosmic_config_is_rejected():
+    exported = {"appearance": {"mode": "dark"}}
+    for source in (
+        'workstation = {"cosmic": {}}\n',
+        'cosmic = {}\ncosmic = {}\n',
+        'cosmic = {}\ncosmic["enabled"] = True\n',
+        'workstation = {}\ncosmic = {}\n',
+    ):
+        with pytest.raises(ValueError):
+            EXPORTER.update_local_config(source, exported)
+
+
+def test_annotated_cosmic_config_preserves_unicode_and_unrelated_values():
+    source = 'other = "ä"\ncosmic: dict = {"enabled": False}\nbackup = {"enabled": True}\n'
+    updated = EXPORTER.update_local_config(source, {"appearance": {"mode": "dark"}})
+    assert updated.startswith('other = "ä"\ncosmic: dict = ')
+    assert updated.endswith('backup = {"enabled": True}\n')
+    assert EXPORTER.update_local_config(updated, {"appearance": {"mode": "dark"}}) == updated

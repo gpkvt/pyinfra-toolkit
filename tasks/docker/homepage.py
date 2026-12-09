@@ -127,9 +127,10 @@ if glances:
         _sudo=True,
     )
 
+    # Decorated pyinfra operations return OperationMeta, not the underlying generator.
     systemd.daemon_reload(
         name="Reload system systemd configuration",
-        _if=glances_unit.did_change,
+        _if=glances_unit.did_change,  # pylint: disable=no-member
     )
 
     systemd.service(
@@ -147,7 +148,7 @@ if glances:
         name="Restart Glances web service after unit changes",
         service="glances-web.service",
         restarted=True,
-        _if=glances_unit.did_change,
+        _if=glances_unit.did_change,  # pylint: disable=no-member
     )
 
 homepage_environment = homepage.get("environment", {}).copy()

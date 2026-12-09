@@ -23,16 +23,25 @@ Notes:
   the default entry.
 """
 
-from pyinfra.operations import server
+import json
+import shlex
+
 from pyinfra import host
+from pyinfra.facts.server import Command
+from pyinfra.operations import server
+from common import command_output_text, initialize
+from helpers.docker_config import resolve_docker_config
 
 if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
     initialize(host)
 
-hostnames = host.data.get("hostnames", {"127.0.0.1": ["localhost"]})
+hostnames, docker_hosts, _, _, _ = resolve_docker_config(host.data)
 if not isinstance(hostnames, dict):
     raise ValueError("hostnames must be a mapping of IP addresses to lists of hostnames")
+
+for ip in list(docker_hosts):
+    if ip in hostnames:
+        hostnames[ip].extend(docker_hosts.pop(ip))
 
 for ip, names in hostnames.items():
     if not isinstance(names, list) or any(
@@ -57,3 +66,51 @@ for ip, names in hostnames.items():
         hostnames=names,
         _sudo=True,
     )
+
+# Own only the marked Docker block, preserving unrelated lines and comments.
+_DOCKER_HOSTS_SCRIPT = r"""
+import json
+import sys
+from pathlib import Path
+
+path = Path("/etc/hosts")
+original = path.read_text()
+start = "# BEGIN PYINFRA DOCKER HOSTS"
+end = "# END PYINFRA DOCKER HOSTS"
+lines = original.splitlines(keepends=True)
+output = []
+inside = False
+for line in lines:
+    if line.strip() == start:
+        if inside:
+            raise ValueError("Duplicate Docker hosts marker")
+        inside = True
+    elif line.strip() == end:
+        if not inside:
+            raise ValueError("Unmatched Docker hosts marker")
+        inside = False
+    elif not inside:
+        output.append(line)
+if inside:
+    raise ValueError("Unterminated Docker hosts block")
+entries = json.loads(sys.argv[1])
+updated = "".join(output)
+if entries:
+    if updated and not updated.endswith("\n"):
+        updated += "\n"
+    updated += start + "\n"
+    for address, names in sorted(entries.items()):
+        updated += address + "\t" + " ".join(names) + "\n"
+    updated += end + "\n"
+if updated != original:
+    if sys.argv[2] == "apply":
+        path.write_text(updated)
+    print("change")
+"""
+command = "python3 -c " + shlex.quote(_DOCKER_HOSTS_SCRIPT) + " " + shlex.quote(json.dumps(docker_hosts))
+server.shell(
+    name="Reconcile managed Docker hostnames",
+    commands=[command + " apply"],
+    _sudo=True,
+    _if=lambda: command_output_text(host.get_fact(Command, command + " check", _sudo=True)).strip() == "change",
+)

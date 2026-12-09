@@ -13,18 +13,46 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
 from common import command_output_text, compose_configuration_matches, initialize
-from tasks.homepage_config import homepage_api_exclusions
+from helpers.homepage_config import homepage_api_exclusions
+from helpers.docker_config import resolve_docker_config
 
 def required_version(config, key, setting):
-    """Return an explicitly configured software version or fail clearly."""
-    value = config.get(key)
+    """Resolve a stable release unless an explicit version is configured."""
+    value = config.get(key, "latest")
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{setting} must be explicitly configured as a non-empty string")
-    return value.strip()
+        raise ValueError(f"{setting} must be a non-empty string")
+    value = value.strip()
+    if value != "latest":
+        return value
+    repository = {"version": "caddyserver/caddy", "sablier_plugin": "sablierapp/sablier-caddy-plugin",
+                  "dehydrated": "dehydrated-io/dehydrated"}[key]
+    url = f"https://api.github.com/repos/{repository}/releases/latest"
+    query = "python3 -c " + shlex.quote(
+        "import json, urllib.request; "
+        f"request = urllib.request.Request({url!r}, headers={{'User-Agent': 'pyinfra'}}); "
+        "print(json.load(urllib.request.urlopen(request, timeout=10))['tag_name'])"
+    )
+    tag = command_output_text(host.get_fact(Command, query + " 2>/dev/null || true", _sudo=False)).strip()
+    if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+        homedir = host.data.get("homedir", f"/home/{host.data.get('username', 'root')}")
+        dockerfile = shlex.quote(f"{homedir}/.docker/caddy/build/Dockerfile")
+        existing = command_output_text(host.get_fact(
+            Command, f"cat {dockerfile} 2>/dev/null || true", _sudo=False,
+        ))
+        patterns = {
+            "version": r"(?m)^FROM caddy:(\d+\.\d+\.\d+)-builder",
+            "sablier_plugin": r"sablier-caddy-plugin@(v?\d+\.\d+\.\d+)(?:\s|$)",
+            "dehydrated": r"dehydrated/v(\d+\.\d+\.\d+)/dehydrated",
+        }
+        match = re.search(patterns[key], existing)
+        if not match:
+            raise ValueError(f"Unable to resolve stable release for {setting}: {tag!r}")
+        tag = match.group(1)
+    return tag if key == "sablier_plugin" else tag.removeprefix("v")
 
 
 
-def build_sablier_caddy_config(caddy_config, docker_config, options):
+def build_sablier_caddy_config(caddy_config, docker_config, options, owners=None):  # pylint: disable=R0914
     """Wrap only configured Docker reverse proxies in Sablier routes."""
     result = deepcopy(caddy_config)
     if not options.get("enabled", False):
@@ -40,7 +68,7 @@ def build_sablier_caddy_config(caddy_config, docker_config, options):
 
     def wrap_routes(service, port, service_options):
         sablier_options = service_options.get("sablier", {})
-        if not sablier_options.get("enabled", True):
+        if service == "mdmesh" or not sablier_options.get("enabled", True):
             return
         group = sablier_options.get("group", service)
         strategy = sablier_options.get("strategy", default_strategy)
@@ -68,7 +96,10 @@ def build_sablier_caddy_config(caddy_config, docker_config, options):
 
         for address, directives in result.items():
             upstream = directives.get("reverse_proxy")
-            if upstream != f"127.0.0.1:{int(port)}":
+            if owners is not None:
+                if owners.get(address) != service or not upstream or "route" in directives:
+                    continue
+            elif upstream != f"127.0.0.1:{int(port)}":
                 continue
             hostname = address.split(":", 1)[0].strip("[]").lower()
             api_paths = homepage_exclusions.get(hostname, [])
@@ -84,6 +115,10 @@ def build_sablier_caddy_config(caddy_config, docker_config, options):
             directives["route"] = route
 
     for service, service_options in docker_config.items():
+        if owners is not None:
+            if service in owners.values():
+                wrap_routes(service, None, service_options)
+            continue
         # The primary published port and any additional *_port entries are
         # defined alongside each service in group_data/@local.py.
         ports = [
@@ -268,11 +303,10 @@ if not hasattr(__import__("builtins"), "homedir"):
 @deploy("Configure Caddy Docker container")
 def configure_caddy():  # pylint: disable=R0914
     docker_config = host.data.get("docker", {})
-    if not docker_config:
-        raise ValueError("Caddy Docker deployment requires Docker to be configured")
+    _, _, sites, cert_hosts, owners = resolve_docker_config(host.data)
     api_token = builtins.secrets.get("dehydrated", {}).get("hetzner_api_token")
     certificates = build_dehydrated_certificates(
-        host.data.get("hostnames", {}),
+        cert_hosts,
         host.data.get("dehydrated_zones", []),
         blacklist=host.data.get("dehydrated_blacklist", []),
         wildcards=host.data.get("dehydrated_wildcards", []),
@@ -306,17 +340,17 @@ def configure_caddy():  # pylint: disable=R0914
         )
 
     caddy_conf = build_sablier_caddy_config(
-        host.data.get("caddy_config", {}), docker_config, {
+        sites, docker_config, {
             **sablier_options,
             "homepage_services": host.data.get("docker", {}).get("homepage", {}).get("services", []),
-        },
+        }, owners=owners,
     )
     files.template(
         name="Deploy Caddyfile",
         src="templates/Caddyfile.j2",
         dest=f"{root}/config-files/Caddyfile",
         user=username, group=usergroup, mode="640",
-        caddy_conf=caddy_conf, _sudo=False,
+        caddy_conf=caddy_conf or {"http://127.0.0.1:80": {"respond": "\"Not configured\" 404"}}, _sudo=False,
     )
     domains_file = files.template(
         name="Deploy Dehydrated certificate definitions",
@@ -330,6 +364,7 @@ def configure_caddy():  # pylint: disable=R0914
         src="templates/dehydrated_config.j2",
         dest=f"{root}/config-files/dehydrated.conf",
         user=username, group=usergroup, mode="640", _sudo=False,
+        caddy_container=True,
     )
     env_file = files.template(
         name="Deploy Hetzner DNS API environment",
@@ -510,5 +545,10 @@ def configure_caddy():  # pylint: disable=R0914
 
 
 
-if host.data.get("caddy_config"):
+if host.data.get("caddy_enabled", True) and (
+    resolve_docker_config(host.data)[2]
+    or command_output_text(host.get_fact(
+        Command, "docker inspect caddy >/dev/null 2>&1 && echo present || true", _sudo=False,
+    )).strip() == "present"
+):
     configure_caddy()

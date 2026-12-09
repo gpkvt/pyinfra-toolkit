@@ -1,0 +1,5 @@
+# One package name or wildcard pattern per line. Comments and blank lines are ignored.
+# Copy to apt-sync-exclude.txt to enable local exclusions.
+# firefox
+# libreoffice-*
+# example-package:i386

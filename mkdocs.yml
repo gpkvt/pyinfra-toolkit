@@ -1,39 +1,51 @@
 ---
-site_name: pyinfra
+site_name: gpkvt/pyinfra-toolkit
 site_description: >-
-  Configuration-driven Linux infrastructure and workstation automation for
-  Debian and Ubuntu.
-site_url: https://gpkvt.github.io/pyinfra/
-repo_url: https://github.com/gpkvt/pyinfra
-repo_name: gpkvt/pyinfra
+  Deployment configuration and task modules using upstream pyinfra.
+repo_url: https://github.com/gpkvt/pyinfra-toolkit
+repo_name: gpkvt/pyinfra-toolkit
 edit_uri: edit/main/docs/
 
 docs_dir: docs
 site_dir: site
+use_directory_urls: false
 
 theme:
   name: material
   language: en
   features:
-    - navigation.instant
+    - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
+    - navigation.indexes
     - navigation.top
+    - navigation.footer
+    - toc.follow
     - content.code.copy
     - content.action.edit
   palette:
-    - scheme: slate
-      primary: teal
-      accent: teal
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue
+      accent: blue
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue
+      accent: blue
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
 
 extra_css:
   - stylesheets/extra.css
-  - stylesheets/task-hub.css
 
 extra_javascript:
   - javascripts/collapsible-state.js
 
 markdown_extensions:
-  - md_in_html
   - admonition
   - attr_list
   - def_list
@@ -46,20 +58,31 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
 
+hooks:
+  - scripts/mkdocs_changelog.py
+
 plugins:
   - search
+  - offline
+  - privacy:
+      links: false
 
 nav:
-  - Home: index.md
+  - Overview: index.md
   - Tasks: tasks-overview.md
-  - Task reference: tasks.md
-  - Architecture: architecture.md
+  - Docker: docker.md
   - Configuration: configuration.md
   - Deployment: deployment.md
-  - Pyinfra Manager: pyinfra-manager.md
-  - Docker: docker.md
-  - Secrets: secrets.md
-  - System: system.md
-  - Samba: samba.md
-  - Templates: templates.md
-  - Development: development.md
+  - Reference:
+      - Feature reference: feature-reference.md
+      - Task reference: tasks.md
+      - Architecture: architecture.md
+      - System: system.md
+      - Samba: samba.md
+      - Templates: templates.md
+  - Project:
+      - Upstream pyinfra: upstream.md
+      - Pyinfra Manager: pyinfra-manager.md
+      - Secrets: secrets.md
+      - Development: development.md
+      - Changelog: changelog.md

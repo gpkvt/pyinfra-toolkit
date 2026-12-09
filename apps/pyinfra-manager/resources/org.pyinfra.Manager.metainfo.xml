@@ -2,18 +2,18 @@
 <component type="desktop-application">
   <id>org.pyinfra.Manager</id>
   <name>Pyinfra Manager</name>
-  <summary>Manage pyinfra workstation and infrastructure deployments</summary>
+  <summary>Manage pyinfra projects and deployments</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <description>
     <p>A COSMIC desktop application for inspecting task modules, editing local
-    host and workstation configuration, previewing deployments, and applying
+    host and group configuration, previewing deployments, and applying
     pyinfra changes with explicit confirmation.</p>
   </description>
+  <icon type="stock">org.pyinfra.Manager</icon>
   <launchable type="desktop-id">org.pyinfra.Manager.desktop</launchable>
   <provides>
     <id>org.pyinfra.Manager</id>
     <id>com.system76.CosmicApplication</id>
   </provides>
-  <url type="vcs-browser">https://github.com/gpkvt/pyinfra</url>
 </component>

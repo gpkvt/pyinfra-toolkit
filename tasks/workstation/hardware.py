@@ -8,7 +8,7 @@ feature is enabled; firmware updates themselves are never applied unattended.
 from pyinfra import host
 from pyinfra.operations import apt
 
-config = host.data.get("workstation", {}).get("hardware", {})
+config = host.data.get("hardware", {})
 if config.get("enabled", False):
     packages = ["fwupd"]
     vendor = config.get("cpu_vendor")
@@ -17,7 +17,7 @@ if config.get("enabled", False):
     elif vendor == "amd":
         packages.append("amd64-microcode")
     elif vendor not in (None, ""):
-        raise ValueError("workstation.hardware.cpu_vendor must be intel, amd or unset")
+        raise ValueError("hardware.cpu_vendor must be intel, amd or unset")
 
     apt.packages(
         name="Install workstation firmware and microcode tools",

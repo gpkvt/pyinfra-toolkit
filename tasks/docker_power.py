@@ -76,11 +76,12 @@ monitor_unit = files.put(
     _sudo=True,
 )
 
+# Decorated pyinfra operations return OperationMeta, not the underlying generator.
 server.shell(
     name="Reload systemd after Docker power monitor unit changes",
     commands=["systemctl daemon-reload"],
     _sudo=True,
-    _if=monitor_unit.did_change,
+    _if=monitor_unit.did_change,  # pylint: disable=no-member
 )
 
 if sablier_enabled:

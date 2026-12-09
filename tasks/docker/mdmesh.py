@@ -12,6 +12,7 @@ import shlex
 
 from pyinfra import host
 from pyinfra.facts.server import Command
+from pyinfra.facts.files import Directory
 from pyinfra.operations import files, server
 
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
@@ -38,8 +39,15 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
                 "print(json.load(urllib.request.urlopen(request, timeout=15))['tag_name'])"
             )
         )
-        release_tag = command_output_text(host.get_fact(Command, release_query, _sudo=False)).strip()
+        release_tag = command_output_text(host.get_fact(Command, release_query + " 2>/dev/null || true", _sudo=False)).strip()
         match = re.fullmatch(r"v?(\d+\.\d+\.\d+)", release_tag)
+        if not match:
+            env_path = shlex.quote(f"{homedir}/.docker/mdmesh/.env")
+            previous = command_output_text(host.get_fact(
+                Command, f"grep '^CURRENT_VERSION=' {env_path} 2>/dev/null || true",
+                _sudo=False,
+            )).strip()
+            match = re.fullmatch(r"CURRENT_VERSION='?(\d+\.\d+\.\d+)'?", previous)
         if not match:
             raise ValueError(
                 f"Unable to resolve a stable MDMesh release from {release_url}: {release_tag!r}"
@@ -90,9 +98,9 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
     if not isinstance(github_repo, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", github_repo):
         raise ValueError("docker.mdmesh.github_repo must use owner/repository format")
 
-    # An always-on MDM must not be paused by Sablier after an idle timeout.
-    # An explicit per-service setting may opt in, but the safe default is disabled.
-    mdmesh.setdefault("sablier", {"enabled": False})
+    # MDMesh must remain available for Android device check-ins and database
+    # initialization. Sablier lazy-start/idle-stop is not supported.
+    mdmesh["sablier"] = {"enabled": False}
 
     trusted_proxies = mdmesh.get("trusted_proxies", ["127.0.0.1/32", "::1/128"])
     if not isinstance(trusted_proxies, (list, tuple)) or not all(
@@ -106,12 +114,19 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
     # PostgreSQL 14's official image runs as UID/GID 999.
     ensure_numeric_directory(f"{root}/postgres", 999, 999, "700")
     for directory in ("server", "caddy/data", "caddy/config", "backups", "bootstrap"):
+        directory_path = f"{root}/{directory}"
+        # MDMesh containers may change the owner/mode of runtime storage.
+        # Establish the expected owner only on initial creation; do not
+        # repeatedly overwrite legitimate container-managed metadata.
         files.directory(
             name=f"Create MDMesh {directory} directory",
-            path=f"{root}/{directory}",
+            path=directory_path,
             user=username,
             group=usergroup,
             mode="750",
+            _if=lambda directory_path=directory_path: not host.get_fact(
+                Directory, path=directory_path
+            ),
         )
 
     # Keep the bootstrap SQL and helper functions on the same signed release as the images.
@@ -169,10 +184,11 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
         sleep 5
     done
     for attempt in $(seq 1 120); do
-        state=$(docker compose exec -T postgres psql -U mdmesh -d mdmesh -Atqc \\
-            "SELECT to_regclass('public.settings') IS NOT NULL" 2>/dev/null || true)
-        [ "$state" = "t" ] && break
-        [ "$attempt" -lt 120 ] || {{ echo "MDMesh database schema did not initialize" >&2; exit 1; }}
+        schema_ready=$(docker compose exec -T postgres psql -U mdmesh -d mdmesh -Atqc \\
+            "SELECT to_regclass('public.settings') IS NOT NULL AND to_regclass('public.devices') IS NOT NULL" \\
+            2>/dev/null || true)
+        [ "$schema_ready" = "t" ] && break
+        [ "$attempt" -lt 120 ] || {{ echo "MDMesh settings/devices schema did not initialize" >&2; exit 1; }}
         sleep 5
     done
     set -a
@@ -221,6 +237,19 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
     database_state_script = f"""#!/usr/bin/env bash
     set -euo pipefail
     cd {shlex.quote(root)}
+    # The _if predicate runs before the bootstrap operation. Wait here (not only
+    # inside bootstrap_command) for PostgreSQL and both tables used by mdm_db_state;
+    # otherwise a normal first-start Liquibase migration looks like an unknown state.
+    for attempt in $(seq 1 120); do
+        if docker compose exec -T postgres pg_isready -U mdmesh -d mdmesh >/dev/null 2>&1; then
+            schema_ready=$(docker compose exec -T postgres psql -U mdmesh -d mdmesh -Atqc \\
+                "SELECT to_regclass('public.settings') IS NOT NULL AND to_regclass('public.devices') IS NOT NULL" \\
+                2>/dev/null || true)
+            [ "$schema_ready" = "t" ] && break
+        fi
+        [ "$attempt" -lt 120 ] || {{ echo unavailable; exit 0; }}
+        sleep 5
+    done
     set -a
     . ./.env
     set +a

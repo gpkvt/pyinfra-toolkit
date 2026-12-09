@@ -135,8 +135,8 @@ Notes:
       configured.
     - Unsupported configuration keys and invalid values raise ValueError
       instead of silently leaving the requested firewall rule unapplied.
-    - Existing rules are checked before adding new rules to avoid
-      unnecessary changes.
+    - Each inventory key is the authoritative UFW comment. Existing rules
+      are relabelled in place; matching rules and comments are unchanged.
     - Allow and deny rules are managed independently.
     - Default incoming traffic is denied and outgoing traffic
       is allowed.
@@ -186,23 +186,66 @@ class UfwAddedRules(FactBase):
 
     def process(self, output):
         return {
-            " ".join(line.strip().split())
+            line.strip()
             for line in output
             if line.strip().startswith("ufw ")
         }
 
-def ufw_custom_rule_exists(action, rule):
-    """Match a custom rule, tolerating UFW's optional explicit in token."""
-    expected = ["ufw", action.lower(), *shlex.split(rule)]
-    if len(expected) > 2 and expected[2] == "in":
-        expected.pop(2)
-    for line in host.get_fact(UfwAddedRules):
-        tokens = line.split()
-        if len(tokens) > 2 and tokens[2] == "in":
-            tokens.pop(2)
-        if tokens == expected:
-            return True
-    return False
+def split_rule_comment(tokens):
+    """Separate the trailing UFW comment from the firewall rule."""
+    if len(tokens) >= 2 and tokens[-2] == "comment":
+        return tokens[:-2], tokens[-1]
+    return tokens, None
+
+
+def rule_identity(action, tokens):
+    """Normalize equivalent simple UFW rule forms for comment reconciliation."""
+    tokens = list(tokens)
+    if tokens[:1] == ["in"]:
+        tokens.pop(0)
+    if tokens[:2] == ["from", "any"]:
+        tokens = tokens[2:]
+    if tokens[:3] in (["to", "any", "port"], ["to", "any", "app"]):
+        tokens = tokens[3:]
+    if len(tokens) == 3 and tokens[1] == "proto" and tokens[2] in ("tcp", "udp"):
+        tokens = [tokens[0] + "/" + tokens[2]]
+    if len(tokens) == 1 and tokens[0].lower() in {"cast", "kdeconnect", "localsend"}:
+        tokens[0] = tokens[0].lower()
+    return action.lower(), tuple(tokens)
+
+
+def ufw_custom_rule_exists(action, rule, comment=None):
+    """Match the rule and, when requested, its authoritative inventory comment."""
+    expected, _ = split_rule_comment(shlex.split(rule))
+    identity = rule_identity(action, expected)
+    matching_comments = set()
+    for line in host.get_fact(UfwAddedRules) or ():
+        tokens = shlex.split(line)
+        if len(tokens) < 3 or tokens[0] != "ufw":
+            continue
+        arguments, existing_comment = split_rule_comment(tokens[2:])
+        if rule_identity(tokens[1], arguments) == identity:
+            matching_comments.add(existing_comment)
+    return bool(matching_comments) if comment is None else matching_comments == {comment}
+
+
+def schedule_rule(name, action, rule):
+    """Add or relabel a rule in place using UFW's native comment update."""
+    tokens, _ = split_rule_comment(shlex.split(rule))
+    if not tokens:
+        raise ValueError(f"Invalid UFW custom rule for {name}: empty rule")
+    identity = rule_identity(action, tokens)
+    if identity in configured_identities:
+        raise ValueError(f"Duplicate UFW rule for {name}: comments require unique rule identities")
+    configured_identities.add(identity)
+    arguments = shlex.join(tokens)
+    server.shell(
+        name=f"{action} {name}",
+        commands=[f"ufw {action.lower()} {arguments} comment {shlex.quote(name)}"],
+        _sudo=True,
+        _if=lambda: not ufw_custom_rule_exists(action, arguments, name),
+    )
+
 
 class UfwDefaults(FactBase):
     command = "sudo ufw status verbose"
@@ -255,9 +298,11 @@ ufw_ports = {
 if not isinstance(ufw, dict):
     raise ValueError("ufw configuration must be a dictionary")
 
+configured_identities = set()
+
 for app, action in ufw.items():
-    if not isinstance(app, str) or not app:
-        raise ValueError("UFW rule names must be non-empty strings")
+    if not isinstance(app, str) or not app.strip() or not app.isprintable():
+        raise ValueError("UFW rule names must be non-empty printable strings")
 
     if isinstance(action, dict):
         unknown_options = set(action) - {"action", "rule"}
@@ -280,13 +325,7 @@ for app, action in ufw.items():
             raise ValueError(f"Invalid UFW custom rule for {app}: {error}") from error
         if not rule_tokens:
             raise ValueError(f"UFW custom rule for {app} must not be empty")
-        rule_arguments = " ".join(shlex.quote(token) for token in rule_tokens)
-        server.shell(
-            name=f"{custom_action} {app}",
-            commands=[f"ufw {custom_action.lower()} {rule_arguments}"],
-            _sudo=True,
-            _if=lambda action=custom_action, rule=custom_rule: not ufw_custom_rule_exists(action, rule),
-        )
+        schedule_rule(app, custom_action, custom_rule)
         continue
 
     if action not in ("Allow", "Deny"):
@@ -316,23 +355,7 @@ for app, action in ufw.items():
     else:
         raise ValueError(f"Unsupported UFW rule name: {app}")
 
-    if action == "Allow":
-        server.shell(
-            name=f"Allow {app}",
-            commands=[f"ufw allow {rule}"],
-            _sudo=True,
-            _if=lambda rule=rule: not ufw_rule_exists(rule),
-        )
-
-    else:
-        server.shell(
-            name=f"Deny {app}",
-            commands=[f"ufw deny {rule}"],
-            _sudo=True,
-            _if=lambda rule=rule: not ufw_rule_exists(
-                rule, action="DENY"
-            ),
-        )
+    schedule_rule(app, action, rule)
 
 # Enable firewall
 server.shell(

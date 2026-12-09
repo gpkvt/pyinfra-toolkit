@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-pyinfra currently maintains the `main` branch as its primary development branch.
+pyinfra-toolkit currently maintains the `main` branch as its primary development branch.
 
 Security fixes are applied to `main`. Since there are currently no formal releases, no guarantees are made regarding security support for older commits or unofficial builds.
 
@@ -10,13 +10,13 @@ Users are encouraged to use the latest commit from `main`.
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in pyinfra, please report it responsibly.
+If you discover a security vulnerability in pyinfra-toolkit, please report it responsibly.
 
 **Please do not report security issues through public GitHub issues or discussions.**
 
 Instead, use [GitHub's private vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately) reporting feature:
 
-1. Visit the pyinfra Security page.
+1. Visit the [pyinfra-toolkit Security page](https://github.com/gpkvt/pyinfra-toolkit/security).
 2. Select **Report a vulnerability**.
 3. Provide a detailed description of the vulnerability and steps to reproduce it.
 
@@ -46,11 +46,11 @@ Security reports concerning the following areas are particularly relevant:
 - **File operations:** Path traversal, unintended file access, or unsafe file manipulation.
 - **Connectors:** Security vulnerabilities in SSH, Docker, local execution, and other supported connectors.
 - **Inventory and configuration:** Unsafe handling of untrusted inventory data, configuration, or user-supplied input.
-- **Dependency vulnerabilities:** Vulnerabilities in dependencies that meaningfully affect pyinfra.
+- **Dependency vulnerabilities:** Vulnerabilities in dependencies that meaningfully affect pyinfra-toolkit.
 
 ## Disclosure Process
 
-The pyinfra maintainers aim to follow a coordinated vulnerability disclosure process:
+The pyinfra-toolkit maintainers aim to follow a coordinated vulnerability disclosure process:
 
 1. Acknowledge receipt of the report.
 2. Investigate and assess the reported vulnerability.
@@ -69,4 +69,4 @@ We ask security researchers to:
 - Avoid disrupting production systems or services.
 - Keep vulnerability details confidential until a coordinated disclosure is agreed upon.
 
-We appreciate responsible security research and contributions that help make pyinfra safer for everyone.
+We appreciate responsible security research and contributions that help make pyinfra-toolkit safer for everyone.

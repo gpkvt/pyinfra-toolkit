@@ -4,9 +4,9 @@ Configure COSMIC workspace settings.
 """
 
 from pyinfra import host
-from tasks.workstation.cosmic.config import deploy_cosmic_values
+from helpers.cosmic_config import deploy_cosmic_values
 
-config = host.data.get("workstation", {}).get("cosmic", {}).get("workspaces", {})
+config = host.data.get("cosmic", {}).get("workspaces", {})
 
 if config.get("enabled", False):
     ron_config = config.get("ron")

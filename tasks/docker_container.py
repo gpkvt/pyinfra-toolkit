@@ -1,64 +1,76 @@
 """ Docker container """
 
+import os
+
 from pyinfra import host, local
 
 container = host.data.get("docker", {})
+selection = os.environ.get("PYINFRA_TOOLKIT_TASKS")
+selected = set(selection.split(",")) if selection is not None else None
 
-if "ci-smoke" in container:
-    local.include("tasks/docker/ci-smoke.py")
 
-if "miniflux" in container:
+def wanted(service):
+    """Preserve configured-service gates and restrict partial deployments."""
+    return (selected is None or "tasks/docker_container.py" in selected
+            or f"tasks/docker/{service}.py" in selected)
+
+
+if "ci-smoke" in container and selected is None:
+    local.include("tests/fixtures/ci-smoke.py")
+
+if "miniflux" in container and wanted("miniflux"):
     local.include("tasks/docker/miniflux.py")
 
-if "timetagger" in container:
+if "huginn" in container and wanted("huginn"):
+    local.include("tasks/docker/huginn.py")
+
+if "timetagger" in container and wanted("timetagger"):
     local.include("tasks/docker/timetagger.py")
 
-if "grav" in container:
+if "grav" in container and wanted("grav"):
     local.include("tasks/docker/grav.py")
 
-if "forgejo" in container:
+if "forgejo" in container and wanted("forgejo"):
     local.include("tasks/docker/forgejo.py")
 
-if "adguard_home" in container:
+if "adguard_home" in container and wanted("adguard_home"):
     local.include("tasks/docker/adguard_home.py")
 
-if "portainer" in container:
+if "portainer" in container and wanted("portainer"):
     local.include("tasks/docker/portainer.py")
 
-if "tasmoadmin" in container:
+if "tasmoadmin" in container and wanted("tasmoadmin"):
     local.include("tasks/docker/tasmoadmin.py")
 
-if "wallabag" in container:
+if "wallabag" in container and wanted("wallabag"):
     local.include("tasks/docker/wallabag.py")
 
-if "vaultwarden" in container:
+if "vaultwarden" in container and wanted("vaultwarden"):
     local.include("tasks/docker/vaultwarden.py")
 
-if "nocodb" in container:
+if "nocodb" in container and wanted("nocodb"):
     local.include("tasks/docker/nocodb.py")
 
-if "linkwarden" in container:
+if "linkwarden" in container and wanted("linkwarden"):
     local.include("tasks/docker/linkwarden.py")
 
-if "homepage" in container:
-    if "linkwarden" in container:
-        local.include("tasks/docker/linkwarden_bookmarks.py")
+if "homepage" in container and wanted("homepage"):
     local.include("tasks/docker/homepage.py")
 
-if "appflowy" in container:
+if "appflowy" in container and wanted("appflowy"):
     local.include("tasks/docker/appflowy.py")
 
-if "paperless" in container:
+if "paperless" in container and wanted("paperless"):
     local.include("tasks/docker/paperless.py")
 
-if "firefly-iii" in container:
+if "firefly-iii" in container and wanted("firefly-iii"):
     local.include("tasks/docker/firefly-iii.py")
 
-if "snipe-it" in container:
+if "snipe-it" in container and wanted("snipe-it"):
     local.include("tasks/docker/snipe-it.py")
 
-if "wg-easy" in container:
+if "wg-easy" in container and wanted("wg-easy"):
     local.include("tasks/docker/wg-easy.py")
 
-#if "mdmesh" in container and container["mdmesh"].get("domain"):
-#    local.include("tasks/docker/mdmesh.py")
+if "mdmesh" in container and wanted("mdmesh") and container["mdmesh"].get("domain"):
+    local.include("tasks/docker/mdmesh.py")

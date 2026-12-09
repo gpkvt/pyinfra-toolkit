@@ -16,6 +16,8 @@ from pathlib import Path
 
 from pyinfra.facts.server import Command
 
+from tasks.config_preflight import validate_secret_keys
+
 
 def command_output_text(output: str | list[str] | None) -> str:
     """Normalize pyinfra Command fact output (a list of lines) to text."""
@@ -45,18 +47,19 @@ def merge_secrets(shared, host_secrets):
     return result
 
 
-def select_host_secrets(data, hostname):
+def select_host_secrets(data, hostname, inventory_name=None):
     """
-    Resolve secrets for one inventory host.
+    Resolve secrets using the configured hostname, then inventory alias.
 
     The legacy flat structure remains supported. In the multi-host
-    structure, shared values are inherited by every host and values
-    under hosts[hostname] override matching shared values.
+    structure, shared values are inherited by every host. An explicit
+    hostname entry takes precedence over the inventory-name fallback.
     """
     if not isinstance(data, dict):
         raise ValueError("Invalid secrets.json structure: expected a JSON object")
 
     # Preserve compatibility with existing flat secrets.json files.
+    validate_secret_keys(data)
     if "shared" not in data and "hosts" not in data:
         return data
 
@@ -68,10 +71,21 @@ def select_host_secrets(data, hostname):
     if not isinstance(hosts, dict):
         raise ValueError("Invalid secrets.json structure: 'hosts' must be an object")
 
-    host_secrets = hosts.get(hostname, {})
-    if not isinstance(host_secrets, dict):
-        raise ValueError(f"Invalid secrets for host: {hostname}")
+    if hostname in hosts:
+        host_secrets = hosts[hostname]
+        selected_name = hostname
+    elif inventory_name and inventory_name in hosts:
+        host_secrets = hosts[inventory_name]
+        selected_name = inventory_name
+    else:
+        host_secrets = {}
+        selected_name = hostname
 
+    if not isinstance(host_secrets, dict):
+        raise ValueError(f"Invalid secrets for host: {selected_name}")
+
+    validate_secret_keys(shared)
+    validate_secret_keys(host_secrets)
     return merge_secrets(shared, host_secrets)
 
 
@@ -102,7 +116,11 @@ def initialize(host, check_flatpak=False):
         )
         decrypted_secrets = json.loads(result.stdout)
         hostname = host.data.get("hostname") or socket.gethostname()
-        builtins.secrets = select_host_secrets(decrypted_secrets, hostname)
+        builtins.secrets = select_host_secrets(
+            decrypted_secrets,
+            hostname,
+            getattr(host, "name", None),
+        )
         print(f"    Loading Secrets: Decrypted successfully for {hostname}")
     else:
         builtins.secrets = {}
@@ -138,9 +156,64 @@ def compose_configuration_matches(host, compose_command):
     ):
         return False
 
-    # A no-op reports existing containers as Running/Healthy. Any planned
-    # lifecycle or image action means the deployed project needs reconciliation.
-    return not re.search(
-        r"\b(?:Created|Recreated|Started|Pulled|Built|Removed|Pulling|Building)\b",
+    # Docker Compose's dry-run output includes non-container resources such
+    # as networks and images. In particular, "Network ... Created" does not
+    # mean that an already-running service container needs to restart.
+    # Only a planned *container* lifecycle change requires reconciliation.
+    container_change = re.search(
+        r"\bContainer\s+\S+\s+"
+        r"(?:Creating|Created|Recreating|Recreated|Starting|Started|"
+        r"Stopping|Stopped|Removing|Removed)\b",
         output,
+        re.IGNORECASE,
     )
+    if container_change:
+        return False
+
+    # Do not accept an arbitrary successful command message as proof of a
+    # converged project. The planner must positively identify containers
+    # that are already running/healthy (or deliberately paused by Sablier).
+    return bool(re.search(
+        r"\bContainer\s+\S+\s+(?:Running|Healthy|Paused)\b",
+        output,
+        re.IGNORECASE,
+    ))
+
+
+def docker_images_need_pull(host, compose_command):
+    """Check registry descriptors without downloading unchanged images.
+
+    A missing local image requires a pull even when registry discovery fails.
+    For existing images, an unavailable registry must not trigger changes.
+    """
+    command = (
+        "images=$(" + compose_command + " config --images 2>/dev/null) || exit 0; "
+        "for image in $(printf '%s\\n' \"$images\" | sort -u); do "
+        "if ! docker image inspect \"$image\" >/dev/null 2>&1; then "
+        "printf 'needed\\n'; exit 0; fi; "
+        "remote=$(timeout 20 docker buildx imagetools inspect \"$image\" 2>/dev/null "
+        "| awk '/^Digest:/ {print $2; exit}'); "
+        "case \"$remote\" in sha256:*) ;; *) continue ;; esac; "
+        "local=$(docker image inspect --format "
+        "'{{range .RepoDigests}}{{println .}}{{end}}' \"$image\" 2>/dev/null) || continue; "
+        "if ! printf '%s\\n' \"$local\" | grep -Fq \"@$remote\"; then "
+        "printf 'needed\\n'; exit 0; fi; "
+        "done; printf 'current\\n'"
+    )
+    return command_output(host, command, _sudo=False).strip() == "needed"
+
+
+def compose_container_images_match(host, compose_command):
+    """Require positive image evidence without starting paused or stopped containers."""
+    command = (
+        "containers=$(" + compose_command + " ps -a -q 2>/dev/null) || exit 0; "
+        "test -n \"$containers\" || { printf drift; exit 0; }; "
+        "for container in $containers; do "
+        "reference=$(docker inspect -f '{{.Config.Image}}' \"$container\") || exit 0; "
+        "actual=$(docker inspect -f '{{.Image}}' \"$container\") || exit 0; "
+        "expected=$(docker image inspect -f '{{.Id}}' \"$reference\") || exit 0; "
+        "if [ -z \"$reference\" ] || [ -z \"$actual\" ] || [ -z \"$expected\" ] "
+        "|| [ \"$actual\" != \"$expected\" ]; then printf drift; exit 0; fi; "
+        "done; printf match"
+    )
+    return command_output(host, command, _sudo=False).strip() == "match"

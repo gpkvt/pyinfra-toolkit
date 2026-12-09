@@ -398,7 +398,6 @@ if udev:
 usbguard = host.data.get("usbguard", {})
 
 if usbguard:
-    print(__doc__)
     if not isinstance(usbguard, dict):
         raise ValueError("USBGuard configuration must be a dictionary")
 
@@ -440,13 +439,13 @@ if usbguard:
         for rule in rules:
             if (
                 not isinstance(rule, str)
-                or not re.match(r"^(allow|block|reject)\s", rule)
+                or not re.fullmatch(r"(?:allow|block|reject)(?:\s+.*)?", rule)
                 or "\n" in rule
                 or "\r" in rule
                 or "\x00" in rule
             ):
                 raise ValueError(
-                    f"Invalid USBGuard rule: {rule}"
+                    "Invalid USBGuard rule format"
                 )
 
         # Install USBGuard

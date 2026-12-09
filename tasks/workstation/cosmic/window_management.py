@@ -6,9 +6,9 @@ This module deliberately excludes output/display configuration.
 """
 
 from pyinfra import host
-from tasks.workstation.cosmic.config import deploy_cosmic_values
+from helpers.cosmic_config import deploy_cosmic_values
 
-config = host.data.get("workstation", {}).get("cosmic", {}).get(
+config = host.data.get("cosmic", {}).get(
     "window_management", {}
 )
 

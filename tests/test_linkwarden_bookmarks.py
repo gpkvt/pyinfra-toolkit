@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "linkwarden_bookmarks", ROOT / "tasks/docker/linkwarden_bookmarks.py"
+    "linkwarden_bookmarks", ROOT / "scripts/sync-linkwarden.py"
 )
 
 
@@ -666,8 +666,8 @@ def test_main_uses_local_secrets_and_passes_dry_run_to_sync(
     loaded_module, monkeypatch, tmp_path
 ):
     root = tmp_path
-    monkeypatch.setattr(loaded_module, "__file__", str(root / "tasks/docker/linkwarden_bookmarks.py"))
-    monkeypatch.setattr(loaded_module.Path, "resolve", lambda _path: root / "tasks/docker/linkwarden_bookmarks.py")
+    monkeypatch.setattr(loaded_module, "__file__", str(root / "scripts/sync-linkwarden.py"))
+    monkeypatch.setattr(loaded_module.Path, "resolve", lambda _path: root / "scripts/sync-linkwarden.py")
     monkeypatch.setattr(loaded_module.sys, "argv", ["linkwarden_bookmarks.py", "--dry-run"])
     monkeypatch.setattr(
         loaded_module.runpy, "run_path",

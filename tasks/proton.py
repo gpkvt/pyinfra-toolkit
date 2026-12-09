@@ -9,9 +9,10 @@ Installation priority:
 APT repository configuration is managed by tasks/apt.py.
 """
 
+import re
 import shlex
 
-from pyinfra import host
+from pyinfra import host, logger
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 from common import command_output_text
@@ -90,13 +91,13 @@ if use_flatpak and flatpak_apps:
 install_drive_cli = proton.get("drive_cli", True)
 
 if install_drive_cli:
-    drive_cli_version = proton.get("drive_cli_version")
+    drive_cli_version = proton.get("drive_cli_version", "latest")
     drive_cli_platform = "linux-x64"
     version_marker = "/usr/local/share/pyinfra/proton-drive-version"
 
     if not isinstance(drive_cli_version, str) or not drive_cli_version.strip():
         raise ValueError(
-            "proton.drive_cli_version must be explicitly configured as a non-empty string"
+            "proton.drive_cli_version must be a non-empty string"
         )
     drive_cli_version = drive_cli_version.strip()
 
@@ -126,6 +127,24 @@ if install_drive_cli:
             f"&& cat {version_marker} 2>/dev/null || true"
         ),
     )).strip()
+
+    if drive_cli_version == "latest":
+        release_page = "https://proton.me/download/drive/cli/index.html"
+        release_query = (
+            "curl -fsSL --max-time 15 " + shlex.quote(release_page)
+            + " | grep -oE '/drive/cli/[0-9]+[.][0-9]+[.][0-9]+/linux-x64/proton-drive' "
+            + "| sort -u | cut -d/ -f4"
+        )
+        resolved = command_output_text(host.get_fact(Command, command=release_query)).strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+", resolved):
+            drive_cli_version = resolved
+        else:
+            logger.warning("Proton Drive CLI release lookup unavailable; leaving installation unchanged")
+            drive_cli_version = installed_drive_cli_version
+        drive_cli_url = (
+            f"https://proton.me/download/drive/cli/"
+            f"{drive_cli_version}/{drive_cli_platform}/proton-drive"
+        )
 
     if installed_drive_cli_version != drive_cli_version:
         server.shell(

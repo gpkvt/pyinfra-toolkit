@@ -1,16 +1,10 @@
 # Host configuration
 
-<div class="page-intro" markdown>
-  <div class="page-intro-copy">
-    <span class="page-eyebrow">DEFINE THE DESIRED STATE</span>
-    <p class="page-lead">Configure each machine with tracked examples and private local data. Keep feature choices readable, credentials protected and task logic reusable.</p>
-  </div>
-  <div class="page-intro-grid">
-  <div class="page-intro-item"><strong>group_data/</strong><span>Host and role settings</span></div>
-  <div class="page-intro-item"><strong>workstation</strong><span>Opt-in desktop features</span></div>
-  <div class="page-intro-item"><strong>secrets</strong><span>Encrypted credentials</span></div>
-  </div>
-</div>
+Configure each machine with tracked examples and private local data. Keep feature choices readable, credentials protected and task logic reusable.
+
+- **group_data/:** Host and role settings
+- **Workstation feature keys:** Opt-in desktop features
+- **secrets:** Encrypted credentials
 
 
 Host-specific desired state is stored as Python data in `group_data/`. pyinfra exposes the values for a target through `host.data`. Real machine configuration is intentionally untracked: `.gitignore` excludes `group_data/@local.py` and `group_data/workstation.py`. The repository tracks portable templates at `group_data/@local.py.example` and `group_data/workstation.py.example` instead.
@@ -26,11 +20,23 @@ Edit both files for the target machine. Replace every identity placeholder, veri
 
 ## Which files are used?
 
-The inventory target name determines its host-data file: the local target uses the ignored `group_data/@local.py`, and a target named `web01` uses `group_data/web01.py`. Inventory groups can add shared configuration for a role or class of hosts. For example, `workstation = ["@local"]` in `inventory.py` makes `@local` a member of the `workstation` group, so pyinfra also loads the ignored `group_data/workstation.py`. Group data and host data are both available through `host.data`; keep role-wide defaults in the workstation file and host-specific overrides in the local file.
+Pyinfra loads configuration for the groups a target actually belongs to. The local connector automatically assigns `@local` to the `@local` group, so it receives the ignored `group_data/@local.py`. For a remote target named `web01`, assign it to a group named `web01` if you want to use `group_data/web01.py`. Inventory groups can also add shared configuration for a role or class of hosts. For example, `workstation = ["@local"]` in `inventory.py` makes `@local` a member of the `workstation` group, so pyinfra also loads the ignored `group_data/workstation.py`. Group data and host data are both available through `host.data`; keep shared role settings in the workstation file and distinct host-specific settings in the local file.
 
-The workstation group is optional. Add a host to the `workstation` inventory group only if it should receive that role's configuration and eligible workstation tasks.
+The workstation group is optional and supplies shared role defaults. Any host can enable a feature in its own host data. Pyinfra resolves duplicate top-level keys as whole values, not recursive merges. The toolkit rejects duplicate top-level keys across the active configuration sources rather than permitting silent overrides. Define each key in only one source applicable to a target.
 
 Keep configuration data separate from task logic. Put private keys, passwords, API tokens and credential-bearing URLs in the encrypted secrets file, not in group data. Use the deployed `gpg-vault` command to manage that file without routinely handling plaintext manually. See [Secrets management](secrets.md).
+
+## Duplicate configuration keys
+
+Before initialization, every normal or partial `deploy.py` run checks the separate configuration mappings loaded by pyinfra for all active targets, including dry runs. A key defined in more than one active group (including `all` and the local connector's `@local` group) or in both a group and inline inventory host data is an error, even if the values are equal, empty or disabled. Keys may be reused by disjoint host groups. The check lists all conflicting keys, targets and logical group sources (using their conventional `group_data/<group>.py` names); it never prints values.
+
+For example, if both `group_data/workstation.py` and `group_data/@local.py` define `backup`, remove the shared definition and keep the host-specific one. Do not copy disabled example settings into another applicable file if the key already exists.
+
+The check operates on pyinfra's loaded group and host mappings, not guessed filesystem paths. Pyinfra has already merged definitions within the same logical group (including multiple files for that group) and inline host entries before the preflight; it cannot detect those earlier overwrites or repeated assignments and duplicate nested dictionary entries within a single file. Explicit CLI `--data` overrides are not configuration-file definitions and are not checked. Running an individual task file directly bypasses the `deploy.py` preflight; use its partial-task selection for checked targeted deployments.
+
+### Feature types
+
+The mandatory preflight also validates every workstation feature's top-level dictionary, its Boolean `enabled` flag when present, and the COSMIC component dictionaries. A trailing comma after a closing dictionary brace creates a tuple, which is rejected with a diagnostic naming the host, key and actual type. Omitted features and empty dictionaries remain valid. For custom COSMIC directories, use `cosmic["config_files"]`; a separate `cosmic_config_files` helper variable must be attached to that dictionary. The check does not rewrite inventory or print values.
 
 ## Common settings
 
@@ -59,57 +65,72 @@ editor = "vim"
 
 ## Workstation role
 
-The tracked `group_data/workstation.py.example` defines a shared, nested `workstation` configuration. Copy it to the ignored `group_data/workstation.py` and edit it locally. `deploy.py` checks each feature's `enabled` flag and includes its corresponding task only when that flag is true. The example disables every feature until explicitly enabled.
+### Obsolete configuration keys
+
+The mandatory preflight rejects explicitly retired keys in loaded group and inline host configuration for active targets, even when their values are empty or disabled. It reports the host, conventional source and migration advice without printing values. Unknown custom variables and supported aliases remain valid. As with duplicate checking, files already merged by pyinfra under the same group name cannot be distinguished; explicit CLI overrides are not file sources.
+
+| Retired key | Migration |
+| --- | --- |
+| `workstation` | Independent top-level feature dictionaries (see below). |
+| `dehydrated_domains` | Use `hostnames`, `dehydrated_zones`, `dehydrated_wildcards`. |
+| `proton.drive_cll_version` | Rename to `proton.drive_cli_version`. |
+| `docker.firefly-iii.import_pending_transactions` | Review the opt-in `fints_bank_sync` mode; do not automatically enable it. |
+| `docker.firefly-iii.fints_reconcile_balance`, `docker.firefly-iii.fints_auto_adjust_balance` | Remove these retired options; review the current bank synchronization behavior in [Docker services](docker.md). |
+
+No configuration is rewritten automatically.
+
+### Migrating existing configuration
+
+The former `workstation` dictionary is no longer accepted by `deploy.py`. Back up your ignored inventory files privately before editing. In both `group_data/workstation.py` and `group_data/@local.py`, remove the outer assignment and convert each feature entry into its own assignment (for example, `"power": {...}` becomes `power = {...}`). Keep the contents unchanged, including enabled flags and COSMIC component nesting. Move `backup` to `@local.py` and remove it from shared workstation data. If a feature already exists at the top level, reconcile the two dictionaries manually and keep only the intended definition; do not rely on recursive merging. Review all other applicable group/host files for the same keys. Keep encrypted credentials and existing backup repositories unchanged. Run the normal dry deployment and review the diff before applying. The inventory group name `workstation` and task paths have not changed.
+
+### Feature settings
+
+The tracked `group_data/workstation.py.example` defines independent top-level feature dictionaries. Copy it to the ignored `group_data/workstation.py` and edit it locally. `deploy.py` checks each feature's `enabled` flag and includes its corresponding task only when that flag is true. The example disables every feature until explicitly enabled. Backup is configured separately in `group_data/@local.py.example` and is also disabled by default.
 
 | Setting | Default in tracked example | Effect |
 | --- | --- | --- |
-| `workstation.backup.enabled` | `False` | Installs Restic, Borg, rsync and Borgmatic, and renders `/etc/borgmatic/config.yaml`. It does not create or run a backup job; repository locations, credentials, sources, retention and restore testing still need configuration. |
-| `workstation.power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. |
-| `workstation.hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
-| `workstation.storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; no monitoring schedule or alerting is configured. |
-| `workstation.peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
-| `workstation.desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
-| `workstation.maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; no unattended upgrades or automatic reboots are enabled. |
+| `backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration only; no backup job is run or scheduled. |
+| `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. |
+| `hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
+| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; no monitoring schedule or alerting is configured. |
+| `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
+| `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
+| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; no unattended upgrades or automatic reboots are enabled. |
 
 Example role configuration:
 
 ```python
-workstation = {
-    "backup": {"enabled": True},
-    "power": {"enabled": True, "manager": "tlp"},
-    "hardware": {"enabled": True, "cpu_vendor": "amd"},
-    "storage": {"enabled": True},
-    "peripherals": {
-        "enabled": False,
-        "printing": False,
-        "scanning": False,
-    },
-    "desktop": {"enabled": False},
-    "maintenance": {"enabled": False},
+power = {"enabled": True, "manager": "tlp"}
+hardware = {"enabled": True, "cpu_vendor": "amd"}
+storage = {"enabled": True}
+peripherals = {
+    "enabled": False,
+    "printing": False,
+    "scanning": False,
 }
+desktop = {"enabled": False}
+maintenance = {"enabled": False}
 ```
 
-COSMIC configuration is nested exclusively under `workstation.cosmic`; do not define a separate top-level `cosmic` variable in per-host data. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Display/output settings are intentionally excluded.
+COSMIC configuration uses the top-level `cosmic` dictionary; only its component dictionaries remain nested. Keep the complete dictionary in one applicable group or host file. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Display/output settings are intentionally excluded.
 
-Optional custom COSMIC configuration directories can be synchronized with `workstation.cosmic.config_files`. Each entry is a mapping with a repository-relative `src` directory and a destination `dest` relative to the configured user's home directory:
+Optional custom COSMIC configuration directories can be synchronized with `cosmic.config_files`. Each entry is a mapping with a repository-relative `src` directory and a destination `dest` relative to the configured user's home directory:
 
 ```python
-workstation = {
-    "cosmic": {
-        "enabled": True,
-        "config_files": {
-            "appearance": {
-                "src": "files/cosmic/local/appearance/",
-                "dest": ".config/cosmic/com.system76.CosmicTheme.Mode/v1/",
-            },
-            "panel": {
-                "src": "files/cosmic/local/panel/",
-                "dest": ".config/cosmic/com.system76.CosmicPanel.Panel/v1/",
-            },
-            "dock": {
-                "src": "files/cosmic/local/dock/",
-                "dest": ".config/cosmic/com.system76.CosmicPanel.Dock/v1/",
-            },
+cosmic = {
+    "enabled": True,
+    "config_files": {
+        "appearance": {
+            "src": "files/cosmic/local/appearance/",
+            "dest": ".config/cosmic/com.system76.CosmicTheme.Mode/v1/",
+        },
+        "panel": {
+            "src": "files/cosmic/local/panel/",
+            "dest": ".config/cosmic/com.system76.CosmicPanel.Panel/v1/",
+        },
+        "dock": {
+            "src": "files/cosmic/local/dock/",
+            "dest": ".config/cosmic/com.system76.CosmicPanel.Dock/v1/",
         },
     },
 }
@@ -117,7 +138,71 @@ workstation = {
 
 The source directories are synchronized as supplied, with files owned by the configured user and group. Keep machine-specific files and secrets out of tracked source directories. Do not put display/output configuration in these directories if the goal is to keep display layouts machine-specific.
 
-The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. In particular, the backup task only installs tools and deploys a Borgmatic configuration template; it does not configure repository credentials or schedule backups. The current Borgmatic template also contains a literal fallback encryption passphrase (`B0rgm4t1C!`) and the generated file is mode `0600`; do not use that fallback for real backups. See [Templates and static assets](templates.md) for the security caveat.
+The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. The backup task deploys the selected backend's tools and configuration; it does not configure repository credentials or schedule backups. The current Borgmatic template also contains a literal fallback encryption passphrase (`B0rgm4t1C!`) and the generated file is mode `0600`; do not use that fallback for real backups. See [Templates and static assets](templates.md) for the security caveat.
+
+### Restic backup to Proton Drive
+
+Set the independent `backup` dictionary in your host's `group_data/@local.py`:
+
+```python
+backup = {
+    "enabled": True,
+    "backend": "restic",
+    "target": "protondrive",
+    "repository": "rclone:protondrive:Backups/workstation",
+    "sources": [homedir],
+    "exclude": ["**/.cache", "**/node_modules", "**/.local/share/Trash"],
+    "exclude_caches": True,
+    "keep_daily": 7,
+    "keep_weekly": 4,
+    "keep_monthly": 6,
+    "keep_yearly": 2,
+    "check_frequency": "1 week",
+    "read_data_frequency": "1 month",
+    "compression": "auto",
+    "configure_rclone": True,
+    "install_rclone": True,
+    "rclone_program": "/usr/local/bin/rclone",
+}
+```
+
+For a local repository, use `target: "local"` and an absolute repository path outside the sources. For another rclone remote, use `target: "rclone"`. Both remote targets use Restic's native rclone transport; the remote name is configured in rclone, not hardcoded. Sources default to the configured home directory. Exclusions default to an empty list; the generated configuration directory and standard rclone configuration directory are always excluded. Restic patterns are written verbatim, one per line, to `~/.config/pyinfra-restic/exclude.txt` (0600). The generated wrapper is `~/.config/pyinfra-restic/run` (0700). Inventory changes replace the managed exclusion file, not other user files.
+
+By default remote targets resolve the latest stable upstream rclone release, verify its published SHA-256 checksum, and install it at `/usr/local/bin/rclone` only when the installed version differs. Set `rclone_version` to a release tag such as `v1.73.0` to pin it, or `install_rclone: False` to manage the binary independently. The upstream release lookup requires network access and curl already available on the target; a failed lookup stops configuration rather than selecting an outdated package. The [Proton Drive backend](https://rclone.org/protondrive/) is beta and may fail with some accounts. Run the following as the configured backup user after deployment, using the configured rclone binary:
+
+```bash
+/usr/local/bin/rclone config
+/usr/local/bin/rclone lsd protondrive:
+```
+
+With `configure_rclone: True` (default `False`), deployment seeds the remote named in `repository` from all eight fields in encrypted `backup_secrets.protondrive` secrets; see [Secrets management](secrets.md). Copy the values verbatim from a working rclone configuration, including obscured password fields and reusable tokens. Empty optional values are accepted. The template creates or appends the section in `~/.config/rclone/rclone.conf` with mode `0600`; the wrapper explicitly selects that file. Existing Proton Drive sections are preserved, including refreshed tokens and settings, rather than overwritten on redeployment. Other remotes and comments are retained. A conflicting backend, encrypted/unparseable configuration or unsafe file path aborts deployment. Do not edit the file or run rclone concurrently with provisioning. To change an existing remote's credentials, use rclone's interactive configuration; vault values are used for initial seeding only. With provisioning disabled, create the remote manually as shown above. No login is attempted during deployment. Set `backup_secrets.restic_password` in the encrypted vault (see [Secrets management](secrets.md)). Deployment creates `~/.config/pyinfra-restic/password` with mode `0600` and the configured ownership, without displaying the value in diffs. Matching files are retained; a different existing password aborts deployment. This does not rotate repository keys. For an existing repository, use its current password. If the vault key is omitted, deployment preserves an existing nonempty password file or fails before preparing backup operations. No password is generated. Rename the old vault-only key `backup` to `backup_secrets`; keep the inventory `backup` dictionary unchanged. In a multi-host vault, put the password in the selected hostname entry or shared.backup_secrets; a hostname entry takes precedence over @local. The `backup` wrapper always references the deployed `exclude.txt` and refuses to start if it is missing or unreadable.
+
+Initialize a **new** repository once, then test and run backups explicitly:
+
+```bash
+~/.config/pyinfra-restic/run init
+~/.config/pyinfra-restic/run backup --dry-run
+~/.config/pyinfra-restic/run backup
+~/.config/pyinfra-restic/run snapshots
+~/.config/pyinfra-restic/run check
+```
+
+Skip initialization for an existing repository. Test a restore into a separate directory before relying on backups. Run as the configured user, not root; files inaccessible to that user are not backed up. Use a separate repository from Borgmatic; switching backends does not migrate or delete existing archives or disable existing independently configured jobs. No automatic backup schedule, retention, pruning, initialization or repository access occurs during deployment.
+
+The options above are defaults; existing exclusions remain unchanged. `exclude_caches` skips contents of directories marked by a valid `CACHEDIR.TAG`. `compression` accepts `auto`, `max` or `off`; zstd compression requires Restic repository format v2 (new repositories on Restic 0.14+ default to v2). Existing v1 repositories are not migrated automatically.
+
+Use the wrapper for manual maintenance:
+
+```bash
+~/.config/pyinfra-restic/run forget --dry-run
+~/.config/pyinfra-restic/run forget
+~/.config/pyinfra-restic/run prune
+~/.config/pyinfra-restic/run maintenance
+```
+
+Review the preview before running `forget`, which removes snapshots permanently. The policy filters to the current hostname and configured source paths, grouped by host and paths. Restic path filters match snapshots containing a configured path; use a dedicated repository for this backup set. Zero disables a retention tier; all zero refuses `forget`. Pruning is separate and reclaims unused data repository-wide; it can be expensive on remote storage. Neither command runs implicitly after backup or maintenance.
+
+`maintenance` checks elapsed time since the last successful maintenance check: a full `check --read-data` takes precedence and also satisfies the metadata check. The initial invocation runs the full check when enabled. Intervals accept positive whole days, weeks or months (a month is 30 days), or integer `0` to disable. Success timestamps and a concurrency lock are stored privately under the generated configuration directory, keyed by configured repository address. A failed check remains due. Manual `check` and `check --read-data` are still available independently and do not update maintenance timestamps. Run maintenance regularly yourself or via your own scheduler; deployment installs no timer. A full data check downloads the entire repository, which can be expensive over Proton Drive.
 
 ## Network and name resolution
 
@@ -144,13 +229,13 @@ VPN-related settings:
 | `wireguard_interface` | Interface name used by the VPN service task. |
 | `wireguard_config` | Mapping of interface names to WireGuard interface settings. |
 
-The VPN task currently checks globally scoped IPv4 addresses only. It starts/enables `wg-quick@<wireguard_interface>` when none belongs to the configured local CIDR. It does not evaluate IPv6 network membership.
+The VPN task currently checks globally scoped IPv4 addresses only. It disables boot enablement on every deployment and starts `wg-quick@<wireguard_interface>` only during deployment when none belongs to the configured local CIDR. At home it leaves the current running state unchanged. It does not evaluate IPv6 network membership.
 
 ## Packages and repositories
 
 - `apt_packages`: list of Debian package names installed by `tasks/apt.py`.
-- `apt_sources`: mapping of repository identifiers to signing-key and APT source definitions. The task uses `apt.key` to install/dearmor signing keys and creates `.list` source files. Keyring paths must end in `.gpg` and must match each repository's `signed-by` option.
-- `flatpak_packages`: list of Flatpak application IDs. `tasks/flatpak.py` is included only when the Flatpak executable is detected.
+- `apt_sources`: mapping of repository identifiers to signing-key and APT source definitions. The task uses `apt.key` to install/dearmor signing keys and creates `.list` source files. Keyring paths must end in `.gpg`, `.asc`, or `.key` and must match each repository's `signed-by` option.
+- `flatpak_packages`: list of Flatpak application IDs. `tasks/flatpak.py` is included only when the Flatpak executable is detected. Flatpak installations and updates retry failures three times with five seconds between retries, then allow the remaining deployment tasks to continue if the remote remains unavailable. Errors remain visible; unsuccessful packages are not considered installed and must be retried later.
 
 Example:
 
@@ -167,7 +252,7 @@ Review third-party repository URLs, distributions, architectures and signing-key
 | --- | --- | --- |
 | `sysctl` | `tasks/system.py` | Kernel parameters, applied immediately and persisted in `/etc/sysctl.d/99-local.conf`. |
 | `udev` | `tasks/system.py` | Mapping of `.rules` filenames to rule contents. |
-| `usbguard` | `tasks/system.py` | Daemon policy and explicit device authorization rules. |
+| `usbguard` | `tasks/system.py` | Daemon policy and explicit device authorization rules; import active policy with `sync-usbguard.py` (see [System configuration](system.md)). |
 | `sudoers_rules` | `tasks/sudo.py` | Custom sudoers lines installed after `visudo` validation. |
 | `ssh_keys` | `tasks/ssh_keys.py` | SSH keypair definitions to generate when absent. |
 | `ssh_authorized_keys` | `tasks/ssh_keys.py` | Mapping of users to authorized public keys. |
@@ -180,22 +265,104 @@ For detailed validation, file paths and safety considerations, see [System confi
 
 | Setting | Module | Expected content |
 | --- | --- | --- |
-| `zsh` | `tasks/zsh.py` | Truthy enablement value; includes the Zsh dotfiles and generates `.zshrc`. |
+| `zsh` | `tasks/zsh.py` | Truthy enablement value; adds `zsh`, `playerctl` and `zplug` to the core APT package operation, deploys dotfiles and generates `.zshrc`. |
 | `zshrc_imports` | `tasks/zsh.py` | Optional list of additional Zsh configuration files or import statements inserted into the generated `.zshrc`; defaults to an empty list. |
 | `zplug_plugins` | `tasks/zsh.py` | Optional list of zplug plugin definitions; defaults to an empty list. |
 | `tmux` | `tasks/tmux.py` | Truthy enablement value. |
 | `powerline` | `tasks/powerline.py` | Truthy enablement value. |
 | `powerline_fonts` | `tasks/fonts.py` | Boolean-like flag for optional patched fonts. |
-| `workstation.cosmic` | `tasks/workstation/cosmic/deploy.py` | COSMIC desktop settings, enabled only through the workstation role. Display/output settings are deliberately excluded. |
-| `workstation.cosmic.window_management` | `tasks/workstation/cosmic/window_management.py` | Optional `autotile`, `autotile_behavior` (`PerWorkspace` or `Global`), `focus_follows_cursor`, `cursor_follows_focus`, `edge_snap_threshold` value. |
-| `workstation.cosmic.input` | `tasks/workstation/cosmic/input.py` | Optional raw COSMIC RON strings for `default` (mouse) and `touchpad`; hardware-specific settings must be supplied explicitly. |
-| `workstation.cosmic.shortcuts` | `tasks/workstation/cosmic/shortcuts.py` | Optional raw RON map for `com.system76.CosmicSettings.Shortcuts/v1/custom`. |
-| `vscodium` | `tasks/vscodium.py` | Extension configuration dictionary. |
+| `cosmic` | `tasks/workstation/cosmic/deploy.py` | COSMIC desktop settings, enabled only through the workstation role. Display/output settings are deliberately excluded. |
+| `cosmic.window_management` | `tasks/workstation/cosmic/window_management.py` | Optional `autotile`, `autotile_behavior` (`PerWorkspace` or `Global`), `focus_follows_cursor`, `cursor_follows_focus`, `edge_snap_threshold` value. |
+| `cosmic.input` | `tasks/workstation/cosmic/input.py` | Optional raw COSMIC RON strings for `default` (mouse) and `touchpad`; hardware-specific settings must be supplied explicitly. |
+| `cosmic.shortcuts` | `tasks/workstation/cosmic/shortcuts.py` | Optional raw RON map for `com.system76.CosmicSettings.Shortcuts/v1/custom`. |
+| `vscodium` | `tasks/vscodium.py` | Extension IDs and optional JSON-compatible user settings. |
 | `mullvad_extensions` | `tasks/mullvad_extensions.py` | Extension IDs and download URLs. |
+| `mullvad_browser_prefs` | `tasks/mullvad_extensions.py` | Optional literal `user.js` preferences mapping; synced from a managed `user.js` file. |
 | `mullvad_browser_dir` | `tasks/mullvad_extensions.py` | Browser distribution directory; task default is `/usr/lib/mullvad-browser/distribution`. |
 | `proton` | `tasks/proton.py` | Proton application selection and options. |
 
-When Proton Drive CLI installation is enabled, set `proton.drive_cli_version` explicitly to the release to install. There is no fallback version.
+### Inventory synchronization
+
+Run repository-local tools from the checkout using `./scripts/sync-cosmic.py`, `./scripts/sync-mullvad-browser.py`, `./scripts/sync-usbguard.py`, `./scripts/sync-ufw.py`, or `./scripts/sync-vscodium.py`. All report the resolved inventory path and list semantic inventory changes, showing ordinary configuration values while protecting detected credentials; they default to a read-only preview and accept `--dry-run`, `--write`, `--target local|workstation` and `--inventory PATH`. COSMIC defaults to workstation; other tools default to local. The old `scripts/export_cosmic_config.py` command remains a compatibility wrapper, but now requires `--write` to update inventory. These tools are no longer installed system-wide. Existing deployed copies and their command links are left untouched by deployment. Review and remove obsolete copies manually if needed.
+
+All twelve sync utilities support `--show-secrets` to explicitly display detected withheld credentials. Without this flag, both input and output must be terminals before the script offers a default-no confirmation. No vault is created or modified; use `gpg-vault edit` or `gpg-vault create` manually. Sensitive proposed changes that reach the shared write boundary block the entire write; existing unrelated inventory is preserved. Known credential markers are heuristic, not exhaustive. See [Secrets management](secrets.md) for limitations.
+
+All twelve sync utilities enable `--diff` and `--verbose` by default, showing grouped additions, removals, complete ordinary configuration before/after values and detailed discovery and exclusion diagnostics. Use `--no-verbose` for changes only, `--no-diff` for change counts instead of details, or both for a concise summary. If no changes are proposed, diff-only previews print `No proposed inventory changes.` The positive flags remain supported. Actionable warnings and credential protection are independent of verbosity. Package and editor extension lists are compared by identifier; ordered rules retain their positions. Detected credentials remain hidden in the ordinary diff, including existing values being removed; withheld credentials can be displayed only with explicit consent. Public signing-key material is summarized to avoid large binary dumps. Firewall rules are shown as complete entries. Output may contain private hostnames, addresses, paths and other local configuration: review it before sharing. Unrelated Python code is never printed. Preview and write use the same reporting logic.
+
+### Run all inventory synchronization tools
+
+Run `python3 scripts/sync-all.py` from the checkout to preview all twelve inventory collectors in order. By default COSMIC targets `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
+
+```bash
+python3 scripts/sync-all.py
+python3 scripts/sync-all.py --no-verbose --skip usbguard --skip ufw
+python3 scripts/sync-all.py --only apt --only flatpak --write
+```
+
+Use repeatable `--only NAME` or `--skip NAME` to select collectors. The names are shown by `--help`. Run as the desktop user; UFW and USBGuard may prompt for sudo during read-only discovery. Missing tools or source files are reported as collector failures. Preview continues after failures and exits nonzero; write mode stops at the first failure. Successful earlier collectors may already have written changes atomically to the inventory; the combined command is not an all-or-nothing transaction. Review the summary before retrying. No deployment is triggered.
+
+APT source import remains opt-in via `--sync-sources`; `--exclude-unverified` is supported. Udev rules, cron jobs and sysctl settings still require explicit repeatable `--rule-file`, `--include-command` and `--sysctl-file` arguments. Other advanced collector options remain available through their individual commands. Linkwarden bookmark/icon synchronization is intentionally separate because it uses authenticated API access and may write icons outside inventory.
+
+### Additional system reverse sync
+
+All commands below use the shared preview/write and destination flags. Imports are additive: existing settings are preserved, matching declarations in actual group-data files are conservatively excluded, and no live configuration is modified. Review previews before writing and never commit private inventory.
+
+| Utility | Source and scope |
+| --- | --- |
+| `scripts/sync-flatpak.py` | User-installed applications only, excluding Proton app IDs and configured applications. |
+| `scripts/sync-apt.py` | Manual APT packages with an install candidate in currently enabled local APT repository indexes, excluding literal task package names (including Zsh and playerctl installed by the Zsh task), configured `desktop.packages` and essential/required/important/standard packages. Task exclusions are conservative across inventory groups, even for disabled tasks. Existing inventory entries are preserved; computed package names and dependency provenance are not guaranteed to be identifiable. Repeat `--baseline PATH` for administrator-maintained package lists. Package provenance is incomplete. |
+| `scripts/sync-system.py` | Missing persistent hostname, timezone, locale, editor and keyboard settings. Repeat `--sysctl-file PATH` for selected numeric persistent parameters; excludes the managed 99-local.conf. Existing values are not overwritten. |
+| `scripts/sync-hosts.py` | Additional non-loopback addresses outside generated Docker blocks and already configured addresses. Preview and write summaries list each imported IP address and its hostname aliases. |
+| `scripts/sync-udev.py` | Explicitly selected administrator files via repeatable `--rule-file PATH`; no files selected by default. Excludes package-owned, generated and configured files and reports selected filenames without printing rule contents. Use `--help` for examples and option descriptions. |
+| `scripts/sync-cron.py` | Current user's simple five-field jobs, only for repeatable explicitly approved `--include-command /absolute/path` entries; no arguments, shell pipelines or root jobs. |
+| `scripts/sync-ssh.py` | Simple SSH client host aliases with allowlisted options; no global defaults, Include/Match, commands or key contents. |
+
+APT reverse sync automatically reads the optional ignored `group_data/apt-sync-exclude.txt` file. Copy `group_data/apt-sync-exclude.txt.example` to create it. Use one package name or wildcard pattern per line; blank lines and `#` comments are ignored. Repeat `--exclude PATTERN` and `--exclude-file PATH` to add exclusions. Quote wildcard patterns in shell commands, for example `--exclude 'libreoffice-*'`. Patterns support `*` and `?`; a pattern without an architecture suffix matches all architectures, while `package:i386` matches only that architecture. Exclusions are additive and affect imports only; existing excluded inventory entries are reported and preserved. Missing explicit files or invalid patterns abort the sync.
+
+APT synchronization skips version-specific kernel images, headers, modules, tools and related artifacts (including ABI-specific NVIDIA modules). Kernel metapackages and ordinary versioned applications/libraries remain eligible. Already configured release-specific packages are reported and preserved; the tool never automatically substitutes metapackages or uninstalls kernels. APT synchronization checks repository candidates with the installed-package status database excluded. Locally installed `.deb` packages, packages from removed repositories and packages with no eligible repository version are reported and skipped. Previously configured unavailable package names are reported but preserved. This read-only check does not update indexes or verify remote downloads; stale indexes can affect results. It checks the selected candidate against APT release metadata for the local distribution (Ubuntu, Debian or Pop!_OS) and enabled matching definitions in the selected inventory. Release metadata is a portability hint, not authentication. Packages with a valid APT candidate remain eligible even if their source cannot be classified; the script reports unverified repository portability separately. Use `--exclude-unverified` to skip new packages whose repository portability cannot be verified, while preserving existing inventory entries. Without this option, repository availability rather than verified portability determines whether otherwise eligible packages are imported. The strict option may also exclude valid packages from unrecognized distribution mirrors; skipped packages are reported separately from unavailable packages. Existing entries are preserved. Distribution mirrors, Pop!_OS archives and unsupported source options are not grounds for excluding otherwise available packages; unverified sources may require manual configuration before deployment.
+
+Use `scripts/sync-apt.py --sync-sources` to preview importing missing signed `.list` and simple Deb822 `.sources` definitions. The referenced local public keyring is validated with GnuPG in an isolated temporary directory and stored as hex-encoded public data with fingerprints in the same inventory. No key download URL is required. Optional repeatable `--key-url KEYRING=HTTPS_URL` overrides local import. Add `--write` to update inventory only. Existing definitions are not overwritten or re-enabled; key rotations must be reviewed manually. Deb822 inline public keys are validated and retained inline. Multiple explicit keyring paths are supported in `keys` (a list of ordinary `key` mappings); `signed_by_fingerprints` preserves optional full fingerprint selectors, including the `!` suffix. Every referenced key must be reproducible or the entire repository is skipped. Fingerprint-only references export only selected public keys from conventional global APT trust files into a dedicated keyring, retaining selectors. Additional repository `options` preserve Deb822 fields (including multiline list values); traditional architecture/language/target additions and removals are translated. Extended options deploy as Deb822 `.sources`. Disabled definitions are retained but not enabled. Unsafe authentication overrides, invalid fields, credentials and unreadable public keys are rejected. Unrecognized options are passed through only with safe syntax; their compatibility depends on target APT. Existing source files are not removed automatically; review duplicates before deploying. Review trust and target compatibility before deploying; the sync does not validate remote availability or all transitive package dependencies.
+
+The conservative cross-file exclusions can omit values intended for another host. Udev and cron selection is explicit because they can execute commands. SSH authorization is intentionally not imported; changing authorized keys can grant access or lock out administrators. These utilities are not full backups.
+
+### VSCodium reverse sync
+
+Run as the desktop user (not root):
+
+```bash
+./scripts/sync-vscodium.py
+./scripts/sync-vscodium.py --write
+./scripts/sync-vscodium.py --target workstation --write
+```
+
+The default target is the existing `group_data/@local.py`; use `--target workstation` or `--inventory PATH` to select another existing inventory. The utility reads default-profile extension IDs with `codium --list-extensions` and JSONC user settings from `${XDG_CONFIG_HOME:-~/.config}/VSCodium/User/settings.json`; use `--settings-file PATH` to select a different settings file. Synchronization works while VSCodium is running and reads only saved settings. Concurrent saves are retried; persistently invalid or unstable settings abort without updating inventory. Unsaved editor changes are not included. Preview lists extension additions/removals and capitalization normalization, counts changed and excluded settings, and identifies the inventory path with ordinary configuration values and detected credentials withheld. Only recognized portable preference families and language overrides are imported; sensitive keys and suspicious strings are excluded. Review local inventory before sharing it: filtering cannot guarantee detection of every private value. Previously configured settings not imported remain untouched. Marketplace extensions are imported without version pins. Repository-owned extensions discovered from `vscode/*/package.json` (including GPG Vault) are reported separately and excluded from the marketplace list, including previously imported entries. Deployment ignores these IDs even in older inventories; install repository extensions separately using their own instructions.
+
+The deployment task merges `vscodium.settings` into existing user settings (configured keys win), preserves unmanaged values and installs missing extensions without uninstalling others. An empty mapping leaves settings alone. The default destination is `<homedir>/.config/VSCodium/User/settings.json`; set `vscodium.settings_path` for a custom absolute path. Close VSCodium before deploying settings. Changed files are serialized as JSON, so JSONC comments and formatting are not preserved when a managed value changes; unchanged files are not rewritten. Do not put credentials in this mapping. Named profiles, workspace settings, keybindings and extension storage are not synchronized.
+
+### Mullvad Browser reverse sync
+
+The preview and write summaries identify added, removed and updated preference keys with ordinary configuration values and detected credentials withheld.
+
+The repository-local `scripts/sync-mullvad-browser.py` utility can preview or copy current browser extension IDs and selected, explicitly managed `user.js` preferences into the ignored host or group inventory file without executing that Python configuration.
+
+Run it from the repository checkout. The default target is `group_data/@local.py`; use `--target workstation` to update `group_data/workstation.py` instead. Both destinations must already exist.
+
+```bash
+python3 scripts/sync-mullvad-browser.py --target local
+python3 scripts/sync-mullvad-browser.py --target local --write
+python3 scripts/sync-mullvad-browser.py --target workstation --write
+python3 scripts/sync-mullvad-browser.py --profile /path/to/profile --target local
+```
+
+The default distribution directory is `/usr/lib/mullvad-browser/distribution`. The script discovers the default profile through `~/.mullvad/mullvadbrowser/profiles.ini`; use `--profile-root PATH` for another registry or `--profile PATH` to select an explicit profile. Ambiguous profile discovery requires explicit selection. Use `--distribution PATH` for a different installation. The script reads installed extensions and both `prefs.js` (modified browser settings, including about:config) and `user.js`, with saved effective preferences taking precedence. It exports portable scalar preferences across UI, fonts, tabs, downloads, privacy, security, network and performance families, plus explicitly requested keys via repeatable `--include-pref KEY`. Volatile startup bookkeeping (including `toolkit.startup.last_success` and `browser.startup.lastColdStartupCheck`) is excluded even with `--include-pref`; previously synced startup state is removed from the inventory on the next sync. Sensitive key patterns and suspicious string values remain excluded; arbitrary strings require explicit selection or a known portable string key. This is not a full profile backup: cookies, history, passwords, private URLs, proxy details, identifiers and extension storage are not intentionally exported. Review previews before writing. If Mullvad Browser is running, the script warns on stderr that preferences may not yet be saved; close it and repeat the sync. Use `--prefs-file PATH/user.js` or `--prefs-file PATH/prefs.js` to override the source.
+
+Deployment renders the inventory mapping as a distribution user.js and reconciles a marked block in the existing default profile's user.js, preserving all other content. Restart the browser to apply settings. Removing a key does not reset a preference already persisted in prefs.js; reset it in the browser explicitly. Review changes to fingerprinting and privacy settings because they can reduce anonymity.
+
+Add-ons found locally but without an existing configured HTTPS download URL or an HTTPS `sourceURI` cannot be reproduced reliably; they are reported and skipped, never assigned fabricated download URLs. Existing inventory entries are retained by default, including those that are not installed. `--prune` explicitly drops absent extensions that have known URLs; unresolved installed extensions are not used to invent URLs. The script makes no writes unless `--write` is specified, replaces the inventory file atomically, and leaves unchanged files untouched.
+
+`mullvad_browser_prefs` is optional and supports string, boolean, integer, or finite floating-point values. The deployment task generates the distribution `user.js` from this mapping (keeping `extensions.installDistroAddons=true`) and remains idempotent. Without the mapping, the existing tracked `files/mullvad-user.js` is deployed unchanged. Set `mullvad_browser_enabled = True` to apply managed settings. Browser settings in `user.js` take effect after a browser restart and may be superseded by Mullvad Browser's own policies.
+
+Proton Drive CLI follows the official stable release index by default. Set `proton.drive_cli_version` only to pin a release.
 
 Example:
 
@@ -231,16 +398,17 @@ samba = {
 
 ### Docker
 
-`docker` is a mapping of service names to service-specific settings. The supported keys are `appflowy`, `miniflux`, `timetagger`, `grav`, `forgejo`, `portainer`, `tasmoadmin`, `wallabag`, `vaultwarden`, `nocodb`, `linkwarden`, `homepage`, `paperless`, `firefly-iii`, `snipe-it` and `wg-easy`. Each service has its own options; inspect its module under `tasks/docker/` and its Compose template under `templates/docker/<service>/` before adding keys.
+`docker` is a mapping of service names to service-specific settings. The supported keys are `adguard_home`, `appflowy`, `huginn`, `miniflux`, `timetagger`, `grav`, `forgejo`, `portainer`, `tasmoadmin`, `wallabag`, `vaultwarden`, `nocodb`, `linkwarden`, `homepage`, `paperless`, `firefly-iii`, `snipe-it`, `mdmesh` and `wg-easy`. Each service has its own options; inspect its module under `tasks/docker/` and its Compose template under `templates/docker/<service>/` before adding keys.
 
 All current services persist application data through host bind mounts below the configured user's home directory:
 
 | Service | Persistent host path | Default loopback port |
 | --- | --- | --- |
+| Huginn | `~/.docker/huginn/postgres/` (PostgreSQL database) | `8028` |
 | Miniflux | `~/.docker/miniflux/db/` (PostgreSQL database) | `8080` |
 | TimeTagger | `~/.docker/timetagger/` | `8080` |
 | Grav | `~/.docker/grav/data/` | `8080` |
-| Forgejo | `~/.docker/forgejo/data/` | `3000` (HTTP), `2222` (SSH) |
+| Forgejo | `~/.docker/forgejo/data/` | `8027` (HTTP), `2222` (SSH) |
 | Portainer | `~/.docker/portainer/data/` | `9000` |
 | TasmoAdmin | `~/.docker/tasmoadmin/data/` | `8016` |
 | Wallabag | `~/.docker/wallabag/data/`, `~/.docker/wallabag/images/` | `8017` |
@@ -254,16 +422,17 @@ All current services persist application data through host bind mounts below the
 | AppFlowy | `~/.docker/appflowy/postgres/`, `minio/`, `search/` | `8026` |
 | WG-Easy | `~/.docker/wg-easy/` | UI `51821`; WireGuard UDP `51820` |
 
-The interfaces bind to `127.0.0.1` by default, except explicitly published protocol ports such as WG-Easy WireGuard UDP. All persistent service data uses direct host bind mounts below `~/.docker/`, not Docker-managed named volumes. The shared Docker helper renders Compose files under `~/.docker/<service>/` and user-level systemd units under `~/.config/systemd/user/`. A changed Compose file triggers an image pull and container preparation; unchanged Compose files do not trigger a pull. User-level systemd units manage the Compose projects, while Sablier can start labelled services on demand when enabled.
+The interfaces bind to `127.0.0.1` by default, except explicitly published protocol ports such as WG-Easy WireGuard UDP. All persistent service data uses direct host bind mounts below `~/.docker/`, not Docker-managed named volumes. The shared Docker helper renders Compose files under `~/.docker/<service>/` and user-level systemd units under `~/.config/systemd/user/`. Registry digests are checked on deployment; images are pulled only when missing or outdated, and changed images trigger container reconciliation. User-level systemd units manage the Compose projects, while Sablier can start labelled services on demand when enabled.
 
 Service-specific behavior:
 
 - **AppFlowy** deploys the official AppFlowy Self-Hosted Commercial Compose stack behind the existing Caddy instance. The public hostname is `appflowy.21x9.org`; Nginx publishes only `127.0.0.1:8026`. PostgreSQL, MinIO and Search persist in `~/.docker/appflowy/postgres/`, `minio/` and `search/` using host bind mounts. The task creates `~/.docker/appflowy/.env` with mode `0600` from encrypted secrets. Configure `secrets.docker.appflowy.postgres_password`, `admin_password`, `jwt_secret`, `minio_access_key` and `minio_secret_key`. The initial administrator password must be at least 16 URL-safe characters. Generate the PostgreSQL password, JWT secret and MinIO secret key with `openssl rand -hex 32`; generate the exactly 20-character MinIO access key with `openssl rand -hex 10`. The first GoTrue administrator is created from `docker.appflowy.admin_email` (default `admin@appflowy.21x9.org`) and the encrypted `admin_password`. Change the initial password after first login. Cloud, AI, Worker and Search receive their respective Redis connection URLs from the generated environment file and connect to the Compose `redis` service, never container-local `localhost`. Redis follows the upstream ephemeral configuration and has no persistent data mount or AOF; pending queue state may not survive Redis replacement. SMTP and AI provider keys are optional and remain unset by default. AppFlowy is the commercial self-hosted distribution; review the upstream license before deployment. Homepage only links to AppFlowy and does not call its authenticated API.
 
+- **Huginn** requires `docker.huginn.domain` (public hostname without scheme), and defaults to loopback HTTP port `8028`. Optional settings are `image`, `postgres_image`, `port`, `seed_username` and `enable_smokescreen` (defaults to `true`). It deploys web, background worker and PostgreSQL containers; PostgreSQL data is bound below `~/.docker/huginn/postgres/`, with a private `.env` containing `secrets.docker.huginn.postgres_password`, `app_secret_token`, `seed_password` and `invitation_code`. All four secrets are required and should be distinct random URL-safe values. HTTPS is generated from the configured Docker domain. Keep the application secret stable to preserve login sessions and the password stable for the seeded account. PostgreSQL major upgrades require data migration; agent scheduling requires the worker to keep running.
 - **Miniflux** runs with a PostgreSQL companion container. Set `docker.miniflux.postgres_version` explicitly and optionally configure `port`; credentials are supplied through `secrets.docker.miniflux`. Deployment fails if the PostgreSQL version is missing or invalid.
-- **TimeTagger** mounts its persistent directory at the container's `/root/_timetagger`.
+- **TimeTagger** mounts its persistent directory at the container's `/root/_timetagger`. An optional `rfp_compatibility` flag enables the experimental compatibility patch below.
 - **Grav** supports `image`, `port`, `channel`, `setup`, `scheduler` and `fix_permissions` options.
-- **Forgejo** supports `image`, `port`, `ssh_port`, `ssh_server` and `domain`. HTTP and SSH bind to loopback by default.
+- **Forgejo** supports `image`, `port`, `ssh_port`, `ssh_server` and `domain`. HTTP and SSH bind to loopback by default. The configurable HTTP host port defaults to `8027` and maps to container port `3000`. If an existing host sets `docker.forgejo.port` explicitly, update it and the corresponding Caddy `reverse_proxy` target together.
 - **Portainer** mounts the Docker socket, giving it administrative control over the Docker host. Keep its interface private or protect the reverse-proxy route with strong authentication.
 - **TasmoAdmin** mounts its data at `/data/tasmoadmin` inside the container, matching `TASMO_DATADIR`.
 - **Wallabag** uses SQLite, stores its database/application data and article images in the two host directories above, and disables public registration. Change the initial `wallabag` / `wallabag` account password immediately. The supplied local configuration publishes it through Caddy at `wallabag.21x9.org`.
@@ -330,19 +499,15 @@ Only keys present in `docker.homepage` are rendered. Omitted sections are not ge
 
 ### Caddy and Sablier
 
-Software release pins are configurable in the local host data. Set
-`caddy_versions.version`, `caddy_versions.sablier_plugin`, and
-`caddy_versions.dehydrated` to select the Caddy image, Sablier Caddy plugin,
-and Dehydrated release used to build the custom Caddy image. The Sablier
-server image is selected with `docker_sablier.version`. All four values are
-required when their corresponding feature is enabled; no software-version
-fallbacks are used. Keep these pins in `group_data/@local.py` (or the
-appropriate host/group inventory data) rather than editing task or Dockerfile
-sources.
+Caddy, its Sablier plugin and Dehydrated resolve the latest stable GitHub
+release by default. Optional `caddy_versions.version`,
+`caddy_versions.sablier_plugin`, and `caddy_versions.dehydrated` values pin
+individual releases. The custom image rebuilds when resolved versions change.
+If release discovery fails, Caddy reuses the versions in the existing Dockerfile; a fresh installation requires successful discovery. The Sablier server defaults to `latest`; `docker_sablier.version` is optional.
 
-`caddy_config` maps site addresses to Caddy directives consumed by `tasks/caddy.py`. Caddy is deployed inside the Docker feature gate when both `docker` and `caddy_config` are truthy. Dehydrated uses Hetzner DNS-01 credentials when at least one certificate is configured.
+`caddy_config` maps site addresses to Caddy directives consumed by `tasks/caddy.py`. Caddy is deployed for generated Docker sites or manual sites. Dehydrated uses Hetzner DNS-01 credentials when at least one certificate is configured.
 
-Migration from `dehydrated_domains`: move ordinary certificate names into `hostnames`, configure their parent zones in `dehydrated_zones`, and move any manually requested wildcard certificate (including its SANs) into `dehydrated_wildcards`. The old `dehydrated_domains` setting is no longer consumed. Certificate names are derived from the list-based `hostnames` mapping only when they are fully qualified names inside `dehydrated_zones`. Configure this explicit zone allowlist; no DNS lookup or IP-address classification is performed. Private, reserved and public IP addresses are treated identically, which supports NAT and split-horizon DNS. Add internal-only names or IP addresses to `dehydrated_blacklist` to exclude them manually. An IP entry excludes every hostname mapped to that address; a hostname entry excludes only that name. Wildcard blacklist entries match exactly one label. A wildcard certificate is an explicit request covering its entire matching namespace; configuration fails if it overlaps a blacklisted hostname.
+Migration from `dehydrated_domains`: move ordinary certificate names into `hostnames`, configure their parent zones in `dehydrated_zones`, and move any manually requested wildcard certificate (including its SANs) into `dehydrated_wildcards`. The old `dehydrated_domains` setting is no longer consumed. Certificate names are derived from Docker domains, manual Caddy sites and the list-based `hostnames` mapping when they are fully qualified names inside `dehydrated_zones`. Configure this explicit zone allowlist; no DNS lookup or IP-address classification is performed. Private, reserved and public IP addresses are treated identically, which supports NAT and split-horizon DNS. Add internal-only names or IP addresses to `dehydrated_blacklist` to exclude them manually. An IP entry excludes every hostname mapped to that address; a hostname entry excludes only that name. Wildcard blacklist entries match exactly one label. A wildcard certificate is an explicit request covering its entire matching namespace; configuration fails if it overlaps a blacklisted hostname.
 
 Use `dehydrated_wildcards` for explicitly requested wildcard certificates, for example `[["example.com", "*.example.com"]]`; each inner list is one certificate and may include additional SANs. A flat list such as `["*.example.com"]`, an empty inner list, or another malformed entry is rejected; the error reports the offending certificate index, value and Python type to make host-data configuration mistakes easier to locate. Wildcards must fall within an allowlisted zone and suppress matching automatically derived names (one DNS label only). The `dehydrated_auto_domains` setting defaults to `True`; set it to `False` to disable automatic discovery entirely while retaining explicitly configured wildcard certificates. With no resulting certificate definitions, the Hetzner API token is not required and the generated Dehydrated domains file is empty. When certificates are configured, ensure `secrets.dehydrated.hetzner_api_token` is present and scope that token to the required Hetzner DNS zones where possible.
 
@@ -364,7 +529,7 @@ The package creates the device identity and initial configuration on first start
 
 ### Firewall
 
-UFW supports the application/service keys `chromecast-dlna`, `kdeconnect`, `localsend` and `ssh` (TCP port 22), with `Allow` or `Deny` string values. It also accepts custom rules as dictionaries containing an `action` and a `rule` argument string. Custom rules are checked against `ufw show added` before they are applied, including normalization of UFW's optional `in` token, so repeated deployments do not add duplicate rules. Unsupported keys and invalid values are ignored.
+UFW supports the application/service keys `chromecast-dlna`, `kdeconnect`, `localsend` and `ssh` (TCP port 22), with `Allow` or `Deny` string values. It also accepts custom rules as dictionaries containing an `action` and a `rule` argument string. All configured rules use their inventory key as the UFW comment. Existing matching rules are relabelled in place using UFW's comment update, replacing any comment embedded in a custom rule string. Rules with matching comments are left untouched. Reverse synchronization reuses suitable unique comments as keys, falling back to stable generated names for missing or conflicting comments. Unsupported keys and invalid values raise an error.
 
 For example:
 
@@ -381,6 +546,43 @@ ufw = {
 
 The task sets default incoming policy to deny and outgoing policy to allow, applies configured rules, and enables UFW. Review the effective policy and ensure an independent recovery path before applying firewall changes remotely. Set firewall policy deliberately in the ignored local host configuration; the tracked example leaves UFW configuration empty.
 
+### UFW reverse sync
+
+Run `python3 scripts/sync-ufw.py` to preview and add `--write` to import additional manually configured allow/deny rules into the local inventory. The read-only command `sudo ufw show added` works with configured user rules, including when the firewall is inactive. The tool does not change the live firewall or default policies. It excludes matching literal rules from all actual `group_data/*.py` files (not examples), repository-managed UFW application profiles, and incoming Samba allow rules (TCP 139/445, UDP 137/138 and Samba profiles), regardless of configured networks. This includes port lists and ranges overlapping those services. Explicit deny rules and outgoing allowances remain eligible; existing inventory rules are not removed. This conservative scan can exclude a rule configured for another host. Dynamic firewall mappings cannot be safely evaluated and cause an error. Existing rules, comments and configuration are preserved; generated custom rule names are stable. Unsupported commands (including limit, reject and routed rules) are counted and skipped. By default no rules are removed from inventory; an actionable warning reports the number of potentially obsolete rules and recommends `--remove`, even with `--no-verbose`. If discovery is ambiguous, additive mode warns that obsolete rules could not be determined. Pass `--remove` to preview removal of obsolete rules from the selected inventory only; combine with `--write` to apply. Existing Samba allowances are preserved, and malformed or unsupported firewall discovery aborts removal mode. No live firewall rules or other inventory files are modified. Use `--remove` only when the selected inventory represents the current host. Review imported policy and group-data precedence before deployment: synchronization does not reproduce overall firewall rule priority on another host. Use the existing shared `--target`, `--inventory` and `--dry-run` options.
+
+
+### TimeTagger Firefox compatibility
+
+For [upstream issue #640](https://github.com/almarklein/timetagger/issues/640), opt in with `docker.timetagger.rfp_compatibility = True` in the existing TimeTagger mapping. The default is off. The patch keeps canvas geometry in CSS pixels, binds the login form on DOMContentLoaded instead of waiting for all page resources, and reports login request or browser storage errors without logging credentials. It does not change browser fingerprinting settings, timezone, token handling, API authorization or IndexedDB behavior.
+
+The official image remains unchanged; a read-only mounted launcher patches the container-local Python/Markdown sources before TimeTagger compiles assets on startup. The existing service-worker content hash changes with the modified assets. Repeated starts accept already-patched sources; incompatible upstream source changes stop the opted-in container with an explicit error. Turn the flag off and redeploy to restore the normal upstream startup. The database and existing credentials are preserved. No container needs to be woken solely to apply the patch.
+
+This is an experimental mitigation reviewed against upstream v26.1.3, not a confirmed browser fix. After deployment, test the login button and Enter key, then try the sandbox and the normal app with RFP still enabled. Resize the window and test canvas buttons, dragging and dialogs. Check the browser console for initialization errors, and the container logs for `TimeTagger RFP compatibility active`. If an existing tab still uses old assets, close and reopen it after the service worker updates; do not clear unsynced local data just to refresh the patch.
+
+For non-sensitive browser diagnostics, run the following in the affected page's developer console. It does not read tokens, credentials or stored records:
+
+```javascript
+(() => {
+    const node = document.querySelector("#canvas");
+    const box = node?.getBoundingClientRect();
+    console.log({
+        ready: document.readyState,
+        toolsLoaded: typeof window.tools !== "undefined",
+        appInitialized: Boolean(window.canvas),
+        cssWidth: box?.width,
+        cssHeight: box?.height,
+        logicalWidth: window.canvas?.w,
+        logicalHeight: window.canvas?.h,
+        pixelRatio: window.devicePixelRatio,
+        loginFormPresent: Boolean(document.querySelector("#submit_up")?.form),
+        serviceWorkerAvailable: "serviceWorker" in navigator
+    });
+})();
+```
+
+If it still fails, report the first relevant console error and whether login, sandbox and authenticated app are affected. Review console output before sharing; do not include authentication request bodies, tokens or records.
+
+
 ## Secrets-dependent configuration
 
 The following features combine host data with encrypted secrets:
@@ -389,6 +591,7 @@ The following features combine host data with encrypted secrets:
 - Caddy's Dehydrated DNS-01 certificate workflow requires `secrets.dehydrated.hetzner_api_token` when Docker and `caddy_config` enable the Caddy task.
 - Git credentials are deployed only when `secrets.git_credentials` is present.
 - SSH key generation can use `secrets.ssh` passphrases.
+- Huginn requires `secrets.docker.huginn` for PostgreSQL, application session, seed login and invitation code credentials.
 - Miniflux uses `secrets.docker.miniflux` for administrator and PostgreSQL credentials.
 - Paperless-ngx requires `secrets.docker.paperless.postgres_password` and `secret_key`.
 - Firefly III requires database credentials, `app_key` and a 32-character `cron_token` under `secrets.docker.firefly-iii`.
@@ -398,6 +601,14 @@ The Linkwarden bookmark sync can be previewed manually from the repository root 
 - Vaultwarden optionally uses `secrets.docker.vaultwarden.admin_token` for its Argon2 PHC admin-token hash.
 
 The absence of `secrets.json.gpg` does not stop the whole deployment; `common.initialize()` sets an empty secrets dictionary. See [Secrets management](secrets.md) for the supported structure.
+
+## Complete feature index
+
+For the full list of optional task gates, workstation subfeatures, Docker applications, helper modules and configuration-key families, see the [Complete feature and configuration reference](feature-reference.md). It is maintained alongside deploy.py and the task-module inventory.
+
+## Complete feature index
+
+For the full list of optional task gates, workstation subfeatures, Docker applications, helper modules and configuration-key families, see the [Complete feature and configuration reference](feature-reference.md). It is maintained alongside deploy.py and the task-module inventory.
 
 ## Adding a host
 
@@ -438,3 +649,23 @@ ssh_config = {
 ```
 
 When connecting to a new host, verify its fingerprint through a trusted channel where practical. `accept-new` protects against changed keys, but the first connection still relies on trusting the key presented at that time.
+
+### Consolidated Docker endpoints
+
+Set the application's `domain` and HTTP `port` in its Docker entry. Hostnames, Caddy reverse proxies and Dehydrated discovery are generated automatically; Sablier is enabled per service by default when the global provider is enabled (MDMesh is always running). No fallback application domains are published automatically.
+
+```python
+docker = {
+    "miniflux": {
+        "domain": "rss.example.com",  # Public hostname.
+        "port": 8016,  # Published HTTP port.
+        "caddy": {"encode": "gzip"},  # Optional directive overrides.
+    },
+}
+hostnames = {"192.168.42.1": ["router.example.com"]}  # Manual non-Docker mappings.
+caddy_config = {}  # Manual non-Docker routes.
+```
+
+Set `hostname`, `caddy` or `dehydrated` to `False` independently; set `sablier: {"enabled": False}` for always-running services. Use `docker_caddy_defaults` for shared directives, and `caddy_replace: True` with a custom Caddy dictionary for full replacement. Firefly III supports `fints_domain`, `fints_port` and corresponding `fints_hostname`, `fints_caddy`, `fints_dehydrated` overrides. Its opt-in `fints_bank_sync` setting is `"off"` (default), `"booked"` (preview provisional entries) or `"effective"` (import provisional entries); both enabled modes use the reported provisional net amount directly as the final balance, as supplied by ING; see [Firefly III in Docker services](docker.md) for bank snapshot and ledger behavior. AdGuard Home uses `web_port`; WG-Easy uses `ui_port`. Certificate discovery respects the existing zone allowlist and blacklist.
+
+**Migration:** copy existing Docker domains and published ports into their service entries; move custom Caddy directives into the corresponding `caddy` dictionaries, then remove duplicate Docker domains from manual `hostnames` and `caddy_config`. Keep unrelated entries. Back up your ignored inventory and review a dry run before deployment. Existing persistent container data and certificate files are not deleted.

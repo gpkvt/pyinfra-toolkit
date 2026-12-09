@@ -4,35 +4,437 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [06.12.2026]
+
+- Rename the encrypted backup credential namespace to `backup_secrets`, retaining the inventory `backup` setting and rejecting the retired vault key before deployment.
+
+- Provision the Restic password file from encrypted secrets, or preserve an existing password; fail when neither is available. Never generate or rotate credentials automatically.
+
+- Display repository usage and synchronization hints during mandatory deployment preflight.
+
+- Stop printing the system task documentation during USBGuard configuration.
+
+- Correct GPG Vault Explorer menu extension matching for encrypted and plaintext files.
+
+- Fix GPG Vault Explorer actions to target the clicked file; add encryption and read-only decrypted viewing, and preserve changed plaintext during encryption cleanup.
+
+- Provision Restic password files from encrypted host secrets without overwriting different existing passwords; refuse backup when the managed exclusion file is missing.
+
+- Add opt-in vault-backed Proton Drive rclone configuration at `~/.config/rclone/rclone.conf`; seed missing remotes without exposing credentials or replacing refreshed tokens.
+- Reject explicitly retired configuration keys in the mandatory preflight, with host/source diagnostics and migration guidance; preserve custom variables and supported aliases.
+
+- Extend Restic backup configuration with CACHEDIR.TAG exclusion, zstd compression, daily/weekly/monthly/yearly retention and interval-based manual integrity checks. Keep backup, snapshot removal and pruning explicit; never perform repository maintenance during deployment.
+
+- Validate workstation feature and COSMIC component types during mandatory preflight; report accidental tuple assignments, non-Boolean enable flags and unattached COSMIC configuration-file settings before initialization.
+
+- Add a mandatory configuration preflight before deployment initialization. Abort full and partial deployments, including dry runs, on duplicate top-level keys across active group and host data; report conflicting targets and source names without values.
+
+- Replace the shared `workstation` dictionary with independent top-level feature settings, move backup configuration to host data, and migrate task gates, synchronization, examples and tests. Existing inventories must be migrated before deployment; see [configuration migration](docs/configuration.md#migrating-existing-configuration). Combined sync uses the workstation file for COSMIC by default.
+
+- Add a combined inventory synchronization command with read-only preview, collector selection, shared CLI flags and explicit failure reporting.
+
+- Add an experimental, opt-in TimeTagger Firefox/Mullvad compatibility startup patch for canvas sizing and login initialization; keep the upstream image and persistent data unchanged.
+- Add an opt-in Restic workstation backup backend with local and rclone/Proton Drive targets, inventory-managed exclusion file and manual backup command; preserve Borgmatic and existing repositories.
+
+- Skip general APT installation and conflicting power-manager removal when APT's read-only simulation confirms no changes, including multiarch packages and absent packages with virtual providers.
+
+- Use the provisional net amount as the sole FinTS balance target in both enabled import modes; display the active balance policy, transaction mode and selected Firefly account ID to identify deployed behavior.
+
+- Use ING's reported provisional net amount directly as the final account balance in effective FinTS mode, without adding the booked balance or relying on transaction sums; preserve booked-only mode and skip opening-balance updates if the selected amount is unavailable.
+
+- Align Firefly's account balance after all FinTS imports through its native opening-balance account update instead of creating fictional transfers; preserve existing opening dates and legacy ledger history.
+
+- Include future-dated FinTS provisional transactions in the current Firefly balance by capping their ledger date, retaining their original value date, and migrating unmodified still-reported entries in place. Fetch the correction input after all imports and use the exact Firefly balance-read timestamp for the correction.
+
+- Import FinTS provisional transactions as ordinary withdrawals and deposits; convert unmodified legacy provisional transfers in place and retire confirmed booked replacements even when the pending response is incomplete or stale.
+
+- Use the bank-reported account balance directly in both FinTS synchronization modes; never add pending amounts. Display the exact required correction and Firefly balance date.
+
+- Synchronize FinTS balances independently of booked/provisional import outcomes and mismatched pending totals; use only bank-reported balances, retain uncertain provisional entries, and report warnings separately from verified balance corrections.
+
+- Treat verified Firefly booked duplicates as successful imports even when counterparty metadata changed or duplicate errors are repeated or nested; show booked import, duplicate and failure counts and keep genuine failures distinct.
+
+- Remove FinTS bank balance expiration, report the exact validation failure, and count and label new and already-imported provisional transfers before correcting the balance. Upgrade the previous verified source patch without recreating containers.
+
+- Add an opt-in FinTS bank snapshot extension for separate MT940/CAMT provisional data, TAN-aware HKSAL balance retrieval, and verified EUR balance synchronization using explicit transfers against a dedicated excluded-net-worth clearing account. Effective mode maintains only verified importer-owned provisional transfers; booked mode previews them without posting provisional entries.
+
+- Revert the experimental FinTS changes from PR #553 onward, including pending imports, custom duplicate handling, balance reconciliation and Firefly core patches. Retain only the original upstream TAN polling fix and image configuration. Existing financial data is not changed; recreate the two application containers and redeploy to remove previously installed source patches.
+
+- Fix Firefly III 6.7.15 native reconciliation API crashes on an unresolved source account and prevent cash-account substitution on the opposite side. Apply only for enabled automatic reconciliation, using the official image and exact-match source guards.
+
+- Verify removal of the legacy FinTS adjustment directly, then reconcile using the actual stable Firefly balance, even if its change differs from the deleted transaction's amount. Preserve the previous native patch for installed-container upgrades.
+
+## [05.12.2026]
+
+- Edit dynamic configuration mappings as key/value tags, use multiline JSON for safe structured collections, and let text inputs fill the settings width.
+
+- Match Firefly directly to the FinTS booked balance using native reconciliation journals, without separately adding or subtracting pending amounts. Migrate only unmodified importer-owned legacy adjustments, preserve reconciliation history, and verify the resulting balance.
+
+- Synchronize the authoritative account balance independently of rejected imports, preserve import warnings and report the correction transaction ID and verified remaining difference.
+
+- Check both booked and pending Firefly entries before importing, retain booked matches on stale pending responses, and report ambiguous cross-state matches without duplicating entries.
+
+- Reconcile FinTS ledger balances directly from booked and signed pending amounts, independently of available funds and credit limits.
+
+- Allow a bank-reported booked-plus-pending balance target when credit information is unavailable; report specific adjustment validation failures.
+
+- Verify Firefly duplicate responses before treating them as unchanged, distinguish pending reconciliation conflicts, and log skipped balance adjustments.
+
+- Add opt-in account-scoped FinTS available-balance adjustment with ownership validation and post-write verification.
+
+- Add an optional read-only FinTS balance inquiry and compare bank-reported balances with the Firefly account after import.
+
+- Report FinTS per-transaction import failures and confirmed creates, narrow unreferenced pending conflict checks, and clarify completion counts.
+
+- Repair invalid PHP namespace escapes in the FinTS sender in place and check generated PHP syntax in regression tests.
+
+- Wire opt-in MT940 pending entries into FinTS review and Firefly import; retain ownership markers and reconcile exact matches without automatic deletion.
+
+- Add a read-only FinTS pending/booked reconciliation preview with conservative unique reference matching.
+
+- Inspect separate pending MT940 data for reference coverage and closing-balance availability without changing booked imports or logging banking values.
+
+- Prevent duplicate FinTS form and completed statement submissions; report pending transaction payload availability without logging banking data or importing provisional entries.
+
+- Keep Caddy certificate locks in volatile storage, start with existing loadable certificates without online renewal, and retry failed renewal jobs.
+- Disable boot activation of the managed home VPN while retaining deployment-time network detection.
+
+- Keep Advanced configuration and its task-reference toggle responsive during background Manager operations.
+
+- Repair owned legacy Manager backup directory permissions before external editing; retain symlink and ownership protection and identify the failing directory.
+
+- Rework Manager layout with persistent operation feedback and action controls, dedicated deployment results/review, inline task selection, and collapsed large settings lists.
+
+- Generate related missing settings in small schema-constrained groups, validate evidence references and type consistency, cache answers independently, and provide individual regeneration and cache-only quality diagnostics.
+
+- Enrich task-grounded Manager suggestions with bounded Markdown retrieval, task purpose, recognized semantic operation facts and source provenance.
+
+- Trace AI setting evidence through mapping-entry loops and local helper calls, including APT repository configuration fields.
+
+- Ground Manager setting suggestions in statically observed deployment task usage and setting types; skip unreferenced keys, preserve privacy and recover documentation from optional commented example entries.
+
+- Replace interactive llama.cpp CLI parsing with a private authenticated Unix-socket JSON server, reuse loaded models in a cancellable desktop worker, unload idle models, and generate all missing eligible descriptions per action (including keyword and hyphenated setting keys).
+
+- Extract generated answers from llama.cpp console transcripts before validating and caching descriptions; explain invalid outputs and verify settings editing without example files.
+
+- Fix Manager settings discovery for Python-keyword dictionary keys with local AI enabled, isolate unreadable or malformed data files, and preserve Unicode inline comments.
+
+- Restore deterministic timezone and locale selectors across standalone Manager data files while retaining application-specific text settings.
+- Create configuration backups with private permissions before copying data and refuse unsafe backup directories.
+
+- Restore static discovery of dictionary-based inventory groups in standalone Manager without executing project Python.
+
+- Support alternate llama.cpp noninteractive options and report inference exit codes and actionable setup errors without exposing raw engine logs. Verify a generated smoke-test answer without the ordinary description length limit or response caching; tolerate terminal color formatting and classify engine failures without exposing raw logs.
+
+- Discover installed local GGUF models in the Manager AI wizard without downloading them again.
+
+- Move static and AI project analysis into a dedicated Diagnostics sidebar page.
+- Offer a resource-checked, checksum-verified local model download in the AI setup wizard.
+
+- Support the unified llama.cpp CLI (`llama cli`) alongside the standalone `llama-cli` executable in Manager.
+
+- Add a guided local AI setup wizard with prerequisite checks, GGUF selection, synthetic inference testing and persistent opt-in preferences.
+- Group Manager settings into independently collapsible dotted-path subsections within each configuration file.
+
+- Simplify the Manager Secrets page to a native multiline JSON editor, remove search and discovery controls, and move external editing to the bottom.
+
+- Keep complex and multiline Manager settings read-only rather than displaying truncated text; retain editable tags for simple string lists.
+- Add an integrated Manager vault editor with optional session passphrase caching, static secret reference discovery and independent external editing. Coordinate creation and saves with a shared lock, reject unsafe runtime paths, and preserve ciphertext on unchanged or failed external edits. Report unchanged integrated vault saves and AI preference saves accurately.
+
+- Group Manager settings into collapsible host/group file sections, omit repeated scope labels and preserve staged edits while navigating.
+
+- Expand local AI setup and troubleshooting guidance; move graphical acceptance checks to development documentation.
+
+### Fixed
+
+- Pass individual exact host limits to pyinfra rather than comma-separated selectors or ambiguous group names; exercise the actual CLI against a disposable local target.
+
+### Added
+
+- Add an on-demand Manager full-validation workflow for Rust lint, tests and release linking, without expanding routine Manager checks or publishing artifacts.
+
+- Discover nested inventory data and annotated settings, show unsupported and ambiguous settings as read-only, initialize only the selected config file, and report actual description-generation status.
+
+- Add optional local AI project summaries and classified deployment-failure explanations, model readiness, cache refresh, and cancellable local operations without forwarding raw logs or configuration values.
+
+- Analyze the selected deployment file, explicit project-owned task declarations and recursive literal includes, distinguish direct configuration references from inferred aliases, and show project analysis in Manager. Preserve project initialization during partial deployments and test the toolkit task catalog against its orchestration.
+
+- Select custom inventory and deployment entrypoints in Manager and remember them separately for each project. Support minimal independent projects and report unsupported dynamic inventories.
+
+- Discover alternate project entrypoints, report static task references and deployment failure signals, and derive task groups from source paths without Manager metadata.
+
+- Display cached local AI descriptions in Manager task and settings searches and offer explicit generation of missing descriptions.
+
+- Add an experimental opt-in local task description backend with literal-free syntax context and private caching.
+
+## [04.12.2026]
+
+- Simplify the README to a concise project overview, getting-started workflow, safety warnings and a single documentation directory link. Keep detailed maintenance instructions in the documentation.
+
+### Added
+
+- Discover Manager settings from project data files and support conventional literal inventory groups without requiring a toolkit checkout.
+
+- Add inventory group targeting, searchable paginated responsive host selection, and default to all configured tasks in Pyinfra Manager.
+
+- Expand Pyinfra Manager settings with searchable grouped host and workstation configuration, typed controls and batch saves with timestamped backups.
+
+- Select multiple enabled inventory hosts in Pyinfra Manager and use clearer project-directory terminology.
+
+- Discover selectable deployment entrypoints automatically, including infrastructure and individual COSMIC tasks.
+
+- Add a scalable Pyinfra Manager application icon and install it with the desktop metadata.
+
+- Support selected Docker services and workstation features through the existing deployment gates.
+
+- Add cached, path-filtered Rust formatting and type checks for Pyinfra Manager without release builds or desktop artifacts.
+
+- Track the Pyinfra Manager Cargo lockfile and use locked dependency resolution for normal builds, runs and Rust checks.
+
+- Add a local Pyinfra Manager Makefile for building, checking, running, installing and upgrading the desktop app, with root-level build and check shortcuts.
+
+### Changed
+
+- Move shared configuration helpers to `helpers/`, Linkwarden synchronization to `scripts/sync-linkwarden.py` (preview by default; `--write` applies), and the Docker smoke fixture to `tests/fixtures/`.
+
+- Allow latest compatible stable Python dependencies, require pyinfra 3.11.3 or newer for upstream APT fixes, and add `make upgrade` to refresh the local environment explicitly.
+
+- Rename repository references and project metadata to `pyinfra-toolkit`; retain upstream pyinfra commands, dependencies and existing application identifiers.
+
+### Fixed
+
+- Align Pyinfra Manager settings inputs, offer system-backed locale and timezone choices, and use wrapping editable tags for list-valued settings.
+
+- Correct third-party import ordering in deployment orchestration and Mullvad Browser tasks after the repository rename.
+
+- Enable Material's offline search and local asset bundling by default; provide a standard HTTP build via `make docs-web`.
+
+- Use consistent responsive page introductions across the overview, task references, desktop manager and upstream guide.
+
+- Use the shared responsive page introduction on the Docker services guide.
+
+- Generate explicit HTML links in local documentation so pages can be opened directly from the filesystem without directory URL resolution.
+
+- Stack documentation introductions above width-responsive information cards, avoiding cramped columns and improving text readability.
+
+- Use a standard `dev` optional dependency extra and select it explicitly in development commands, restoring compatibility with distribution-provided uv 0.4.21. Keep runtime dependencies and all existing explicit pins unchanged; check documentation builds with older and newer uv versions.
+
+### Removed
+
+- Remove dedicated MkDocs CI builds and the obsolete GitHub Pages publishing workflow. Retain local documentation builds and regression tests.
+
+- Remove legacy deployed sync utility migration checks and cleanup operations from script deployment. Preserve existing files and links; use the repository-local sync tools.
+
+## [03.12.2026]
+
+### Fixed
+
+- Use UFW inventory keys as firewall rule comments, reconcile existing comments in place, and reuse suitable unique comments during reverse synchronization.
+
+- Warn about obsolete UFW inventory rules when `--remove` is omitted, without changing the additive default.
+
+- Add opt-in UFW inventory reconciliation with `--remove`; preview obsolete rules and require `--write` to remove them from the selected inventory only.
+
+- Prevent UFW reverse synchronization from importing incoming Samba allowances, including unrestricted TCP 445 and legacy NetBIOS ports; preserve explicit denies and existing inventory.
+
+- Make synchronization diffs reviewable: show ordinary configuration values without display allowlists and group complete UFW rules; retain credential detection and write protection.
+
+- Enable detailed synchronization diffs and verbose diagnostics by default; support `--no-diff` and `--no-verbose` to opt out.
+
+- Separate synchronization discovery diagnostics from inventory changes: use `--verbose` for per-item exclusions and `--diff` for proposed changes only; retain actionable warnings.
+
+- Simplify all inventory sync reports: concise default counts, grouped semantic `--diff`, single hidden-value updates and no duplicate package addition lines.
+
+- Use native pyinfra downloads for Mullvad extensions, retaining staged promotion and retries. Ensure VPN activation has WireGuard tools and optional font extraction has unzip.
+
+- Consolidate Zsh, playerctl and zplug dependencies into the core APT operation, avoiding duplicate package installation and excluding zplug from APT reverse sync.
+
+- Show public APT repository metadata and signing-key fingerprints in synchronization reports; summarize key data without exposing credentials.
+
+- Preserve additional safe APT repository options, disabled definitions and fingerprint-only signing restrictions during reverse sync.
+
+- Preserve Deb822 inline public signing keys and multiple explicit APT keyring references, including fingerprint restrictions.
+
+- Recognize distribution APT indexes using release metadata and local OS identity, and import existing public signing keys during source sync without requiring download URLs.
+
+- Install Zsh before configuring it as the login shell so fresh deployments do not depend on a preinstalled shell; exclude its package from APT reverse sync.
+- Add `--exclude-unverified` to exclude new APT packages with unverified repository portability while preserving existing inventory entries.
+
+- Separate APT candidate availability from repository portability so standard distribution packages and custom mirrors are not incorrectly excluded; warn about unverified sources instead.
+
+- Exclude custom workstation desktop task package lists from APT reverse sync in addition to literal task dependencies.
+
+- Exclude release-specific kernel packages from APT reverse sync while retaining metapackages and ordinary versioned applications; report previously configured kernel releases without removing them.
+
+- Exclude manual APT packages without a repository install candidate from reverse sync; report unavailable existing entries without removing them.
+
+- Accept colon-separated USBGuard rule IDs during inventory synchronization and report malformed output without exposing rule contents.
+
+- Exclude repository-owned VSCodium extensions from marketplace synchronization and installation, using their package manifests.
+
+- Synchronize saved VSCodium settings while the editor is running, retrying concurrent saves without checking or stopping the editor process.
+
+- Run Pylint in the project environment locally and in CI, with import-error checking enabled.
+
+### Changed
+
+- Check APT candidate repository portability during reverse synchronization and support opt-in import of missing signed repository definitions with explicit key URLs.
+
+- Simplify Python dependency management to exact pins in pyproject.toml, with a Git-ignored local uv lock and no duplicate requirements exports. Fresh environments may resolve different indirect dependencies.
+
+- Track the resolved Python dependency graph and package hashes in uv.lock; enforce locked installation in CI and local Makefile commands.
+
+- Require positive Docker image inspection evidence before treating Sablier-managed containers as current; cover missing containers and inspection failures without starting idle containers.
+
+- Exercise real pyinfra dry runs, first deployment, convergence and drift repair against an isolated COSMIC configuration fixture.
+
+- Replace manual function-to-test mappings with measured line and branch coverage; strengthen the shared harness with independent operation results and explicit strict fact fixtures.
+
+- Make regression assertions focus on batched extension checks, package compatibility ranges, actual APT imports and unique synthetic credential values rather than incidental counts or wording.
+
+- Unify local and CI checks through Makefile targets, pin development tools, cache dependencies, report sanitized pytest failure summaries, and separate advisory complexity findings from required lint checks.
+
+- Explain synchronization CLI destinations, source options and preview defaults; include udev usage examples and report selected/skipped rule filenames.
+
+- List proposed IP addresses and hostname aliases in hosts synchronization summaries.
+
+- List added, removed and updated Mullvad Browser preference keys in synchronization summaries without displaying preference values.
+
+- Report inventory paths, extension additions/removals and settings or policy change counts in sync previews and writes without printing configuration values.
+
+- Move inventory sync tools to repository-local `scripts/`, share safe preview/write options and retire recognized obsolete deployed copies.
+
+- Generate the website changelog directly from the repository changelog instead of maintaining a duplicate.
+
+### Added
+
+- Withhold detected credentials during inventory synchronization, block sensitive proposed writes and offer explicit opt-in display with manual GPG vault guidance; never modify vault files.
+
+- Add shared semantic change reporting and sanitized `--diff` to all inventory sync utilities, including nested settings and ordered rule positions.
+
+- Support custom APT reverse-sync package exclusions from repeatable CLI flags and optional local exclusion files.
+
+- Add additive inventory synchronization for APT, Flatpak, persistent system settings, hosts, selected udev rules, approved cron jobs and SSH client host entries.
+
+- Add a read-only-by-default UFW reverse sync utility that imports additional manual rules while excluding inventory-managed and temporary Samba rules.
+
+- Add `sync-vscodium.py` to preview or import portable user settings and installed extensions; deploy configured settings without removing unmanaged values.
+- Add `sync-usbguard.py` to preview and import active USBGuard policy using the USBGuard CLI into local inventory, retaining rule order and the management flag without modifying the running daemon.
+
+## [02.12.2026]
+
+### Fixed
+
+- Exclude volatile Mullvad Browser startup bookkeeping from preference synchronization and remove previously imported startup state without losing intentional settings.
+
+### Changed
+
+- Consolidate Docker endpoint configuration for managed hostnames, Caddy, Sablier and Dehydrated; retain independent manual entries and per-service overrides.
+
+## [01.12.2026]
+
+### Added
+
+- Retire obsolete pyinfra-managed Compose projects, including paused containers, while preserving persistent data and reporting the names of removed containers ([#411](https://github.com/gpkvt/pyinfra-toolkit/pull/411), [#412](https://github.com/gpkvt/pyinfra-toolkit/pull/412)).
+- Discover the default Mullvad Browser profile and synchronize portable preferences while preserving unmanaged settings ([#413](https://github.com/gpkvt/pyinfra-toolkit/pull/413)).
+
+- Add an executable `scripts/stop-paused-containers.sh` maintenance command to unpause and gracefully stop paused Docker containers, report results, and preserve persistent service data without explicit container or volume removal.
+
+### Changed
+
+- Resolve latest stable Caddy, Sablier Caddy plugin and Dehydrated releases by default; retain optional version overrides.
+- Check Docker registry digests before pulling images; default Sablier and Proton Drive CLI to latest stable. Preserve compatible database tags and reuse known releases during metadata outages.
+
+## [19.11.2026]
+
+### Added
+
+- Added `sync-mullvad-browser.py` to safely preview or import installed Mullvad Browser extensions and managed `user.js` preferences into ignored `group_data/@local.py` or `group_data/workstation.py`. Only resolvable HTTPS extension URLs are exported; writes require `--write` and preserve unrelated inventory settings. Added optional `mullvad_browser_prefs` deployment support and regression tests.
+
+- Added an opt-in Huginn Docker task with separate web/worker containers, PostgreSQL 16 Alpine, host bind-mounted database storage under `~/.docker/huginn/`, encrypted secret configuration, validation, Caddy routing guidance and tests. The HTTP endpoint is loopback-only on port `8028`, and agent egress uses Smokescreen by default.
+
+- Added GitHub Actions checks for pytest, pre-commit and strict MkDocs builds on pull requests and `main`, with live README status badges. Added a separate **manual-only** GitHub Pages publishing workflow that validates documentation before updating `gh-pages`; no automatic publishing was restored.
+
+### Changed
+
+- Make the Firefly III FinTS importer image configurable without changing the default deployment; document recovery from an uninitialized FinTS dialog. Apply the exact-match upstream TAN polling fix #235 locally during deployment, without a custom image.
+
+- Speed up Mullvad Browser extension reconciliation by checking all configured XPI files and URL markers in one privileged, read-only remote query instead of two queries per extension. Download only missing or outdated files; reject duplicate extension IDs and preserve retry/error behavior.
+
+### Fixed
+
+- Preserve Sablier-managed containers that are intentionally paused, stopped or merely created, instead of restarting them because a normal Compose `up -d` dry-run would start them. Still reconcile changed configuration, missing containers and label drift.
+- Only create MDMesh runtime directories when absent; do not repeatedly reset ownership and permissions managed by containers.
+- Check root-owned Mullvad Browser extension source markers with sufficient privileges and report failed XPI downloads as ignored errors rather than misleading successful changes. Continue deploying unrelated tasks.
+
+- Avoid unnecessary Docker Compose/systemd service restarts when a dry-run reports network or image progress while all existing application containers are already running; only planned container lifecycle changes require reconciliation.
+
+- Restored `cyclopts==4.25.3` and `python-dateutil==2.9.0.post0` across Python dependency manifests after incompatible Dependabot major upgrades broke dependency resolution. Added manifest compatibility tests and excluded unsupported major upgrades while `pyinfra==3.11.1` remains pinned.
+
+- Changed Forgejo's default HTTP host port from `3000` to `8027` to avoid conflict with AdGuard Home's default web UI; validate configured ports without changing the container's internal `3000` listener. Existing explicit host-port overrides remain effective and require a matching Caddy reverse-proxy target.
+- Flatpak install and update operations retry transient failures and do not abort unrelated deployment tasks after retries are exhausted. Failed downloads remain visible and are not reported as successful.
+
+### Removed
+
+- Removed all repository GitHub Actions workflows (automatic GitHub Pages publishing and manual COSMIC desktop application builds), along with obsolete workflow tests and GitHub Actions Dependabot updates. Documentation checks and application builds now require local execution.
+
+## [17.11.2026]
+
+### Added
+
+- Added a native COSMIC desktop manager for browsing tasks, editing settings, validating configuration and running deployments with dry-run as the default ([#351](https://github.com/gpkvt/pyinfra-toolkit/pull/351)).
+- Added a Linux x86_64 build workflow for the COSMIC desktop manager, packaging the executable, desktop entry and AppStream metadata as a downloadable archive ([#352](https://github.com/gpkvt/pyinfra-toolkit/pull/352)).
+- Added an opt-in UFW example for public AdGuard Home DNS access, documenting TCP/UDP, IPv6 and open-resolver risks while keeping public access disabled by default ([#354](https://github.com/gpkvt/pyinfra-toolkit/pull/354)).
+
+### Changed
+
+- Reduced Flatpak application and runtime discovery to one remote-listing query across all configured user remotes, preserving explicit remote selection ([#377](https://github.com/gpkvt/pyinfra-toolkit/pull/377)).
+- Added configurable AdGuard Home web UI port handling under `docker.adguard_home.web_port`; reconcile only the listen address, preserve other settings and restart the service only when the address changes ([#355](https://github.com/gpkvt/pyinfra-toolkit/pull/355), [#356](https://github.com/gpkvt/pyinfra-toolkit/pull/356), [#358](https://github.com/gpkvt/pyinfra-toolkit/pull/358)).
+- Improved desktop-manager checkout discovery using environment, saved configuration, launch directory and executable parent directories, with validation and persistence of usable paths ([#368](https://github.com/gpkvt/pyinfra-toolkit/pull/368)).
+
+### Fixed
+
+- Fixed deployment initialization by avoiding host-fact calls before pyinfra binds the host context; corrected local-host secret selection and CI shell command handling ([#363](https://github.com/gpkvt/pyinfra-toolkit/pull/363)).
+- Fixed host-secret lookup to fall back to the inventory alias when no explicit/system-hostname entry exists, while preserving explicit-hostname precedence and shared-secret merging ([#364](https://github.com/gpkvt/pyinfra-toolkit/pull/364)).
+- Fixed MkDocs homepage heading rendering and strict documentation builds, including nested HTML/Markdown sections ([#361](https://github.com/gpkvt/pyinfra-toolkit/pull/361), [#366](https://github.com/gpkvt/pyinfra-toolkit/pull/366), [#367](https://github.com/gpkvt/pyinfra-toolkit/pull/367)).
+
+### Documentation
+
+- Added a complete feature and configuration reference indexing every task module, optional inclusion gate, workstation/COSMIC feature, Docker application and top-level configuration family; restored automatic GitHub Pages publishing on every main update.
+- Added a Docker guide covering services, endpoints, storage, deployment lifecycle and security; expanded the task reference and homepage navigation ([#331](https://github.com/gpkvt/pyinfra-toolkit/pull/331), [#333](https://github.com/gpkvt/pyinfra-toolkit/pull/333)).
+- Added a MkDocs-based project website and GitHub Pages publishing workflow, with strict build validation and PR builds that do not publish ([#322](https://github.com/gpkvt/pyinfra-toolkit/pull/322), [#337](https://github.com/gpkvt/pyinfra-toolkit/pull/337)).
+- Added GitHub issue forms for bug reports and feature requests, and documented safe reporting and contribution guidance ([#321](https://github.com/gpkvt/pyinfra-toolkit/pull/321), [#371](https://github.com/gpkvt/pyinfra-toolkit/pull/371)).
+- Documented GitHub Releases for semantic-version tags and the manual release process ([#338](https://github.com/gpkvt/pyinfra-toolkit/pull/338)).
+
 ## [14.11.2026]
 
 ### Added
 
-- Added a Paperless consume-directory link at `~/Paperless` ([#214](https://github.com/gpkvt/pyinfra/pull/214)).
-- Added LiMusic AppImage deployment with checksum verification, an application icon and a COSMIC launcher ([#196](https://github.com/gpkvt/pyinfra/pull/196), [#197](https://github.com/gpkvt/pyinfra/pull/197)).
-- Added LiMusic now-playing metadata integration for HyFetch ([#209](https://github.com/gpkvt/pyinfra/pull/209), [#210](https://github.com/gpkvt/pyinfra/pull/210), [#211](https://github.com/gpkvt/pyinfra/pull/211)).
-- Added configurable cron jobs ([#187](https://github.com/gpkvt/pyinfra/pull/187)).
+- Added a Paperless consume-directory link at `~/Paperless` ([#214](https://github.com/gpkvt/pyinfra-toolkit/pull/214)).
+- Added LiMusic AppImage deployment with checksum verification, an application icon and a COSMIC launcher ([#196](https://github.com/gpkvt/pyinfra-toolkit/pull/196), [#197](https://github.com/gpkvt/pyinfra-toolkit/pull/197)).
+- Added LiMusic now-playing metadata integration for HyFetch ([#209](https://github.com/gpkvt/pyinfra-toolkit/pull/209), [#210](https://github.com/gpkvt/pyinfra-toolkit/pull/210), [#211](https://github.com/gpkvt/pyinfra-toolkit/pull/211)).
+- Added configurable cron jobs ([#187](https://github.com/gpkvt/pyinfra-toolkit/pull/187)).
 
 ### Changed
 
 - Replaced duplicated Dehydrated domain definitions with hostname-derived certificates, an explicit DNS-zone allowlist, manual hostname/IP exclusions, wildcard overrides and an automatic-discovery opt-out.
-- Changed Sablier's default idle strategy to pause containers ([#256](https://github.com/gpkvt/pyinfra/pull/256)).
-- Changed cron deployment so removal-only changes do not start or restart the cron daemon ([#255](https://github.com/gpkvt/pyinfra/pull/255)).
-- Changed `hostnames` configuration to use lists; an empty list removes that IP's `/etc/hosts` entries ([#298](https://github.com/gpkvt/pyinfra/pull/298)).
-- Expanded COSMIC applet configuration and adjusted configuration-directory handling; expanded Docker application-service configuration ([#241](https://github.com/gpkvt/pyinfra/pull/241), [#251](https://github.com/gpkvt/pyinfra/pull/251), [#253](https://github.com/gpkvt/pyinfra/pull/253), [#254](https://github.com/gpkvt/pyinfra/pull/254)).
+- Changed Sablier's default idle strategy to pause containers ([#256](https://github.com/gpkvt/pyinfra-toolkit/pull/256)).
+- Changed cron deployment so removal-only changes do not start or restart the cron daemon ([#255](https://github.com/gpkvt/pyinfra-toolkit/pull/255)).
+- Changed `hostnames` configuration to use lists; an empty list removes that IP's `/etc/hosts` entries ([#298](https://github.com/gpkvt/pyinfra-toolkit/pull/298)).
+- Expanded COSMIC applet configuration and adjusted configuration-directory handling; expanded Docker application-service configuration ([#241](https://github.com/gpkvt/pyinfra-toolkit/pull/241), [#251](https://github.com/gpkvt/pyinfra-toolkit/pull/251), [#253](https://github.com/gpkvt/pyinfra-toolkit/pull/253), [#254](https://github.com/gpkvt/pyinfra-toolkit/pull/254)).
 
 ### Fixed
 
-- Fixed Samba systemd state checks to use pyinfra's `Command` fact and normalize its line-based output ([#264](https://github.com/gpkvt/pyinfra/issues/264)).
-- Fixed fact-output handling and deployment idempotency across multiple tasks, including Docker, Caddy, Proton, LiMusic, Sablier and Syncthing ([#219](https://github.com/gpkvt/pyinfra/pull/219)).
-- Corrected `runas` shell argument handling, X11 cleanup, Mullvad Browser configuration and privileged script links ([#223](https://github.com/gpkvt/pyinfra/pull/223), [#224](https://github.com/gpkvt/pyinfra/pull/224), [#225](https://github.com/gpkvt/pyinfra/pull/225)).
-- Added validation for APT signing keys and sources, WireGuard, UFW, Docker power-save configuration and SSH key pairs ([#226](https://github.com/gpkvt/pyinfra/pull/226), [#227](https://github.com/gpkvt/pyinfra/pull/227), [#230](https://github.com/gpkvt/pyinfra/pull/230), [#231](https://github.com/gpkvt/pyinfra/pull/231), [#235](https://github.com/gpkvt/pyinfra/pull/235), [#242](https://github.com/gpkvt/pyinfra/pull/242), [#243](https://github.com/gpkvt/pyinfra/pull/243), [#249](https://github.com/gpkvt/pyinfra/pull/249), [#250](https://github.com/gpkvt/pyinfra/pull/250)).
-- Corrected Git credential file attributes, sudoers metadata, Flatpak update error handling, USBGuard restart behavior and Dehydrated certificate-expiry handling ([#228](https://github.com/gpkvt/pyinfra/pull/228), [#229](https://github.com/gpkvt/pyinfra/pull/229), [#232](https://github.com/gpkvt/pyinfra/pull/232), [#233](https://github.com/gpkvt/pyinfra/pull/233), [#252](https://github.com/gpkvt/pyinfra/pull/252)).
-- Fixed COSMIC applet configuration formatting and newline handling, Docker battery-stop retry behavior and configuration-directory creation ([#241](https://github.com/gpkvt/pyinfra/pull/241), [#251](https://github.com/gpkvt/pyinfra/pull/251)).
+- Fixed Samba systemd state checks to use pyinfra's `Command` fact and normalize its line-based output ([#264](https://github.com/gpkvt/pyinfra-toolkit/issues/264)).
+- Fixed fact-output handling and deployment idempotency across multiple tasks, including Docker, Caddy, Proton, LiMusic, Sablier and Syncthing ([#219](https://github.com/gpkvt/pyinfra-toolkit/pull/219)).
+- Corrected `runas` shell argument handling, X11 cleanup, Mullvad Browser configuration and privileged script links ([#223](https://github.com/gpkvt/pyinfra-toolkit/pull/223), [#224](https://github.com/gpkvt/pyinfra-toolkit/pull/224), [#225](https://github.com/gpkvt/pyinfra-toolkit/pull/225)).
+- Added validation for APT signing keys and sources, WireGuard, UFW, Docker power-save configuration and SSH key pairs ([#226](https://github.com/gpkvt/pyinfra-toolkit/pull/226), [#227](https://github.com/gpkvt/pyinfra-toolkit/pull/227), [#230](https://github.com/gpkvt/pyinfra-toolkit/pull/230), [#231](https://github.com/gpkvt/pyinfra-toolkit/pull/231), [#235](https://github.com/gpkvt/pyinfra-toolkit/pull/235), [#242](https://github.com/gpkvt/pyinfra-toolkit/pull/242), [#243](https://github.com/gpkvt/pyinfra-toolkit/pull/243), [#249](https://github.com/gpkvt/pyinfra-toolkit/pull/249), [#250](https://github.com/gpkvt/pyinfra-toolkit/pull/250)).
+- Corrected Git credential file attributes, sudoers metadata, Flatpak update error handling, USBGuard restart behavior and Dehydrated certificate-expiry handling ([#228](https://github.com/gpkvt/pyinfra-toolkit/pull/228), [#229](https://github.com/gpkvt/pyinfra-toolkit/pull/229), [#232](https://github.com/gpkvt/pyinfra-toolkit/pull/232), [#233](https://github.com/gpkvt/pyinfra-toolkit/pull/233), [#252](https://github.com/gpkvt/pyinfra-toolkit/pull/252)).
+- Fixed COSMIC applet configuration formatting and newline handling, Docker battery-stop retry behavior and configuration-directory creation ([#241](https://github.com/gpkvt/pyinfra-toolkit/pull/241), [#251](https://github.com/gpkvt/pyinfra-toolkit/pull/251)).
 
 ### Documentation
 
-- Updated group-data examples and deployment documentation, including COSMIC, SSH, UFW and Sablier guidance ([#221](https://github.com/gpkvt/pyinfra/pull/221), [#236](https://github.com/gpkvt/pyinfra/pull/236), [#238](https://github.com/gpkvt/pyinfra/pull/238), [#239](https://github.com/gpkvt/pyinfra/pull/239), [#247](https://github.com/gpkvt/pyinfra/pull/247)).
+- Updated group-data examples and deployment documentation, including COSMIC, SSH, UFW and Sablier guidance ([#221](https://github.com/gpkvt/pyinfra-toolkit/pull/221), [#236](https://github.com/gpkvt/pyinfra-toolkit/pull/236), [#238](https://github.com/gpkvt/pyinfra-toolkit/pull/238), [#239](https://github.com/gpkvt/pyinfra-toolkit/pull/239), [#247](https://github.com/gpkvt/pyinfra-toolkit/pull/247)).
 ## [13.11.2026]
 
 ### Added
@@ -41,19 +443,19 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ### Changed
 
-- Changed COSMIC workstation settings to use the nested configuration structure and expanded configurable appearance, input and keyboard-shortcut settings ([#207](https://github.com/gpkvt/pyinfra/pull/207), [#208](https://github.com/gpkvt/pyinfra/pull/208), [#212](https://github.com/gpkvt/pyinfra/pull/212)).
-- Changed Flatpak installation to use the user scope, prefer Flathub and manage required runtimes ([#198](https://github.com/gpkvt/pyinfra/pull/198), [#199](https://github.com/gpkvt/pyinfra/pull/199), [#200](https://github.com/gpkvt/pyinfra/pull/200), [#201](https://github.com/gpkvt/pyinfra/pull/201), [#202](https://github.com/gpkvt/pyinfra/pull/202), [#203](https://github.com/gpkvt/pyinfra/pull/203)).
-- Increased the default Sablier inactivity duration from 10 to 30 minutes ([#188](https://github.com/gpkvt/pyinfra/pull/188)).
+- Changed COSMIC workstation settings to use the nested configuration structure and expanded configurable appearance, input and keyboard-shortcut settings ([#207](https://github.com/gpkvt/pyinfra-toolkit/pull/207), [#208](https://github.com/gpkvt/pyinfra-toolkit/pull/208), [#212](https://github.com/gpkvt/pyinfra-toolkit/pull/212)).
+- Changed Flatpak installation to use the user scope, prefer Flathub and manage required runtimes ([#198](https://github.com/gpkvt/pyinfra-toolkit/pull/198), [#199](https://github.com/gpkvt/pyinfra-toolkit/pull/199), [#200](https://github.com/gpkvt/pyinfra-toolkit/pull/200), [#201](https://github.com/gpkvt/pyinfra-toolkit/pull/201), [#202](https://github.com/gpkvt/pyinfra-toolkit/pull/202), [#203](https://github.com/gpkvt/pyinfra-toolkit/pull/203)).
+- Increased the default Sablier inactivity duration from 10 to 30 minutes ([#188](https://github.com/gpkvt/pyinfra-toolkit/pull/188)).
 
 ### Fixed
 
-- Improved AppFlowy first-deployment handling and corrected Docker, Redis, Sablier and Caddy integration issues ([#159](https://github.com/gpkvt/pyinfra/pull/159), [#160](https://github.com/gpkvt/pyinfra/pull/160), [#161](https://github.com/gpkvt/pyinfra/pull/161), [#181](https://github.com/gpkvt/pyinfra/pull/181), [#182](https://github.com/gpkvt/pyinfra/pull/182), [#183](https://github.com/gpkvt/pyinfra/pull/183)).
-- Corrected Linkwarden API handling and improved manual synchronization, collection grouping, filtering and favicon handling ([#162](https://github.com/gpkvt/pyinfra/pull/162), [#164](https://github.com/gpkvt/pyinfra/pull/164), [#165](https://github.com/gpkvt/pyinfra/pull/165), [#175](https://github.com/gpkvt/pyinfra/pull/175), [#178](https://github.com/gpkvt/pyinfra/pull/178), [#186](https://github.com/gpkvt/pyinfra/pull/186), [#193](https://github.com/gpkvt/pyinfra/pull/193), [#194](https://github.com/gpkvt/pyinfra/pull/194)).
-- Corrected Docker systemd handling, LiMusic locale metadata and Homepage integration; added no-op detection to avoid unnecessary deployment operations ([#166](https://github.com/gpkvt/pyinfra/pull/166), [#180](https://github.com/gpkvt/pyinfra/pull/180)).
+- Improved AppFlowy first-deployment handling and corrected Docker, Redis, Sablier and Caddy integration issues ([#159](https://github.com/gpkvt/pyinfra-toolkit/pull/159), [#160](https://github.com/gpkvt/pyinfra-toolkit/pull/160), [#161](https://github.com/gpkvt/pyinfra-toolkit/pull/161), [#181](https://github.com/gpkvt/pyinfra-toolkit/pull/181), [#182](https://github.com/gpkvt/pyinfra-toolkit/pull/182), [#183](https://github.com/gpkvt/pyinfra-toolkit/pull/183)).
+- Corrected Linkwarden API handling and improved manual synchronization, collection grouping, filtering and favicon handling ([#162](https://github.com/gpkvt/pyinfra-toolkit/pull/162), [#164](https://github.com/gpkvt/pyinfra-toolkit/pull/164), [#165](https://github.com/gpkvt/pyinfra-toolkit/pull/165), [#175](https://github.com/gpkvt/pyinfra-toolkit/pull/175), [#178](https://github.com/gpkvt/pyinfra-toolkit/pull/178), [#186](https://github.com/gpkvt/pyinfra-toolkit/pull/186), [#193](https://github.com/gpkvt/pyinfra-toolkit/pull/193), [#194](https://github.com/gpkvt/pyinfra-toolkit/pull/194)).
+- Corrected Docker systemd handling, LiMusic locale metadata and Homepage integration; added no-op detection to avoid unnecessary deployment operations ([#166](https://github.com/gpkvt/pyinfra-toolkit/pull/166), [#180](https://github.com/gpkvt/pyinfra-toolkit/pull/180)).
 
 ### Tests
 
-- Expanded automated checks and behavioral coverage for the recent deployment changes ([#189](https://github.com/gpkvt/pyinfra/pull/189), [#190](https://github.com/gpkvt/pyinfra/pull/190), [#191](https://github.com/gpkvt/pyinfra/pull/191), [#192](https://github.com/gpkvt/pyinfra/pull/192)).
+- Expanded automated checks and behavioral coverage for the recent deployment changes ([#189](https://github.com/gpkvt/pyinfra-toolkit/pull/189), [#190](https://github.com/gpkvt/pyinfra-toolkit/pull/190), [#191](https://github.com/gpkvt/pyinfra-toolkit/pull/191), [#192](https://github.com/gpkvt/pyinfra-toolkit/pull/192)).
 
 
 ## [12.11.2026]
@@ -92,19 +494,19 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Added the WG-Easy Docker service with persistent WireGuard configuration under `~/.docker/wg-easy/`, loopback-only administration UI publishing and Caddy reverse proxy integration.
 - Expanded Homepage bookmarks with personal links grouped into Misc, Social, Entertainment and Proton categories, including locally stored service icons.
 - Added local Homepage icon assets and idempotent synchronization to the dashboard's public icon directory.
-- Added Homepage widgets for Miniflux, Forgejo and Portainer, with API credentials sourced from encrypted secrets ([#67](https://github.com/gpkvt/pyinfra/pull/67), [#68](https://github.com/gpkvt/pyinfra/pull/68), [#73](https://github.com/gpkvt/pyinfra/pull/73)).
-- Added the OpenWeatherMap widget with configurable API key and location ([#77](https://github.com/gpkvt/pyinfra/pull/77)).
+- Added Homepage widgets for Miniflux, Forgejo and Portainer, with API credentials sourced from encrypted secrets ([#67](https://github.com/gpkvt/pyinfra-toolkit/pull/67), [#68](https://github.com/gpkvt/pyinfra-toolkit/pull/68), [#73](https://github.com/gpkvt/pyinfra-toolkit/pull/73)).
+- Added the OpenWeatherMap widget with configurable API key and location ([#77](https://github.com/gpkvt/pyinfra-toolkit/pull/77)).
 
 ### Changed
 
-- Centralized Docker-to-host UFW rules in the local host configuration ([#75](https://github.com/gpkvt/pyinfra/pull/75)).
-- Updated Homepage Docker networking to support HTTPS access to host-based services ([#74](https://github.com/gpkvt/pyinfra/pull/74)).
-- Changed the Homepage weather location to Cologne, Germany ([#80](https://github.com/gpkvt/pyinfra/pull/80)).
+- Centralized Docker-to-host UFW rules in the local host configuration ([#75](https://github.com/gpkvt/pyinfra-toolkit/pull/75)).
+- Updated Homepage Docker networking to support HTTPS access to host-based services ([#74](https://github.com/gpkvt/pyinfra-toolkit/pull/74)).
+- Changed the Homepage weather location to Cologne, Germany ([#80](https://github.com/gpkvt/pyinfra-toolkit/pull/80)).
 
 ### Fixed
 
-- Corrected the Mullvad configuration structure ([#78](https://github.com/gpkvt/pyinfra/pull/78)).
-- Fixed a missing host import in the Homepage task ([#79](https://github.com/gpkvt/pyinfra/pull/79)).
+- Corrected the Mullvad configuration structure ([#78](https://github.com/gpkvt/pyinfra-toolkit/pull/78)).
+- Fixed a missing host import in the Homepage task ([#79](https://github.com/gpkvt/pyinfra-toolkit/pull/79)).
 - Aligned Homepage icon directory and file permissions with the running container, preventing repeated permission changes on subsequent deployments.
 
 ### Documentation
@@ -118,37 +520,37 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Added Linkwarden with PostgreSQL and Meilisearch, persistent Docker volumes under `~/.docker/linkwarden/`, configurable credentials, loopback publishing and Caddy integration.
 - Added shared and per-host secret scopes with recursive host-over-shared merging, while retaining support for the legacy flat secrets format.
-- Added the VS Code GPG Vault extension for file and selection encryption/decryption, including a keyboard shortcut to toggle file encryption ([#21](https://github.com/gpkvt/pyinfra/pull/21)).
-- Added VPN task integration with the Zsh configuration workflow ([#19](https://github.com/gpkvt/pyinfra/pull/19)).
-- Added the `gpg-vault` command-line helper for creating, editing, viewing, encrypting, decrypting and rekeying the GPG-encrypted secrets file. The helper is deployed with the user scripts and does not replace deployment-time secret loading ([#13](https://github.com/gpkvt/pyinfra/pull/13)).
-- Added a `uv` project configuration with a Python 3.12 development environment and a development dependency group for pytest, coverage, pre-commit and deptry ([#15](https://github.com/gpkvt/pyinfra/pull/15)).
-- Added Docker services for Forgejo, Portainer, TasmoAdmin, Wallabag and Vaultwarden, including persistent storage, local hostnames and Caddy reverse proxy integration ([#31](https://github.com/gpkvt/pyinfra/pull/31), [#34](https://github.com/gpkvt/pyinfra/pull/34), [#36](https://github.com/gpkvt/pyinfra/pull/36), [#39](https://github.com/gpkvt/pyinfra/pull/39), [#41](https://github.com/gpkvt/pyinfra/pull/41)).
+- Added the VS Code GPG Vault extension for file and selection encryption/decryption, including a keyboard shortcut to toggle file encryption ([#21](https://github.com/gpkvt/pyinfra-toolkit/pull/21)).
+- Added VPN task integration with the Zsh configuration workflow ([#19](https://github.com/gpkvt/pyinfra-toolkit/pull/19)).
+- Added the `gpg-vault` command-line helper for creating, editing, viewing, encrypting, decrypting and rekeying the GPG-encrypted secrets file. The helper is deployed with the user scripts and does not replace deployment-time secret loading ([#13](https://github.com/gpkvt/pyinfra-toolkit/pull/13)).
+- Added a `uv` project configuration with a Python 3.12 development environment and a development dependency group for pytest, coverage, pre-commit and deptry ([#15](https://github.com/gpkvt/pyinfra-toolkit/pull/15)).
+- Added Docker services for Forgejo, Portainer, TasmoAdmin, Wallabag and Vaultwarden, including persistent storage, local hostnames and Caddy reverse proxy integration ([#31](https://github.com/gpkvt/pyinfra-toolkit/pull/31), [#34](https://github.com/gpkvt/pyinfra-toolkit/pull/34), [#36](https://github.com/gpkvt/pyinfra-toolkit/pull/36), [#39](https://github.com/gpkvt/pyinfra-toolkit/pull/39), [#41](https://github.com/gpkvt/pyinfra-toolkit/pull/41)).
 - Added a script to temporarily disable the keyboard for 60 seconds.
 - Added Chromecast and DLNA firewall rules.
 - Added task and module docstrings to improve documentation and discoverability.
-- Added an opt-in workstation role with separate configuration for backup, power management, hardware, storage, peripherals, desktop utilities, and maintenance ([#4](https://github.com/gpkvt/pyinfra/pull/4)).
-- Added workstation backup tooling (Restic, Borg, Borgmatic, and rsync) and a configurable Borgmatic template with exclusion and retention settings ([#4](https://github.com/gpkvt/pyinfra/pull/4)).
+- Added an opt-in workstation role with separate configuration for backup, power management, hardware, storage, peripherals, desktop utilities, and maintenance ([#4](https://github.com/gpkvt/pyinfra-toolkit/pull/4)).
+- Added workstation backup tooling (Restic, Borg, Borgmatic, and rsync) and a configurable Borgmatic template with exclusion and retention settings ([#4](https://github.com/gpkvt/pyinfra-toolkit/pull/4)).
 
 ### Changed
 
-- Updated the Docker service storage layout to use persistent volume directories and corrected service-specific volume mappings, including Wallabag and TimeTagger ([#42](https://github.com/gpkvt/pyinfra/pull/42), [#43](https://github.com/gpkvt/pyinfra/pull/43), [#47](https://github.com/gpkvt/pyinfra/pull/47)).
-- Replaced Wallabag bind-mounted application storage with Docker-managed named volumes to resolve SQLite permission problems; existing data requires manual migration ([#40](https://github.com/gpkvt/pyinfra/pull/40)).
-- Corrected TasmoAdmin's persistent data directory and container mount path ([#37](https://github.com/gpkvt/pyinfra/pull/37), [#38](https://github.com/gpkvt/pyinfra/pull/38)).
-- Updated Forgejo SSH configuration and local hostname handling ([#32](https://github.com/gpkvt/pyinfra/pull/32), [#33](https://github.com/gpkvt/pyinfra/pull/33)).
-- Updated the Miniflux local hostname configuration ([#35](https://github.com/gpkvt/pyinfra/pull/35)).
-- Switched GPG Vault encryption output to ASCII-armored format while retaining compatibility with existing binary ciphertext ([#45](https://github.com/gpkvt/pyinfra/pull/45)).
-- Corrected the UFW active-state fact handling ([#20](https://github.com/gpkvt/pyinfra/pull/20)).
-- Added JSON linting to the configured development checks ([#22](https://github.com/gpkvt/pyinfra/pull/22)).
+- Updated the Docker service storage layout to use persistent volume directories and corrected service-specific volume mappings, including Wallabag and TimeTagger ([#42](https://github.com/gpkvt/pyinfra-toolkit/pull/42), [#43](https://github.com/gpkvt/pyinfra-toolkit/pull/43), [#47](https://github.com/gpkvt/pyinfra-toolkit/pull/47)).
+- Replaced Wallabag bind-mounted application storage with Docker-managed named volumes to resolve SQLite permission problems; existing data requires manual migration ([#40](https://github.com/gpkvt/pyinfra-toolkit/pull/40)).
+- Corrected TasmoAdmin's persistent data directory and container mount path ([#37](https://github.com/gpkvt/pyinfra-toolkit/pull/37), [#38](https://github.com/gpkvt/pyinfra-toolkit/pull/38)).
+- Updated Forgejo SSH configuration and local hostname handling ([#32](https://github.com/gpkvt/pyinfra-toolkit/pull/32), [#33](https://github.com/gpkvt/pyinfra-toolkit/pull/33)).
+- Updated the Miniflux local hostname configuration ([#35](https://github.com/gpkvt/pyinfra-toolkit/pull/35)).
+- Switched GPG Vault encryption output to ASCII-armored format while retaining compatibility with existing binary ciphertext ([#45](https://github.com/gpkvt/pyinfra-toolkit/pull/45)).
+- Corrected the UFW active-state fact handling ([#20](https://github.com/gpkvt/pyinfra-toolkit/pull/20)).
+- Added JSON linting to the configured development checks ([#22](https://github.com/gpkvt/pyinfra-toolkit/pull/22)).
 - Updated the VS Code GPG Vault workflow to replace existing destination files without prompting and remove plaintext after successful encryption.
-- Updated the pinned pip dependency from 24.0 to 26.2 ([#16](https://github.com/gpkvt/pyinfra/pull/16)).
+- Updated the pinned pip dependency from 24.0 to 26.2 ([#16](https://github.com/gpkvt/pyinfra-toolkit/pull/16)).
 - Improved APT repository handling, including automatic source renewal when repository configuration changes.
 - Improved SSH key handling and generation.
 - Improved documentation for deployment, system configuration, secrets, udev and USBGuard.
-- Consolidated configured APT and Flatpak application installation into batch operations instead of creating one operation per package ([#4](https://github.com/gpkvt/pyinfra/pull/4)).
+- Consolidated configured APT and Flatpak application installation into batch operations instead of creating one operation per package ([#4](https://github.com/gpkvt/pyinfra-toolkit/pull/4)).
 
 ### Security
 
-- Restricted the deployed Borgmatic configuration file permissions from `0644` to `0600`, limiting access to the root-owned file ([#17](https://github.com/gpkvt/pyinfra/pull/17)).
+- Restricted the deployed Borgmatic configuration file permissions from `0644` to `0600`, limiting access to the root-owned file ([#17](https://github.com/gpkvt/pyinfra-toolkit/pull/17)).
 
 ### Tests
 
@@ -156,17 +558,17 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ### Documentation
 
-- Expanded deployment and task documentation to cover Docker service dispatch, UFW rules and remote lockout risk, mocked pytest coverage and its GitHub Actions workflow, and the Borgmatic template's fallback-passphrase warning ([#14](https://github.com/gpkvt/pyinfra/pull/14)).
-- Documented the `gpg-vault` workflow, its commands, deployment, and security considerations ([#13](https://github.com/gpkvt/pyinfra/pull/13)).
-- Improved the Docker task reference, clarified service-specific configuration and storage behavior, and documented volume migration considerations ([#46](https://github.com/gpkvt/pyinfra/pull/46), [#48](https://github.com/gpkvt/pyinfra/pull/48)).
+- Expanded deployment and task documentation to cover Docker service dispatch, UFW rules and remote lockout risk, mocked pytest coverage and its GitHub Actions workflow, and the Borgmatic template's fallback-passphrase warning ([#14](https://github.com/gpkvt/pyinfra-toolkit/pull/14)).
+- Documented the `gpg-vault` workflow, its commands, deployment, and security considerations ([#13](https://github.com/gpkvt/pyinfra-toolkit/pull/13)).
+- Improved the Docker task reference, clarified service-specific configuration and storage behavior, and documented volume migration considerations ([#46](https://github.com/gpkvt/pyinfra-toolkit/pull/46), [#48](https://github.com/gpkvt/pyinfra-toolkit/pull/48)).
 - Added usage instructions for udev and USBGuard.
 - Added contribution guidelines and a security policy.
 - Improved the README and deployment documentation.
-- Reworked the README and expanded the task, system, and template documentation ([#1](https://github.com/gpkvt/pyinfra/pull/1), [#3](https://github.com/gpkvt/pyinfra/pull/3)).
+- Reworked the README and expanded the task, system, and template documentation ([#1](https://github.com/gpkvt/pyinfra-toolkit/pull/1), [#3](https://github.com/gpkvt/pyinfra-toolkit/pull/3)).
 
 ### Fixed
 
-- Separated Docker container-specific deployment from the main Docker setup and added it to the deployment entry point ([#4](https://github.com/gpkvt/pyinfra/pull/4)). This avoids the multiple execution of deployment steps.
+- Separated Docker container-specific deployment from the main Docker setup and added it to the deployment entry point ([#4](https://github.com/gpkvt/pyinfra-toolkit/pull/4)). This avoids the multiple execution of deployment steps.
 
 ## [09.11.2026]
 

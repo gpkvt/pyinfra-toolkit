@@ -8,7 +8,7 @@ the task does not assume a server monitoring stack.
 from pyinfra import host
 from pyinfra.operations import apt
 
-config = host.data.get("workstation", {}).get("storage", {})
+config = host.data.get("storage", {})
 if config.get("enabled", False):
     apt.packages(
         name="Install storage health tools",

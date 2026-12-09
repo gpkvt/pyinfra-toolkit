@@ -39,3 +39,24 @@ def test_scripts_are_synced_without_sudo_and_links_use_sudo(pyinfra_task_harness
     } == expected
     assert all(kwargs["_sudo"] is True for kwargs in links)
     assert all(kwargs["path"].startswith("/usr/local/bin/") for kwargs in links)
+
+
+def test_scripts_leave_legacy_sync_utilities_untouched(pyinfra_task_harness, monkeypatch, tmp_path):
+    """No migration checks or removal operations run during script deployment."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "files/scripts"
+    source.mkdir(parents=True)
+    (source / "example.sh").touch()
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.load("scripts.py")
+
+    assert not harness.fact_requests
+    assert all(namespace == "files" and name in {"sync", "link"}
+               for namespace, name, _ in harness.calls)
+    sync = next(kwargs for namespace, name, kwargs in harness.calls
+                if namespace == "files" and name == "sync")
+    assert sync["delete"] is False
+    links = {kwargs["path"]: kwargs["target"] for namespace, name, kwargs in harness.calls
+             if namespace == "files" and name == "link"}
+    assert links == {"/usr/local/bin/example.sh": "/home/tester/scripts/example.sh"}

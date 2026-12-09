@@ -6,15 +6,15 @@ from pyinfra import host
 from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
-from common import command_output_text, compose_configuration_matches
+from common import command_output_text, compose_configuration_matches, docker_images_need_pull
 
 options = host.data.get("docker_sablier", {})
 
 if options.get("enabled", False):
-    sablier_version = options.get("version")
+    sablier_version = options.get("version", "latest")
     if not isinstance(sablier_version, str) or not sablier_version.strip():
         raise ValueError(
-            "docker_sablier.version must be explicitly configured as a non-empty string"
+            "docker_sablier.version must be a non-empty string"
         )
     provider_strategy = options.get("provider_strategy", "pause")
     if provider_strategy not in ("stop", "pause"):
@@ -59,18 +59,21 @@ if options.get("enabled", False):
     )
     compose_file = shlex.quote(f"{homedir}/.docker/sablier/docker-compose.yml")
 
-    server.shell(
+    pull_image = server.shell(
         name="Pull Sablier image",
         commands=[f"docker compose -f {compose_file} pull"],
-        _sudo=False, _if=lambda: compose.did_change() or config.did_change(),
+        _sudo=False,
+        _if=lambda: docker_images_need_pull(host, f"docker compose -f {compose_file}"),
     )
+    # Decorated pyinfra operations return OperationMeta, not the underlying generator.
     server.shell(
         name="Ensure Sablier container is running",
         commands=[f"docker compose -f {compose_file} up -d"],
         _sudo=False,
         _if=lambda: (
-            compose.did_change()
-            or config.did_change()
+            compose.did_change()  # pylint: disable=no-member
+            or pull_image.did_change()  # pylint: disable=no-member
+            or config.did_change()  # pylint: disable=no-member
             or command_output_text(host.get_fact(
                 Command,
                 "docker inspect -f '{{.State.Running}}' sablier 2>/dev/null || true",

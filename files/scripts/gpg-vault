@@ -264,6 +264,15 @@ COMMAND="${1:-}"
 
 check_gpg
 
+# Coordinate mutations with the integrated editor without creating lock files.
+case "$COMMAND" in
+    create|edit|encrypt|decrypt|rekey)
+        command -v flock >/dev/null 2>&1 || die "flock is required."
+        exec {vault_lock_fd}<"$(dirname -- "$ENCRYPTED")"
+        flock -n -x "$vault_lock_fd" || die "Another vault writer is active."
+        ;;
+esac
+
 case "$COMMAND" in
     create)  create ;;
     edit)    edit ;;

@@ -18,7 +18,7 @@ import types
 import pytest
 
 from conftest import ROOT
-from tasks.homepage_config import homepage_api_exclusions
+from helpers.homepage_config import homepage_api_exclusions
 
 
 class OperationResult:
@@ -77,7 +77,7 @@ def test_ci_inventory_runs_tmux_without_personal_workstation_features():
         ],
     }
     assert data["ssh_authorized_keys_enabled"] is False
-    assert data["workstation"] == {
+    expected = {
         "backup": {"enabled": False},
         "power": {"enabled": False},
         "hardware": {"enabled": True},
@@ -90,6 +90,8 @@ def test_ci_inventory_runs_tmux_without_personal_workstation_features():
         "maintenance": {"enabled": True},
         "cosmic": {"enabled": False},
     }
+    assert {key: data[key] for key in expected} == expected
+    assert "workstation" not in data
 
 
 
@@ -272,6 +274,7 @@ def test_mdmesh_deploys_pinned_android_mdm_with_private_secrets(
             "version": "latest",
             "domain": "mdm.example.com",
             "port": 8030,
+            "sablier": {"enabled": True},
         }},
         "username": "tester",
         "usergroup": "tester",
@@ -343,6 +346,10 @@ def test_mdmesh_deploys_pinned_android_mdm_with_private_secrets(
         if "mdm_db_state" in command
     )
     assert "mdm_db_state" in database_state_command
+    assert "pg_isready -U mdmesh -d mdmesh" in database_state_command
+    assert "public.settings" in database_state_command
+    assert "public.devices" in database_state_command
+    assert "seq 1 120" in database_state_command
     assert not any("SELECT count(*) FROM users" in command for command in release_commands)
 
     mdmesh_config = pyinfra_task_harness.host.data.get("docker", {}).get("mdmesh", {})
@@ -408,7 +415,7 @@ def test_docker_container_includes_only_configured_services(pyinfra_task_harness
         },
     })
     assert pyinfra_task_harness.included == [
-        "tasks/docker/ci-smoke.py",
+        "tests/fixtures/ci-smoke.py",
         "tasks/docker/miniflux.py",
         "tasks/docker/grav.py",
         "tasks/docker/mdmesh.py",
@@ -453,9 +460,15 @@ def test_flatpak_facts_ignore_blank_output_lines(pyinfra_task_harness):
     assert module.FlatpakUpdates().process(["app.one", "", " app.two "]) == [
         "app.one", " app.two ",
     ]
-    assert module.FlatpakRemotes().process(["flathub", "", "other"]) == [
-        "flathub", "other",
-    ]
+    assert module.FlatpakRemoteApplications().process([
+        "Ref Origin",
+        "",
+        "app/org.example.App/x86_64/stable flathub",
+        "runtime/org.example.Codecs/x86_64/stable other",
+    ]) == {
+        "flathub": {"org.example.App"},
+        "other": {"org.example.Codecs"},
+    }
 
 
 def test_flatpak_ref_ids_normalizes_application_and_runtime_refs(pyinfra_task_harness):
@@ -519,9 +532,12 @@ def test_wireguard_skips_service_when_host_is_on_local_network(pyinfra_task_harn
         call for call in pyinfra_task_harness.calls
         if call[0] == "server" and call[1] == "service"
     ]
-    assert len(service_calls) == 1
-    assert service_calls[0][2]["service"] == "wg-quick@home"
-    assert service_calls[0][2]["_if"]() is False
+    assert len(service_calls) == 2
+    active_calls = [call[2] for call in service_calls if call[2]["_if"]()]
+    assert len(active_calls) == 1
+    assert active_calls[0]["service"] == "wg-quick@home"
+    assert active_calls[0]["enabled"] is False
+    assert active_calls[0]["running"] is None
 
 
 def test_wireguard_ignores_loopback_and_link_local_addresses(pyinfra_task_harness):
@@ -537,9 +553,10 @@ def test_wireguard_ignores_loopback_and_link_local_addresses(pyinfra_task_harnes
     })
     service_call = next(
         call for call in pyinfra_task_harness.calls
-        if call[0] == "server" and call[1] == "service"
+        if call[0] == "server" and call[1] == "service" and call[2]["_if"]()
     )
-    assert service_call[2]["_if"]() is True
+    assert service_call[2]["running"] is True
+    assert service_call[2]["enabled"] is False
 
 
 def test_caddyfile_does_not_set_a_global_response_write_timeout():
@@ -1311,19 +1328,115 @@ def test_cron_task_rejects_invalid_configuration(
 
 
 def test_caddy_versions_must_be_explicitly_configured(pyinfra_task_harness):
+    """Explicit pins remain valid; missing versions resolve stable releases."""
     module = pyinfra_task_harness.load("caddy.py")
-    with pytest.raises(ValueError, match="caddy_versions.version"):
+    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: "v2.12.0"
+    assert module.required_version({}, "version", "caddy_versions.version") == "2.12.0"
+    assert module.required_version({}, "sablier_plugin", "caddy_versions.sablier_plugin") == "v2.12.0"
+    assert module.required_version({"version": "2.11.2"}, "version", "caddy_versions.version") == "2.11.2"
+    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: "v2.12.0-rc.1"
+    with pytest.raises(ValueError, match="Unable to resolve stable release"):
         module.required_version({}, "version", "caddy_versions.version")
-    with pytest.raises(ValueError, match="caddy_versions.sablier_plugin"):
-        module.required_version(
-            {"version": "2.12.0"},
-            "sablier_plugin",
-            "caddy_versions.sablier_plugin",
-        )
-    with pytest.raises(ValueError, match="caddy_versions.dehydrated"):
-        module.required_version(
-            {"version": "2.12.0"},
-            "dehydrated",
-            "caddy_versions.dehydrated",
-        )
-    assert module.required_version({"version": "2.12.0"}, "version", "caddy_versions.version") == "2.12.0"
+    with pytest.raises(ValueError, match="caddy_versions.version"):
+        module.required_version({"version": ""}, "version", "caddy_versions.version")
+
+
+@pytest.mark.parametrize("config, expected", [
+    ({}, "docker.io/benkl/firefly-iii-fints-importer:latest"),
+    ({"fints_image": "example.com/fints:patched"}, "example.com/fints:patched"),
+    ({"fints_bank_sync": "effective"}, "docker.io/benkl/firefly-iii-fints-importer:latest"),
+    ({"import_pending_transactions": True, "fints_reconcile_balance": True, "fints_auto_adjust_balance": True},
+     "docker.io/benkl/firefly-iii-fints-importer:latest"),
+])
+def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected):
+    """Preserve the default importer image and pass explicit overrides to Compose."""
+    calls = []
+    docker_module = types.ModuleType("tasks.docker")
+    docker_module.ensure_numeric_directory = lambda *args: None
+    docker_module.deploy_docker_service = lambda **kwargs: calls.append(kwargs)
+    monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
+    monkeypatch.setattr(builtins, "secrets", {"docker": {"firefly-iii": {
+        "database_password": "test-db",
+        "mysql_root_password": "test-root",
+        "app_key": "test-key",
+        "cron_token": "a" * 32,
+    }}})
+    pyinfra_task_harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": config}})
+    assert calls[0]["fints_image"] == expected
+    assert not {"import_pending_transactions", "fints_reconcile_balance", "fints_auto_adjust_balance"} & calls[0].keys()
+    template = (ROOT / "templates/docker/firefly-iii/docker-compose.yml.j2").read_text(
+        encoding="utf-8"
+    )
+    assert "image: {{ fints_image }}" in template
+    assert calls[0]["fints_bank_sync"] == config.get("fints_bank_sync", "off")
+    assert "PYINFRA_FINTS_BANK_SYNC" in template
+    assert not any(key in template for key in ("PYINFRA_FINTS_AUTO_ADJUST_BALANCE",
+                                                "PYINFRA_FINTS_RECONCILE_BALANCE",
+                                                "PYINFRA_FINTS_IMPORT_PENDING"))
+    assert "{{ homedir }}/.docker/firefly-iii/fints:/data/configurations" in template
+
+
+@pytest.mark.parametrize("config, scheduled", [({}, True), ({"fints_patch_tan": False}, False)])
+def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, scheduled):
+    """Patch only known vulnerable source and allow disabling the workaround."""
+    docker_module = types.ModuleType("tasks.docker")
+    docker_module.ensure_numeric_directory = lambda *args: None
+    docker_module.deploy_docker_service = lambda **kwargs: None
+    monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
+    monkeypatch.setattr(builtins, "secrets", {"docker": {"firefly-iii": {
+        "database_password": "test-db", "mysql_root_password": "test-root",
+        "app_key": "test-key", "cron_token": "a" * 32,
+    }}})
+    pyinfra_task_harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": config}})
+    operations = [kwargs for _, _, kwargs in pyinfra_task_harness.calls
+                  if kwargs.get("name") == "Apply upstream FinTS TAN polling fix"]
+    assert bool(operations) is scheduled
+    assert not any(kwargs.get("name") == "Apply Firefly reconciliation API compatibility fixes"
+                   for _, _, kwargs in pyinfra_task_harness.calls)
+    if scheduled:
+        for status in ("unchanged", "", "needed"):
+            pyinfra_task_harness.host.get_fact = lambda *args, **kwargs: status  # pylint: disable=cell-var-from-loop
+            assert operations[0]["_if"]() is (status == "needed")
+
+
+def test_fints_patch_exact_match_and_idempotency():
+    """Do not edit unknown, duplicated, or already fixed source blocks."""
+    helper = runpy.run_path(str(ROOT / "files/docker/firefly-iii/patch-fints-tan.py"))
+    old, new, replace = (helper[key] for key in ("OLD", "NEW", "replacement"))
+    assert replace(old) == new
+    assert replace(new) == new
+    assert replace(old + old) == old + old
+    assert replace("unknown upstream source") == "unknown upstream source"
+
+
+def test_docker_registry_digest_check_is_read_only(pyinfra_task_harness):
+    """Only a positive missing/stale image result schedules an image pull."""
+    module = pyinfra_task_harness.load("docker.py", {"docker": {}})
+    commands = []
+    def get_fact(_fact, command="", **_kwargs):
+        commands.append(command)
+        return "needed"
+    pyinfra_task_harness.host.get_fact = get_fact
+    assert module.docker_images_need_pull(pyinfra_task_harness.host, "docker compose") is True
+    assert "imagetools inspect" in commands[-1]
+    assert "RepoDigests" in commands[-1]
+    assert "docker pull" not in commands[-1]
+    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: "current"
+    assert module.docker_images_need_pull(pyinfra_task_harness.host, "docker compose") is False
+    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: ""
+    assert module.docker_images_need_pull(pyinfra_task_harness.host, "docker compose") is False
+
+
+def test_docker_container_image_drift_checks_stopped_containers(pyinfra_task_harness):
+    """Image reconciliation must not mistake a deliberately paused container for drift."""
+    module = pyinfra_task_harness.load("docker.py", {"docker": {}})
+    commands = []
+    def get_fact(_fact, command="", **_kwargs):
+        commands.append(command)
+        return "drift"
+    pyinfra_task_harness.host.get_fact = get_fact
+    assert module.compose_container_images_match(pyinfra_task_harness.host, "docker compose") is False
+    assert "ps -a -q" in commands[-1]
+    assert ".State.Running" not in commands[-1]
+    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: "match"
+    assert module.compose_container_images_match(pyinfra_task_harness.host, "docker compose") is True

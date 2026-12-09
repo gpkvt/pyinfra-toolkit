@@ -1,0 +1,62 @@
+---
+name: Manager check
+
+'on':
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/pyinfra-manager/**'
+      - '.github/workflows/manager-check.yml'
+  pull_request:
+    paths:
+      - 'apps/pyinfra-manager/**'
+      - '.github/workflows/manager-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Rust manager type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/pyinfra-manager
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup default stable
+      - name: Install native development dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake libexpat1-dev libfontconfig-dev libfreetype-dev \
+            libxkbcommon-dev libwayland-dev pkgconf
+      - name: Cache Rust dependencies
+        # v2.9.3
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: apps/pyinfra-manager -> target
+          cache-on-failure: true
+          cache-bin: false
+      - name: Check formatting
+        id: format
+        run: cargo fmt --all -- --check
+      - name: Check Rust types
+        if: success() || (failure() && steps.format.outcome == 'failure')
+        run: cargo check --locked --all-targets

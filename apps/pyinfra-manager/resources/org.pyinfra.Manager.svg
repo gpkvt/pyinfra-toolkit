@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Pyinfra Manager</title>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="#24354b"/>
+  <rect x="10" y="10" width="108" height="108" rx="24" fill="none" stroke="#435c76" stroke-width="2"/>
+  <g fill="#e1edf5">
+    <rect x="24" y="25" width="80" height="22" rx="6"/>
+    <rect x="24" y="53" width="80" height="22" rx="6"/>
+    <rect x="24" y="81" width="80" height="22" rx="6"/>
+  </g>
+  <g fill="#397f9f">
+    <circle cx="36" cy="36" r="4"/>
+    <circle cx="36" cy="64" r="4"/>
+    <circle cx="36" cy="92" r="4"/>
+  </g>
+  <g stroke="#829bab" stroke-width="4" stroke-linecap="round">
+    <path d="M48 36h43M48 64h43M48 92h25"/>
+  </g>
+  <circle cx="94" cy="94" r="23" fill="#24354b"/>
+  <circle cx="94" cy="94" r="19" fill="#2f9b88"/>
+  <path d="m85 94 6 6 12-13" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

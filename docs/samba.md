@@ -1,16 +1,10 @@
 # On-demand Samba file exchange
 
-<div class="page-intro" markdown>
-  <div class="page-intro-copy">
-    <span class="page-eyebrow">NETWORK FILE SHARING</span>
-    <p class="page-lead">Deploy and configure Samba shares with host-specific settings, controlled access and repeatable service management.</p>
-  </div>
-  <div class="page-intro-grid">
-  <div class="page-intro-item"><strong>Shares</strong><span>Define exported paths</span></div>
-  <div class="page-intro-item"><strong>Access</strong><span>Manage users and permissions</span></div>
-  <div class="page-intro-item"><strong>Service</strong><span>Apply configuration safely</span></div>
-  </div>
-</div>
+Deploy and configure Samba shares with host-specific settings, controlled access and repeatable service management.
+
+- **Shares:** Define exported paths
+- **Access:** Manage users and permissions
+- **Service:** Apply configuration safely
 
 
 The optional Samba task provides two guest-accessible SMB shares for quick LAN/VPN file exchange:
@@ -62,6 +56,6 @@ The scripts are installed as /usr/local/sbin/samba-start and /usr/local/sbin/sam
 
 ## Security
 
-This is intended only for a trusted LAN or VPN. Guest upload is intentionally frictionless, but all guests share one Unix identity and can write uploaded files. They cannot delete or rename entries protected by the sticky bit. Anyone with network access to TCP 445 can read the Download share and upload to Upload. Restrict allowed_networks to trusted CIDRs, do not forward TCP 445 from the internet, and stop the service when it is not needed. The firewall rules are temporary operational state: deployment does not open them, and samba-stop removes the matching rules.
+This is intended only for a trusted LAN or VPN. Guest upload is intentionally frictionless, but all guests share one Unix identity and can write uploaded files. They cannot delete or rename entries protected by the sticky bit. Anyone with network access to TCP 445 can read the Download share and upload to Upload. Restrict allowed_networks to trusted CIDRs, do not forward TCP 445 from the internet, and stop the service when it is not needed. The firewall rules are temporary operational state: deployment does not open them, and samba-stop removes the matching rules. UFW reverse synchronization excludes incoming Samba allowances, including unrestricted TCP 445 and legacy NetBIOS service ports, so temporary access is not imported as permanent configuration. Existing inventory rules are preserved for manual review.
 
 The task does not create Samba user accounts, perform automatic cleanup, or automatically start the service after reboot.

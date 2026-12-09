@@ -41,7 +41,7 @@ hostnames = {
 }
 wireguard_interface = None  # Interface used by wg-quick, e.g. "home"; None disables VPN startup.
 wireguard_enabled = True  # Master gate for deploying configured WireGuard interfaces.
-vpn_enabled = True  # Master gate for automatic VPN activation outside local_network_cidr.
+vpn_enabled = True  # Master gate for deployment-time VPN activation outside local_network_cidr (never at boot).
 wireguard_config = {}  # WireGuard interfaces keyed by name; private/peer keys belong in secrets.
 # Example interface settings (the matching privatekey and peers go in encrypted secrets):
 # wireguard_config = {
@@ -97,7 +97,7 @@ tmux = True  # Deploys the user's tmux configuration.
 
 # Core packages and operating-system policy.
 apt_packages = []  # Additional APT package names to install.
-apt_sources = {}  # Third-party APT repositories; signing keys must use .gpg, .asc or .key paths.
+apt_sources = {}  # Third-party APT repositories; sync-apt.py --sync-sources can import supported definitions with validated local public keys or optional key URLs.
 # Example (leave enabled=False until the repository is trusted and verified):
 # apt_sources = {
 #     "example": {
@@ -167,8 +167,10 @@ ssh_keys = []  # SSH keypairs to generate; existing private keys are never overw
 # }.
 
 # Optional desktop applications and browser customization.
-vscodium = {  # VSCodium extension configuration.
+vscodium = {  # VSCodium user settings and extension configuration.
     "extensions": [],  # Marketplace extension IDs to install for the configured user.
+    "settings": {},  # JSON-compatible user settings to merge; empty leaves settings untouched.
+    # "settings_path": "/home/YOUR_USERNAME/.config/VSCodium/User/settings.json",  # Optional absolute path override.
 }
 proton = {  # Proton application configuration; defining this mapping enables the Proton task.
     # All application switches default to True when this mapping is enabled.
@@ -178,7 +180,7 @@ proton = {  # Proton application configuration; defining this mapping enables th
     # "pass": False,  # Install Proton Pass; defaults to True.
     # "flatpak": True,  # Install Mail/Bridge/Pass through Flathub; defaults to True.
     # "drive_cli": True,  # Install Proton Drive CLI; defaults to True.
-    "drive_cli_version": "0.9.0",  # Required release pin when drive_cli is enabled.
+    "drive_cli_version": "latest",  # Automatically resolve stable release; optionally pin a version.
 }
 mullvad_extensions = {}  # Browser extensions keyed by name; each entry requires an add-on id and HTTPS XPI URL.
 # Example: {
@@ -187,14 +189,22 @@ mullvad_extensions = {}  # Browser extensions keyed by name; each entry requires
 #         "url": "https://addons.mozilla.org/...xpi"
 #     }
 # }.
-mullvad_browser_dir = None  # Optional Mullvad Browser profile directory; None uses task defaults.
+mullvad_browser_prefs = {}  # Optional browser/about:config settings (string, bool, or number), synced by sync-mullvad-browser.py.
+mullvad_browser_dir = None  # Distribution directory; None uses /usr/lib/mullvad-browser/distribution.
+mullvad_profile_root = None  # Profile registry containing profiles.ini; None uses ~/.mullvad/mullvadbrowser.
 
-# Docker services. Keep this empty to deploy no application containers.
+# Docker services. Removing a key retires its managed containers, not their data.
+# An empty mapping retires all previously managed application containers.
 # Each service is enabled by adding its own dictionary. All persistent service
 # data is stored in host directories below homedir/.docker/ (never named volumes).
 docker_install = True  # Install Docker itself when docker services are configured; False if managed elsewhere.
 docker_power_monitor = True  # Deploy the Docker battery monitor when Docker services are configured.
+docker_hostname_ip = "127.0.0.1"  # Address for generated Docker hostname mappings.
+docker_caddy_defaults = {}  # Default Caddy directives for all Docker sites.
 docker = {
+    # Each explicitly configured domain enables hostname, Caddy and certificate discovery.
+    # Set hostname, caddy or dehydrated to False to disable independently.
+    # Set caddy to a directives dictionary to override defaults; caddy_replace replaces them.
     # "adguard_home": {  # Local DNS resolver and DNS rewrites for LAN/WireGuard clients.
     #     "image": "adguard/adguardhome:v0.107.80",  # Pin the AdGuard Home release.
     #     "web_port": 3001,  # Loopback-only web UI port; defaults to 3000.
@@ -216,7 +226,7 @@ docker = {
     # },
     # "forgejo": {  # Self-hosted Git service; secrets are not stored here.
     #     "image": "codeberg.org/forgejo/forgejo:17",  # Container image/tag.
-    #     "port": 3000,  # Web interface port published on the host.
+    #     "port": 8027,  # HTTP host port (container listens on 3000).
     #     "ssh_port": 2222,  # SSH clone port published on the host.
     #     "ssh_server": False,  # Expose the container's SSH server when True.
     #     "domain": "git.example.com",  # Public URL used by the service/reverse proxy.
@@ -227,6 +237,15 @@ docker = {
     #     "port": 8021,  # Web interface port published on the host.
     #     "domain": "links.example.com",  # Public URL used for authentication callbacks.
     #     "blacklist": [],  # Linkwarden bookmark IDs omitted from Homepage bookmark synchronization.
+    #
+    # },
+    # "huginn": {  # Event-driven automation; credentials belong in encrypted secrets.
+    #     "domain": "huginn.example.com",  # Required public hostname used in application links.
+    #     "port": 8028,  # Loopback HTTP host port; the container listens on 3000.
+    #     "image": "ghcr.io/huginn/huginn-single-process:latest",  # Web/worker image; pin for repeatable upgrades.
+    #     "postgres_image": "postgres:16-alpine",  # Database image; major upgrades need dump/restore.
+    #     "seed_username": "admin",  # Initial administrator login on a fresh database.
+    #     "enable_smokescreen": True,  # Block outbound requests to private/link-local networks.
     #
     # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
@@ -246,6 +265,9 @@ docker = {
     #     "image": "fireflyiii/core:latest",  # Application image/tag.
     #     "port": 8023,  # Main web interface port.
     #     "domain": "finance.example.com",  # Public application hostname.
+    #     "fints_image": "docker.io/benkl/firefly-iii-fints-importer:latest",  # Importer image/tag or digest.
+    #     "fints_patch_tan": True,  # Apply the known upstream TAN polling fix during deployment.
+    #     "fints_bank_sync": "off",  # Opt in (ING): both modes use provisional net amount as final balance; booked previews and effective imports provisional entries.
     #     "fints_port": 8024,  # Optional Firefly III FINTS importer port.
     #     "fints_domain": "fints.example.com",  # Optional FINTS importer hostname.
     #
@@ -292,6 +314,7 @@ docker = {
     # },
     # "timetagger": {  # TimeTagger time tracking; username:bcrypt-hash belongs in secrets.
     #     "port": 8080,  # Web interface port published on the host.
+    #     "rfp_compatibility": False,  # Opt-in experimental Firefox/Mullvad compatibility patch.
     #
     # },
     # "vaultwarden": {  # Bitwarden-compatible password manager; admin token belongs in secrets.
@@ -323,14 +346,15 @@ docker = {
     # },
 }
 
-caddy_versions = {  # Pinned versions used to build the custom Caddy image.
-    "version": "2.11.2",  # Caddy version used by both builder and runtime images.
-    "sablier_plugin": "v1.0.2",  # Sablier Caddy plugin release.
-    "dehydrated": "0.7.2",  # Dehydrated release downloaded into the image.
-}
+# Optional Caddy release overrides; omitted values resolve latest stable releases.
+# caddy_versions = {
+#     "version": "2.11.2",  # Override Caddy builder and runtime version.
+#     "sablier_plugin": "v1.0.2",  # Override Sablier Caddy plugin release.
+#     "dehydrated": "0.7.2",  # Override Dehydrated release.
+# }
 docker_sablier = {  # Enables on-demand Docker container startup via Sablier.
-    "enabled": False,
-    "version": "1.20.0",  # Sablier server image version.  # Sablier and the Docker battery monitor are mutually exclusive.
+    "enabled": False,  # Enable the Sablier server and on-demand service startup.
+    # "version": "1.20.0",  # Optional Sablier server image pin; defaults to latest.
     "default_duration": "15m",  # Default container session duration (e.g. 15m or 1h).
     "provider_strategy": "pause",  # Idle Docker behaviour: "pause" retains RAM; "stop" frees it.
     # "strategy": "dynamic",  # Default Caddy integration strategy: "dynamic" or "blocking".
@@ -339,13 +363,13 @@ docker_sablier = {  # Enables on-demand Docker container startup via Sablier.
     # "refresh_frequency": "5s",  # Polling interval for dynamic service status.
 }  # Per-service overrides live under docker.<service>.sablier.
 docker_power_save = []  # Docker container names (not Compose service names unless they match); stopped on battery, restored on AC power.
-caddy_enabled = True  # Allow the Caddy task when Docker and caddy_config are both configured.
+caddy_enabled = True  # Allow Caddy deployment for generated or manual sites.
 apparmor_enabled = True  # Master gate for loading apparmor_profiles.
-mullvad_browser_enabled = True  # Master gate for managing mullvad_extensions.
-vscodium_enabled = True  # Master gate for installing configured VSCodium extensions.
+mullvad_browser_enabled = True  # Master gate for managing Mullvad extensions and preferences.
+vscodium_enabled = True  # Master gate for managing VSCodium extensions and settings.
 
 # Reverse proxy, certificates and background services.
-caddy_config = {}  # Caddy sites keyed by hostname; each value is a mapping of Caddy directives.
+caddy_config = {}  # Manual non-Docker Caddy sites keyed by hostname.
 # Example: {
 #     "example.com": {
 #         "encode": "gzip",
@@ -353,7 +377,7 @@ caddy_config = {}  # Caddy sites keyed by hostname; each value is a mapping of C
 #     }
 # }.
 # Add only sites not already generated from configured Docker services.
-dehydrated_auto_domains = True  # Set False to disable automatic certificate discovery from hostnames.
+dehydrated_auto_domains = True  # Set False to disable automatic certificate discovery from Docker domains, hostnames and Caddy sites.
 dehydrated_zones = []  # Explicit DNS-zone allowlist; only names within these zones are auto-enrolled.
 dehydrated_blacklist = []  # Exclude individual hostnames or all names assigned to an IP address.
 dehydrated_wildcards = []  # Explicit wildcard certificates, e.g. [
@@ -369,7 +393,7 @@ syncthing = {}  # Syncthing settings; an empty mapping keeps the GUI on its safe
 # }; avoid exposing the GUI without authentication.
 
 # Firewall is deliberately disabled in this example.
-ufw = {}  # UFW rules; only populate after verifying remote access and SSH allowances.
+ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH access before deployment.
 # Supported keys: "ssh", "kdeconnect", "localsend" and "chromecast-dlna".
 # Example: {
 #     "ssh": "Allow",
@@ -388,3 +412,31 @@ ufw = {}  # UFW rules; only populate after verifying remote access and SSH allow
 # }  # UFW opens both TCP and UDP port 53 from Anywhere.
 # Public DNS exposure can create an open resolver; restrict AdGuard's client
 # access and recursion policy before enabling this rule.
+
+# Multiple APT signing keys: use "keys" (list of key mappings) instead of "key".
+# Optional "signed_by_fingerprints" (list of full fingerprints) restricts accepted signers.
+# Deb822 imports can use "inline_key" (ASCII public key armor) and "inline_fingerprints" (validated fingerprints).
+
+# Optional repository "options" mapping: additional Deb822 fields, e.g. {"By-Hash": "yes", "Architectures-Remove": ["i386"]}.
+
+# Host-specific backup configuration; keep this out of shared workstation data.
+backup = {  # Optional Borgmatic or Restic backup configuration.
+    "enabled": False,  # Deploy configuration only; never run backups automatically.
+    "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic".
+    # "target": "protondrive",  # Restic target: local, rclone or protondrive.
+    # "repository": "rclone:protondrive:Backups/workstation",  # Repository path without credentials.
+    # "sources": [homedir],  # Absolute sources; defaults to the configured home directory.
+    # "exclude": ["**/.cache", "**/node_modules"],  # Restic exclusion patterns, one per line.
+    # "exclude_caches": True,  # Skip contents of directories with a valid CACHEDIR.TAG.
+    # "keep_daily": 7,  # Daily snapshots retained per host and path group; 0 disables this tier.
+    # "keep_weekly": 4,  # Weekly snapshots retained.
+    # "keep_monthly": 6,  # Monthly snapshots retained.
+    # "keep_yearly": 2,  # Yearly snapshots retained.
+    # "check_frequency": "1 week",  # Metadata check interval for manual maintenance; 0 disables.
+    # "read_data_frequency": "1 month",  # Full data check interval (30 days); 0 disables.
+    # "compression": "auto",  # Repository v2 zstd compression: auto, max or off.
+    # "configure_rclone": False,  # Seed a Proton Drive remote from encrypted backup_secrets.protondrive secrets.
+    # "install_rclone": True,  # Install upstream rclone for remote targets.
+    # "rclone_version": "latest",  # Latest stable upstream release or explicit vX.Y.Z.
+    # "rclone_program": "/usr/local/bin/rclone",  # Absolute path to a compatible rclone binary.
+}

@@ -1,0 +1,64 @@
+---
+name: Pre-commit
+
+'on':
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Pre-commit checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        run: python -m pip install uv==0.13.12
+      - name: Cache uv dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/uv
+          key: >-
+            ${{ runner.os }}-uv-3.12-${{ hashFiles('pyproject.toml') }}
+      - name: Install development dependencies
+        run: uv sync --extra dev
+      - name: Run required pre-commit hooks
+        id: lint
+        run: make lint
+      - name: Report advisory complexity
+        id: complexity
+        if: always() && steps.lint.outcome != 'skipped'
+        continue-on-error: true
+        run: make lint-advisory
+      - name: Summarize Required lint
+        if: always()
+        env:
+          CHECK_OUTCOME: ${{ steps.lint.outcome }}
+        run: |
+          printf '## %s\n\n- Outcome: %s\n- Reproduce: %s\n' \
+            'Required lint' "$CHECK_OUTCOME" '`make lint`' \
+            >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize Advisory complexity (not a merge gate)
+        if: always()
+        env:
+          CHECK_OUTCOME: ${{ steps.complexity.outcome }}
+        run: |
+          printf '## %s\n\n- Outcome: %s\n- Reproduce: %s\n' \
+            'Advisory complexity (not a merge gate)' \
+            "$CHECK_OUTCOME" '`make lint-advisory`' \
+            >> "$GITHUB_STEP_SUMMARY"

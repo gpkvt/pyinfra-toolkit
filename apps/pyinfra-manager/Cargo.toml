@@ -3,11 +3,12 @@ name = "pyinfra-manager"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "COSMIC desktop manager for the pyinfra repository"
-repository = "https://github.com/gpkvt/pyinfra"
+description = "COSMIC desktop manager for pyinfra projects"
 
 [dependencies]
-tokio = { version = "1.48", features = ["process"] }
+serde = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tokio = { version = "1.48", features = ["process", "sync", "macros", "rt", "time", "io-util"] }
 
 [dependencies.libcosmic]
 git = "https://github.com/pop-os/libcosmic.git"

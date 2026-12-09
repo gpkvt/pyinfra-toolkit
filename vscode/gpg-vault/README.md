@@ -14,8 +14,9 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and choose:
 
 | Command | What it does |
 | --- | --- |
-| **GPG Vault: Encrypt Current File** | Saves the active local text document, encrypts it into a sibling `.gpg` file, replaces any existing encrypted destination without prompting, and removes the plaintext source after successful encryption. |
-| **GPG Vault: Decrypt Current .gpg File** | Decrypts the active local `.gpg` file into the filename without the suffix, replacing an existing plaintext destination without prompting. |
+| **GPG Vault: Encrypt File** | Saves the active local text document, encrypts it into a sibling `.gpg` file, replaces any existing encrypted destination without prompting, and removes the plaintext source after successful encryption. |
+| **GPG Vault: Decrypt File** | Decrypts the active local `.gpg` file into the filename without the suffix, replacing an existing plaintext destination without prompting. |
+| **GPG Vault: View Decrypted File** | Displays the active encrypted UTF-8 file in a read-only virtual editor without writing plaintext to disk. |
 | **GPG Vault: Toggle File Encryption** | Decrypts the active file when its name ends in `.gpg`; otherwise encrypts it. |
 | **GPG Vault: Encrypt Selection** | Replaces the selected text with an ASCII-armored GPG message. |
 | **GPG Vault: Decrypt Selection** | Replaces the selected armored GPG message with plaintext. |
@@ -52,14 +53,14 @@ From this directory:
 
 ```bash
 npm install
-npm run compile
+npm test
 ```
 
 To install the extension locally, package it with the VS Code Extension Manager:
 
 ```bash
 npx @vscode/vsce package
-code --install-extension pyinfra-gpg-vault-0.1.0.vsix
+code --install-extension pyinfra-gpg-vault-0.2.1.vsix
 ```
 
 For development, open this directory as a VS Code workspace and press F5 to launch an Extension Development Host (after installing dependencies).

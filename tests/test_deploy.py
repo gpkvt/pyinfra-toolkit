@@ -5,19 +5,37 @@ import builtins
 import sys
 import types
 
+import pytest
+from pyinfra.api.exceptions import PyinfraError
+
 from conftest import Data, load_module
 
 
-def run_deploy(monkeypatch, workstation, cron_jobs=None, cosmic=None):
+def run_deploy(monkeypatch, features, cron_jobs=None, docker=None, *, inventory=None, events=None):
     included = []
     data = Data(
         ssh_config=False,
-        workstation=workstation,
-        cosmic=cosmic or {},
         cron_jobs=cron_jobs or [],
+        docker=docker or {},
+        docker_sablier={"enabled": True},
+        **features,
     )
-    host = types.SimpleNamespace(data=data)
-    local = types.SimpleNamespace(include=included.append)
+    host = types.SimpleNamespace(data=data, name="@local", groups=["@local", "workstation"])
+    if inventory is None:
+        inventory = types.SimpleNamespace(
+            get_active_hosts=lambda: [host],
+            get_data=lambda: {},
+            get_group_data=lambda _group: {},
+            get_host_data=lambda _name: data,
+        )
+    host.inventory = inventory
+
+    def include(path):
+        included.append(path)
+        if events is not None:
+            events.append(path)
+
+    local = types.SimpleNamespace(include=include)
 
     pyinfra = types.ModuleType("pyinfra")
     pyinfra.host = host
@@ -26,6 +44,8 @@ def run_deploy(monkeypatch, workstation, cron_jobs=None, cosmic=None):
     common = types.ModuleType("common")
 
     def initialize(_host, check_flatpak=False):
+        if events is not None:
+            events.append("initialize")
         builtins.flatpak = False
         builtins.secrets = {}
 
@@ -37,6 +57,23 @@ def run_deploy(monkeypatch, workstation, cron_jobs=None, cosmic=None):
 
     load_module("deploy.py", "tested_deploy")
     return included
+
+
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_deploy_prints_preflight_guide_before_initialization(monkeypatch, capsys, selection):
+    """Show the guide on full, partial and rejected deployments."""
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    run_deploy(monkeypatch, {})
+    output = capsys.readouterr().out
+    assert output.count("pyinfra-toolkit | Usage and configuration preflight") == 1
+    assert "python3 scripts/sync-all.py" in output
+    assert "--dry --diff" in output
+    with pytest.raises(PyinfraError):
+        run_deploy(monkeypatch, {"dehydrated_domains": []})
+    assert capsys.readouterr().out.count("pyinfra-toolkit | Usage and configuration preflight") == 1
 
 
 def test_deploy_includes_only_enabled_workstation_features(monkeypatch):
@@ -98,3 +135,92 @@ def test_deploy_includes_cron_task_only_when_jobs_are_configured(monkeypatch):
         }],
     )
     assert "tasks/cron.py" in with_jobs
+
+
+def test_partial_deployment_preserves_gates_and_excludes_cleanup(monkeypatch):
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/system.py,tasks/cron.py")
+    assert run_deploy(monkeypatch, {}) == ["tasks/system.py"]
+    assert run_deploy(monkeypatch, {}, cron_jobs=[{"name": "daily"}]) == [
+        "tasks/system.py", "tasks/cron.py",
+    ]
+
+
+def test_selected_docker_service_schedules_prerequisites_without_cleanup(monkeypatch):
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/docker/miniflux.py")
+    assert run_deploy(monkeypatch, {}, docker={"miniflux": {}, "forgejo": {}}) == [
+        "tasks/docker.py", "tasks/docker_sablier.py", "tasks/docker_container.py",
+    ]
+
+
+def test_docker_dispatcher_restricts_partial_selection(monkeypatch):
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/docker/miniflux.py")
+    included = []
+    pyinfra = types.ModuleType("pyinfra")
+    pyinfra.host = types.SimpleNamespace(data=Data(docker={"miniflux": {}, "forgejo": {}}))
+    pyinfra.local = types.SimpleNamespace(include=included.append)
+    monkeypatch.setitem(sys.modules, "pyinfra", pyinfra)
+    load_module("tasks/docker_container.py", "selected_docker_dispatcher")
+    assert included == ["tasks/docker/miniflux.py"]
+
+
+def test_explicit_cleanup_and_cosmic_selection(monkeypatch):
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/docker_cleanup.py")
+    assert run_deploy(monkeypatch, {}) == ["tasks/docker_cleanup.py"]
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/workstation/cosmic/panel.py")
+    assert run_deploy(monkeypatch, {"cosmic": {"enabled": True}}) == [
+        "tasks/workstation/cosmic/deploy.py",
+    ]
+    assert not run_deploy(monkeypatch, {"cosmic": {"enabled": False}})
+
+
+def test_legacy_workstation_wrapper_is_rejected(monkeypatch):
+    with pytest.raises(PyinfraError, match="Migrate the workstation dictionary"):
+        run_deploy(monkeypatch, {"workstation": {"backup": {"enabled": True}}})
+
+
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_conflicting_active_host_aborts_before_initialization(monkeypatch, selection):
+    """Even a conflict on another active target aborts before preparing operations."""
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    events = []
+    clean = types.SimpleNamespace(name="@local", groups=["@local"])
+    conflicting = types.SimpleNamespace(name="other", groups=["workstation", "servers"])
+    groups = {"@local": {}, "workstation": {"backup": {}}, "servers": {"backup": {}}}
+    inventory = types.SimpleNamespace(
+        get_active_hosts=lambda: [clean, conflicting],
+        get_data=lambda: {},
+        get_group_data=groups.__getitem__,
+        get_host_data=lambda _name: {},
+    )
+    with pytest.raises(PyinfraError, match="Duplicate configuration keys detected") as error:
+        run_deploy(monkeypatch, {}, inventory=inventory, events=events)
+    assert "other" in str(error.value)
+    assert "backup" in str(error.value)
+    assert not events
+
+
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_invalid_feature_aborts_before_initialization(monkeypatch, selection):
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    events = []
+    with pytest.raises(PyinfraError, match="cosmic: expected dictionary, got tuple"):
+        run_deploy(monkeypatch, {"cosmic": ({"enabled": True},)}, events=events)
+    assert not events
+
+
+@pytest.mark.parametrize("selection", [None, "tasks/system.py"])
+def test_obsolete_configuration_aborts_before_initialization(monkeypatch, selection):
+    if selection is None:
+        monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    else:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    events = []
+    with pytest.raises(PyinfraError, match="obsolete key dehydrated_domains"):
+        run_deploy(monkeypatch, {"dehydrated_domains": []}, events=events)
+    assert not events

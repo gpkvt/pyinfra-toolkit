@@ -31,16 +31,18 @@ Notes:
 - Script deployment runs without sudo.
 - System-wide symbolic links are created with sudo.
 - Symlink names use the original filename.
-- Existing destination files are not automatically deleted.
+- Existing destination files, including legacy sync utilities, are preserved.
 
 """
 
 from pathlib import Path
-from pyinfra.operations import files
+
 from pyinfra import host
+from pyinfra.operations import files
+
+from common import initialize
 
 if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
     initialize(host)
 
 src = Path("files/scripts/")

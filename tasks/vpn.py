@@ -15,13 +15,13 @@ Operations:
 2. Exclude loopback, link-local and unspecified addresses to match global-scope detection.
 3. Determine whether any assigned address belongs to the configured
    local network using Python's `ipaddress` module.
-4. Start and enable the corresponding WireGuard systemd service
+4. Start the corresponding WireGuard systemd service
    when the host is outside the local network.
 
 Service: wg-quick@<wireguard_interface>
 
-- Running: True.
-- Enabled: True.
+- Running: True outside the local network.
+- Enabled: False (never start automatically at boot).
 - Requires sudo.
 
 Notes:
@@ -59,10 +59,19 @@ on_local_network = any(
 )
 
 server.service(
+    name="Disable automatic home VPN startup at boot",
+    service=f"wg-quick@{wireguard_interface}",
+    running=None,
+    enabled=False,
+    _sudo=True,
+    _if=lambda: on_local_network,
+)
+
+server.service(
     name="Connect to home VPN via WireGuard",
     service=f"wg-quick@{wireguard_interface}", # pylint: disable=undefined-variable
     running=True,
-    enabled=True,
+    enabled=False,
     _sudo=True,
     _if=lambda: not on_local_network,
 )

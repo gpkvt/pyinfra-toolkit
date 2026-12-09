@@ -1,10 +1,12 @@
 # pylint: disable=C0116
 """
-Manage VSCodium extensions.
+Manage VSCodium extensions and user settings.
 
 Configuration:
     vscodium:
         extensions: List of extension IDs to install.
+        settings: Optional JSON-compatible user settings to merge.
+        settings_path: Optional absolute path to the user settings file.
 
 Features:
     - Detect installed extensions for the configured user.
@@ -13,19 +15,25 @@ Features:
     - Preserve manually installed extensions.
 """
 
+import json
 import re
+import runpy
 import shlex
+from pathlib import Path
 
-from pyinfra import host
+from pyinfra import host, logger
 from pyinfra.api import FactBase
 from pyinfra.operations import server
+
+from common import command_output
 
 class VSCodiumExtensions(FactBase):
     """
     Return installed VSCodium extension IDs.
     """
 
-    def command(self, target_user):
+    # pyinfra binds custom fact arguments using the fact's command signature.
+    def command(self, target_user):  # pylint: disable=arguments-differ
         return (
             f"sudo -H -u {shlex.quote(target_user)} -- "
             "sh -lc 'codium --list-extensions'"
@@ -86,6 +94,16 @@ if vscodium_config:
 
     # Remove duplicate entries
     extension_list = list(dict.fromkeys(extension_list))
+    if extension_list:
+        repo_root = Path(__file__).resolve().parents[1]
+        helper = runpy.run_path(str(repo_root / "scripts/sync_common.py"))
+        local_ids = helper["repository_extension_ids"](repo_root)
+        excluded = sorted({item.split("@", 1)[0].lower() for item in extension_list}
+                          & local_ids)
+        for identifier in excluded:
+            logger.warning("Skipping repository-owned extension %s; install from the repository", identifier)
+        extension_list = [item for item in extension_list
+                          if item.split("@", 1)[0].lower() not in local_ids]
 
     # Avoid querying the target when there is nothing configured to install.
     if extension_list:
@@ -111,4 +129,41 @@ if vscodium_config:
                 ],
                 _sudo=True,
                 _sudo_user=username,
+            )
+
+
+    settings = vscodium_config.get("settings", {})
+    if not isinstance(settings, dict) or not all(isinstance(key, str) for key in settings):
+        raise ValueError("VSCodium settings must be a dictionary with string keys")
+    if settings:
+        home = host.data.get("homedir")
+        path = vscodium_config.get("settings_path") or (
+            f"{home}/.config/VSCodium/User/settings.json" if home else None
+        )
+        if not isinstance(path, str) or not Path(path).is_absolute():
+            raise ValueError("VSCodium requires an absolute settings path or homedir")
+        # Use the same parser and reconciliation code on the target, without
+        # fetching or printing private existing settings. No remote writes in check mode.
+        scripts_dir = Path(__file__).resolve().parents[1] / "scripts"
+        shared = (scripts_dir / "sync_common.py").read_text(encoding="utf-8")
+        utility = (scripts_dir / "sync-vscodium.py").read_text(encoding="utf-8")
+        source = (
+            "import sys, types\n"
+            "module = types.ModuleType('sync_common')\n"
+            "sys.modules[module.__name__] = module\n"
+            f"exec({shared!r}, module.__dict__)\n"
+            f"exec({utility!r})\n"
+        )
+        args = ["python3", "-c", source, "--settings-file", path,
+                "--desired", json.dumps(settings, allow_nan=False), "--reconcile"]
+        status = command_output(
+            host, shlex.join([*args, "check"]), _sudo=True, _sudo_user=username,
+        ).strip()
+        if status not in ("drift", "unchanged"):
+            raise RuntimeError("Unable to determine VSCodium settings state")
+        if status == "drift":
+            server.shell(
+                name="Merge managed VSCodium user settings",
+                commands=[shlex.join([*args, "apply"])],
+                _sudo=True, _sudo_user=username,
             )

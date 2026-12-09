@@ -5,6 +5,10 @@ services:
       - "127.0.0.1:{{ port }}:80"
     volumes:
       - {{ homedir }}/.docker/timetagger:/root/_timetagger
+{% if rfp_compatibility | default(false) %}
+      - "{{ homedir }}/.docker/timetagger/rfp-compat.py:/opt/pyinfra-rfp-compat.py:ro"
+    command: ["python", "/opt/pyinfra-rfp-compat.py"]
+{% endif %}
     environment:
       TIMETAGGER_BIND: "0.0.0.0:80"
       TIMETAGGER_DATADIR: /root/_timetagger

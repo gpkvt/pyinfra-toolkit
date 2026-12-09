@@ -1,16 +1,10 @@
 # Architecture
 
-<div class="page-intro" markdown>
-  <div class="page-intro-copy">
-    <span class="page-eyebrow">HOW THE PROJECT FITS TOGETHER</span>
-    <p class="page-lead">Understand how inventory, host data, deployment logic and task modules work together to produce repeatable infrastructure changes.</p>
-  </div>
-  <div class="page-intro-grid">
-  <div class="page-intro-item"><strong>Inventory</strong><span>Where pyinfra connects</span></div>
-  <div class="page-intro-item"><strong>Host data</strong><span>What each machine needs</span></div>
-  <div class="page-intro-item"><strong>Tasks</strong><span>How changes are applied</span></div>
-  </div>
-</div>
+Understand how inventory, host data, deployment logic and task modules work together to produce repeatable infrastructure changes.
+
+- **Inventory:** Where pyinfra connects
+- **Host data:** What each machine needs
+- **Tasks:** How changes are applied
 
 
 This project uses [pyinfra](https://pyinfra.com/) to turn Python host data into repeatable infrastructure operations. Its main separation is between **where to connect**, **what a host should look like**, and **how to implement each change**.
@@ -47,8 +41,8 @@ common.py ────────── shared runtime values and decrypted sec
 ## Execution lifecycle
 
 1. **Inventory loading.** pyinfra loads `inventory.py`. `production` is built from `_all_hosts` after removing names in `disabled_hosts`. The special `@local` host represents the machine running pyinfra.
-2. **Initialization.** `deploy.py` calls `common.initialize(host, check_flatpak=True)`. The function checks for `secrets.json.gpg`; when present, it runs `gpg --decrypt`, parses JSON, and assigns the result to `builtins.secrets`. If absent, it assigns an empty dictionary. It also sets `builtins.homedir` and, when requested, `builtins.flatpak` from the `Which` fact.
-3. **Task selection.** Core task modules are included unconditionally. Optional modules are included when the relevant `host.data` value, secret entry, or detected executable is truthy. The workstation role is an inventory group: `workstation = ["@local"]` assigns the local target to that group, and pyinfra loads `group_data/workstation.py` alongside the host's own data. `deploy.py` then includes each `tasks/workstation/*.py` module only when its matching `workstation.<feature>.enabled` setting is true. The exact gates are listed in [Deployment workflow](deployment.md).
+2. **Preflight and initialization.** `deploy.py` first checks for duplicate top-level keys across the active targets' loaded configuration sources and aborts on conflicts, including during dry runs and partial deployments. It then calls `common.initialize(host, check_flatpak=True)`. The function checks for `secrets.json.gpg`; when present, it runs `gpg --decrypt`, parses JSON, and assigns the result to `builtins.secrets`. If absent, it assigns an empty dictionary. It also sets `builtins.homedir` and, when requested, `builtins.flatpak` from the `Which` fact.
+3. **Task selection.** Core task modules are included unconditionally. Optional modules are included when the relevant `host.data` value, secret entry, or detected executable is truthy. The workstation role is an inventory group: `workstation = ["@local"]` assigns the local target to that group, and pyinfra loads `group_data/workstation.py` alongside the host's own data. `deploy.py` then includes each `tasks/workstation/*.py` module only when its matching `<feature>.enabled` setting is true. The exact gates are listed in [Deployment workflow](deployment.md).
 4. **Local secret maintenance.** `files/scripts/gpg-vault` is synchronized to the configured user's scripts directory by `tasks/scripts.py` and linked into `/usr/local/bin/`. It is an operator-facing tool; `common.initialize()` continues to decrypt `secrets.json.gpg` itself during deployment.
 5. **Operation execution.** pyinfra prepares operations by reading facts and determining the required changes, then executes them in order. Facts read directly in deploy code describe the pre-deployment state; use operation callbacks such as `did_change` and `any_changed` through `_if` when a later operation depends on an earlier operation's result. Never branch on an operation's change result with an ordinary Python `if` during preparation.
 
@@ -56,7 +50,7 @@ common.py ────────── shared runtime values and decrypted sec
 
 ### Host and group data
 
-Values in `group_data/<host>.py` and matching group-data files are exposed through `host.data`. A target can therefore receive both its host-specific settings and shared role settings. For example, `workstation = ["@local"]` in `inventory.py` assigns `@local` to the `workstation` group, whose settings are defined in `group_data/workstation.py`. Tasks access these values with `host.data.<name>` or `host.data.get(<name>, default)`. Existing host settings include `apt_packages`, `wireguard_config`, `docker`, `ufw`, and `zsh`; workstation role settings are nested under `host.data.workstation`.
+Values in `group_data/<host>.py` and matching group-data files are exposed through `host.data`. A target can therefore receive both its host-specific settings and shared role settings. For example, `workstation = ["@local"]` in `inventory.py` assigns `@local` to the `workstation` group, whose settings are defined in `group_data/workstation.py`. Tasks access these values with `host.data.<name>` or `host.data.get(<name>, default)`. Existing host settings include `apt_packages`, `wireguard_config`, `docker`, `ufw`, and `zsh`; workstation role settings use independent top-level dictionaries; only related subfeatures such as COSMIC components are nested. Backup belongs in host-specific data.
 
 ### Shared builtins
 

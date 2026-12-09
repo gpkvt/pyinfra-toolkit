@@ -1,16 +1,10 @@
 # System configuration
 
-<div class="page-intro" markdown>
-  <div class="page-intro-copy">
-    <span class="page-eyebrow">MANAGE THE LINUX BASELINE</span>
-    <p class="page-lead">Configure operating-system settings such as hostname, locale, timezone, keyboard, kernel parameters and device security.</p>
-  </div>
-  <div class="page-intro-grid">
-  <div class="page-intro-item"><strong>Identity</strong><span>Hostname, locale and users</span></div>
-  <div class="page-intro-item"><strong>Hardware</strong><span>Keyboard, udev and USBGuard</span></div>
-  <div class="page-intro-item"><strong>Kernel</strong><span>sysctl and system defaults</span></div>
-  </div>
-</div>
+Configure operating-system settings such as hostname, locale, timezone, keyboard, kernel parameters and device security.
+
+- **Identity:** Hostname, locale and users
+- **Hardware:** Keyboard, udev and USBGuard
+- **Kernel:** sysctl and system defaults
 
 
 `tasks/system.py` manages operating-system settings from the current target's `host.data`. It is included in every full deployment. The supplied implementation targets Debian/Ubuntu-style system configuration files and Linux system facilities. The `gpg-vault` utility is deployed separately as a user script and does not change these system settings; see [Secrets management](secrets.md).
@@ -180,3 +174,14 @@ pyinfra inventory.py tasks/system.py --dry --diff
 ```
 
 For normal provisioning, use `deploy.py` so shared initialization and task selection are consistent. Always review changes to sysctl, udev and USBGuard carefully before applying them remotely.
+
+### Synchronize USBGuard policy into inventory
+
+From the repository, as your normal user:
+
+```bash
+python3 scripts/sync-usbguard.py
+python3 scripts/sync-usbguard.py --write
+```
+
+The first command previews the changes. The second updates only `usbguard` in `group_data/@local.py`; run the utility from the repository checkout. It reads active rules using `sudo usbguard list-rules`, strips transient numeric IDs (with or without a colon), and retains the complete rule contents and order. Unsupported output lines abort the entire import, reporting line numbers without exposing device identifiers. The daemon must be running; command failures or empty rule lists abort without writing. Review the active policy carefully: runtime-only rules may be made persistent by a subsequent deployment. Temporary device authorizations that are not rules are not imported. The daemon configuration file supplies `ImplicitPolicyTarget` and `PresentDevicePolicy`; the script uses `sudo cat` only if that file is unreadable. It never starts/restarts USBGuard and retains the inventory's existing `enabled` flag (defaults to false if missing). Use `--inventory` or `--daemon-config` to override paths. Review the inventory before deployment, especially rules for input devices. Unchanged inventory is not rewritten.

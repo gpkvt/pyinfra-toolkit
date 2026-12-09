@@ -112,16 +112,14 @@ def test_flatpak_install_resolves_ids_from_string_command_output(
     host = pyinfra_task_harness.host
 
     def get_fact(fact, *args, **kwargs):
-        if getattr(fact, "__name__", "") == "FlatpakRemotes":
-            return ["flathub"]
+        if getattr(fact, "__name__", "") == "FlatpakRemoteApplications":
+            return {"flathub": {"app.go2tv.go2tv", "org.example.Available"}}
         if getattr(fact, "__name__", "") == "FlatpakUpdates":
             return []
         if getattr(fact, "__name__", "") == "Command":
             command = kwargs.get("command", args[0] if args else "")
             if command.startswith("flatpak list --user"):
                 return "org.example.AlreadyInstalled\n"
-            if command.startswith("flatpak remote-ls --user"):
-                return "app.go2tv.go2tv\norg.example.Available\n"
         return ""
 
     host.get_fact = get_fact
@@ -165,6 +163,10 @@ def test_flatpak_update_skips_only_lock_contention_and_propagates_failures(
     assert "if ! flock -n 9; then" in command
     assert "flatpak update --user -y" in command
     assert '|| echo "Flatpak update already running. Skipping."' not in command
+    assert update["_retries"] == 3
+    assert update["_retry_delay"] == 5
+    assert update["_ignore_errors"] is True
+    assert update["_if"]() is True
 
 def test_flatpak_uninstall_operation_reports_only_real_removals(
     pyinfra_task_harness, monkeypatch
@@ -444,7 +446,7 @@ def test_udev_reload_uses_runtime_change_detection(pyinfra_task_harness, monkeyp
 
 
 def test_usbguard_service_restart_is_conditional_on_configuration_changes(
-    pyinfra_task_harness, monkeypatch,
+    pyinfra_task_harness, monkeypatch, capsys,
 ):
     changed = {"value": False}
     monkeypatch.setattr(
@@ -453,8 +455,9 @@ def test_usbguard_service_restart_is_conditional_on_configuration_changes(
         lambda *_ops: lambda: changed["value"],
     )
     pyinfra_task_harness.load("system.py", {
-        "usbguard": {"enabled": True, "rules": ["allow id 1234:5678"]},
+        "usbguard": {"enabled": True, "rules": ["allow id 1234:5678", "reject"]},
     })
+    assert not capsys.readouterr().out
     restart = next(
         kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
         if namespace == "server" and name == "service"
@@ -620,14 +623,14 @@ def test_vscodium_fact_quotes_user_and_normalizes_installed_ids(
 
 
 def test_cosmic_values_are_deployed_only_when_enabled(pyinfra_task_harness):
-    module = pyinfra_task_harness.load("workstation/cosmic/config.py", {
-        "workstation": {"cosmic": {"enabled": False}}
+    module = pyinfra_task_harness.load("../helpers/cosmic_config.py", {
+        "cosmic": {"enabled": False}
     })
     module.deploy_cosmic_values("dock", {"config.ron": "value"})
     assert not pyinfra_task_harness.calls
 
-    module = pyinfra_task_harness.load("workstation/cosmic/config.py", {
-        "workstation": {"cosmic": {"enabled": True}},
+    module = pyinfra_task_harness.load("../helpers/cosmic_config.py", {
+        "cosmic": {"enabled": True},
         "homedir": "/home/tester",
         "username": "tester",
     })
@@ -717,15 +720,30 @@ def test_numeric_directory_repairs_missing_or_mismatched_metadata(
     assert observed_sudo == [True, True]
     assert "install -d -o 1000 -g 1000 -m 750" in operation["commands"][0]
 
-def test_zsh_task_installs_playerctl_for_hyfetch(pyinfra_task_harness):
+@pytest.mark.parametrize(("enabled", "configured", "expected"), [
+    (True, [], ["zsh", "playerctl", "zplug"]),
+    (True, ["curl", "zplug", "zsh"], ["curl", "zplug", "zsh", "playerctl"]),
+    (False, ["curl", "zplug"], ["curl", "zplug"]),
+    (False, [], []),
+])
+def test_apt_consolidates_zsh_dependencies(pyinfra_task_harness, enabled, configured, expected):
+    original = list(configured)
+    pyinfra_task_harness.load("apt.py", {"zsh": enabled, "apt_packages": configured})
+    installs = [
+        kwargs["packages"] for namespace, name, kwargs in pyinfra_task_harness.calls
+        if namespace == "apt" and name == "packages"
+    ]
+    assert installs == ([expected] if expected else [])
+    assert configured == original
+
+
+def test_zsh_task_configures_shell_without_duplicate_package_install(pyinfra_task_harness):
     pyinfra_task_harness.load("zsh.py")
 
-    install = next(
-        kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
-        if namespace == "apt" and name == "packages"
+    assert not any(
+        namespace == "apt" and name == "packages"
+        for namespace, name, _kwargs in pyinfra_task_harness.calls
     )
-    assert install["packages"] == ["playerctl"]
-    assert install["name"] == "Ensure playerctl is installed for Hyfetch music metadata"
 
     hyfetch = next(
         kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
@@ -807,23 +825,11 @@ def test_system_locale_generates_missing_locale(pyinfra_task_harness):
     )
 
 def test_powerline_fonts_install_and_refresh_only_when_required(
-    pyinfra_task_harness, monkeypatch,
+    pyinfra_task_harness,
 ):
     """Powerline font copies and cache refresh are gated by actual changes."""
     pyinfra_task_harness.host.get_fact = (
         lambda fact, _command=None, **_kwargs: ["missing"] if fact.__name__ == "Command" else None
-    )
-    changed = {"value": False}
-    util = sys.modules["pyinfra.operations.util"]
-    monkeypatch.setattr(
-        util,
-        "any_changed",
-        lambda *operations: lambda: any(operation.did_change() for operation in operations),
-    )
-    monkeypatch.setattr(
-        pyinfra_task_harness.result,
-        "did_change",
-        lambda: changed["value"],
     )
     pyinfra_task_harness.load("fonts.py", {"powerline_fonts": True})
 
@@ -850,7 +856,14 @@ def test_powerline_fonts_install_and_refresh_only_when_required(
     )
     assert install["_if"]() is False
     assert refresh["_if"]() is False
-    changed["value"] = True
+    results = {kwargs.get("name"): result for _, _, kwargs, result
+               in pyinfra_task_harness.operation_results}
+    results["Extract Powerline fonts"].changed = True
+    assert refresh["_if"]() is False
+    results["Install missing Powerline fonts"].changed = True
+    assert refresh["_if"]() is True
+    results["Install missing Powerline fonts"].changed = False
+    results["Installing font packages"].changed = True
     assert refresh["_if"]() is True
 
 
@@ -868,15 +881,13 @@ def test_cosmic_panel_uses_default_applets_when_not_configured(
     pyinfra_task_harness, monkeypatch,
 ):
     """Enabling the panel without an applet override preserves COSMIC defaults."""
-    monkeypatch.delitem(sys.modules, "tasks.workstation.cosmic.config", raising=False)
+    monkeypatch.delitem(sys.modules, "helpers.cosmic_config", raising=False)
     pyinfra_task_harness.load("workstation/cosmic/panel.py", {
         "username": "tester",
         "homedir": "/home/tester",
-        "workstation": {
-            "cosmic": {
-                "enabled": True,
-                "panel": {"enabled": True},
-            },
+        "cosmic": {
+            "enabled": True,
+            "panel": {"enabled": True},
         },
     })
 
@@ -901,17 +912,15 @@ def test_cosmic_panel_respects_explicit_empty_applet_configuration(
     pyinfra_task_harness, monkeypatch,
 ):
     """An explicit empty applet mapping removes all default panel applets."""
-    monkeypatch.delitem(sys.modules, "tasks.workstation.cosmic.config", raising=False)
+    monkeypatch.delitem(sys.modules, "helpers.cosmic_config", raising=False)
     pyinfra_task_harness.load("workstation/cosmic/panel.py", {
         "username": "tester",
         "homedir": "/home/tester",
-        "workstation": {
-            "cosmic": {
+        "cosmic": {
+            "enabled": True,
+            "panel": {
                 "enabled": True,
-                "panel": {
-                    "enabled": True,
-                    "applets": {"left": [], "center": [], "right": []},
-                },
+                "applets": {"left": [], "center": [], "right": []},
             },
         },
     })
@@ -1067,20 +1076,21 @@ def test_sablier_image_version_is_configurable(pyinfra_task_harness):
 
 
 def test_proton_drive_cli_requires_an_explicit_version(pyinfra_task_harness):
-    with pytest.raises(
-        ValueError,
-        match="proton.drive_cli_version must be explicitly configured",
-    ):
-        pyinfra_task_harness.load("proton.py", {
-            "proton": {
-                "mail": False,
-                "bridge": False,
-                "vpn": False,
-                "pass": False,
-                "flatpak": False,
-                "drive_cli": True,
-            },
-        })
+    """Missing pin uses the official release index."""
+    pyinfra_task_harness.host.get_fact = lambda _fact, **kwargs: (
+        "0.9.2" if "proton.me/download/drive/cli/index.html" in kwargs.get("command", "") else ""
+    )
+    pyinfra_task_harness.load("proton.py", {
+        "proton": {"mail": False, "bridge": False, "vpn": False,
+                   "pass": False, "flatpak": False, "drive_cli": True},
+    })
+    install = next(
+        kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
+        if namespace == "server" and name == "shell"
+        and kwargs.get("name") == "Install or update Proton Drive CLI"
+    )
+    assert "0.9.2/linux-x64/proton-drive" in install["commands"][0]
+
 
 
 def test_proton_drive_cli_can_be_disabled_without_a_version(pyinfra_task_harness):
@@ -1103,13 +1113,15 @@ def test_proton_drive_cli_can_be_disabled_without_a_version(pyinfra_task_harness
 
 
 def test_sablier_requires_an_explicit_version_when_enabled(pyinfra_task_harness):
-    with pytest.raises(
-        ValueError,
-        match="docker_sablier.version must be explicitly configured",
-    ):
-        pyinfra_task_harness.load("docker_sablier.py", {
-            "docker_sablier": {"enabled": True},
-        })
+    """The Sablier server follows the stable latest image by default."""
+    pyinfra_task_harness.load("docker_sablier.py", {"docker_sablier": {"enabled": True}})
+    compose = next(
+        kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
+        if namespace == "files" and name == "template"
+        and kwargs.get("name") == "Configure Sablier Docker provider"
+    )
+    assert compose["sablier_version"] == "latest"
+
 
 
 def test_miniflux_requires_an_explicit_postgres_version(pyinfra_task_harness):
@@ -1120,3 +1132,184 @@ def test_miniflux_requires_an_explicit_postgres_version(pyinfra_task_harness):
         pyinfra_task_harness.load("docker/miniflux.py", {
             "docker": {"miniflux": {}},
         })
+
+
+def test_apt_first_run_refreshes_changed_sources_before_package_install(pyinfra_task_harness):
+    """Repository or key changes force index refresh before first package installation."""
+    harness = pyinfra_task_harness
+    harness.load("apt.py", {"apt_packages": ["vendor-tool"], "apt_sources": {
+        "vendor": {"key": {"url": "https://vendor.example/key.asc", "path": "/etc/apt/keyrings/vendor.asc"},
+                   "repository": {"url": "https://vendor.example/deb", "distribution": "stable", "components": ["main"]}},
+    }})
+    operations = harness.operation_results
+    key = next(item for item in operations if item[:2] == ("apt", "key"))
+    repo = next(item for item in operations if item[:2] == ("files", "template"))
+    updates = [item for item in operations if item[:2] == ("apt", "update")]
+    install = next(item for item in operations if item[:2] == ("apt", "packages"))
+    assert operations.index(key) < operations.index(repo) < operations.index(updates[0]) < operations.index(install)
+    assert not updates[0][2]["_if"]()
+    assert updates[1][2]["_if"]()
+    repo[3].changed = True
+    assert updates[0][2]["_if"]()
+    assert not updates[1][2]["_if"]()
+    repo[3].changed = False
+    key[3].changed = True
+    assert updates[0][2]["_if"]()
+
+
+def test_apt_imported_key_deployed_before_refresh(pyinfra_task_harness):
+    """Use native file deployment for imported keys and retain change conditions."""
+    harness = pyinfra_task_harness
+    harness.load("apt.py", {"apt_packages": ["vendor-tool"], "apt_sources": {
+        "vendor": {"key": {"path": "/usr/share/keyrings/vendor.gpg", "public_data": "abcdef"},
+                   "repository": {"url": "https://vendor.example/deb", "distribution": "stable", "components": ["main"]}},
+    }})
+    operations = harness.operation_results
+    key = next(item for item in operations if item[:2] == ("files", "put"))
+    update = next(item for item in operations if item[:2] == ("apt", "update"))
+    assert key[2]["src"].getvalue() == bytes.fromhex("abcdef")
+    assert key[2]["mode"] == "0644"
+    assert operations.index(key) < operations.index(update)
+    assert not update[2]["_if"]()
+    key[3].changed = True
+    assert update[2]["_if"]()
+
+
+def test_apt_multiple_signing_keyrings(pyinfra_task_harness):
+    """Preserve fingerprint restrictions and install all keyrings before refresh."""
+    harness = pyinfra_task_harness
+    selector = "A" * 40 + "!"
+    harness.load("apt.py", {"apt_sources": {"vendor": {
+        "keys": [{"path": "/etc/apt/keyrings/one.gpg", "public_data": "abcd"},
+                 {"path": "/etc/apt/keyrings/two.asc", "url": "https://vendor.example/key.asc"}],
+        "signed_by_fingerprints": [selector],
+        "repository": {"url": "https://vendor.example/deb", "distribution": "stable",
+                       "components": ["main"]},
+    }}})
+    operations = harness.operation_results
+    repo = next(item for item in operations if item[:2] == ("files", "template"))
+    assert "signed-by=/etc/apt/keyrings/one.gpg,/etc/apt/keyrings/two.asc," + selector in repo[2]["repo_lines"][0]
+    assert sum(item[:2] == ("files", "put") for item in operations) == 1
+    assert sum(item[:2] == ("apt", "key") for item in operations) == 1
+
+
+def test_apt_inline_signing_key(pyinfra_task_harness):
+    """Retain Deb822 inline armor and count repository changes for index refresh."""
+    harness = pyinfra_task_harness
+    armor = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nYWJj\n-----END PGP PUBLIC KEY BLOCK-----\n"
+    harness.load("apt.py", {"apt_sources": {"vendor": {
+        "inline_key": armor, "inline_fingerprints": ["A" * 40],
+        "repository": {"url": "https://vendor.example/deb", "distribution": "stable",
+                       "components": ["main"]},
+    }}})
+    operations = harness.operation_results
+    repo = next(item for item in operations if item[:2] == ("files", "put"))
+    update = next(item for item in operations if item[:2] == ("apt", "update"))
+    assert repo[2]["dest"].endswith("/vendor.sources")
+    assert "Signed-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\n .\n YWJj\n" in repo[2]["src"].getvalue()
+    assert not update[2]["_if"]()
+    repo[3].changed = True
+    assert update[2]["_if"]()
+
+
+def test_apt_repository_extended_options(pyinfra_task_harness):
+    """Render extended options as Deb822 while preserving scoped signing keys."""
+    harness = pyinfra_task_harness
+    harness.load("apt.py", {"apt_sources": {"vendor": {
+        "key": {"path": "/etc/apt/keyrings/vendor.gpg", "public_data": "abcd"},
+        "repository": {"url": "https://vendor.example/deb", "distribution": "stable",
+                       "components": ["main"], "options": {"Architectures-Remove": ["i386"], "By-Hash": "yes"}},
+    }}})
+    operation = next(item for item in harness.operation_results
+                     if item[:2] == ("files", "put") and item[2]["dest"].endswith(".sources"))
+    assert "Architectures-Remove: i386\nBy-Hash: yes\n" in operation[2]["src"].getvalue()
+    assert "Signed-By: /etc/apt/keyrings/vendor.gpg\n" in operation[2]["src"].getvalue()
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_apt_optional_download_and_vpn_dependencies(pyinfra_task_harness, enabled):
+    pyinfra_task_harness.load("apt.py", {
+        "local_network_cidr": "192.0.2.0/24",
+        "wireguard_interface": "wg0",
+        "vpn_enabled": enabled,
+        "mullvad_extensions": {"example": {"id": "example@example.test", "url": "https://example.test/xpi"}},
+        "mullvad_browser_enabled": enabled,
+        "powerline_fonts": enabled,
+        "zsh": False,
+        "apt_packages": ["curl"] if enabled else [],
+    })
+    packages = [kwargs["packages"] for namespace, name, kwargs in pyinfra_task_harness.calls
+                if namespace == "apt" and name == "packages"]
+    assert packages == ([["curl", "wireguard-tools", "unzip"]] if enabled else [])
+
+
+@pytest.mark.parametrize("existing,needs_change", [
+    (set(), True),
+    ({"ufw allow 51820/udp"}, True),
+    ({"ufw allow 51820/udp comment old"}, True),
+    ({"ufw allow in to any port 51820 proto udp comment wireguard-vpn"}, False),
+])
+def test_ufw_inventory_key_comment(pyinfra_task_harness, existing, needs_change):
+    """Update missing or stale comments without deleting existing rules."""
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.explicit_facts[("UfwAddedRules", None)] = existing
+    harness.load("ufw.py", {"ufw": {
+        "wireguard-vpn": {"action": "Allow", "rule": "51820/udp comment legacy"},
+    }})
+    operation = next(kwargs for namespace, name, kwargs in harness.calls
+                     if namespace == "server" and name == "shell"
+                     and kwargs.get("name") == "Allow wireguard-vpn")
+    assert operation["commands"] == ["ufw allow 51820/udp comment wireguard-vpn"]
+    assert operation["_if"]() is needs_change
+
+
+def test_ufw_builtin_rule_comments(pyinfra_task_harness):
+    """Application profiles and simple services use the same comment guard."""
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.explicit_facts[("UfwAddedRules", None)] = {
+        "ufw allow LocalSend comment localsend", "ufw deny 22/tcp",
+    }
+    harness.load("ufw.py", {"ufw": {"localsend": "Allow", "ssh": "Deny"}})
+    operations = {kwargs["name"]: kwargs for namespace, name, kwargs in harness.calls
+                  if namespace == "server" and name == "shell"}
+    assert operations["Allow localsend"]["commands"] == ["ufw allow localsend comment localsend"]
+    assert not operations["Allow localsend"]["_if"]()
+    assert operations["Deny ssh"]["commands"] == ["ufw deny 22/tcp comment ssh"]
+    assert operations["Deny ssh"]["_if"]()
+
+
+def test_ufw_rejects_duplicate_rule_comments(pyinfra_task_harness):
+    """Two names for one rule would otherwise relabel it on every deployment."""
+    with pytest.raises(ValueError, match="Duplicate UFW rule"):
+        pyinfra_task_harness.load("ufw.py", {"ufw": {
+            "ssh": "Allow",
+            "other-ssh": {"action": "Allow", "rule": "in to any port 22 proto tcp"},
+        }})
+
+
+@pytest.mark.parametrize("output, expected", [
+    ("0 upgraded, 0 newly installed, 0 to remove and 5 not upgraded.", False),
+    ("0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.", True),
+    ("1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.", True),
+    ("0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.", True),
+    ("0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\nConf example (1.0)", True),
+])
+def test_apt_install_checks_actual_simulation(pyinfra_task_harness, output, expected):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    command = ("LC_ALL=C apt-get -s -o Dir::Cache::pkgcache= "
+               "-o Dir::Cache::srcpkgcache= install -- libexample:i386")
+    harness.explicit_facts[("Command", command)] = output.splitlines()
+    harness.load("apt.py", {"apt_packages": ["libexample:i386"], "zsh": False,
+                             "local_network_cidr": None, "mullvad_extensions": [],
+                             "powerline_fonts": False})
+    install = next(kwargs for namespace, name, kwargs in harness.calls
+                   if (namespace, name) == ("apt", "packages"))
+    assert not harness.fact_requests
+    assert install["_if"]() is expected
+    assert harness.fact_requests == [("Command", command)]
+    harness.explicit_facts[("Command", command)] = []
+    with pytest.raises(RuntimeError, match="Unable to verify"):
+        install["_if"]()

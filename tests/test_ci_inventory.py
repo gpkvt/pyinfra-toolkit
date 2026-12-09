@@ -19,7 +19,8 @@ def test_ci_inventory_values_are_explicit_and_nonempty():
         "powerline_fonts", "ufw", "docker_install", "docker",
         "docker_sablier", "docker_power_monitor", "caddy_config",
         "apparmor_profiles",  "mullvad_extensions", "vscodium",
-        "proton", "cron_jobs", "workstation",
+        "proton", "cron_jobs", "backup", "power", "hardware", "storage",
+        "peripherals", "desktop", "maintenance", "cosmic",
     }
 
     assert expected <= config.keys()

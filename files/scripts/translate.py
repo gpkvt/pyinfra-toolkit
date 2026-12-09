@@ -28,8 +28,9 @@ using Argos Translate and exports them as an SRT file.
 import re
 from pathlib import Path
 
-from lxml import etree
-from argostranslate import translate
+# These dependencies belong to the separate translator environment above.
+from lxml import etree  # pylint: disable=import-error
+from argostranslate import translate  # pylint: disable=import-error
 
 # XML namespace for EBU-TT-D / TTML subtitles.
 NS = {"tt": "http://www.w3.org/ns/ttml"}

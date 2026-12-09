@@ -1,8 +1,2 @@
 ---
 blank_issues_enabled: false
-contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/gpkvt/pyinfra/security/advisories/new
-    about: >-
-      Report security vulnerabilities privately instead of opening
-      a public issue.

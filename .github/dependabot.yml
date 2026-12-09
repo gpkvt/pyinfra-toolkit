@@ -16,7 +16,7 @@ updates:
         patterns:
           - "*"
 
-  # GitHub Actions (only relevant if you use GitHub Actions)
+  # GitHub Actions used for validation and manual Pages publication
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

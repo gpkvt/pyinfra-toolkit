@@ -1,43 +1,24 @@
 # Task reference
 
-Run a consistent infrastructure workflow from one inventory: pyinfra's task modules turn host and group data into repeatable system configuration. Core tasks establish the baseline, optional tasks add services only when enabled, and workstation roles keep desktop-specific tooling separate.
+Core tasks establish the baseline, optional tasks add services only when enabled, and workstation roles keep desktop-specific tooling separate. Host and group data define repeatable system configuration.
 
-<div class="docker-stats tasks-stats">
-<div class="docker-stat"><span class="docker-stat-value">Core</span><span class="docker-stat-label">baseline on every full deployment</span></div>
-<div class="docker-stat"><span class="docker-stat-value">Opt-in</span><span class="docker-stat-label">optional features behind data gates</span></div>
-<div class="docker-stat"><span class="docker-stat-value">Per host</span><span class="docker-stat-label">host and group configuration</span></div>
-<div class="docker-stat"><span class="docker-stat-value">Repeatable</span><span class="docker-stat-label">change-aware deployment operations</span></div>
-</div>
+- **Core tasks:** Baseline on every full deployment
+- **Optional tasks:** Features enabled through host data
+- **Workstation:** Opt-in desktop and hardware features
 
 ## Task groups
 
-<div class="docker-info-grid tasks-groups">
-<div class="docker-info-card">
-<strong>Core baseline</strong>
-<p>Packages, system settings, users' SSH and Git configuration, scripts, fonts and other essentials included in every full deployment.</p>
-</div>
-<div class="docker-info-card">
-<strong>Optional features</strong>
-<p>WireGuard, VPN activation, firewall rules, Docker services, Syncthing, Proton apps, browser extensions and other capabilities enabled through host data.</p>
-</div>
-<div class="docker-info-card">
-<strong>Workstation role</strong>
-<p>Explicitly enabled desktop and hardware features such as power management, firmware tools, storage utilities, peripherals and COSMIC settings.</p>
-</div>
-<div class="docker-info-card">
-<strong>Focused task runs</strong>
-<p>Run an individual task module for diagnosis or targeted work, while keeping the full deployment entry point for normal provisioning.</p>
-</div>
-</div>
+- **Core baseline:** Packages, system settings, users' SSH and Git configuration, scripts, fonts and other essentials included in every full deployment.
+- **Optional features:** WireGuard, VPN activation, firewall rules, Docker services, Syncthing, Proton apps, browser extensions and other capabilities enabled through host data.
+- **Workstation role:** Explicitly enabled desktop and hardware features such as power management, firmware tools, storage utilities, peripherals and COSMIC settings.
+- **Focused task runs:** Run an individual task module for diagnosis or targeted work, while keeping the full deployment entry point for normal provisioning.
 
 ## How tasks are applied
 
-<div class="docker-flow tasks-flow">
-<div><b>01 · Inventory</b><p>Inventory membership and host/group data define the target machines and their desired configuration.</p></div>
-<div><b>02 · Gate</b><p><code>deploy.py</code> always includes core modules and evaluates feature flags before loading optional modules.</p></div>
-<div><b>03 · Configure</b><p>Task modules use pyinfra operations and templates to install packages and manage system or user configuration.</p></div>
-<div><b>04 · Reconcile</b><p>Change-aware operations avoid unnecessary restarts and updates; rerunning deployment converges toward the same state.</p></div>
-</div>
+1. **Inventory.** Inventory membership and host/group data define the target machines and their desired configuration.
+2. **Gate.** `deploy.py` first validates active configuration sources for duplicate keys, then includes core modules and evaluates feature flags before loading optional modules.
+3. **Configure.** Task modules use pyinfra operations and templates to install packages and manage system or user configuration.
+4. **Reconcile.** Change-aware operations avoid unnecessary restarts and updates; rerunning deployment converges toward the same state.
 
 ## Configuration model
 
@@ -47,11 +28,9 @@ Feature selection belongs in host or group data, not in edits to the task module
 # Example host/group data
 wireguard_config = {...}  # enables WireGuard configuration
 syncthing = True          # enables Syncthing
-workstation = {
-    "power": {
-        "enabled": True,
-        "manager": "tlp",
-    },
+power = {
+    "enabled": True,
+    "manager": "tlp",
 }
 ```
 
@@ -63,10 +42,11 @@ The sections below describe the task modules, their inclusion conditions and the
 
 ## Core tasks
 
-These task modules are included on every full deployment.
+The mandatory `tasks/config_preflight.py` check runs before initialization on every full or partial `deploy.py` run, including dry runs. It is not a selectable operation. The following task modules are included on every full deployment.
 
 | Module | Responsibility | Main configuration |
 | --- | --- | --- |
+| `tasks/config_preflight.py` | Aborts preparation on duplicate top-level configuration keys across active sources; no operations or secret reads. | [Duplicate configuration keys](configuration.md#duplicate-configuration-keys) |
 | `tasks/apt.py` | Downloads configured repository keys, writes APT source lists, updates package indexes, upgrades packages when the index changes, and installs packages. | `apt_sources`, `apt_packages` |
 | `tasks/hosts.py` | Manages `/etc/hosts` mappings. | `hostnames` |
 | `tasks/sudo.py` | Writes custom sudoers rules to `/etc/sudoers.d/99-local`, validates with `visudo`, and sets restrictive permissions. | `sudoers_rules` |
@@ -74,51 +54,52 @@ These task modules are included on every full deployment.
 | `tasks/ssh_keys.py` | Generates supported SSH keypairs only when both files are absent and manages authorized keys. Existing private keys are never overwritten; an incomplete keypair (only the private or public file exists) fails safely and requires manual repair. | `ssh_keys`, `ssh_authorized_keys`, `secrets.ssh` |
 | `tasks/git.py` | Installs/configures Git and deploys Git-related configuration and credentials when available. | Git host data and `secrets.git_credentials` |
 | `tasks/fonts.py` | Installs font packages; optionally downloads Powerline-patched fonts. | `powerline_fonts` |
-| `tasks/scripts.py` | Synchronizes `files/scripts/` into the configured user's scripts directory and creates command links. This includes `gpg-vault`, the helper for managing `secrets.json.gpg`. Existing destination files not in the source are preserved. | `username`, `usergroup` |
+| `tasks/scripts.py` | Synchronizes `files/scripts/` into the configured user's scripts directory and creates command links. This includes `gpg-vault`, the helper for managing `secrets.json.gpg`. Existing destination files not in the source are preserved; legacy sync utilities and their links are no longer checked or removed. | `username`, `usergroup` |
 | `tasks/mc.py` | Installs and configures Midnight Commander. | `username`, `usergroup` |
 
 ## Optional tasks
 
 | Module | Inclusion condition | Responsibility |
 | --- | --- | --- |
-| `tasks/flatpak.py` | Flatpak executable detected during initialization | Installs configured Flatpak application IDs exclusively in the user's Flatpak installation, explicitly preferring the user-scoped Flathub remote when an app is available from multiple remotes; uses a sole alternative user remote when necessary, skips already-installed user apps, and updates/cleans up only user-scoped applications and runtimes. |
+| `tasks/flatpak.py` | Flatpak executable detected during initialization | Installs configured Flatpak application IDs exclusively in the user's Flatpak installation, explicitly preferring the user-scoped Flathub remote when an app is available from multiple remotes; uses a sole alternative user remote when necessary, skips already-installed user apps, and updates/cleans up only user-scoped applications and runtimes. Install/update operations retry up to three times and allow subsequent deployment tasks to proceed after failures; failed downloads remain reported and are retried on a future run. |
 | `tasks/ssh_config.py` | `ssh_config` | Renders the user's SSH client configuration with a hardened global baseline followed by configured host entries. |
 | `tasks/wireguard.py` | `wireguard_config` and `secrets.wireguard` | Installs WireGuard and writes `/etc/wireguard/<interface>.conf`; does not start the service. |
-| `tasks/vpn.py` | `local_network_cidr` and `wireguard_interface` | Enables/starts `wg-quick@<interface>` when the host is outside the configured IPv4 network. |
+| `tasks/vpn.py` | `local_network_cidr` and `wireguard_interface` | Starts `wg-quick@<interface>` during deployment when the host is outside the configured IPv4 network; the core APT task ensures `wireguard-tools` is installed. |
 | `tasks/caddy.py` | `docker` and `caddy_config` | Builds and deploys the Docker-based Caddy image with the Sablier plugin and Dehydrated/Hetzner DNS-01 certificate renewal. |
 | `tasks/syncthing.py` | `syncthing` | Installs Syncthing, enables `syncthing@<username>`, and configures its GUI listen address (loopback by default). Device and folder sharing is configured separately in Syncthing. |
-| `tasks/zsh.py` | `zsh` | Installs/configures Zsh and `playerctl`, deploys a LiMusic-specific MPRIS helper, and displays the current track in HyFetch only while LiMusic is playing. The helper forces a UTF-8 locale for `playerctl` metadata so non-ASCII track names also work when Neowofetch runs with `LC_ALL=C`. |
+| `tasks/zsh.py` | `zsh` | Configures Zsh using `zsh`, `playerctl` and `zplug` installed by the core APT task, deploys a LiMusic-specific MPRIS helper, and displays the current track in HyFetch only while LiMusic is playing. The helper forces a UTF-8 locale for `playerctl` metadata so non-ASCII track names also work when Neowofetch runs with `LC_ALL=C`. |
 | `tasks/tmux.py` | `tmux` | Deploys tmux configuration. |
 | `tasks/powerline.py` | `powerline` | Deploys Powerline prompt configuration. |
 | `tasks/ufw.py` | `ufw` | Applies configured UFW application, port and custom rules. Rejects unknown rule names, invalid actions and malformed custom-rule definitions instead of silently skipping firewall configuration. |
 | `tasks/docker.py` and `tasks/docker_container.py` | `docker` | Installs Docker, defines the shared Compose/systemd deployment helper, and dispatches configured container services, including AppFlowy. |
+| `tasks/docker_cleanup.py` | Full deployment, even when `docker` is empty | Removes obsolete managed Compose projects and their user units; retains all persistent data, volumes and configuration. |
 | `tasks/docker_power.py` | `docker` | Deploys the Docker battery monitor and its systemd unit; validates configured `docker_power_save` container names before writing its shell configuration; disables the monitor and restores previously stopped containers when Sablier is enabled. |
 | `tasks/docker_sablier.py` | `docker` and `docker_sablier.enabled` | Deploys Sablier as a Docker container using the Docker provider and enables on-demand startup through Compose labels. It is mutually exclusive with the Docker battery monitor. |
 | `tasks/apparmor.py` | `apparmor_profiles` | Loads/enforces configured AppArmor profiles. |
 | `tasks/workstation/cosmic/deploy.py` | `cosmic` | Deploys explicitly enabled COSMIC appearance, window-management, input, custom-shortcut, panel, dock and workspace settings. Display/output configuration is intentionally excluded. |
 
-Use `python files/scripts/export_cosmic_config.py --dry-run` to preview supported live COSMIC settings before updating `group_data/@local.py`; omit `--dry-run` to apply the update. The exporter reads only settings managed by the COSMIC tasks, preserves management flags and unrelated host data, and leaves settings it cannot reliably reconstruct unchanged (including the numeric `anchor_gap` value).
-| `tasks/mullvad_extensions.py` | `mullvad_extensions` | Downloads configured browser extensions and deploys `user.js`. |
-| `tasks/vscodium.py` | `vscodium` | Installs configured VSCodium extensions that are not already installed. |
+Use `python scripts/sync-cosmic.py --dry-run` to preview supported live COSMIC settings before updating `group_data/workstation.py`; pass `--write` to apply the update. The exporter reads only settings managed by the COSMIC tasks, preserves management flags and unrelated host data, and leaves settings it cannot reliably reconstruct unchanged (including the numeric `anchor_gap` value).
+| `tasks/mullvad_extensions.py` | `mullvad_extensions` | Downloads configured browser extensions and reconciles managed `user.js` preferences in the distribution and existing default profile. |
+| `tasks/vscodium.py` | `vscodium` | Installs missing VSCodium extensions and merges configured user settings. |
 | `tasks/proton.py` | `proton` | Installs/configures selected Proton applications using the configured distribution sources. |
 | `tasks/cron.py` | Non-empty `cron_jobs` | Installs the cron package, ensures the daemon is enabled/running, and manages named user/root crontab entries. |
 
 ## Workstation role tasks
 
-The modules below are included by `deploy.py` only when the matching nested setting under `host.data.workstation` has `enabled: True`. Their shared defaults are defined in `group_data/workstation.py`; inventory membership determines which hosts receive that group data.
+The modules below are included by `deploy.py` only when the matching top-level feature dictionary in `host.data` has `enabled: True`. Shared defaults are defined in `group_data/workstation.py`; backup is defined in `group_data/@local.py`. Inventory membership determines which hosts receive group data.
 
 | Module | Responsibility | Configuration |
 | --- | --- | --- |
-| `tasks/workstation/backup.py` | Installs Restic, Borg, rsync and Borgmatic; renders `/etc/borgmatic/config.yaml`. It does not create, schedule or run backups. | `workstation.backup.enabled` |
-| `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `workstation.power.enabled`, `workstation.power.manager` |
-| `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `workstation.hardware.enabled`, `workstation.hardware.cpu_vendor` (`intel`, `amd` or unset) |
-| `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; does not configure polling or alerting. | `workstation.storage.enabled` |
-| `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `workstation.peripherals.enabled`, `printing`, `scanning` |
-| `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `workstation.desktop.enabled`, optional `packages` list |
-| `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `workstation.maintenance.enabled` |
-| `tasks/workstation/limusic.py` | Installs the latest stable Limusic x86-64 AppImage, verifies its published SHA-256 digest, deploys the matching upstream icon and creates a user-level desktop launcher discoverable by COSMIC. The AppImage retains its self-updater. | `workstation.limusic.enabled` |
+| `tasks/workstation/backup.py` | Deploys Borgmatic (default) or Restic with a dedicated exclusion file, cache filtering, compression, retention and manual integrity maintenance for local/rclone/Proton Drive repositories. Does not initialize, schedule or run backups. | `backup.enabled` |
+| `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `power.enabled`, `power.manager` |
+| `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `hardware.enabled`, `hardware.cpu_vendor` (`intel`, `amd` or unset) |
+| `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; does not configure polling or alerting. | `storage.enabled` |
+| `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `peripherals.enabled`, `printing`, `scanning` |
+| `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `desktop.enabled`, optional `packages` list |
+| `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `maintenance.enabled` |
+| `tasks/workstation/limusic.py` | Installs the latest stable Limusic x86-64 AppImage, verifies its published SHA-256 digest, deploys the matching upstream icon and creates a user-level desktop launcher discoverable by COSMIC. The AppImage retains its self-updater. | `limusic.enabled` |
 
-The tracked `group_data/workstation.py.example` disables every workstation feature by default. Copy it to the ignored `group_data/workstation.py` and explicitly enable the features required by each host. Review the group data before assigning additional hosts to the workstation group. Limusic is also disabled by default; set `workstation.limusic.enabled = True` to install it for the configured user. The task uses the latest stable x86-64 AppImage from [Limusic releases](https://github.com/SimoHypers/limusic/releases), checks the release-published SHA-256 digest, installs the matching application icon under `~/.local/share/icons/`, and writes `~/.local/share/applications/limusic.desktop` so COSMIC can find it. The AppImage is stored in `~/.local/opt/limusic/` and keeps Limusic's built-in updater; the task downloads a new stable release only when the release tag changes.
+The tracked `group_data/workstation.py.example` and host-specific backup example disable every workstation feature by default. Copy it to the ignored `group_data/workstation.py` and explicitly enable the features required by each host. Review the group data before assigning additional hosts to the workstation group. Limusic is also disabled by default; set `limusic["enabled"] = True` to install it for the configured user. The task uses the latest stable x86-64 AppImage from [Limusic releases](https://github.com/SimoHypers/limusic/releases), checks the release-published SHA-256 digest, installs the matching application icon under `~/.local/share/icons/`, and writes `~/.local/share/applications/limusic.desktop` so COSMIC can find it. The AppImage is stored in `~/.local/opt/limusic/` and keeps Limusic's built-in updater; the task downloads a new stable release only when the release tag changes.
 
 
 ### Cron jobs
@@ -156,7 +137,7 @@ cron_jobs = [
 
 ### Linkwarden bookmarks in Homepage
 
-When both `docker.linkwarden` and `docker.homepage` are configured and `secrets.docker.homepage.environment.HOMEPAGE_VAR_LINKWARDEN_API_KEY` is present, `tasks/docker/linkwarden_bookmarks.py` runs on the pyinfra controller before Homepage is rendered. It retrieves the authenticated account’s paginated Linkwarden search results, groups URL bookmarks by collection, and updates only the marked managed section in `group_data/@local.py`. Favicons are stored in `files/homepage/icons/` and deployed by the existing additive Homepage icon sync. Manual bookmarks outside the managed section are preserved. Run `python tasks/docker/linkwarden_bookmarks.py --dry-run` from the repository checkout to preview the generated groups; this fetches the API data but does not download favicons or modify files. Run the same command without `--dry-run` to perform the synchronization manually. API or pagination failures abort synchronization before the managed bookmarks are changed; unavailable favicons are simply omitted. The controller therefore needs network access to the configured Linkwarden domain and write access to the repository checkout. Reuse the existing Homepage Linkwarden widget API key from the encrypted secrets file; no additional token is needed. Configure `docker.linkwarden.blacklist` in `group_data/@local.py` with Linkwarden bookmark IDs (integers or strings) to omit selected bookmarks. IDs are matched against each API result’s `id` field; URLs are never used as blacklist keys. The default empty list synchronizes all eligible bookmarks. Remove an ID from the list to restore that bookmark on the next run.
+Run `python scripts/sync-linkwarden.py` manually when Linkwarden and Homepage are configured. Deployment never runs this utility. It retrieves the authenticated account’s paginated Linkwarden search results, groups URL bookmarks by collection, and updates only the marked managed section in `group_data/@local.py`. Favicons are stored in `files/homepage/icons/` and deployed by the existing additive Homepage icon sync. Manual bookmarks outside the managed section are preserved. Run `python scripts/sync-linkwarden.py --dry-run` from the repository checkout to preview the generated groups; this fetches the API data but does not download favicons or modify files. Pass `--write` to perform synchronization explicitly. API or pagination failures abort synchronization before the managed bookmarks are changed; unavailable favicons are simply omitted. The controller therefore needs network access to the configured Linkwarden domain and write access to the repository checkout. Reuse the existing Homepage Linkwarden widget API key from the encrypted secrets file; no additional token is needed. Configure `docker.linkwarden.blacklist` in `group_data/@local.py` with Linkwarden bookmark IDs (integers or strings) to omit selected bookmarks. IDs are matched against each API result’s `id` field; URLs are never used as blacklist keys. The default empty list synchronizes all eligible bookmarks. Remove an ID from the list to restore that bookmark on the next run.
 
 ### GPG secret utility
 
@@ -178,7 +159,7 @@ The SSH client task writes a global `Host *` baseline before the configured `ssh
 
 ### WireGuard and VPN activation
 
-The WireGuard task installs the package and renders one file per configured interface. The VPN task is separate: it uses pyinfra's `hardware.Ipv4Addrs` fact, excludes loopback, link-local and unspecified addresses to match globally scoped IPv4 detection, compares the remaining addresses with `local_network_cidr`, and enables/runs the configured `wg-quick@...` service when outside that network. IPv6 is not considered by the network-detection check.
+The WireGuard task installs the package and renders one file per configured interface. The VPN task is separate: it uses pyinfra's `hardware.Ipv4Addrs` fact, excludes loopback, link-local and unspecified addresses to match globally scoped IPv4 detection, compares the remaining addresses with `local_network_cidr`, and starts the configured `wg-quick@...` service when outside that network. It disables boot enablement on every deployment and leaves the running state unchanged at home. IPv6 is not considered by the network-detection check.
 
 ### Docker services
 
@@ -190,11 +171,11 @@ All persistent service data uses direct host-directory bind mounts below `~/.doc
 
 ### Browser and editor extensions
 
-Mullvad extension downloads are defined by extension IDs and URLs. The supplied local configuration includes Wallabagger for connecting the browser to the self-hosted Wallabag instance. VSCodium extension installation is additive: already-installed extensions are detected and left in place. Review external download sources before enabling either task.
+Mullvad extension downloads are defined by extension IDs and URLs. The supplied local configuration includes Wallabagger for connecting the browser to the self-hosted Wallabag instance. VSCodium extension installation is additive: already-installed extensions are detected and left in place. VSCodium user settings are optionally merged without replacing unmanaged keys; see [VSCodium reverse sync](configuration.md#vscodium-reverse-sync). Review external download sources before enabling either task.
 
 ### Proton
 
-The Proton task supports components selected through the `proton` configuration, including Mail, Mail Bridge, VPN, Pass and Drive CLI. Installation source varies by component and configuration; consult `tasks/proton.py` for the exact current options. When Drive CLI installation is enabled, set `proton.drive_cli_version` explicitly; deployment fails if it is missing or empty. The deprecated misspelled `proton.drive_cll_version` setting is no longer accepted.
+The Proton task supports components selected through the `proton` configuration, including Mail, Mail Bridge, VPN, Pass and Drive CLI. Installation source varies by component and configuration; consult `tasks/proton.py` for the exact current options. Drive CLI follows the official stable release index by default; `proton.drive_cli_version` optionally pins a release. The deprecated misspelled `proton.drive_cll_version` setting is no longer accepted.
 
 ## On-demand Samba file exchange
 
@@ -225,8 +206,8 @@ The separate `app_services` list identifies application containers for systemd s
 
 Per-service overrides remain available under `docker.<service>.sablier`. Supported options include `enabled`, `group`, `session_duration`, `strategy`, `display_name`, `theme`, `show_details` and `refresh_frequency`. The global defaults are `strategy: dynamic`, `theme: ghost`, `show_details: True` and `refresh_frequency: 5s`. Set `enabled: False` to keep a service outside Sablier management. Use `strategy: blocking` for clients that cannot handle the dynamic HTML waiting page; `blocking_timeout` remains configurable globally and per service for that strategy. Homepage is managed by Sablier by default; only its configured widget API paths bypass Sablier so dashboard widgets can retrieve data without waking the target services.
 
-Caddy performs the initial Dehydrated run before starting its server. A user-level systemd timer runs daily at 03:00 and invokes the renewal script inside the container with `docker exec`; `Persistent=true` catches a missed run after downtime. The script reloads Caddy only when certificate fingerprints change. The image creates the `/etc/dehydrated/conf.d` directory configured by `CONFIG_D`, and the Hetzner hook safely handles both numeric and textual `exit_hook` arguments. The Caddy Compose service has a health check against its local admin API, and pyinfra waits for it to become healthy after a recreation. After the health check, pyinfra compares the deployed Caddyfile checksum with a marker stored in the persistent `/config` bind mount. A missing or mismatched marker triggers Caddyfile validation and a reload; the marker is updated atomically only after both commands succeed. This makes a skipped or failed reload retry on the next deployment even when the template itself reports no change, while an unchanged acknowledged configuration avoids unnecessary reloads. A newly started Caddy container reads its mounted Caddyfile at startup. Pyinfra checks each preceding file operation's `did_change()` result before enabling the renewal-timer, image-build, container-start or health-wait operation; an unchanged, present image and healthy container do not trigger these operations.
+Caddy validates its configuration before startup and runs Dehydrated only when validation fails, allowing startup with existing loadable certificates without contacting the DNS or ACME APIs. The container-specific Dehydrated lock lives in `/tmp/dehydrated.lock` on tmpfs, so stale locks cannot survive container restarts. Legacy persistent lock files are ignored, not deleted. A user-level systemd timer runs daily at 03:00 and invokes the renewal script inside the container with `docker exec`; `Persistent=true` catches a missed run after downtime. Failed renewal jobs retry after five minutes, at most three starts within a thirty-minute interval. The script reloads Caddy only when certificate fingerprints change. The image creates the `/etc/dehydrated/conf.d` directory configured by `CONFIG_D`, and the Hetzner hook safely handles both numeric and textual `exit_hook` arguments. The Caddy Compose service has a health check against its local admin API, and pyinfra waits for it to become healthy after a recreation. After the health check, pyinfra compares the deployed Caddyfile checksum with a marker stored in the persistent `/config` bind mount. A missing or mismatched marker triggers Caddyfile validation and a reload; the marker is updated atomically only after both commands succeed. This makes a skipped or failed reload retry on the next deployment even when the template itself reports no change, while an unchanged acknowledged configuration avoids unnecessary reloads. A newly started Caddy container reads its mounted Caddyfile at startup. Pyinfra checks each preceding file operation's `did_change()` result before enabling the renewal-timer, image-build, container-start or health-wait operation; an unchanged, present image and healthy container do not trigger these operations.
 
-Caddy's entrypoint starts with the minimal `NET_BIND_SERVICE`, `SETUID` and `SETGID` capabilities, runs Dehydrated at startup and on its daily timer as the configured deployment user, then starts Caddy as that same non-root user with only the ambient `NET_BIND_SERVICE` capability needed for ports 80 and 443. The Compose service drops all other capabilities and keeps `no-new-privileges` enabled. Caddy's persistent configuration, Dehydrated state, certificates, data and runtime state use explicit host bind mounts from directories below `~/.docker/caddy/`. Sablier and Caddy are deployed only when Docker and their corresponding configuration gates are enabled. Existing host Caddy installations are not migrated, stopped, or uninstalled automatically; prepare ports 80 and 443 manually before enabling the Docker-based Caddy service.
+Caddy's entrypoint starts with the minimal `NET_BIND_SERVICE`, `SETUID` and `SETGID` capabilities, runs Dehydrated when initial validation fails and on its daily timer as the configured deployment user, then starts Caddy as that same non-root user with only the ambient `NET_BIND_SERVICE` capability needed for ports 80 and 443. The Compose service drops all other capabilities and keeps `no-new-privileges` enabled. Caddy's persistent configuration, Dehydrated state, certificates, data and runtime state use explicit host bind mounts from directories below `~/.docker/caddy/`. Sablier and Caddy are deployed only when Docker and their corresponding configuration gates are enabled. Existing host Caddy installations are not migrated, stopped, or uninstalled automatically; prepare ports 80 and 443 manually before enabling the Docker-based Caddy service.
 
 Sablier and the Docker battery saver are mutually exclusive. The global `docker_sablier.provider_strategy` defaults to `pause`: idle containers are frozen and resume quickly on the next request, but continue consuming RAM. Set it to `stop` to release their memory at the cost of a cold start. Sablier applies this strategy to every managed Docker container; it cannot select pause or stop per service. Sablier 1.20.0 has no built-in delayed stop after a pause, so a one-hour pause-then-stop lifecycle is not configured here. When Sablier is enabled, the battery monitor is stopped and disabled, and containers previously stopped by the battery saver are restored first. Disabling Sablier re-enables the battery monitor.

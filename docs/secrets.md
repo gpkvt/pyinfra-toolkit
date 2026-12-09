@@ -1,16 +1,10 @@
 # Secrets management
 
-<div class="page-intro" markdown>
-  <div class="page-intro-copy">
-    <span class="page-eyebrow">KEEP CREDENTIALS OUT OF GIT</span>
-    <p class="page-lead">Store passwords, API tokens and private keys in an encrypted secrets file, and manage it through the gpg-vault workflow.</p>
-  </div>
-  <div class="page-intro-grid">
-  <div class="page-intro-item"><strong>GPG</strong><span>Encrypted at rest</span></div>
-  <div class="page-intro-item"><strong>gpg-vault</strong><span>Create and edit safely</span></div>
-  <div class="page-intro-item"><strong>Runtime</strong><span>Decrypted only for deployment</span></div>
-  </div>
-</div>
+Store passwords, API tokens and private keys in an encrypted secrets file, and manage it through the gpg-vault workflow.
+
+- **GPG:** Encrypted at rest
+- **gpg-vault:** Create and edit safely
+- **Runtime:** Decrypted only for deployment
 
 
 The project stores sensitive values in a JSON document encrypted with GPG. Ordinary host configuration belongs in `group_data/`; credentials and private keys belong in the encrypted secrets document.
@@ -25,7 +19,9 @@ The project stores sensitive values in a JSON document encrypted with GPG. Ordin
 
 Both real secret files are listed in `.gitignore`.
 
-The repository includes `files/scripts/gpg-vault`, an interactive helper deployed by `tasks/scripts.py`. It manages the plaintext/encrypted file pair locally; it does not change the JSON schema or the way pyinfra loads secrets. The repository also includes a [Visual Studio Code extension](https://github.com/gpkvt/pyinfra/blob/main/vscode/gpg-vault/README.md) for performing the same GPG operations from the editor.
+The repository includes `files/scripts/gpg-vault`, an interactive helper deployed by `tasks/scripts.py`. It manages the plaintext/encrypted file pair locally; it does not change the JSON schema or the way pyinfra loads secrets. The repository also includes a [Visual Studio Code extension](https://github.com/gpkvt/pyinfra-toolkit/blob/main/vscode/gpg-vault/README.md) for performing the same GPG operations from the editor.
+
+Pyinfra Manager also offers an [integrated vault editor](pyinfra-manager.md#secrets) with optional session-only passphrase caching and independent external editing. The integrated editor never creates a plaintext vault file.
 
 ## How loading works
 
@@ -45,7 +41,10 @@ The example file documents the current data shape:
 | --- | --- | --- |
 | `shared.git_credentials` | `tasks/git.py` | Git credentials inherited by every host unless overridden. |
 | `hosts.<hostname>.wireguard` | `tasks/wireguard.py` | Interface-indexed private keys and peer values, including optional preshared keys. |
+| `hosts.<hostname>.backup_secrets.restic_password` | `tasks/workstation/backup.py` | Restic repository password (required unless an existing usable file is present), privately provisioned to `~/.config/pyinfra-restic/password` (0600); existing different passwords are refused. |
+| `hosts.<hostname>.backup_secrets.protondrive` | `tasks/workstation/backup.py` | Opt-in rclone Proton Drive seed: `username`, `password`, `2fa`, `mailbox_password`, `client_uid`, `client_access_token`, `client_refresh_token`, `client_salted_key_pass`. Copy values from a working configuration; passwords must already be rclone-obscured. All fields are strings, with empty optional fields allowed. Existing remote state is preserved. |
 | `hosts.<hostname>.dehydrated` | `tasks/caddy.py` | Hetzner DNS API token used by Caddy's Dehydrated DNS-01 certificate workflow. |
+| `hosts.<hostname>.docker.huginn` | `tasks/docker/huginn.py` | Required PostgreSQL password, persistent application token, seed administrator password and signup invitation code. |
 | `hosts.<hostname>.docker.miniflux` | `tasks/docker/miniflux.py` | Miniflux admin and PostgreSQL credentials. |
 | `hosts.<hostname>.docker.paperless` | `tasks/docker/paperless.py` | PostgreSQL password and Paperless secret key. |
 | `hosts.<hostname>.docker.firefly-iii` | `tasks/docker/firefly-iii.py` | MariaDB credentials, Laravel application key and 32-character cron token. |
@@ -58,6 +57,10 @@ The example file documents the current data shape:
 | `hosts.<hostname>.ssh` | `tasks/ssh_keys.py` | Default and per-key passphrases. |
 
 
+
+### Backup credential migration
+
+Rename the encrypted vault's `backup` dictionary to `backup_secrets` in its existing scope (flat, shared or selected host). Preserve all values. The inventory key `backup` is unchanged. Deployment rejects the old vault key during initialization before preparing operations.
 
 ### Shared and host-specific values
 
@@ -148,13 +151,13 @@ The `view` and `decrypt` commands intentionally expose plaintext. Keep the termi
 
 ## Use the VS Code extension
 
-The `vscode/gpg-vault/` directory contains a standalone VS Code extension. It provides Command Palette commands to encrypt or decrypt the active local file, toggle a file between encrypted and decrypted states, and encrypt or decrypt selected text. The toggle command is also bound to `Ctrl+Alt+E` on Windows/Linux and `Cmd+Alt+E` on macOS. A `.gpg` file can also be decrypted from the VS Code Explorer context menu.
+The `vscode/gpg-vault/` directory contains a standalone VS Code extension. It provides Command Palette commands to encrypt or decrypt the active local file, toggle a file between encrypted and decrypted states, and encrypt or decrypt selected text. The toggle command is also bound to `Ctrl+Alt+E` on Windows/Linux and `Cmd+Alt+E` on macOS. Explorer context actions use the clicked local file: encrypt plaintext, decrypt a .gpg file, or view decrypted UTF-8 text (up to 16 MiB) in a read-only virtual editor without writing plaintext to disk. Palette commands retain active-editor behavior. Close sensitive views when finished.
 
 The extension invokes the local GPG executable and delegates passphrase entry to GPG Agent/pinentry; it does not store passphrases in VS Code. Both the VS Code extension and the command-line `gpg-vault` helper use symmetric AES-256 and produce ASCII-armored ciphertext (`-----BEGIN PGP MESSAGE-----`). Both use standard GPG decryption and remain compatible with existing binary GPG ciphertext.
 
 File encryption saves the active document first, writes or replaces the sibling `.gpg` file without an overwrite prompt, and then removes the plaintext source. It attempts to overwrite the regular plaintext file with random data and flush it before unlinking, but this is best-effort sanitization rather than a guarantee of physical erasure. File decryption writes the original filename and replaces an existing plaintext destination without prompting. Decrypted files are created with owner-only permissions where supported. The `gpg-vault.openDecryptedFile` setting (default `true`) controls whether the decrypted file is opened in the editor; `gpg-vault.gpgPath` selects the GPG executable.
 
-Selection commands replace the selected text in the editor with its encrypted or decrypted form. The extension stages operation data in a private temporary directory and removes that directory after the operation. See the [extension README](https://github.com/gpkvt/pyinfra/blob/main/vscode/gpg-vault/README.md) for installation and command details.
+Selection commands replace the selected text in the editor with its encrypted or decrypted form. The extension stages operation data in a private temporary directory and removes that directory after the operation. See the [extension README](https://github.com/gpkvt/pyinfra-toolkit/blob/main/vscode/gpg-vault/README.md) for installation and command details.
 
 ## Manual GPG fallback
 
@@ -177,3 +180,7 @@ For manual workflows, verify encrypted output before deleting plaintext. `shred`
 - Rotate credentials immediately if they are exposed.
 - Review backups, editor swap files, temporary directories and shell history for accidental plaintext copies.
 - Do not assume that encryption makes a credential-bearing URL safe to share once decrypted.
+
+## Sensitive values detected during synchronization
+
+Sync utilities never update vault files. Detected credential values are withheld from plaintext imports or block the proposed write. In an interactive terminal, confirm the default-no prompt to reveal them, or explicitly pass `--show-secrets`. This affects display only, not write permissions. Revealed data may remain in scrollback or logs; use a private terminal. Use `gpg-vault edit` (or `gpg-vault create`) to manually store the information in encrypted storage. The displayed JSON is archive data, not a supported deployment schema: sync-related tasks do not automatically consume these values from the vault. If needed, store them in a separate encrypted archive using `gpg-vault --file sync-withheld.json create` outside the repository. Never place unsupported keys in active deployment secrets expecting them to work. Detection is heuristic and cannot guarantee discovery of every credential.
