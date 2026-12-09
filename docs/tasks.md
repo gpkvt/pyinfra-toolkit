@@ -52,7 +52,7 @@ The mandatory `tasks/config_preflight.py` check runs before initialization on ev
 | `tasks/sudo.py` | Writes custom sudoers rules to `/etc/sudoers.d/99-local`, validates with `visudo`, and sets restrictive permissions. | `sudoers_rules` |
 | `tasks/system.py` | Manages hostname, timezone, locale, editor environment, keyboard, sysctl, udev and USBGuard. | See [System configuration](system.md). |
 | `tasks/ssh_keys.py` | Generates supported SSH keypairs only when both files are absent and manages authorized keys. Existing private keys are never overwritten; an incomplete keypair (only the private or public file exists) fails safely and requires manual repair. | `ssh_keys`, `ssh_authorized_keys`, `secrets.ssh` |
-| `tasks/git.py` | Installs/configures Git and deploys Git-related configuration and credentials when available. | Git host data and `secrets.git_credentials` |
+| `tasks/git.py` | Installs Git and deploys the user Git configuration. HTTPS credentials for GitHub and Gist use `/usr/bin/gh auth git-credential` (requires GitHub CLI installed and authenticated separately); other hosts retain the existing `store` helper. | Git host data and `secrets.git_credentials` |
 | `tasks/fonts.py` | Installs font packages; optionally downloads Powerline-patched fonts. | `powerline_fonts` |
 | `tasks/scripts.py` | Synchronizes `files/scripts/` into the configured user's scripts directory and creates command links. This includes `gpg-vault`, the helper for managing `secrets.json.gpg`. Existing destination files not in the source are preserved; legacy sync utilities and their links are no longer checked or removed. | `username`, `usergroup` |
 | `tasks/mc.py` | Installs and configures Midnight Commander. | `username`, `usergroup` |
