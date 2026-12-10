@@ -260,7 +260,7 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
     sablier_enabled = (
         bool(sablier_options.get("enabled", False))
         and service_sablier.get("enabled", True)
-        and service != "mdmesh"
+        and service not in {"homeassistant", "mdmesh"}
     )
     sablier_group = service_sablier.get("group", service)
     stop_dependencies = service_sablier.get(

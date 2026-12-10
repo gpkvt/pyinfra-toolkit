@@ -43,6 +43,7 @@ These requirements apply throughout the repository. pyinfra-toolkit uses Python 
 - Prefer official upstream images and the latest stable versions wherever practical. Allow version overrides for compatibility and reproducibility.
 - Prefer upstream images and maintainable runtime configuration over custom images.
 - Recreate or restart containers only when necessary.
+- Register new Docker applications in task dispatch and partial deployment selection. Document their host-data options, network exposure and persistent paths. Keep services that run background automations available without an HTTP request.
 
 ## Configuration and synchronization
 

@@ -307,6 +307,9 @@ docker = {
     #     "port": 9000,  # HTTP interface port published on the host.
     #
     # },
+    # "homeassistant": {  # Home Assistant on host TCP port 8123.
+    #     "image": "ghcr.io/home-assistant/home-assistant:stable",  # Official image or a pinned tag.
+    # },
     # "tasmoadmin": {  # TasmoAdmin for managing Tasmota devices.
     #     "image": "ghcr.io/tasmoadmin/tasmoadmin:latest",  # Container image/tag.
     #     "port": 8016,  # Web interface port published on the host.

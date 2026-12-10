@@ -9,6 +9,8 @@ import sys
 import types
 
 import pytest
+import yaml
+from jinja2 import Template
 
 from conftest import ROOT, Data, load_module
 
@@ -424,6 +426,56 @@ def test_forgejo_rejects_invalid_http_host_ports(
             "homedir": "/home/tester",
         })
     assert not pyinfra_task_harness.calls
+
+
+@pytest.mark.parametrize(("configured", "selection", "expected"), [
+    (True, None, True),
+    (False, None, False),
+    (True, "tasks/docker/homeassistant.py", True),
+    (True, "tasks/docker/miniflux.py", False),
+    (False, "tasks/docker/homeassistant.py", False),
+])
+def test_homeassistant_dispatch(pyinfra_task_harness, monkeypatch, configured, selection, expected):
+    """Apply the inventory opt-in to both full and partial deployments."""
+    monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    if selection:
+        monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    pyinfra_task_harness.load("docker_container.py", {
+        "docker": {"homeassistant": {}} if configured else {},
+    })
+    assert ("tasks/docker/homeassistant.py" in pyinfra_task_harness.included) is expected
+
+
+@pytest.mark.parametrize(("settings", "image"), [
+    ({}, "ghcr.io/home-assistant/home-assistant:stable"),
+    ({"image": "ghcr.io/home-assistant/home-assistant:2026.12.0"},
+     "ghcr.io/home-assistant/home-assistant:2026.12.0"),
+])
+def test_homeassistant_deployment(pyinfra_task_harness, monkeypatch, settings, image):
+    """Render the intended container and reuse change-driven Compose reconciliation."""
+    monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
+    pyinfra_task_harness.load("docker/homeassistant.py", {
+        "docker": {"homeassistant": settings},
+        "docker_sablier": {"enabled": True},
+        "username": "tester",
+        "usergroup": "tester",
+    })
+    operations = {kwargs["name"]: kwargs for _, _, kwargs in pyinfra_task_harness.calls}
+    config_path = "/home/tester/.docker/homeassistant/config"
+    directory = operations["Create Home Assistant configuration directory"]
+    assert directory["path"] == config_path
+    assert directory["mode"] == "750"
+    assert not directory.get("recursive")
+    compose = operations["Configure homeassistant"]
+    project = yaml.safe_load(Template((ROOT / compose["src"]).read_text()).render(**compose))
+    container = project["services"]["homeassistant"]
+    assert container["image"] == image
+    assert container["network_mode"] == "host"
+    assert "ports" not in container
+    assert not container.get("privileged")
+    assert container["volumes"] == [f"{config_path}:/config"]
+    assert "volumes" not in project
+    assert operations["Deploy homeassistant systemd service"]["sablier_enabled"] is False
 
 
 @pytest.mark.parametrize("configured", [False, True])

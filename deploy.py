@@ -40,6 +40,7 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/docker/firefly-iii.py",
     "tasks/docker/forgejo.py",
     "tasks/docker/grav.py",
+    "tasks/docker/homeassistant.py",
     "tasks/docker/homepage.py",
     "tasks/docker/huginn.py",
     "tasks/docker/linkwarden.py",

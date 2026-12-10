@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [10.12.2026]
 
+- Add opt-in Home Assistant Container with LAN discovery and persistent configuration under `~/.docker/homeassistant/config/`.
+
 - Reuse successful inventory preflight checks and Docker account lookups within a deployment. Reduce Docker, Flatpak, Proton and Samba checks on unchanged targets while keeping runtime state checks read-only.
 - Schedule Docker installation and directory setup once per target, independent of how many service modules import the Compose helper.
 - Resolve Caddy, the Sablier plugin and Dehydrated releases concurrently, with one fallback read of the deployed Dockerfile.

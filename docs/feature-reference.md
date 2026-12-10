@@ -112,7 +112,7 @@ The live COSMIC exporter is scripts/sync-cosmic.py. Use --dry-run to preview sup
 
 See the [Docker application samples](docker-examples.md#applications) for each service key.
 
-Enable Docker applications by adding a non-empty mapping below docker. Each service has its own module and usually a Compose template. Check the module/template for accepted keys and required secrets; do not assume every service accepts the same generic options.
+Enable Docker applications by adding a service mapping below docker. Each service has its own module and usually a Compose template. Check the module/template for accepted keys and required secrets; do not assume every service accepts the same generic options.
 
 | Configuration key | Module | Application / notes |
 | --- | --- | --- |
@@ -122,6 +122,7 @@ Enable Docker applications by adding a non-empty mapping below docker. Each serv
 | forgejo | tasks/docker/forgejo.py | Git hosting; web and optional SSH clone endpoint. |
 | grav | tasks/docker/grav.py | Grav CMS; image/channel/setup/scheduler options. |
 | huginn | tasks/docker/huginn.py | Automation agents; PostgreSQL, web process, worker and encrypted secrets. |
+| homeassistant | tasks/docker/homeassistant.py | Home Assistant Container for smart-home discovery and automations. |
 | homepage | tasks/docker/homepage.py | Service dashboard, widgets, services, bookmarks and icon synchronization. |
 | linkwarden | tasks/docker/linkwarden.py | Bookmark manager; PostgreSQL, Meilisearch and app secret. |
 | mdmesh | tasks/docker/mdmesh.py | Android-only MDM; PostgreSQL, server, edge and supervisor. |
@@ -171,6 +172,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/docker/forgejo.py | Forgejo. |
 | tasks/docker/grav.py | Grav. |
 | tasks/docker/huginn.py | Huginn event automation and PostgreSQL. |
+| tasks/docker/homeassistant.py | Home Assistant Container. |
 | tasks/docker/homepage.py | Homepage. |
 | tasks/docker/linkwarden.py | Linkwarden. |
 | scripts/sync-linkwarden.py | Bookmark synchronization helper. |

@@ -54,6 +54,9 @@ if "nocodb" in container and wanted("nocodb"):
 if "linkwarden" in container and wanted("linkwarden"):
     local.include("tasks/docker/linkwarden.py")
 
+if "homeassistant" in container and wanted("homeassistant"):
+    local.include("tasks/docker/homeassistant.py")
+
 if "homepage" in container and wanted("homepage"):
     local.include("tasks/docker/homepage.py")
 
