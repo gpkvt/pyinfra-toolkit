@@ -70,7 +70,9 @@ See [Upstream pyinfra](upstream.md) for the relationship between the engine and 
 - [Complete feature reference](feature-reference.md) — task modules, feature gates and limitations.
 - [Docker services](docker.md) — supported applications and their configuration.
 - [Configuration](configuration.md) — inventory and host/group settings.
+- [Configuration examples](configuration-examples.md) — local and SSH inventory, scheduled jobs and optional services.
 - [Deployment](deployment.md) — previewing and applying changes.
+- [Command reference](command-reference.md) — deployment, synchronization and documentation builds.
 - [Secrets](secrets.md) — encrypted credentials.
 - [Architecture](architecture.md) — repository structure and execution flow.
 - [Changelog](changelog.md) — project changes.

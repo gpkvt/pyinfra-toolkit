@@ -1,0 +1,138 @@
+# Command reference
+
+Run these commands from the repository root. Use `uv sync` for deployment dependencies or `uv sync --extra dev` for documentation and development checks.
+
+- **Deploy** — preview a target, apply changes or select individual tasks.
+- **Synchronize** — review live settings before importing them into inventory.
+- **Build documentation** — generate offline or web-hosted HTML.
+
+## Preview and apply a deployment
+
+```bash
+uv run pyinfra inventory.py deploy.py --limit @local --dry --diff
+uv run pyinfra inventory.py deploy.py --limit @local --diff
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `inventory.py` | Python deployment inventory containing target names, groups and connection options. |
+| `deploy.py` | Toolkit entry point that runs configuration preflight, initialization and task selection. |
+| `--limit @local` | Restrict operations to the named inventory target. Replace it with the target alias for SSH deployments. |
+| `--dry` | Plan operations without applying them. |
+| `--diff` | Show available diffs for managed files. |
+
+The Make targets use `inventory.py`, `deploy.py` and `--limit @local` by default. Override the inventory and target explicitly for a remote preview:
+
+```bash
+make dry-run INVENTORY=lab.py TARGET_ARGS='--limit lab-node'
+make deploy INVENTORY=lab.py TARGET_ARGS='--limit lab-node'
+```
+
+## Deploy a selected task
+
+Set `PYINFRA_TOOLKIT_TASKS` to a comma-separated list of repository-relative task paths without spaces. Use `deploy.py` so selected tasks receive normal preflight, initialization and feature gating. Docker application selections can also include shared Docker preparation tasks.
+
+```bash
+PYINFRA_TOOLKIT_TASKS=tasks/system.py,tasks/hosts.py \
+    uv run pyinfra inventory.py deploy.py --limit @local --dry --diff
+
+PYINFRA_TOOLKIT_TASKS=tasks/docker/forgejo.py \
+    uv run pyinfra inventory.py deploy.py --limit @local --dry --diff
+```
+
+Forgejo must already be configured under `docker` for the second command to select it. Review the [configuration example](configuration-examples.md#docker-service-with-a-generated-endpoint) and [task gates](feature-reference.md#optional-feature-gates).
+
+## Import settings into inventory
+
+The inventory collectors read the machine where the command runs. `--target` selects the local **destination file**. Run desktop collectors as the desktop user so they read the intended profile and user-scoped application data.
+
+| Option | Default and behavior |
+| --- | --- |
+| `--dry-run` | Preview only. This is also the default when neither mode is supplied. |
+| `--write` | Write the proposed changes to the destination inventory file. A subsequent deployment is a separate command. |
+| `--target local` | Select `group_data/@local.py`. This is the usual default. |
+| `--target workstation` | Select `group_data/workstation.py`. COSMIC defaults to this destination. |
+| `--inventory PATH` | Override the destination with an existing regular Python data file. |
+| `--diff` / `--no-diff` | Show grouped, sanitized changes by default or display concise counts. |
+| `--verbose` / `--no-verbose` | Show discovery diagnostics by default or hide routine diagnostic detail. |
+| `--show-secrets` | Permit sensitive values to appear in output. Detected credentials are excluded from inventory writes and require manual vault handling. |
+
+Preview persistent system settings and user-installed Flatpaks without routine discovery detail:
+
+```bash
+uv run python scripts/sync-all.py --only system --only flatpak --no-verbose
+```
+
+After reviewing the diff, repeat the same selection with `--write`. Without explicit destinations, combined sync uses workstation data for COSMIC and local data for the other collectors. Combined sync stops writes after the first failed collector. A previous collector may already have written its changes.
+
+```bash
+uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --write
+```
+
+### Collector options
+
+| Collector under `scripts/` | Data read | Additional options |
+| --- | --- | --- |
+| `sync-all.py` | Runs the collectors below | Repeat `--only NAME` or `--skip NAME`. Use the script name without `sync-` or `.py`. Forwards `--sync-sources`, `--exclude-unverified`, `--rule-file`, `--include-command` and `--sysctl-file` to the relevant collectors. |
+| `sync-apt.py` | Installed APT packages and optionally repository definitions | `--sync-sources`, `--exclude-unverified`, repeatable `--baseline PATH`, `--exclude PATTERN`, `--exclude-file PATH`, `--key-url KEYRING=HTTPS_URL`. |
+| `sync-flatpak.py` | User-installed Flatpak applications | Shared options. |
+| `sync-system.py` | Persistent OS settings | `--etc DIR`, repeatable `--sysctl-file PATH`. |
+| `sync-hosts.py` | Unmanaged address and hostname mappings | `--hosts-file PATH` (defaults to `/etc/hosts`). |
+| `sync-udev.py` | Selected administrator rules | `--rules-dir DIR`, `--dpkg-info DIR`, repeatable `--rule-file PATH`. |
+| `sync-cron.py` | Current user's scheduled jobs | Repeatable `--include-command PATH` to approve executable paths for import. |
+| `sync-ssh.py` | SSH client aliases | `--config PATH` (defaults to `~/.ssh/config`). |
+| `sync-usbguard.py` | Active USBGuard policy | `--daemon-config PATH`. |
+| `sync-ufw.py` | Firewall rules | `--remove` includes absent rules in the proposed inventory removals. |
+| `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
+| `sync-mullvad-browser.py` | Browser extensions and selected preferences | `--distribution DIR`, `--profile DIR`, `--profile-root DIR`, `--prefs-file PATH`, repeatable `--include-pref KEY`, `--prune` for absent extensions with known URLs. |
+| `sync-vscodium.py` | Portable VSCodium settings and extensions | `--settings-file PATH`. |
+
+```bash
+uv run python scripts/sync-apt.py --sync-sources --exclude-unverified --dry-run
+uv run python scripts/sync-cosmic.py --target workstation --no-verbose
+uv run python scripts/sync-ssh.py --inventory group_data/lab-node.py --dry-run
+```
+
+Use `--help` on each script for its accepted options. See [inventory synchronization](configuration.md#inventory-synchronization) for collector-specific prerequisites and data handling.
+
+### Linkwarden bookmarks
+
+Linkwarden sync has its own command. It fetches authenticated bookmark data using the Homepage Linkwarden API token from the local encrypted vault. `--list-links` lists bookmark IDs and URLs. `--write` updates the managed Homepage bookmarks in local inventory and saves icons.
+
+```bash
+uv run python scripts/sync-linkwarden.py --dry-run
+uv run python scripts/sync-linkwarden.py --list-links
+uv run python scripts/sync-linkwarden.py --write
+```
+
+See [Linkwarden bookmarks in Homepage](tasks.md#linkwarden-bookmarks-in-homepage) for setup.
+
+## Run installed utilities
+
+After deployment, run the vault utility from the repository root or pass an explicit encrypted path with `--file`:
+
+```bash
+gpg-vault status
+gpg-vault edit
+```
+
+`edit` opens decrypted data in the configured editor and re-encrypts the result. See the [vault command reference](secrets.md).
+
+On a target configured for on-demand Samba, run the installed commands on the target:
+
+```bash
+sudo samba-start
+sudo samba-stop
+```
+
+Starting opens access through the configured interfaces and firewall rules. Stop the service once the transfer is complete. See [Samba](samba.md) for access and idle timeout parameters.
+
+## Build the documentation
+
+```bash
+uv sync --extra dev
+make docs
+make docs-web
+```
+
+Both builds write to `site/`. Use the offline build to open `site/index.html` directly and the web build for HTTP hosting. See [Development](development.md) for the full check suite.

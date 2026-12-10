@@ -22,6 +22,8 @@ Install Python 3.12 or newer and your distribution's uv package (see [Developmen
 
 ## Preview and apply
 
+See the [command reference](command-reference.md) for individual task selection, Make overrides and synchronization examples.
+
 ```bash
 # Show the planned changes without applying them
 pyinfra inventory.py deploy.py --dry --diff
@@ -104,7 +106,6 @@ The workstation role supplies shared data through inventory group membership, no
 | `maintenance.enabled` | `tasks/workstation/maintenance.py` | Installs maintenance utilities only; no unattended upgrades or scheduled reboots. |
 | `cosmic.enabled` | `tasks/workstation/cosmic/deploy.py` | Applies independently enabled appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file synchronization. Display/output settings are not managed. |
 | `limusic.enabled` | `tasks/workstation/limusic.py` | Installs the latest stable x86-64 AppImage after SHA-256 verification and creates a desktop launcher. |
-| `limusic.enabled` | `tasks/workstation/limusic.py` | Installs the stable x86-64 AppImage after SHA-256 verification and creates its desktop launcher. |
 
 The tracked workstation example and the host-specific backup example disable all workstation features by default. Keep backup settings in `group_data/@local.py`. Audit and explicitly enable each feature before applying a deployment.
 

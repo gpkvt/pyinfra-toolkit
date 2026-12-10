@@ -1,6 +1,7 @@
 """Generate the website changelog from the canonical repository file."""
 
 from pathlib import Path
+import re
 
 from mkdocs.structure.files import File
 
@@ -13,6 +14,6 @@ def on_files(files, config):
     content = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     files.append(File.generated(
         config, "changelog.md",
-        content=content.replace("(docs/releasing.md)", "(releasing.md)"),
+        content=re.sub(r"(\]\()docs/([^\s)#]+\.md)(?=[)#])", r"\1\2", content),
     ))
     return files

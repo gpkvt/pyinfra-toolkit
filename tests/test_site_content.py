@@ -45,7 +45,11 @@ def test_changelog_page_is_generated_from_repository_changelog(tmp_path):
     )
     source = tmp_path / "CHANGELOG.md"
     for heading in ("First entry", "Updated entry"):
-        source.write_text(f"# {heading}\n[Releasing](docs/releasing.md)\n", encoding="utf-8")
+        source.write_text(
+            f"# {heading}\n[Releasing](docs/releasing.md)\n"
+            "[Release heading](docs/releasing.md#releasing)\n",
+            encoding="utf-8",
+        )
         build(load_config(config_file=str(config_path)))
         site = tmp_path / "site"
         home = (site / "index.html").read_text(encoding="utf-8")
@@ -57,6 +61,7 @@ def test_changelog_page_is_generated_from_repository_changelog(tmp_path):
         assert not (site / "changelog" / "index.html").exists()
         assert heading in page
         assert 'href="releasing.html"' in page
+        assert 'href="releasing.html#releasing"' in page
         assert 'href="docs/releasing.md"' not in page
         assert not (docs / "changelog.md").exists()
     assert "First entry" not in page

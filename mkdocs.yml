@@ -9,6 +9,9 @@ edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: site
 use_directory_urls: false
+validation:
+  links:
+    anchors: warn
 
 theme:
   name: material
@@ -74,6 +77,8 @@ nav:
   - Configuration: configuration.md
   - Deployment: deployment.md
   - Reference:
+      - Configuration examples: configuration-examples.md
+      - Command reference: command-reference.md
       - Feature reference: feature-reference.md
       - Task reference: tasks.md
       - Architecture: architecture.md
@@ -84,5 +89,6 @@ nav:
       - Upstream pyinfra: upstream.md
       - Pyinfra Manager: pyinfra-manager.md
       - Secrets: secrets.md
+      - Releasing: releasing.md
       - Development: development.md
       - Changelog: changelog.md

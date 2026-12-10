@@ -597,7 +597,8 @@ The following features combine host data with encrypted secrets:
 - Firefly III requires database credentials, `app_key` and a 32-character `cron_token` under `secrets.docker.firefly-iii`.
 - Snipe-IT requires database credentials and a persistent Laravel `app_key` under `secrets.docker.snipe-it`.
 - Linkwarden requires PostgreSQL, NextAuth and Meilisearch secrets under `secrets.docker.linkwarden`. The bookmark synchronizer reuses `secrets.docker.homepage.environment.HOMEPAGE_VAR_LINKWARDEN_API_KEY`, the same bearer token already supplied to Homepage’s Linkwarden widget; no separate token is required.
-The Linkwarden bookmark sync can be previewed manually from the repository root with `python tasks/docker/linkwarden_bookmarks.py --dry-run`; this does not download favicons or modify files. Omit `--dry-run` to apply the sync. The command decrypts `secrets.json.gpg` with GPG and reuses the Homepage API key.\n- Homepage can receive widget API keys through `secrets.docker.homepage.environment`; these values override matching host-data environment defaults.
+  See the [Linkwarden sync commands](command-reference.md#linkwarden-bookmarks) for preview and write modes.
+- Homepage can receive widget API keys through `secrets.docker.homepage.environment`, which override matching host-data environment defaults.
 - Vaultwarden optionally uses `secrets.docker.vaultwarden.admin_token` for its Argon2 PHC admin-token hash.
 
 The absence of `secrets.json.gpg` does not stop the whole deployment; `common.initialize()` sets an empty secrets dictionary. See [Secrets management](secrets.md) for the supported structure.
@@ -606,11 +607,9 @@ The absence of `secrets.json.gpg` does not stop the whole deployment; `common.in
 
 For the full list of optional task gates, workstation subfeatures, Docker applications, helper modules and configuration-key families, see the [Complete feature and configuration reference](feature-reference.md). It is maintained alongside deploy.py and the task-module inventory.
 
-## Complete feature index
-
-For the full list of optional task gates, workstation subfeatures, Docker applications, helper modules and configuration-key families, see the [Complete feature and configuration reference](feature-reference.md). It is maintained alongside deploy.py and the task-module inventory.
-
 ## Adding a host
+
+See [local and remote inventory examples](configuration-examples.md#local-and-remote-inventory) for a complete inventory snippet.
 
 1. Add a target entry to `_all_hosts` in `inventory.py`.
 2. Add its name to `disabled_hosts` until it is ready, if you want to prevent accidental selection through `production`.
