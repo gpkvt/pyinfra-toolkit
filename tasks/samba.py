@@ -170,6 +170,20 @@ if config.get("enabled", False):
         commands=["systemctl daemon-reload"], _sudo=True,
         _if=needs_systemd_reload,
     )
+    def needs_samba_stop():
+        """Check lifecycle state on the target after any systemd reload."""
+        command = """
+            test ! -e /run/samba-started || exit 0
+            if [ "$(systemctl is-active smbd.service 2>/dev/null)" = active ] ||
+               [ "$(systemctl is-enabled smbd.service 2>/dev/null)" != masked ] ||
+               [ "$(systemctl is-active samba-idle.timer 2>/dev/null)" = active ] ||
+               test -n "$(nft list table inet samba_idle 2>/dev/null || true)" ||
+               test -e /run/samba-idle.state; then
+                printf 'yes\\n'
+            fi
+        """
+        return command_output_text(host.get_fact(Command, command=command, _sudo=True)).strip() == "yes"
+
     server.shell(
         name="Keep Samba stopped until requested",
         commands=[
@@ -180,32 +194,5 @@ if config.get("enabled", False):
             "systemctl mask smbd.service",
         ],
         _sudo=True,
-        _if=lambda: (
-            command_output_text(host.get_fact(
-                Command,
-                command="test -e /run/samba-started && echo yes || true",
-            )).strip() != "yes"
-            and (
-                command_output_text(host.get_fact(
-                    Command,
-                    command="systemctl is-active smbd.service 2>/dev/null || true",
-                )).strip() == "active"
-                or command_output_text(host.get_fact(
-                    Command,
-                    command="systemctl is-enabled smbd.service 2>/dev/null || true",
-                )).strip() != "masked"
-                or command_output_text(host.get_fact(
-                    Command,
-                    command="systemctl is-active samba-idle.timer 2>/dev/null || true",
-                )).strip() == "active"
-                or bool(command_output_text(host.get_fact(
-                    Command,
-                    command="nft list table inet samba_idle 2>/dev/null || true",
-                )).strip())
-                or command_output_text(host.get_fact(
-                    Command,
-                    command="test -e /run/samba-idle.state && echo present || true",
-                )).strip() == "present"
-            )
-        ),
+        _if=needs_samba_stop,
     )

@@ -8,16 +8,20 @@ important behavior without contacting or modifying a real machine.
 """
 
 import builtins
+import json
 import os
 import runpy
 import shlex
 import subprocess
 import sys
 import types
+import urllib.request
+from io import StringIO
+from threading import Barrier
 
 import pytest
 
-from conftest import ROOT
+from conftest import ROOT, load_module
 from helpers.homepage_config import homepage_api_exclusions
 
 
@@ -224,10 +228,20 @@ def test_hosts_task_rejects_non_list_or_empty_hostname_values(
         pyinfra_task_harness.load("hosts.py", {"hostnames": hostnames})
 
 
-def test_mdmesh_is_skipped_without_a_configured_domain(pyinfra_task_harness):
+def test_mdmesh_is_skipped_without_a_configured_domain(pyinfra_task_harness, monkeypatch):
     """An absent or empty MDMesh domain leaves the optional service untouched."""
+    monkeypatch.setitem(sys.modules, "tasks.docker", load_module("tasks/docker.py", "tasks.docker"))
     pyinfra_task_harness.load("docker/mdmesh.py", {"docker": {"mdmesh": {}}})
     assert pyinfra_task_harness.calls == []
+
+
+def test_importing_docker_helpers_does_not_repeat_bootstrap(pyinfra_task_harness):
+    """Setup runs when the task is included, once per target."""
+    pyinfra_task_harness.load("docker.py", {"docker_install": True})
+    setup_calls = list(pyinfra_task_harness.calls)
+    assert any(namespace == "apt" and name == "packages" for namespace, name, _ in setup_calls)
+    assert callable(load_module("tasks/docker.py", "tasks.docker").deploy_docker_service)
+    assert pyinfra_task_harness.calls == setup_calls
 
 
 @pytest.mark.parametrize(
@@ -1327,18 +1341,77 @@ def test_cron_task_rejects_invalid_configuration(
 
 
 
-def test_caddy_versions_must_be_explicitly_configured(pyinfra_task_harness):
-    """Explicit pins remain valid; missing versions resolve stable releases."""
+def test_caddy_resolves_unpinned_versions_in_one_read(pyinfra_task_harness):
+    """Pinned releases skip discovery and unavailable tags share one fallback read."""
     module = pyinfra_task_harness.load("caddy.py")
-    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: "v2.12.0"
-    assert module.required_version({}, "version", "caddy_versions.version") == "2.12.0"
-    assert module.required_version({}, "sablier_plugin", "caddy_versions.sablier_plugin") == "v2.12.0"
-    assert module.required_version({"version": "2.11.2"}, "version", "caddy_versions.version") == "2.11.2"
-    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: "v2.12.0-rc.1"
-    with pytest.raises(ValueError, match="Unable to resolve stable release"):
-        module.required_version({}, "version", "caddy_versions.version")
+    requested = []
+    fallback = []
+
+    def get_fact(fact, command, **kwargs):
+        assert fact.__name__ == "Command" and kwargs == {"_sudo": False}
+        if command.startswith("python3 -c"):
+            urls = json.loads(shlex.split(command)[3])
+            requested.append(set(urls))
+            return json.dumps({"version": "v2.12.0", "sablier_plugin": "v2.12.0-rc.1"})
+        if command.startswith("cat ") and "/.docker/caddy/build/Dockerfile" in command:
+            fallback.append(command)
+            return (
+                "FROM caddy:2.11.2-builder\n"
+                "RUN xcaddy build --with plugin/sablier-caddy-plugin@v1.0.2\n"
+                "RUN curl -f https://example.test/dehydrated/v0.7.2/dehydrated\n"
+            )
+        raise AssertionError("Unexpected Caddy release fact")
+
+    pyinfra_task_harness.host.get_fact = get_fact
+    pinned = {"version": "2.11.2", "sablier_plugin": "v1.0.2", "dehydrated": "0.7.2"}
+    assert module.resolve_caddy_versions(pinned) == pinned
     with pytest.raises(ValueError, match="caddy_versions.version"):
-        module.required_version({"version": ""}, "version", "caddy_versions.version")
+        module.resolve_caddy_versions({"version": ""})
+    assert not requested and not fallback
+    assert module.resolve_caddy_versions({"version": "2.11.2"}) == pinned
+    assert requested == [{"sablier_plugin", "dehydrated"}]
+    assert len(fallback) == 1
+    assert module.resolve_caddy_versions({}) == {**pinned, "version": "2.12.0"}
+
+
+def test_caddy_requires_stable_release_evidence_on_fresh_install(pyinfra_task_harness):
+    module = pyinfra_task_harness.load("caddy.py")
+
+    def get_fact(fact, command, **kwargs):
+        assert fact.__name__ == "Command" and kwargs == {"_sudo": False}
+        if command.startswith("python3 -c"):
+            assert set(json.loads(shlex.split(command)[3])) == {"version"}
+            return '{"version": "v2.12.0-rc.1"}'
+        if command.startswith("cat ") and "/.docker/caddy/build/Dockerfile" in command:
+            return []
+        raise AssertionError("Unexpected Caddy release fact")
+
+    pyinfra_task_harness.host.get_fact = get_fact
+    with pytest.raises(ValueError, match="Unable to resolve stable release for caddy_versions.version"):
+        module.resolve_caddy_versions({"sablier_plugin": "v1.0.2", "dehydrated": "0.7.2"})
+
+
+def test_caddy_release_probe_runs_lookups_concurrently(pyinfra_task_harness, tmp_path, monkeypatch, capsys):
+    module = pyinfra_task_harness.load("caddy.py")
+    probe = tmp_path / "caddy-release-probe.py"
+    probe.write_text(module._RELEASE_LOOKUP, encoding="utf-8")  # pylint: disable=protected-access
+    urls = {key: f"https://releases.example.test/{key}" for key in ("version", "sablier_plugin", "dehydrated")}
+    monkeypatch.setattr(sys, "argv", [str(probe), json.dumps(urls)])
+    started = Barrier(len(urls), timeout=3)
+
+    def open_release(request, timeout):
+        assert timeout == 10
+        assert request.full_url in urls.values()
+        started.wait()
+        if request.full_url == urls["dehydrated"]:
+            raise OSError("test registry unavailable")
+        return StringIO('{"tag_name": "v1.2.3"}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_release)
+    runpy.run_path(str(probe))
+    assert json.loads(capsys.readouterr().out) == {
+        "version": "v1.2.3", "sablier_plugin": "v1.2.3", "dehydrated": None,
+    }
 
 
 @pytest.mark.parametrize("config, expected", [

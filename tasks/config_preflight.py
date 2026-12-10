@@ -190,3 +190,25 @@ def obsolete_errors(inventory):
                         f"Host {ascii(target.name)}: obsolete key {'.'.join(path)} in {origin}; {guidance}"
                     )
     return errors
+
+
+def deployment_inventory_error(inventory):
+    """Return a preflight error, if any, before any host prepares operations."""
+    state = getattr(inventory, "state", None)
+    active = state.active_hosts if state is not None else None
+    validated = getattr(state, "_toolkit_validated_hosts", None)
+    # pyinfra prepares deploy.py for each host against the same loaded data.
+    # A host failure may shrink the active set during preparation.
+    if validated is not None and active <= validated:
+        return None
+    for check, heading in (
+        (configuration_conflicts, "Duplicate configuration keys detected"),
+        (feature_errors, "Invalid feature configuration"),
+        (obsolete_errors, "Obsolete configuration keys detected"),
+    ):
+        errors = check(inventory)
+        if errors:
+            return f"{heading}; deployment aborted:\n" + "\n".join(errors)
+    if state is not None:
+        state._toolkit_validated_hosts = frozenset(active)  # pylint: disable=protected-access
+    return None

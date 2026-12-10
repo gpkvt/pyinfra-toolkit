@@ -401,13 +401,18 @@ def test_proton_drive_cli_skips_when_configured_version_is_installed(
     )
 
 
-def test_proton_flatpak_facts_are_deferred_until_execution(pyinfra_task_harness):
-    pyinfra_task_harness.load("proton.py", {
+@pytest.mark.parametrize("installed,missing", [
+    (set(), ["me.proton.Mail", "me.proton.Pass"]),
+    ({"me.proton.Mail"}, ["me.proton.Pass"]),
+    ({"me.proton.Mail", "me.proton.Pass"}, []),
+])
+def test_proton_flatpak_checks_selected_apps_together(pyinfra_task_harness, installed, missing):
+    module = pyinfra_task_harness.load("proton.py", {
         "proton": {
             "mail": True,
             "bridge": False,
             "vpn": False,
-            "pass": False,
+            "pass": True,
             "flatpak": True,
             "drive_cli": False,
         },
@@ -419,11 +424,22 @@ def test_proton_flatpak_facts_are_deferred_until_execution(pyinfra_task_harness)
     )
     install = next(
         kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
-        if namespace == "server" and name == "shell"
-        and kwargs.get("name") == "Install Proton Flatpak application me.proton.Mail"
+        if namespace == "operation" and name == "install_proton_flatpaks"
     )
     assert remote["_if"]() is True
-    assert install["_if"]() is True
+    assert install["_sudo"] is False
+    fact_calls = []
+
+    def installed_apps(fact, **kwargs):
+        assert fact is module.InstalledFlatpakApps
+        assert kwargs == {"_sudo": False}
+        fact_calls.append(fact)
+        return installed
+
+    pyinfra_task_harness.host.get_fact = installed_apps
+    commands = list(module.install_proton_flatpaks.__wrapped__(install["applications"]))
+    assert [args[1] for args, _ in commands] == missing
+    assert len(fact_calls) == 1
 
 
 def test_udev_reload_uses_runtime_change_detection(pyinfra_task_harness, monkeypatch):

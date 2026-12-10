@@ -99,15 +99,13 @@ if flatpak_packages:
         command="flatpak list --user --columns=ref",
         _sudo=False,
     )))
-    available_by_remote = host.get_fact(
-        FlatpakRemoteApplications,
-        _sudo=False,
+    missing = dict.fromkeys(package for package in flatpak_packages if package not in installed)
+    available_by_remote = (
+        host.get_fact(FlatpakRemoteApplications, _sudo=False) if missing else {}
     )
 
     packages_by_remote = {}
-    for package in dict.fromkeys(flatpak_packages):
-        if package in installed:
-            continue
+    for package in missing:
         remote = select_flatpak_remote(package, available_by_remote)
         packages_by_remote.setdefault(remote, []).append(package)
 

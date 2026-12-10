@@ -1,8 +1,39 @@
 """Docker systemd and Sablier reconciliation task tests."""
 
+from types import SimpleNamespace
+
 import pytest
 
-from common import compose_configuration_matches, compose_container_images_match
+from common import compose_configuration_matches, compose_container_images_match, deployment_uid
+
+
+def test_docker_uid_reads_are_scoped_to_host_and_deployment():
+    requests = []
+
+    def fake_host(source):
+        def get_fact(_fact, command, **kwargs):
+            assert kwargs == {"_sudo": False}
+            requests.append((source, command))
+            return values[source, command]
+
+        return SimpleNamespace(state=object(), get_fact=get_fact)
+
+    values = {
+        ("primary", "id -u tester"): "1000",
+        ("primary", "id -u"): "0",
+        ("secondary", "id -u tester"): "2000",
+    }
+    primary = fake_host("primary")
+    secondary = fake_host("secondary")
+    for _ in range(2):
+        assert deployment_uid(primary, "tester") == "1000"
+        assert deployment_uid(primary) == "0"
+    assert deployment_uid(secondary, "tester") == "2000"
+    assert len(requests) == 3
+
+    values["primary", "id -u tester"] = "3000"
+    primary.state = object()
+    assert deployment_uid(primary, "tester") == "3000"
 
 
 def test_docker_systemd_commands_run_as_configured_user_when_root(pyinfra_task_harness):
@@ -113,7 +144,10 @@ def test_docker_service_restarts_when_sablier_labels_drift(pyinfra_task_harness)
 
 
 @pytest.mark.parametrize("state", ["running", "paused", "exited", "created"])
-def test_sablier_paused_containers_do_not_trigger_docker_start(pyinfra_task_harness, state):
+@pytest.mark.parametrize("labels_changed", [False, True])
+def test_sablier_reconciliation_respects_container_state(
+    pyinfra_task_harness, state, labels_changed,
+):
     """Existing Sablier containers must not be started solely due to lifecycle state."""
     module = pyinfra_task_harness.load("docker.py", {
         "username": "tester",
@@ -147,8 +181,13 @@ def test_sablier_paused_containers_do_not_trigger_docker_start(pyinfra_task_harn
         if namespace == "server" and name == "shell"
         and kwargs.get("name") == "Reload systemd and ensure custom is prepared"
     )
-    assert restart_call["_if"]() is False
-    assert any("containers=$(docker compose" in query for query in queries)
+    labels = next(
+        result for _namespace, _name, kwargs, result in pyinfra_task_harness.operation_results
+        if kwargs.get("name") == "Recreate custom containers with Sablier labels"
+    )
+    labels.changed = labels_changed
+    assert restart_call["_if"]() is labels_changed
+    assert any("containers=$(docker compose" in query for query in queries) is not labels_changed
     assert not any("--dry-run up --no-deps -d" in query for query in queries)
 
 
