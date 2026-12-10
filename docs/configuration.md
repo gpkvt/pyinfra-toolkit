@@ -398,7 +398,7 @@ samba = {
 
 ### Docker
 
-`docker` is a mapping of service names to service-specific settings. The supported keys are `adguard_home`, `appflowy`, `huginn`, `miniflux`, `timetagger`, `grav`, `forgejo`, `portainer`, `tasmoadmin`, `wallabag`, `vaultwarden`, `nocodb`, `linkwarden`, `homepage`, `paperless`, `firefly-iii`, `snipe-it`, `mdmesh` and `wg-easy`. Each service has its own options; inspect its module under `tasks/docker/` and its Compose template under `templates/docker/<service>/` before adding keys.
+`docker` is a mapping of service names to service-specific settings. The supported keys are `adguard_home`, `appflowy`, `huginn`, `miniflux`, `timetagger`, `grav`, `forgejo`, `portainer`, `tasmoadmin`, `wallabag`, `vaultwarden`, `nocodb`, `linkwarden`, `homeassistant`, `homepage`, `paperless`, `firefly-iii`, `snipe-it`, `mdmesh` and `wg-easy`. Each service has its own options; inspect its module under `tasks/docker/` and its Compose template under `templates/docker/<service>/` before adding keys.
 
 All current services persist application data through host bind mounts below the configured user's home directory:
 
@@ -410,6 +410,7 @@ All current services persist application data through host bind mounts below the
 | Grav | `~/.docker/grav/data/` | `8080` |
 | Forgejo | `~/.docker/forgejo/data/` | `8027` (HTTP), `2222` (SSH) |
 | Portainer | `~/.docker/portainer/data/` | `9000` |
+| Home Assistant | `~/.docker/homeassistant/config/` | `8123` on the host network |
 | TasmoAdmin | `~/.docker/tasmoadmin/data/` | `8016` |
 | Wallabag | `~/.docker/wallabag/data/`, `~/.docker/wallabag/images/` | `8017` |
 | Vaultwarden | `~/.docker/vaultwarden/` | `8018` |

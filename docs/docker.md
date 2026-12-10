@@ -10,7 +10,7 @@ Deploy opt-in containerized applications through a shared Compose and systemd wo
 
 Open the [Docker configuration samples](docker-examples.md#applications) for a host-data example for each application.
 
-The ports below are the documented defaults. Web interfaces generally bind to loopback and are intended to be published through the configured reverse proxy. AdGuard Home uses host networking; WG-Easy additionally publishes its WireGuard UDP endpoint.
+The ports below are the documented defaults. Web interfaces generally bind to loopback and are intended to be published through the configured reverse proxy. AdGuard Home and Home Assistant use host networking. WG-Easy additionally publishes its WireGuard UDP endpoint.
 
 | Service | Default host endpoint | Persistent host data |
 | --- | --- | --- |
@@ -32,9 +32,16 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 | Snipe-IT | `127.0.0.1:8025` | `snipe-it/database/`, `storage/` |
 | AppFlowy | `127.0.0.1:8026` | `appflowy/postgres/`, `minio/`, `search/` |
 | MDMesh | `127.0.0.1:8030` | `mdmesh/postgres/`, `server/`, `caddy/`, `backups/` |
+| Home Assistant | Host network, TCP `:8123` | `homeassistant/config/` |
 | AdGuard Home | Host network; DNS TCP/UDP `:53`, setup `:3000` | `adguard_home/conf/`, `work/` |
 
 All paths in the table are relative to `~/.docker/`. Services use host-directory bind mounts; Docker-managed named volumes are not used. Some supporting containers intentionally use ephemeral storage (for example, AppFlowy's Redis queue).
+
+## Home Assistant
+
+Add `"homeassistant": {}` to the host's `docker` mapping. The default image is `ghcr.io/home-assistant/home-assistant:stable`. Set `docker.homeassistant.image` to pin another tag. Home Assistant stores its configuration and database in `~/.docker/homeassistant/config/`.
+
+Open `http://<host>:8123` for onboarding. Host networking enables LAN discovery and exposes the UI directly on the host. Review existing listeners and allow TCP port 8123 only from trusted networks if a host firewall is enabled. Home Assistant stays outside Sablier so automations continue between UI visits. This setup uses standard container privileges and provides LAN discovery. Hardware integrations that require D-Bus or USB access need additional host configuration. See the [Home Assistant Container installation guide](https://www.home-assistant.io/installation/linux/).
 
 ## How deployment works
 
@@ -123,7 +130,7 @@ The task reference explains Homepage widgets, Linkwarden bookmark synchronizatio
 
     The Miniflux, Forgejo and Portainer service widgets use their public HTTPS hostnames (`rss.21x9.org`, `forgejo.21x9.org` and `portainer.21x9.org`) as API URLs. The Homepage Compose template maps these names to Docker's `host-gateway` address with `extra_hosts`; this prevents container DNS from resolving a public hostname to the host's loopback address (`127.0.0.1`). Caddy receives the HTTPS requests on the host gateway and routes them by hostname to the services bound to host loopback ports. Keep Caddy reachable on the host-gateway interface on port 443. The `host.docker.internal` mapping remains available separately for host services such as Glances. Homepage substitutes `{{HOMEPAGE_VAR_*}}` placeholders from its environment. The example `secrets.json.gpg.example` documents `HOMEPAGE_VAR_MINIFLUX_API_KEY`, `HOMEPAGE_VAR_FORGEJO_API_KEY`, `HOMEPAGE_VAR_PORTAINER_API_KEY` and `HOMEPAGE_VAR_OPENWEATHERMAP_API_KEY` under `hosts.@local.docker.homepage.environment`; `tasks/docker/homepage.py` merges this secret mapping into the container environment, with secret values taking precedence. Keep the actual API keys only in the encrypted secrets file, never in `@local.py`. The Portainer widget's `env: 1` refers to the example environment ID; change it if the Portainer environment has a different ID.
 
-    **Optional integrations:** Homepage also supports widgets for WGEasy, Grafana, Home Assistant and Paperless-ngx. These applications are not deployed by this repository's Docker service tasks (Grafana, Home Assistant and Paperless-ngx are referenced only as external LAN services; WG-Easy is deployed by this repository, but its Homepage widget is not enabled in the supplied local configuration). Add them as service entries only when the corresponding application is reachable from the Homepage container. For WGEasy v15 and newer, use widget type wgeasy, version 2, and the configured username/password; older releases use API version 1. See the [WGEasy widget documentation](https://gethomepage.dev/widgets/services/wgeasy/). The FRITZ!Box, Miniflux, Forgejo/Gitea and Portainer widget schemas are documented in the [Homepage service widget reference](https://gethomepage.dev/widgets/services/).
+    **Optional integrations:** Homepage also supports widgets for WGEasy, Grafana, Home Assistant and Paperless-ngx. Home Assistant, Paperless-ngx and WG-Easy have opt-in Docker tasks. Grafana can be an external service. Add them as service entries only when the corresponding application is reachable from the Homepage container. For WGEasy v15 and newer, use widget type wgeasy, version 2, and the configured username/password; older releases use API version 1. See the [WGEasy widget documentation](https://gethomepage.dev/widgets/services/wgeasy/). The FRITZ!Box, Miniflux, Forgejo/Gitea and Portainer widget schemas are documented in the [Homepage service widget reference](https://gethomepage.dev/widgets/services/).
 
     Example optional service entries (add them to a group in docker.homepage.services and replace the URLs and credentials with values reachable from the Homepage container):
 
@@ -156,7 +163,7 @@ The task reference explains Homepage widgets, Linkwarden bookmark synchronizatio
             "href": "https://ha.example.org",
             "widget": {
                 "type": "homeassistant",
-                "url": "http://homeassistant:8123",
+                "url": "http://homeassistant.lan:8123",
                 "key": "{{HOMEPAGE_VAR_HOME_ASSISTANT_TOKEN}}",
             },
         },

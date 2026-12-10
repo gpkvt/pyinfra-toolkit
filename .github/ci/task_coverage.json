@@ -52,6 +52,7 @@
   "tasks/docker/firefly-iii.py": "deployment",
   "tasks/docker/forgejo.py": "deployment",
   "tasks/docker/grav.py": "deployment",
+  "tasks/docker/homeassistant.py": "deployment",
   "tasks/docker/homepage.py": "deployment",
   "tasks/docker/huginn.py": "deployment",
   "tasks/docker/linkwarden.py": "deployment",

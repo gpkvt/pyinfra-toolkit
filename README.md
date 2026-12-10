@@ -80,6 +80,10 @@ uv sync --extra dev
 make check
 ```
 
+## Project policies
+
+See [contributing](CONTRIBUTING.md), [support](SUPPORT.md), [the code of conduct](CODE_OF_CONDUCT.md), [accessibility](ACCESSIBILITY.md) and [security reporting](SECURITY.md).
+
 ## License
 
 [MIT License](LICENSE). See [NOTICE.md](NOTICE.md) for notices.

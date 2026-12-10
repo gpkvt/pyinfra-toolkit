@@ -41,6 +41,7 @@ Each service has a Compose template under `templates/docker/<service>/docker-com
 | Grav | `~/.docker/grav/data/` | `/var/www/html` |
 | Forgejo | `~/.docker/forgejo/data/` | `/data` |
 | Portainer | `~/.docker/portainer/data/` | `/data` |
+| Home Assistant | `~/.docker/homeassistant/config/` | `/config` |
 | TasmoAdmin | `~/.docker/tasmoadmin/data/` | `/data/tasmoadmin` |
 | Wallabag data | `~/.docker/wallabag/data/` | `/var/www/wallabag/data` |
 | Wallabag images | `~/.docker/wallabag/images/` | `/var/www/wallabag/web/assets/images` |

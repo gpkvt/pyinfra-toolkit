@@ -4,6 +4,8 @@ Thank you for considering contributing to pyinfra-toolkit. Contributions are wel
 including task improvements, configuration changes, documentation, tests and
 bug reports.
 
+Participation follows the [code of conduct](CODE_OF_CONDUCT.md). Review the [accessibility guide](ACCESSIBILITY.md) when changing interfaces or documentation, and see [support](SUPPORT.md) for reporting paths.
+
 ## Development environment
 
 The project requires Python 3.12 or newer. Runtime dependencies are declared

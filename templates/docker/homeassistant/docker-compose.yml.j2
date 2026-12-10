@@ -1,0 +1,8 @@
+services:
+  homeassistant:
+    image: {{ image | tojson }}
+    container_name: homeassistant
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - "{{ homedir }}/.docker/homeassistant/config:/config"

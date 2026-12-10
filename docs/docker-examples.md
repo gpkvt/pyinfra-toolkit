@@ -28,6 +28,16 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     }
     ```
 
+??? example "Home Assistant"
+
+    Enable the official stable image and open `http://<host>:8123` for onboarding. See [Home Assistant](docker.md#home-assistant) for networking and persistence details.
+
+    ```python
+    docker = {
+        "homeassistant": {},
+    }
+    ```
+
 ??? example "Firefly III"
 
     Set the Firefly III database, application and cron credentials in the vault. The example leaves FinTS bank synchronization off.
