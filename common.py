@@ -9,6 +9,7 @@ host-specific values, which take precedence.
 import builtins
 import json
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -31,6 +32,22 @@ def command_output_text(output: str | list[str] | None) -> str:
 def command_output(host, command: str, **kwargs) -> str:
     """Run a Command fact and normalize its output to text."""
     return command_output_text(host.get_fact(Command, command, **kwargs))
+
+
+def deployment_uid(host, username=None):
+    """Reuse stable account IDs on this deployment host during preparation."""
+    state = getattr(host, "state", None)
+    cached_state, cache = getattr(host, "_toolkit_deployment_uids", (None, None))
+    if cached_state is not state or cache is None:
+        cache = {}
+        host._toolkit_deployment_uids = (state, cache)  # pylint: disable=protected-access
+    if username in cache:
+        return cache[username]
+    query = "id -u" if username is None else f"id -u {shlex.quote(username)}"
+    uid = command_output(host, query, _sudo=False).strip()
+    if uid.isdigit():
+        cache[username] = uid
+    return uid
 
 
 def merge_secrets(shared, host_secrets):
@@ -188,14 +205,13 @@ def docker_images_need_pull(host, compose_command):
     """
     command = (
         "images=$(" + compose_command + " config --images 2>/dev/null) || exit 0; "
-        "for image in $(printf '%s\\n' \"$images\" | sort -u); do "
-        "if ! docker image inspect \"$image\" >/dev/null 2>&1; then "
+        "for image in $(printf '%s\\n' \"$images\" | LC_ALL=C sort -u); do "
+        "if ! local=$(docker image inspect --format "
+        "'{{range .RepoDigests}}{{println .}}{{end}}' \"$image\" 2>/dev/null); then "
         "printf 'needed\\n'; exit 0; fi; "
         "remote=$(timeout 20 docker buildx imagetools inspect \"$image\" 2>/dev/null "
         "| awk '/^Digest:/ {print $2; exit}'); "
         "case \"$remote\" in sha256:*) ;; *) continue ;; esac; "
-        "local=$(docker image inspect --format "
-        "'{{range .RepoDigests}}{{println .}}{{end}}' \"$image\" 2>/dev/null) || continue; "
         "if ! printf '%s\\n' \"$local\" | grep -Fq \"@$remote\"; then "
         "printf 'needed\\n'; exit 0; fi; "
         "done; printf 'current\\n'"
@@ -208,12 +224,13 @@ def compose_container_images_match(host, compose_command):
     command = (
         "containers=$(" + compose_command + " ps -a -q 2>/dev/null) || exit 0; "
         "test -n \"$containers\" || { printf drift; exit 0; }; "
-        "for container in $containers; do "
-        "reference=$(docker inspect -f '{{.Config.Image}}' \"$container\") || exit 0; "
-        "actual=$(docker inspect -f '{{.Image}}' \"$container\") || exit 0; "
+        "images=$(docker inspect -f '{{.Config.Image}} {{.Image}}' $containers) || exit 0; "
+        "test -n \"$images\" || exit 0; "
+        "images=$(printf '%s\\n' \"$images\" | LC_ALL=C sort -u) || exit 0; "
+        "while IFS=' ' read -r reference actual extra; do "
+        "test -n \"$reference\" && test -n \"$actual\" && test -z \"$extra\" || exit 0; "
         "expected=$(docker image inspect -f '{{.Id}}' \"$reference\") || exit 0; "
-        "if [ -z \"$reference\" ] || [ -z \"$actual\" ] || [ -z \"$expected\" ] "
-        "|| [ \"$actual\" != \"$expected\" ]; then printf drift; exit 0; fi; "
-        "done; printf match"
+        "if [ \"$actual\" != \"$expected\" ]; then printf drift; exit 0; fi; "
+        "done <<PYINFRA_IMAGES\n$images\nPYINFRA_IMAGES\nprintf match"
     )
     return command_output(host, command, _sudo=False).strip() == "match"

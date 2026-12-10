@@ -22,7 +22,7 @@ from pyinfra import host
 from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
-from common import command_output_text
+from common import command_output_text, deployment_uid
 from tasks.docker import deploy_docker_service
 
 
@@ -121,9 +121,7 @@ for directory in ("conf", "work"):
 # Schedule the config edit before the service deployment so its change result
 # can trigger a restart. The fact check skips missing files and already-correct
 # addresses, avoiding false change reports on first setup and repeat runs.
-adguard_uid = command_output_text(
-    host.get_fact(Command, f"id -u {shlex.quote(username)}")
-).strip()
+adguard_uid = deployment_uid(host, username)
 if not adguard_uid.isdigit():
     raise RuntimeError(f"Unable to determine UID for AdGuard user {username!r}")
 systemctl_user = (

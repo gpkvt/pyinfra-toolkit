@@ -138,7 +138,7 @@ from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
 from common import (
     command_output_text, compose_configuration_matches, compose_container_images_match,
-    docker_images_need_pull,
+    deployment_uid, docker_images_need_pull,
 )
 
 
@@ -359,8 +359,8 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
     # pyinfra does not necessarily inherit the interactive user's systemd
     # environment. Set it explicitly so an active unit is not misdetected as
     # inactive (which would restart every service on every deployment).
-    user_uid = command_output_text(host.get_fact(Command, f"id -u {shlex.quote(username)}")).strip()
-    current_uid = command_output_text(host.get_fact(Command, "id -u", _sudo=False)).strip()
+    user_uid = deployment_uid(host, username)
+    current_uid = deployment_uid(host)
     if not user_uid.isdigit():
         raise RuntimeError(f"Unable to determine UID for systemd user {username!r}")
     if current_uid == user_uid:
@@ -443,14 +443,7 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
                 host, f"docker compose -f {compose_path} -f "
                 f"{shlex.quote(f'{homedir}/.docker/{service}/docker-compose.sablier.yml')}"
             )
-        compose_command = (
-            f"docker compose -f {compose_path}"
-            + (
-                f" -f {shlex.quote(f'{homedir}/.docker/{service}/docker-compose.sablier.yml')}"
-                if sablier_enabled else ""
-            )
-        )
-        return compose_configuration_matches(host, compose_command)
+        return compose_configuration_matches(host, f"docker compose -f {compose_path}")
 
     server.shell(
         name=f"Reload systemd and ensure {service} is prepared",
@@ -463,33 +456,32 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
         _if=lambda: (
             any_changed(*restart_triggers)()
             or not service_active
-            or not compose_configuration_is_current()
             or (
                 label_recreation is not None
                 and label_recreation.did_change()
             )
+            or not compose_configuration_is_current()
         ),
     )
 
-container = host.data.get("docker", {})
+# pyinfra executes the task file separately from Python module imports.
+# Service modules import the helpers after deploy.py has included this setup.
+if __name__ != "tasks.docker":
+    if host.data.get("docker_install", True):
+        apt.packages(
+            name="Install docker",
+            packages=[
+                "docker-ce",
+                "docker-ce-cli",
+                "docker-ce-rootless-extras",
+            ],
+            _sudo=True,
+        )
 
-# CI runners already provide Docker Engine and Compose. Allow inventories to
-# reuse that installation without creating a misleading package operation.
-if host.data.get("docker_install", True):
-    apt.packages(
-        name="Install docker",
-        packages=[
-            "docker-ce",
-            "docker-ce-cli",
-            "docker-ce-rootless-extras",
-        ],
-        _sudo=True,
+    files.directory(
+        name="Create docker directory structure",
+        path=f"{homedir}/.docker/", # pylint: disable=undefined-variable
+        user=host.data.get("username", "root"),
+        group=host.data.get("usergroup", "root"),
+        mode="750",
     )
-
-files.directory(
-    name="Create docker directory structure",
-    path=f"{homedir}/.docker/", # pylint: disable=undefined-variable
-    user=host.data.get("username", "root"),
-    group=host.data.get("usergroup", "root"),
-    mode="750",
-)

@@ -142,13 +142,9 @@ def test_flatpak_task_skips_installed_runtime_refs(pyinfra_task_harness):
 
     def get_fact(fact, **kwargs):
         command = kwargs.get("command", "")
-        if fact.__name__ == "FlatpakRemoteApplications":
-            return {"flathub": {"org.example.Codecs"}}
         if command == "flatpak list --user --columns=ref":
             return ["org.example.Codecs/x86_64/stable"]
-        if fact.__name__ in {"FlatpakUpdates", "FlatpakSystemUpdates"}:
-            return []
-        return []
+        raise AssertionError(f"Unexpected fact for installed runtime: {fact.__name__}")
 
     pyinfra_task_harness.host.get_fact = get_fact
     pyinfra_task_harness.load("flatpak.py")

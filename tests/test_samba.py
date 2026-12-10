@@ -1,4 +1,6 @@
 """Tests for the opt-in Samba dropbox task and its scripts."""
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -53,7 +55,7 @@ def test_samba_systemd_reload_ignores_only_intentional_smbd_mask(
                 idle_reload_required or (smbd_reload_required and not smbd_masked)
             ) else []
         if "samba-started" in command:
-            return ["yes"]
+            return []
         if "systemctl is-enabled smbd.service" in command:
             return ["masked"]
         if "is-active" in command:
@@ -86,33 +88,59 @@ def test_samba_systemd_reload_ignores_only_intentional_smbd_mask(
 
 
 
-def test_samba_deployment_preserves_explicitly_started_session(pyinfra_task_harness):
-    def get_fact(_fact, *_args, **kwargs):
-        command = kwargs["command"]
-        if "samba-started" in command:
-            return ["yes"]
-        if "NeedDaemonReload" in command:
-            return []
-        if "is-active smbd.service" in command:
-            return ["active"]
-        if "is-enabled smbd.service" in command:
-            return ["enabled"]
-        return []
-
-    pyinfra_task_harness.host.get_fact = get_fact
+@pytest.mark.parametrize("state,expected", [
+    ("started", False), ("stopped", False), ("active", True), ("unmasked", True),
+    ("timer", True), ("counter", True), ("idle-state", True),
+])
+def test_samba_checks_lifecycle_in_one_read(pyinfra_task_harness, tmp_path, state, expected):
+    """Run the real read-only probe with an isolated Samba and systemd state."""
     pyinfra_task_harness.load("samba.py", {
         "samba": {
             "enabled": True,
             "allowed_networks": ["192.168.1.0/24"],
         },
     })
-
     keep_stopped = next(
         kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
         if namespace == "server" and name == "shell"
         and kwargs.get("name") == "Keep Samba stopped until requested"
     )
-    assert keep_stopped["_if"]() is False
+    scripts = {
+        "systemctl": (
+            'case "$*" in\n'
+            '"is-active smbd.service") [ "$TEST_STATE" != active ] || echo active;;\n'
+            '"is-enabled smbd.service")\n'
+            '    if [ "$TEST_STATE" = unmasked ]; then echo enabled; else echo masked; exit 1; fi;;\n'
+            '"is-active samba-idle.timer") [ "$TEST_STATE" != timer ] || echo active;;\n'
+            '*) exit 42;;\n'
+            'esac\n'
+        ),
+        "nft": '[ "$*" = "list table inet samba_idle" ] || exit 42\n'
+               '[ "$TEST_STATE" != counter ] || echo "table inet samba_idle"\n',
+    }
+    for name, body in scripts.items():
+        path = tmp_path / name
+        path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        path.chmod(0o755)
+    if state == "started":
+        (tmp_path / "samba-started").touch()
+    if state == "idle-state":
+        (tmp_path / "samba-idle.state").touch()
+    env = dict(os.environ, PATH=f"{tmp_path}:{os.environ['PATH']}", TEST_STATE=state)
+    reads = []
+
+    def get_fact(fact, *, command, _sudo):
+        assert fact.__name__ == "Command" and _sudo
+        reads.append(command)
+        result = subprocess.run(
+            ["sh", "-c", command.replace("/run/", f"{tmp_path}/")],
+            env=env, capture_output=True, text=True, check=True, timeout=10,
+        )
+        return result.stdout.splitlines()
+
+    pyinfra_task_harness.host.get_fact = get_fact
+    assert keep_stopped["_if"]() is expected
+    assert len(reads) == 1
 
 @pytest.mark.parametrize("network", ["not-a-network", "192.168.1.1/99"])
 def test_samba_rejects_invalid_networks(pyinfra_task_harness, network):

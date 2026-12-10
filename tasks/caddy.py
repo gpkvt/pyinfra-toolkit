@@ -3,6 +3,7 @@
 
 import builtins
 import ipaddress
+import json
 import re
 import shlex
 from copy import deepcopy
@@ -12,43 +13,83 @@ from pyinfra.api import deploy
 from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
-from common import command_output_text, compose_configuration_matches, initialize
+from common import command_output_text, compose_configuration_matches, deployment_uid, initialize
 from helpers.homepage_config import homepage_api_exclusions
 from helpers.docker_config import resolve_docker_config
 
-def required_version(config, key, setting):
-    """Resolve a stable release unless an explicit version is configured."""
-    value = config.get(key, "latest")
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{setting} must be a non-empty string")
-    value = value.strip()
-    if value != "latest":
-        return value
-    repository = {"version": "caddyserver/caddy", "sablier_plugin": "sablierapp/sablier-caddy-plugin",
-                  "dehydrated": "dehydrated-io/dehydrated"}[key]
-    url = f"https://api.github.com/repos/{repository}/releases/latest"
-    query = "python3 -c " + shlex.quote(
-        "import json, urllib.request; "
-        f"request = urllib.request.Request({url!r}, headers={{'User-Agent': 'pyinfra'}}); "
-        "print(json.load(urllib.request.urlopen(request, timeout=10))['tag_name'])"
-    )
-    tag = command_output_text(host.get_fact(Command, query + " 2>/dev/null || true", _sudo=False)).strip()
-    if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
-        homedir = host.data.get("homedir", f"/home/{host.data.get('username', 'root')}")
-        dockerfile = shlex.quote(f"{homedir}/.docker/caddy/build/Dockerfile")
-        existing = command_output_text(host.get_fact(
-            Command, f"cat {dockerfile} 2>/dev/null || true", _sudo=False,
-        ))
-        patterns = {
-            "version": r"(?m)^FROM caddy:(\d+\.\d+\.\d+)-builder",
-            "sablier_plugin": r"sablier-caddy-plugin@(v?\d+\.\d+\.\d+)(?:\s|$)",
-            "dehydrated": r"dehydrated/v(\d+\.\d+\.\d+)/dehydrated",
-        }
-        match = re.search(patterns[key], existing)
-        if not match:
-            raise ValueError(f"Unable to resolve stable release for {setting}: {tag!r}")
-        tag = match.group(1)
-    return tag if key == "sablier_plugin" else tag.removeprefix("v")
+_RELEASE_LOOKUP = """
+import json
+import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "pyinfra"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.load(response)["tag_name"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+urls = json.loads(sys.argv[1])
+with ThreadPoolExecutor(max_workers=len(urls)) as executor:
+    print(json.dumps(dict(zip(urls, executor.map(fetch, urls.values()), strict=True))))
+"""
+
+_RELEASE_SOURCES = {
+    "version": ("caddyserver/caddy", r"(?m)^FROM caddy:(\d+\.\d+\.\d+)-builder"),
+    "sablier_plugin": ("sablierapp/sablier-caddy-plugin", r"sablier-caddy-plugin@(v?\d+\.\d+\.\d+)(?:\s|$)"),
+    "dehydrated": ("dehydrated-io/dehydrated", r"dehydrated/v(\d+\.\d+\.\d+)/dehydrated"),
+}
+
+
+def resolve_caddy_versions(config):
+    """Fetch unpinned releases concurrently and read fallback versions once."""
+    versions = {}
+    urls = {}
+    for key, (repository, _) in _RELEASE_SOURCES.items():
+        value = config.get(key, "latest")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"caddy_versions.{key} must be a non-empty string")
+        value = value.strip()
+        if value == "latest":
+            urls[key] = f"https://api.github.com/repos/{repository}/releases/latest"
+        else:
+            versions[key] = value
+    if not urls:
+        return versions
+
+    query = shlex.join(("python3", "-c", _RELEASE_LOOKUP, json.dumps(urls)))
+    output = command_output_text(host.get_fact(
+        Command, query + " 2>/dev/null || true", _sudo=False,
+    ))
+    try:
+        tags = json.loads(output)
+    except ValueError:
+        tags = {}
+    if not isinstance(tags, dict):
+        tags = {}
+    existing = None
+    for key in urls:
+        tag = tags.get(key)
+        if not isinstance(tag, str) or not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+            if existing is None:
+                existing = read_deployed_caddy_dockerfile()
+            match = re.search(_RELEASE_SOURCES[key][1], existing)
+            if not match:
+                raise ValueError(f"Unable to resolve stable release for caddy_versions.{key}: {tag!r}")
+            tag = match.group(1)
+        versions[key] = tag if key == "sablier_plugin" else tag.removeprefix("v")
+    return versions
+
+
+def read_deployed_caddy_dockerfile():
+    """Read the deployed Dockerfile for stable tags when GitHub is unavailable."""
+    homedir = host.data.get("homedir", f"/home/{host.data.get('username', 'root')}")
+    dockerfile = shlex.quote(f"{homedir}/.docker/caddy/build/Dockerfile")
+    return command_output_text(host.get_fact(
+        Command, f"cat {dockerfile} 2>/dev/null || true", _sudo=False,
+    ))
 
 
 
@@ -315,20 +356,16 @@ def configure_caddy():  # pylint: disable=R0914
     domain_lines = build_domains_file(certificates)
     if domain_lines and not api_token:
         raise ValueError("secrets.dehydrated.hetzner_api_token is required for DNS-01 certificates")
-    caddy_versions = host.data.get("caddy_versions", {})
-    caddy_version = required_version(caddy_versions, "version", "caddy_versions.version")
-    plugin_version = required_version(
-        caddy_versions, "sablier_plugin", "caddy_versions.sablier_plugin"
-    )
-    dehydrated_version = required_version(
-        caddy_versions, "dehydrated", "caddy_versions.dehydrated"
-    )
+    caddy_versions = resolve_caddy_versions(host.data.get("caddy_versions", {}))
+    caddy_version = caddy_versions["version"]
+    plugin_version = caddy_versions["sablier_plugin"]
+    dehydrated_version = caddy_versions["dehydrated"]
     image = f"pyinfra/caddy-sablier:{caddy_version}"
     sablier_options = host.data.get("docker_sablier", {})
     username = host.data.get("username", "root")
     usergroup = host.data.get("usergroup", "root")
     homedir = host.data.get("homedir", f"/home/{username}")
-    uid = command_output_text(host.get_fact(Command, f"id -u {shlex.quote(username)}")).strip()
+    uid = deployment_uid(host, username)
     gid = command_output_text(host.get_fact(Command, f"id -g {shlex.quote(usergroup)}")).strip()
 
     root = f"{homedir}/.docker/caddy"
@@ -421,7 +458,7 @@ def configure_caddy():  # pylint: disable=R0914
         dest=f"{homedir}/.config/systemd/user/caddy-renew.timer",
         user=username, group=usergroup, mode="644", _sudo=False,
     )
-    current_uid = command_output_text(host.get_fact(Command, "id -u", _sudo=False)).strip()
+    current_uid = deployment_uid(host)
     if not uid.isdigit():
         raise RuntimeError(f"Unable to determine UID for systemd user {username!r}")
     if current_uid == uid:

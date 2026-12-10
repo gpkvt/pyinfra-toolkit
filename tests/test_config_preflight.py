@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tasks.config_preflight import configuration_conflicts, feature_errors, obsolete_errors
+from tasks.config_preflight import (
+    configuration_conflicts, deployment_inventory_error, feature_errors, obsolete_errors,
+)
 
 
 def inventory_for(targets, groups, defaults=None, host_data=None):
@@ -25,6 +27,36 @@ def test_disjoint_sources_are_accepted_even_when_inactive_groups_overlap():
         defaults={"locale": "C.UTF-8"}, host_data={"@local": {"_sudo": True}},
     )
     assert not configuration_conflicts(inventory)
+
+
+def test_deployment_preflight_reuses_success_and_validates_new_active_targets():
+    """A later host must run preflight again if the active inventory grows."""
+    first = SimpleNamespace(name="first", groups=[], data={})
+    second = SimpleNamespace(name="second", groups=["shared"], data={})
+    targets = [first]
+    inventory = inventory_for(
+        targets, {"shared": {"timezone": "Etc/UTC"}},
+        host_data={"first": {}, "second": {"timezone": "Europe/Amsterdam"}},
+    )
+    inventory.state = SimpleNamespace(active_hosts={"first"})
+    reads = []
+    get_data = inventory.get_data
+
+    def read_defaults():
+        reads.append(None)
+        return get_data()
+
+    inventory.get_data = read_defaults
+    assert deployment_inventory_error(inventory) is None
+    successful_reads = len(reads)
+    assert successful_reads > 0
+    assert deployment_inventory_error(inventory) is None
+    assert len(reads) == successful_reads
+
+    targets.append(second)
+    inventory.state.active_hosts.add("second")
+    for _ in range(2):
+        assert "duplicate key 'timezone'" in deployment_inventory_error(inventory)
 
 
 @pytest.mark.parametrize("local, shared", [(None, None), (False, False), ({}, {}), ([], []), ("same", "same"), (False, True)])

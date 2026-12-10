@@ -13,9 +13,33 @@ import re
 import shlex
 
 from pyinfra import host, logger
+from pyinfra.api import FactBase, StringCommand, operation
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 from common import command_output_text
+
+
+class InstalledFlatpakApps(FactBase):
+    """Return user applications, excluding runtimes."""
+    requires_command = "flatpak"
+    command = "flatpak list --user --app --columns=application"
+    default = set
+
+    def process(self, output):
+        return set(output)
+
+
+@operation()
+def install_proton_flatpaks(applications):
+    """Compare all selected apps with one installed-state query."""
+    installed = host.get_fact(InstalledFlatpakApps, _sudo=False)
+    for application in applications:
+        if application not in installed:
+            yield StringCommand(
+                "flatpak install --user --noninteractive --assumeyes flathub",
+                application,
+            )
+
 
 proton = host.data.get("proton", {})
 
@@ -53,15 +77,6 @@ if use_flatpak and flatpak_apps:
         packages=["flatpak"],
     )
 
-    # Facts are evaluated inside _if callbacks, after the preceding APT
-    # operation has installed Flatpak on a first deployment.
-    def installed_flatpak_apps():
-        return command_output_text(host.get_fact(
-            Command,
-            command="flatpak list --user --app --columns=application",
-            _sudo=False,
-        )).splitlines()
-
     server.shell(
         name="Configure Flathub",
         commands=[
@@ -76,16 +91,11 @@ if use_flatpak and flatpak_apps:
         _sudo=False,
     )
 
-    for app in flatpak_apps:
-        server.shell(
-            name=f"Install Proton Flatpak application {app}",
-            commands=[
-                "flatpak install --user --noninteractive --assumeyes "
-                f"flathub {app}",
-            ],
-            _if=lambda app=app: app not in installed_flatpak_apps(),
-            _sudo=False,
-        )
+    install_proton_flatpaks(
+        name="Install missing Proton Flatpak applications",
+        applications=flatpak_apps,
+        _sudo=False,
+    )
 
 # Proton Drive CLI
 install_drive_cli = proton.get("drive_cli", True)

@@ -103,6 +103,46 @@ def test_real_cosmic_deployment_is_read_only_in_preview_and_idempotent(tmp_path,
     assert_no_changes(run_deployment(inventory, deploy, home))
 
 
+def test_real_proton_flatpak_operation_installs_only_missing_apps(tmp_path, monkeypatch):
+    """Run the real operation twice against an isolated Flatpak executable."""
+    home = tmp_path / "home"
+    home.mkdir()
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    flatpak = binaries / "flatpak"
+    flatpak.write_text(
+        '#!/bin/sh\n'
+        'case "$*" in\n'
+        '"list --user --app --columns=application") cat "$HOME/installed";;\n'
+        '"install --user --noninteractive --assumeyes flathub me.proton.Pass")\n'
+        '    printf "me.proton.Pass\\n" >> "$HOME/installed";;\n'
+        '*) exit 42;;\n'
+        'esac\n',
+        encoding="utf-8",
+    )
+    flatpak.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{binaries}:{os.environ['PATH']}")
+    installed = home / "installed"
+    installed.write_text("me.proton.Mail\n", encoding="utf-8")
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(
+        "ci = [('@local', {'proton': {'mail': False, 'bridge': False, "
+        "'vpn': False, 'pass': False, 'drive_cli': False}})]\n",
+        encoding="utf-8",
+    )
+    deploy = tmp_path / "deploy.py"
+    deploy.write_text(
+        "from tasks.proton import install_proton_flatpaks\n"
+        "install_proton_flatpaks(applications=['me.proton.Mail', 'me.proton.Pass'])\n",
+        encoding="utf-8",
+    )
+    run_deployment(inventory, deploy, home, dry=True)
+    assert installed.read_text(encoding="utf-8") == "me.proton.Mail\n"
+    run_deployment(inventory, deploy, home)
+    assert installed.read_text(encoding="utf-8") == "me.proton.Mail\nme.proton.Pass\n"
+    assert_no_changes(run_deployment(inventory, deploy, home))
+
+
 @pytest.mark.parametrize("dry", [True, False])
 def test_real_inventory_preflight_rejects_duplicate_sources_before_operations(tmp_path, dry):
     """Exercise pyinfra's real loader and CLI using only a temporary local marker."""

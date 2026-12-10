@@ -7,7 +7,7 @@ from pyinfra import host, logger
 from pyinfra.facts.server import Command
 from pyinfra.operations import python, server
 
-from common import command_output_text
+from common import command_output_text, deployment_uid
 
 
 # Recognize existing generated units, including deployments without a marker.
@@ -116,12 +116,8 @@ def schedule_cleanup():
                for name in active):
         raise ValueError("Invalid Docker service key")
 
-    user_uid = command_output_text(
-        host.get_fact(Command, f"id -u {shlex.quote(username)}", _sudo=False)
-    ).strip()
-    current_uid = command_output_text(
-        host.get_fact(Command, "id -u", _sudo=False)
-    ).strip()
+    user_uid = deployment_uid(host, username)
+    current_uid = deployment_uid(host)
     if not user_uid.isdigit():
         raise RuntimeError(f"Cannot determine UID for {username!r}")
     if current_uid not in (user_uid, "0"):

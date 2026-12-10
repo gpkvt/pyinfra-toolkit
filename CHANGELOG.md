@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [10.12.2026]
+
+- Reuse successful inventory preflight checks and Docker account lookups within a deployment. Reduce Docker, Flatpak, Proton and Samba checks on unchanged targets while keeping runtime state checks read-only.
+- Schedule Docker installation and directory setup once per target, independent of how many service modules import the Compose helper.
+- Resolve Caddy, the Sablier plugin and Dehydrated releases concurrently, with one fallback read of the deployed Dockerfile.
+
 ## [09.12.2026]
 
 - Use GitHub CLI as the HTTPS credential helper for GitHub and Gist, retaining the existing credential store for other hosts.

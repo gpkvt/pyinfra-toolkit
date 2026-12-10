@@ -502,7 +502,8 @@ Only keys present in `docker.homepage` are rendered. Omitted sections are not ge
 Caddy, its Sablier plugin and Dehydrated resolve the latest stable GitHub
 release by default. Optional `caddy_versions.version`,
 `caddy_versions.sablier_plugin`, and `caddy_versions.dehydrated` values pin
-individual releases. The custom image rebuilds when resolved versions change.
+individual releases. The task checks unpinned releases concurrently in one
+read-only target command. The custom image rebuilds when resolved versions change.
 If release discovery fails, Caddy reuses the versions in the existing Dockerfile; a fresh installation requires successful discovery. The Sablier server defaults to `latest`; `docker_sablier.version` is optional.
 
 `caddy_config` maps site addresses to Caddy directives consumed by `tasks/caddy.py`. Caddy is deployed for generated Docker sites or manual sites. Dehydrated uses Hetzner DNS-01 credentials when at least one certificate is configured.

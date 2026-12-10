@@ -23,7 +23,7 @@ from pyinfra.api.exceptions import PyinfraError
 from common import initialize
 from helpers.task_selection import selectable_tasks
 from helpers.docker_config import resolve_docker_config
-from tasks.config_preflight import configuration_conflicts, feature_errors, obsolete_errors, print_usage
+from tasks.config_preflight import deployment_inventory_error, print_usage
 
 print_usage()
 
@@ -123,18 +123,8 @@ def include_selected(path):
 
 # Mandatory read-only preflight, including partial deployments and dry runs.
 # Check every active target before any initialization or operation preparation.
-conflicts = configuration_conflicts(host.inventory)
-if conflicts:
-    raise PyinfraError("Duplicate configuration keys detected; deployment aborted:\n" + "\n".join(conflicts))
-
-errors = feature_errors(host.inventory)
-if errors:
-    raise PyinfraError("Invalid feature configuration; deployment aborted:\n" + "\n".join(errors))
-
-obsolete = obsolete_errors(host.inventory)
-if obsolete:
-    raise PyinfraError("Obsolete configuration keys detected; deployment aborted:\n" + "\n".join(obsolete))
-
+if preflight_error := deployment_inventory_error(host.inventory):
+    raise PyinfraError(preflight_error)
 initialize(host, check_flatpak=True)
 local_network_cidr = host.data.get("local_network_cidr")
 wireguard_interface = host.data.get("wireguard_interface")
