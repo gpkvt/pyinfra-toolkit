@@ -25,6 +25,8 @@ A feature is selected through host/group data, not by editing deploy.py. A non-e
 
 ## Core tasks: always included
 
+See the [core task configuration samples](system-examples.md#core-tasks).
+
 The configuration preflight runs first on every full or partial deploy.py run, including dry runs. Remaining core modules are included by every full deploy.py run. Individual operations inside a module can still be conditional on configuration or target facts.
 
 | Module | What it manages | Main inputs / notes |
@@ -41,6 +43,8 @@ The configuration preflight runs first on every full or partial deploy.py run, i
 | tasks/mc.py | Midnight Commander installation and user configuration. | username, usergroup. |
 
 ## Optional feature gates
+
+See the [network and access samples](system-examples.md#network-and-access), [user and desktop app samples](system-examples.md#user-and-desktop-applications) and [Docker lifecycle samples](docker-examples.md#lifecycle-and-endpoints).
 
 These are the inclusion conditions currently evaluated by deploy.py. “Truthy” means present and non-empty unless a Boolean/default is stated.
 
@@ -69,6 +73,8 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 
 ## Workstation role features
 
+See the [workstation configuration samples](workstation-examples.md).
+
 Workstation tasks require the matching top-level feature dictionary with enabled: true. The sample inventory assigns @local to the workstation group. Shared features are disabled in group_data/workstation.py.example; backup is disabled in group_data/@local.py.example.
 
 | Feature | Module | Configuration | Effect / limitations |
@@ -84,6 +90,8 @@ Workstation tasks require the matching top-level feature dictionary with enabled
 | COSMIC desktop | tasks/workstation/cosmic/deploy.py | cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Display/output layout is not managed. |
 
 ### COSMIC subfeatures
+
+See the [COSMIC component samples](workstation-examples.md#cosmic-components).
 
 All subfeatures are nested below cosmic and have their own enabled flag.
 
@@ -101,6 +109,8 @@ All subfeatures are nested below cosmic and have their own enabled flag.
 The live COSMIC exporter is scripts/sync-cosmic.py. Use --dry-run to preview supported settings before updating host data. It preserves management flags and unrelated values and leaves unsupported settings unchanged.
 
 ## Docker application catalog
+
+See the [Docker application samples](docker-examples.md#applications) for each service key.
 
 Enable Docker applications by adding a non-empty mapping below docker. Each service has its own module and usually a Compose template. Check the module/template for accepted keys and required secrets; do not assume every service accepts the same generic options.
 

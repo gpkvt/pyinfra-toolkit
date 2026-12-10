@@ -1,0 +1,264 @@
+# Docker configuration samples
+
+Each application sample is a standalone host-data fragment. Combine selected entries into one `docker` mapping. Replace example domains and verify ports for the target. For required credentials, use the [encrypted vault](secrets.md#supported-top-level-keys).
+
+- **Applications** — all supported Docker service keys
+- **Lifecycle** — installation, battery monitor, Sablier and retirement
+- **Endpoints** — manual proxy sites and DNS-01 certificates
+
+## Applications
+
+??? example "AdGuard Home"
+
+    The web UI uses web_port. DNS uses host networking. Review existing listeners and who can reach the resolver.
+
+    ```python
+    docker = {
+        "adguard_home": {"web_port": 3001},
+    }
+    ```
+
+??? example "AppFlowy"
+
+    Set up the AppFlowy credentials in the encrypted vault.
+
+    ```python
+    docker = {
+        "appflowy": {"domain": "appflowy.example.com", "port": 8026, "admin_email": "admin@example.com"},
+    }
+    ```
+
+??? example "Firefly III"
+
+    Set the Firefly III database, application and cron credentials in the vault. The example leaves FinTS bank synchronization off.
+
+    ```python
+    docker = {
+        "firefly-iii": {"domain": "finance.example.com", "port": 8023, "fints_bank_sync": "off"},
+    }
+    ```
+
+??? example "Forgejo"
+
+    Enable ssh_server and set ssh_port only if you intend to publish Git over SSH.
+
+    ```python
+    docker = {
+        "forgejo": {"domain": "git.example.com", "port": 8027, "ssh_server": False},
+    }
+    ```
+
+??? example "Grav"
+
+    This uses the stable channel with scheduled jobs enabled.
+
+    ```python
+    docker = {
+        "grav": {"port": 8080, "channel": "stable", "scheduler": True},
+    }
+    ```
+
+??? example "Homepage"
+
+    Store widget API keys in docker.homepage.environment in the encrypted vault. See [Linkwarden sync commands](command-reference.md#linkwarden-bookmarks) to populate bookmarks.
+
+    ```python
+    docker = {
+        "homepage": {"domain": "home.example.com", "port": 8020, "settings": {"title": "Lab dashboard"}},
+    }
+    ```
+
+??? example "Huginn"
+
+    The domain is required. Set the database and application credentials in the vault.
+
+    ```python
+    docker = {
+        "huginn": {"domain": "automate.example.com", "port": 8028, "enable_smokescreen": True},
+    }
+    ```
+
+??? example "Linkwarden"
+
+    Populate the vault first. The example omits bookmark ID 42 from Homepage synchronization.
+
+    ```python
+    docker = {
+        "linkwarden": {"domain": "links.example.com", "port": 8021, "blacklist": [42]},
+    }
+    ```
+
+??? example "MDMesh"
+
+    Use a public HTTPS hostname and provision the [MDMesh vault fields](secrets.md#supported-top-level-keys). The endpoint stays available outside Sablier sessions.
+
+    ```python
+    docker = {
+        "mdmesh": {"domain": "mdm.example.com", "port": 8030, "admin_email": "admin@example.com"},
+    }
+    ```
+
+??? example "Miniflux"
+
+    Set admin and database credentials in the vault. For an existing installation use its current PostgreSQL major version unless you have migrated the database.
+
+    ```python
+    docker = {
+        "miniflux": {"domain": "rss.example.com", "port": 8015, "postgres_version": 16},
+    }
+    ```
+
+??? example "NocoDB"
+
+    Set the public application URL with its scheme.
+
+    ```python
+    docker = {
+        "nocodb": {"domain": "https://db.example.com", "port": 8019},
+    }
+    ```
+
+??? example "Paperless-ngx"
+
+    Use the target user's actual numeric UID and GID. Set the database password and application secret in the vault.
+
+    ```python
+    docker = {
+        "paperless": {"domain": "docs.example.com", "port": 8022, "uid": 1000, "gid": 1000},
+    }
+    ```
+
+??? example "Portainer"
+
+    Restrict access to trusted administrators because this service controls Docker.
+
+    ```python
+    docker = {
+        "portainer": {"port": 9000},
+    }
+    ```
+
+??? example "Snipe-IT"
+
+    Set the database credentials and persistent application key in the vault.
+
+    ```python
+    docker = {
+        "snipe-it": {"domain": "assets.example.com", "port": 8025},
+    }
+    ```
+
+??? example "TasmoAdmin"
+
+    Set the published web port.
+
+    ```python
+    docker = {
+        "tasmoadmin": {"port": 8016},
+    }
+    ```
+
+??? example "TimeTagger"
+
+    Set TimeTagger credentials in the vault. The experimental Firefox compatibility patch is off.
+
+    ```python
+    docker = {
+        "timetagger": {"port": 8014, "rfp_compatibility": False},
+    }
+    ```
+
+??? example "Vaultwarden"
+
+    Use the HTTPS application URL. If enabling the admin interface, store the Argon2 PHC token hash in the vault.
+
+    ```python
+    docker = {
+        "vaultwarden": {"domain": "https://vault.example.com", "port": 8018},
+    }
+    ```
+
+??? example "Wallabag"
+
+    Use the public application URL with its scheme.
+
+    ```python
+    docker = {
+        "wallabag": {"domain": "https://read.example.com", "port": 8017},
+    }
+    ```
+
+??? example "WG-Easy"
+
+    The UI binds to loopback. WireGuard uses UDP 51820. Set the public VPN endpoint in the initial setup wizard.
+
+    ```python
+    docker = {
+        "wg-easy": {"ui_port": 51821, "sablier": {"enabled": False}},
+    }
+    ```
+
+## Lifecycle and endpoints
+
+??? example "Docker installation"
+
+    Set docker_install to False when Docker and the Compose plugin are managed separately. An application entry selects the service.
+
+    ```python
+    docker_install = True
+    docker = {"forgejo": {"port": 8027}}
+    ```
+
+??? example "Battery monitor"
+
+    Use actual container names. Choose the battery monitor for this example and leave Sablier disabled.
+
+    ```python
+    docker_power_monitor = True
+    docker_power_save = ["forgejo"]
+    docker_sablier = {"enabled": False}
+    ```
+
+??? example "Sablier"
+
+    The global settings enable a 15-minute on-demand session. The service settings select the Compose services enrolled in that session. Configure matching Caddy routes and see [Sablier lifecycle options](docker.md#sablier).
+
+    ```python
+    docker_power_monitor = False
+    docker_sablier = {
+        "enabled": True,
+        "default_duration": "15m",
+        "provider_strategy": "pause",
+        "strategy": "dynamic",
+    }
+    docker = {
+        "forgejo": {
+            "domain": "git.example.com",
+            "port": 8027,
+            "sablier_services": ["forgejo"],
+            "sablier": {"enabled": True},
+        },
+    }
+    ```
+
+??? example "Caddy and Dehydrated"
+
+    This manual site proxies an existing local HTTP service. Use a hostname and DNS zone you control and set the Hetzner API token in the encrypted vault. See [certificate discovery and wildcard parameters](configuration.md#caddy-and-sablier).
+
+    ```python
+    caddy_enabled = True
+    caddy_config = {
+        "status.example.com": {"encode": "gzip", "reverse_proxy": "127.0.0.1:8081"},
+    }
+    dehydrated_auto_domains = True
+    dehydrated_zones = ["example.com"]
+    dehydrated_blacklist = ["internal.example.com"]
+    ```
+
+??? example "Retire the final managed service"
+
+    To retire one service, remove only its key from the existing mapping. Use the empty mapping when retiring all configured Docker applications. Review the full deployment dry run for obsolete containers. Cleanup preserves persistent data. See [service removal](docker.md#removing-configured-services).
+
+    ```python
+    docker = {}
+    ```
