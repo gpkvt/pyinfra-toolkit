@@ -1,0 +1,197 @@
+# Workstation configuration samples
+
+Add shared settings to `group_data/workstation.py` for the workstation inventory group. Use host data for machine-specific settings, especially backup paths and hardware choices.
+
+- **Backup** — local Restic and legacy Borgmatic
+- **Workstation** — power, hardware and desktop utilities
+- **COSMIC** — individual components and configuration directories
+
+## Backup
+
+??? example "Local Restic repository"
+
+    Provision the repository password through [encrypted backup credentials](secrets.md#supported-top-level-keys). Use a repository path outside the source tree and ensure the account can write there. Deployment prepares configuration. Initialize new repositories and run backups explicitly. See [Restic usage and Proton Drive configuration](configuration.md#restic-backup-to-proton-drive).
+
+    ```python
+    backup = {
+        "enabled": True,
+        "backend": "restic",
+        "target": "local",
+        "repository": "/mnt/backups/lab-restic",
+        "sources": ["/home/deploy/Documents"],
+        "exclude": ["**/.cache"],
+        "exclude_caches": True,
+        "keep_daily": 7,
+        "keep_weekly": 4,
+    }
+    ```
+
+??? example "Borgmatic backend"
+
+    This selects the legacy template. Review its example repository and replace the bundled passphrase before using it. See [template notes](templates.md).
+
+    ```python
+    backup = {"enabled": True, "backend": "borgmatic"}
+    ```
+
+## Tools and hardware
+
+??? example "Power management"
+
+    Choose either power-profiles-daemon or tlp. The task removes the competing manager.
+
+    ```python
+    power = {"enabled": True, "manager": "power-profiles-daemon"}
+    ```
+
+??? example "Firmware and CPU microcode"
+
+    Select intel or amd only for matching hardware. Use None to install firmware tools without selecting a microcode package.
+
+    ```python
+    hardware = {"enabled": True, "cpu_vendor": None}
+    ```
+
+??? example "Storage inspection"
+
+    Install smartmontools and nvme-cli for manual diagnostics.
+
+    ```python
+    storage = {"enabled": True}
+    ```
+
+??? example "Printers and scanners"
+
+    Printing enables CUPS. Select scanning independently.
+
+    ```python
+    peripherals = {"enabled": True, "printing": True, "scanning": False}
+    ```
+
+??? example "Desktop utilities"
+
+    The packages list replaces the defaults. Omit it to use the standard package set.
+
+    ```python
+    desktop = {"enabled": True, "packages": ["xdg-utils", "xdg-user-dirs"]}
+    ```
+
+??? example "System maintenance"
+
+    Install maintenance utilities for interactive use.
+
+    ```python
+    maintenance = {"enabled": True}
+    ```
+
+??? example "LiMusic"
+
+    Install the verified stable x86-64 AppImage and desktop launcher.
+
+    ```python
+    limusic = {"enabled": True}
+    ```
+
+## COSMIC components
+
+??? example "Appearance"
+
+    Merge the selected entries from this section into one top-level cosmic dictionary. Both the master flag and the relevant component flag enable a component.
+
+    ```python
+    cosmic = {"enabled": True, "appearance": {"enabled": True, "mode": "dark"}}
+    ```
+
+??? example "Window management"
+
+    Merge window_management into the existing cosmic dictionary.
+
+    ```python
+    cosmic = {
+        "enabled": True,
+        "window_management": {
+            "enabled": True,
+            "autotile": True,
+            "autotile_behavior": "PerWorkspace",
+            "focus_follows_cursor": False,
+            "cursor_follows_focus": False,
+            "edge_snap_threshold": 10,
+        },
+    }
+    ```
+
+??? example "Mouse and touchpad"
+
+    Run `uv run python scripts/sync-cosmic.py --dry-run` from a working COSMIC session to see the raw RON values. Replace the illustrative strings before enabling input management.
+
+    ```python
+    cosmic = {
+        "enabled": True,
+        "input": {
+            "enabled": False,
+            "default": "<RON from CosmicComp/v1/input_default>",
+            "touchpad": "<RON from CosmicComp/v1/input_touchpad>",
+        },
+    }
+    ```
+
+??? example "Keyboard shortcuts"
+
+    Export the complete custom shortcut map from the working COSMIC session and paste it into `ron` before enabling shortcuts.
+
+    ```python
+    cosmic = {
+        "enabled": True,
+        "shortcuts": {"enabled": False, "ron": "<RON from CosmicSettings.Shortcuts/v1/custom>"},
+    }
+    ```
+
+??? example "Workspaces"
+
+    Export workspace settings from the working COSMIC session and paste the value into `ron` before enabling workspace management.
+
+    ```python
+    cosmic = {
+        "enabled": True,
+        "workspaces": {"enabled": False, "ron": "<RON from CosmicComp/v1/workspaces>"},
+    }
+    ```
+
+??? example "Panel"
+
+    This sets a small panel across the top edge of the screen. Omit `applets` to preserve the default layout.
+
+    ```python
+    cosmic = {
+        "enabled": True,
+        "panel": {"enabled": True, "position": "top", "size": "small", "extend": True},
+    }
+    ```
+
+??? example "Dock"
+
+    This configures a compact dock at the bottom of the screen. Omit `applets` to preserve the default layout.
+
+    ```python
+    cosmic = {
+        "enabled": True,
+        "dock": {"enabled": True, "position": "bottom", "size": "small", "extend": False},
+    }
+    ```
+
+??? example "Custom configuration directories"
+
+    Prepare the source directory in the checkout. Use a home-relative destination and keep the associated component enabled. Review any copied files for host-specific settings.
+
+    ```python
+    cosmic = {
+        "enabled": True,
+        "appearance": {"enabled": True, "mode": "dark"},
+        "config_files": {
+            "appearance": {
+                "src": "files/cosmic/local/appearance/",
+                "dest": ".config/cosmic/com.system76.CosmicTheme.Mode/v1/",
+            },
+        },
+    }
+    ```

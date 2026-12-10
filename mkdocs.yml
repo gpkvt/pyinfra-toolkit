@@ -78,6 +78,9 @@ nav:
   - Deployment: deployment.md
   - Reference:
       - Configuration examples: configuration-examples.md
+      - System and user samples: system-examples.md
+      - Workstation samples: workstation-examples.md
+      - Docker samples: docker-examples.md
       - Command reference: command-reference.md
       - Feature reference: feature-reference.md
       - Task reference: tasks.md

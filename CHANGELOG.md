@@ -7,6 +7,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 ## [10.12.2026]
 
 - Add MkDocs [configuration examples](docs/configuration-examples.md) and a [command reference](docs/command-reference.md) for deployment, inventory synchronization and documentation builds.
+- Add collapsible configuration samples for the system, workstation and Docker deployment catalog.
 
 ## [09.12.2026]
 

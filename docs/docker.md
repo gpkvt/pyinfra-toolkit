@@ -8,6 +8,8 @@ Deploy opt-in containerized applications through a shared Compose and systemd wo
 
 ## Service catalog
 
+Open the [Docker configuration samples](docker-examples.md#applications) for a host-data example for each application.
+
 The ports below are the documented defaults. Web interfaces generally bind to loopback and are intended to be published through the configured reverse proxy. AdGuard Home uses host networking; WG-Easy additionally publishes its WireGuard UDP endpoint.
 
 | Service | Default host endpoint | Persistent host data |
