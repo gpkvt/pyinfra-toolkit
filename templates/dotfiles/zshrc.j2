@@ -6,7 +6,7 @@ TIMESTAMP="/var/lib/pyinfra/last-run"
 # Ensure timestamp directory exists
 sudo mkdir -p /var/lib/pyinfra
 
-pushd ~/pyinfra > /dev/null
+pushd ~/git/pyinfra > /dev/null
 pyinfra @local tasks/vpn.py --sudo --diff -y
 
 # Run some PyInfra only if it hasn't run in the last hour
