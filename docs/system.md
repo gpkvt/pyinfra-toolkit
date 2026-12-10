@@ -11,6 +11,8 @@ Configure operating-system settings such as hostname, locale, timezone, keyboard
 
 ## Settings overview
 
+See the [collapsible core task samples](system-examples.md#core-tasks) for host and group data examples.
+
 | Setting | Type | Default / behavior | Purpose |
 | --- | --- | --- | --- |
 | `hostname` | string | No change when absent | System hostname. |

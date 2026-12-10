@@ -62,7 +62,7 @@ The release executable is built at `apps/pyinfra-manager/target/release/pyinfra-
 
 ## Documentation
 
-See [docs/](docs/) for detailed documentation, configuration options and usage instructions.
+See [docs/](docs/) for the full guides. Start with [configuration examples](docs/configuration-examples.md) and the [command reference](docs/command-reference.md).
 
 To generate a searchable HTML documentation site with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/), run from the project directory:
 
