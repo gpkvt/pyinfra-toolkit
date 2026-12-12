@@ -1,5 +1,6 @@
 """Exercise the piped installer with an isolated Git repository and fake uv/APT."""
 
+import fcntl
 import os
 import shutil
 import stat
@@ -38,15 +39,19 @@ def sandbox_fixture(tmp_path, monkeypatch):
     git("config", "user.email", "installer@example.invalid", cwd=remote)
     (remote / "group_data").mkdir()
     for name in ("pyproject.toml", "deploy.py", "inventory.py",
-                 "group_data/@local.py.example", "group_data/workstation.py.example"):
+                 "group_data/@local.py.example", "group_data/workstation.py.example",
+                 "group_data/apt-sync-exclude.txt.example"):
         (remote / name).write_text(f"# {name}\n", encoding="utf-8")
+    (remote / "secrets.json.gpg.example").write_text(
+        '{"shared": {}, "hosts": {"@local": {"example": "REPLACE_ME"}}}\n', encoding="utf-8",
+    )
     git("add", ".", cwd=remote)
     git("commit", "-m", "Fixture", cwd=remote)
     home = tmp_path / "home"
     home.mkdir()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for command in ("git", "sh", "cat", "mkdir", "mktemp", "ln", "rm", "cp"):
+    for command in ("git", "sh", "cat", "mkdir", "mktemp", "ln", "rm", "cp", "flock"):
         (bin_dir / command).symlink_to(shutil.which(command))
     executable(bin_dir / "id", 'printf "%s\\n" "${TEST_UID:-1000}"\n')
     uv = tmp_path / "fake-uv"
@@ -86,12 +91,20 @@ def test_fresh_install_and_repeat_preserve_local_data(sandbox):
     result = run_installer()
     assert result.returncode == 0, result.stderr
     original_head = git("rev-parse", "HEAD", cwd=destination)
-    for name in ("@local.py", "workstation.py"):
+    for name in ("@local.py", "workstation.py", "apt-sync-exclude.txt"):
         path = destination / "group_data" / name
         assert path.read_bytes() == (remote / "group_data" / f"{name}.example").read_bytes()
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     config = destination / "group_data" / "@local.py"
     config.write_text("# local settings\n", encoding="utf-8")
+    exclusions = destination / "group_data" / "apt-sync-exclude.txt"
+    exclusions.write_text("custom-package\n", encoding="utf-8")
+    plaintext = destination / "secrets.json"
+    assert plaintext.read_bytes() == (remote / "secrets.json.gpg.example").read_bytes()
+    assert stat.S_IMODE(plaintext.stat().st_mode) == 0o600
+    assert not (destination / "secrets.json.gpg").exists()
+    assert "REPLACE_ME" not in result.stdout + result.stderr
+    plaintext.unlink()
     vault = destination / "secrets.json.gpg"
     vault.write_bytes(b"synthetic encrypted fixture")
     git("commit", "--allow-empty", "-m", "New remote revision", cwd=remote)
@@ -99,6 +112,8 @@ def test_fresh_install_and_repeat_preserve_local_data(sandbox):
     assert second.returncode == 0, second.stderr
     assert config.read_text(encoding="utf-8") == "# local settings\n"
     assert vault.read_bytes() == b"synthetic encrypted fixture"
+    assert not plaintext.exists()
+    assert exclusions.read_text(encoding="utf-8") == "custom-package\n"
     assert git("rev-parse", "HEAD", cwd=destination) == original_head
     assert log.read_text(encoding="utf-8").splitlines() == [
         f"{destination}|sync --inexact", f"{destination}|sync --inexact",
@@ -149,6 +164,7 @@ def test_uv_failure_does_not_seed_config_and_retry_works(sandbox, monkeypatch):
     destination = home / "pyinfra-toolkit"
     assert (destination / ".git").exists()
     assert not (destination / "group_data" / "@local.py").exists()
+    assert not (destination / "secrets.json").exists()
     monkeypatch.delenv("FAIL_UV")
     assert run_installer().returncode == 0
     assert (destination / "group_data" / "@local.py").exists()
@@ -189,3 +205,64 @@ def test_clone_failure_does_not_sync(sandbox, monkeypatch):
     assert result.returncode != 0
     assert not (home / "pyinfra-toolkit" / "group_data" / "@local.py").exists()
     assert not log.exists()
+
+
+@pytest.mark.parametrize("encrypted", [False, True])
+def test_existing_plaintext_is_preserved_without_disclosure(sandbox, encrypted):
+    home, _, _, _ = sandbox
+    assert run_installer().returncode == 0
+    destination = home / "pyinfra-toolkit"
+    plaintext = destination / "secrets.json"
+    marker = "synthetic-private-value-6e7c12"
+    plaintext.write_text(marker, encoding="utf-8")
+    vault = destination / "secrets.json.gpg"
+    if encrypted:
+        vault.write_bytes(b"existing ciphertext")
+    result = run_installer()
+    assert result.returncode == 0, result.stderr
+    assert plaintext.read_text(encoding="utf-8") == marker
+    assert marker not in result.stdout + result.stderr
+    assert vault.exists() == encrypted
+    if encrypted:
+        assert vault.read_bytes() == b"existing ciphertext"
+
+
+def test_missing_secrets_example_fails_before_initialization(sandbox):
+    home, remote, _, log = sandbox
+    git("rm", "secrets.json.gpg.example", cwd=remote)
+    git("commit", "-m", "Missing example", cwd=remote)
+    result = run_installer()
+    assert result.returncode != 0
+    destination = home / "pyinfra-toolkit"
+    assert not (destination / "secrets.json").exists()
+    assert not (destination / "group_data" / "@local.py").exists()
+    assert not log.exists()
+
+
+def test_active_vault_writer_blocks_template_creation(sandbox):
+    home, _, _, _ = sandbox
+    assert run_installer().returncode == 0
+    destination = home / "pyinfra-toolkit"
+    (destination / "secrets.json").unlink()
+    descriptor = os.open(destination, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = run_installer()
+        assert result.returncode != 0
+        assert not (destination / "secrets.json").exists()
+        assert not (destination / "secrets.json.gpg").exists()
+    finally:
+        os.close(descriptor)
+    assert run_installer().returncode == 0
+
+
+def test_dangling_vault_symlink_is_not_replaced(sandbox):
+    home, _, _, _ = sandbox
+    assert run_installer().returncode == 0
+    destination = home / "pyinfra-toolkit"
+    (destination / "secrets.json").unlink()
+    vault = destination / "secrets.json.gpg"
+    vault.symlink_to(destination / "missing-vault")
+    assert run_installer().returncode != 0
+    assert vault.is_symlink()
+    assert not (destination / "secrets.json").exists()

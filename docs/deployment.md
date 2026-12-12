@@ -50,7 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/
     sh -s -- --dir "$HOME/src/pyinfra-toolkit" --dev --no-apt
 ```
 
-If Git and uv are already installed, the installer needs no sudo privileges. It refuses to run as root. On an existing toolkit checkout it does not fetch, pull, reset or switch branches. It runs `uv sync --inexact` (with the development extra when requested), retaining extra installed packages rather than removing them. It initializes missing `group_data/@local.py` and `group_data/workstation.py` from the tracked examples with user-only permissions. Existing configuration and encrypted vaults are preserved. An unrelated destination is rejected.
+If Git and uv are already installed, the installer needs no sudo privileges. It refuses to run as root. On an existing toolkit checkout it does not fetch, pull, reset or switch branches. It runs `uv sync --inexact` (with the development extra when requested), retaining extra installed packages rather than removing them. It initializes missing `group_data/@local.py`, `group_data/workstation.py` and `group_data/apt-sync-exclude.txt` from the tracked examples with user-only permissions. If neither `secrets.json` nor `secrets.json.gpg` exists, it copies the plaintext JSON example `secrets.json.gpg.example` to `secrets.json` (mode `0600`). Existing plaintext and encrypted secrets are preserved; the installer uses `flock` (provided by util-linux) to coordinate with other vault writers. The template is not an active vault and contains placeholders, not generated credentials. Review it privately, remove unused entries, replace placeholders and encrypt it using `bash files/scripts/gpg-vault encrypt` from the repository root before using secrets in deployment. An unrelated destination is rejected.
 
 The installer does not run pyinfra deployments or build the optional desktop manager. If cloning or dependency setup fails, correct the reported problem and retry. Review the inventory and example-derived settings before previewing a deployment; they are not ready-to-apply configuration.
 
@@ -61,7 +61,7 @@ If you used the installer above, the runtime environment and missing configurati
 1. Read the safety notes in the [README](https://github.com/gpkvt/pyinfra-toolkit/blob/main/README.md).
 2. Review `inventory.py`; verify target names, SSH hostnames, ports, users and `_sudo` settings.
 3. Review the matching `group_data/<host>.py` and every group-data file for groups assigned to that target. Remove example settings that do not belong on the target. For example, `@local` belongs to the `workstation` group in the supplied inventory and therefore receives `group_data/workstation.py`.
-4. Prepare `secrets.json.gpg` only if the enabled features need secrets. Use `gpg-vault create` or `gpg-vault edit` after the script has been deployed; see [Secrets management](secrets.md).
+4. Prepare `secrets.json.gpg` only if the enabled features need secrets. If the installer created `secrets.json`, review and encrypt it with `bash files/scripts/gpg-vault encrypt`. Otherwise use `bash files/scripts/gpg-vault create` or `edit` from the repository root; see [Secrets management](secrets.md).
 5. Confirm SSH connectivity and privilege escalation on remote targets.
 6. Back up important system and application configuration, and arrange console/out-of-band access for firewall or network changes.
 
