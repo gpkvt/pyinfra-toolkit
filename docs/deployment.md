@@ -9,9 +9,54 @@ Prepare a target, preview the operations and apply only the changes needed to br
 
 Run deployments from the repository root. Deployment preparation prints a compact usage guide from `tasks/config_preflight.py`, including preview, synchronization, vault and documentation commands, even for dry runs and partial deployments. `deploy.py` first runs the mandatory [duplicate-key preflight](configuration.md#duplicate-configuration-keys), then initializes shared state and includes task modules according to the selected host's configuration and available secrets.
 
+## Install the toolkit
+
+Run the installer as your normal user on a Debian or Ubuntu controller with network access. The public bootstrap command requires curl and a publicly readable repository:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/install.sh | sh
+```
+
+Download and inspect the script before executing it if you prefer not to pipe remote code directly into a shell:
+
+```sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/install.sh
+# Review install.sh before running the next command.
+sh install.sh
+```
+
+For a private repository, authenticate with the [GitHub CLI](https://cli.github.com/) first and configure Git to use its credentials. The account must have read access to the repository:
+
+```sh
+gh auth login
+gh auth setup-git
+gh api -H 'Accept: application/vnd.github.raw+json' \
+    repos/gpkvt/pyinfra-toolkit/contents/scripts/install.sh | sh
+```
+
+The installer uses Git and the distribution's uv package (0.4.21 or newer). If either command is missing, it attempts to install only the missing packages using sudo and APT. The distribution's configured repositories must provide those packages; if uv is unavailable, install it from a trusted distribution repository before retrying. Python 3.12 or newer is required by the toolkit; uv can obtain a compatible Python interpreter according to its normal configuration.
+
+| Option | Behavior |
+| --- | --- |
+| `--dir PATH` | Install into a different directory; defaults to `~/pyinfra-toolkit`. |
+| `--dev` | Include development and documentation dependencies. |
+| `--no-apt` | Fail if Git or uv is missing instead of using sudo or APT. |
+| `--help` | Show installer usage without changing anything. |
+
+Pass options after `sh -s --` when piping the script:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/install.sh | \
+    sh -s -- --dir "$HOME/src/pyinfra-toolkit" --dev --no-apt
+```
+
+If Git and uv are already installed, the installer needs no sudo privileges. It refuses to run as root. On an existing toolkit checkout it does not fetch, pull, reset or switch branches. It runs `uv sync --inexact` (with the development extra when requested), retaining extra installed packages rather than removing them. It initializes missing `group_data/@local.py` and `group_data/workstation.py` from the tracked examples with user-only permissions. Existing configuration and encrypted vaults are preserved. An unrelated destination is rejected.
+
+The installer does not run pyinfra deployments or build the optional desktop manager. If cloning or dependency setup fails, correct the reported problem and retry. Review the inventory and example-derived settings before previewing a deployment; they are not ready-to-apply configuration.
+
 ## Before the first deployment
 
-Install Python 3.12 or newer and your distribution's uv package (see [Development](development.md) for environment requirements). From the repository root, initialize the runtime environment with `uv sync` and activate it with `source .venv/bin/activate`. Copy the tracked `group_data/@local.py.example` and `group_data/workstation.py.example` files to their ignored counterparts if they do not already exist. Never overwrite existing inventory just to initialize the project.
+If you used the installer above, the runtime environment and missing configuration files are already initialized. Otherwise, install Python 3.12 or newer and your distribution's uv package (see [Development](development.md) for environment requirements). From the repository root, initialize the runtime environment with `uv sync`. Copy the tracked `group_data/@local.py.example` and `group_data/workstation.py.example` files to their ignored counterparts only if they do not already exist. Never overwrite existing inventory just to initialize the project. Activate the environment with `source .venv/bin/activate` or use `uv run`.
 
 1. Read the safety notes in the [README](https://github.com/gpkvt/pyinfra-toolkit/blob/main/README.md).
 2. Review `inventory.py`; verify target names, SSH hostnames, ports, users and `_sudo` settings.

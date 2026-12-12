@@ -58,6 +58,7 @@ docs-web:
 
 compile:
 	$(PYTHON) -m compileall -q tasks helpers scripts files/scripts/translate.py
+	sh -n scripts/install.sh
 	bash -n files/dehydrated_hook.sh
 	find files/scripts -type f ! -name '*.py' ! -path '*/__pycache__/*' -print0 | \
 		xargs -0 -r -n1 bash -n

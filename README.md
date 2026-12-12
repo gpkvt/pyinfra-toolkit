@@ -21,7 +21,21 @@ Optional features are controlled by configuration and prerequisites.
 
 ## Getting started
 
-Install Python and your distribution's [uv](https://docs.astral.sh/uv/) package.
+### Quick installation
+
+For a public checkout, run as your normal user:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/install.sh | sh
+```
+
+This clones the toolkit into `~/pyinfra-toolkit`, installs missing Git and uv distribution packages through APT, synchronizes the Python environment and creates missing configuration files. It does not run a deployment, update an existing checkout, overwrite inventory or modify encrypted secrets.
+
+For options, authenticated private-repository access, prerequisites and a download-before-execution alternative, see the [installation guide](docs/deployment.md#install-the-toolkit).
+
+### Manual installation
+
+For a fresh checkout, install Python and your distribution's [uv](https://docs.astral.sh/uv/) package.
 
 ```bash
 git clone https://github.com/gpkvt/pyinfra-toolkit.git
