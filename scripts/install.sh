@@ -2,18 +2,49 @@
 # Bootstrap the toolkit; never execute a deployment from this installer.
 {
 
+init_ui() {
+    accent= green= yellow= red= reset=
+    if [ "$color" = auto ] && [ -t 1 ] && [ -t 2 ] &&
+        [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR:-}" ]; then
+        accent=$(printf '\033[1;36m')
+        green=$(printf '\033[32m')
+        yellow=$(printf '\033[33m')
+        red=$(printf '\033[31m')
+        reset=$(printf '\033[0m')
+    fi
+}
+
+stage() {
+    printf '\n%s[%s/5] %s%s\n' "$accent" "$1" "$2" "$reset"
+}
+
+status() {
+    case $1 in
+        OK|NEW) tone=$green ;;
+        WARN) tone=$yellow ;;
+        *) tone=$accent ;;
+    esac
+    printf '  %s%-8s%s %s\n' "$tone" "$1" "$reset" "$2"
+}
+
 fail() {
-    printf 'Error: %s\n' "$*" >&2
+    printf '  %sERROR%s    %s\n' "$red" "$reset" "$*" >&2
     exit 1
+}
+
+# Paths are ordinary user input; do not allow them to inject terminal controls.
+display_path() {
+    printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' '?'
 }
 
 usage() {
     cat <<'HELP'
-Usage: sh install.sh [--dir PATH] [--dev] [--no-apt]
+Usage: sh install.sh [--dir PATH] [--dev] [--no-apt] [--no-color]
 
   --dir PATH  Installation directory (default: ~/pyinfra-toolkit)
   --dev       Include development and documentation dependencies
   --no-apt    Require Git and uv to be installed already
+  --no-color  Disable installer colors (also honors NO_COLOR)
   --help      Show this help and exit
 
 Missing configuration and a plaintext placeholder secrets template are initialized.
@@ -26,16 +57,20 @@ install_prerequisites() {
     set --
     command -v git >/dev/null 2>&1 || set -- "$@" git
     command -v uv >/dev/null 2>&1 || set -- "$@" uv
-    [ "$#" -gt 0 ] || return 0
+    if [ "$#" -eq 0 ]; then
+        status OK 'Git and uv are available.'
+        return 0
+    fi
     [ "$allow_apt" = yes ] || fail "Missing prerequisites: $*. Install them using your distribution's packages."
     command -v apt-get >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1 ||
         fail "Install missing prerequisites using your distribution's packages: $*"
-    printf 'Installing missing distribution packages: %s\n' "$*"
+    status RUN "Installing missing distribution packages: $*"
     sudo apt-get update </dev/null || fail 'APT update failed.'
     sudo apt-get install -y -- "$@" </dev/null ||
         fail 'APT installation failed. If uv is unavailable, install it from a trusted distribution repository and retry.'
     command -v git >/dev/null 2>&1 && command -v uv >/dev/null 2>&1 ||
         fail 'Git or uv is still unavailable on PATH.'
+    status OK 'Git and uv are available.'
 }
 
 file_present() {
@@ -49,7 +84,10 @@ file_present() {
 seed_config() {
     config=$1
     example=$2
-    file_present "$config" && return 0
+    if file_present "$config"; then
+        status KEEP "$config"
+        return 0
+    fi
     # Publish a complete private file without replacing a concurrently created one.
     (
         umask 077
@@ -57,7 +95,7 @@ seed_config() {
         trap 'rm -f -- "$temporary"' 0
         cat "$example" > "$temporary" && ln -T -- "$temporary" "$config"
     ) || fail "Could not initialize $config; inspect it before retrying."
-    printf 'Created %s (review before deployment)\n' "$config"
+    status NEW "$config"
 }
 
 check_example() {
@@ -69,16 +107,39 @@ seed_secrets() {
     (
         flock -n -x 9 || fail 'Another vault writer is active or the vault cannot be locked.'
         if file_present secrets.json.gpg; then
+            status KEEP 'secrets.json.gpg (encrypted vault)'
             if file_present secrets.json; then
-                printf '%s\n' 'Warning: both encrypted and plaintext secrets exist; review the plaintext file securely.' >&2
+                status WARN 'Both encrypted and plaintext secrets exist; review the plaintext file securely.' >&2
             fi
             exit 0
         fi
         seed_config secrets.json secrets.json.gpg.example
-        printf '%s\n' 'secrets.json is a plaintext working file, not an active vault.' \
-            'Remove unused entries and replace placeholders privately, then encrypt before deployment:' \
-            '  bash files/scripts/gpg-vault encrypt'
+        status WARN 'Plaintext template only; not an active vault.'
     ) 9<. || fail 'Could not initialize secrets; existing files have not been overwritten.'
+}
+
+summary() {
+    printf '\n%sInstallation complete%s\n' "$accent" "$reset"
+    status OK "Location: $(display_path "$(pwd -P)")"
+    status OK 'Python environment and configuration are ready for review.'
+    status OK 'No deployment has been run.'
+    printf '\n%sNext steps%s\n' "$accent" "$reset"
+    printf '%s\n' '  From the installation directory:' \
+        '  1. Review inventory.py and group_data/@local.py, workstation.py and apt-sync-exclude.txt.'
+    if [ -f secrets.json.gpg ]; then
+        printf '%s\n' '  2. Review the existing encrypted vault if needed.'
+        if [ -f secrets.json ]; then
+            printf '%s\n' '     Resolve the existing plaintext file securely before editing the vault.'
+        else
+            printf '%s\n' '     bash files/scripts/gpg-vault edit'
+        fi
+    else
+        printf '%s\n' '  2. Remove unused entries and replace placeholders in secrets.json privately.' \
+            '     Encrypt the file if secrets are needed:' \
+            '     bash files/scripts/gpg-vault encrypt'
+    fi
+    printf '%s\n' '  3. Preview a local deployment only after reviewing configuration:' \
+        '     uv run pyinfra inventory.py deploy.py --limit @local --dry --diff'
 }
 
 main() {
@@ -86,6 +147,9 @@ main() {
     destination=
     dev=no
     allow_apt=yes
+    color=never
+    init_ui
+    color=auto
     repo=https://github.com/gpkvt/pyinfra-toolkit.git
     while [ "$#" -gt 0 ]; do
         case $1 in
@@ -96,11 +160,13 @@ main() {
                 ;;
             --dev) dev=yes ;;
             --no-apt) allow_apt=no ;;
+            --no-color) color=never ;;
             -h|--help) usage; return 0 ;;
-            *) fail "Unknown option: $1 (see --help)." ;;
+            *) fail "Unknown option: $(display_path "$1") (see --help)." ;;
         esac
         shift
     done
+    init_ui
     uid=$(id -u)
     [ "$uid" != 0 ] || fail 'Run as your normal user, not root or sudo.'
     if [ -z "$destination" ]; then
@@ -111,12 +177,22 @@ main() {
         /*) ;;
         *) destination=$(pwd -P)/$destination ;;
     esac
+    shown_destination=$(display_path "$destination")
+    printf '%spyinfra-toolkit%s  /  Installer\n' "$accent" "$reset"
+    status INFO "Location: $shown_destination"
+    if [ "$dev" = yes ]; then
+        status INFO 'Profile: runtime + development'
+    else
+        status INFO 'Profile: runtime'
+    fi
     # Reject unrelated directories before performing package installation.
     if [ -e "$destination" ] || [ -L "$destination" ]; then
         [ -d "$destination" ] && [ ! -L "$destination" ] && [ -e "$destination/.git" ] ||
-            fail "Destination exists and is not a toolkit checkout: $destination"
+            fail "Destination exists and is not a toolkit checkout: $shown_destination"
     fi
+    stage 1 'System prerequisites'
     install_prerequisites
+    stage 2 'Toolkit checkout'
     if [ -e "$destination" ]; then
         cd "$destination"
         checkout=$(git rev-parse --show-toplevel) || fail 'Invalid Git checkout.'
@@ -126,10 +202,12 @@ main() {
             "$repo"|https://github.com/gpkvt/pyinfra-toolkit|git@github.com:gpkvt/pyinfra-toolkit.git|git@github.com:gpkvt/pyinfra-toolkit|ssh://git@github.com/gpkvt/pyinfra-toolkit.git|ssh://git@github.com/gpkvt/pyinfra-toolkit) ;;
             *) fail 'Destination is not a checkout of gpkvt/pyinfra-toolkit.' ;;
         esac
-        printf 'Using existing checkout (no Git updates): %s\n' "$destination"
+        status KEEP 'Existing checkout (no Git updates).'
     else
+        status RUN 'Cloning repository...'
         git clone -- "$repo" "$destination" || fail 'Clone failed; check network access and GitHub credentials.'
         cd "$destination"
+        status NEW 'Repository cloned.'
     fi
     [ -f pyproject.toml ] && [ -f deploy.py ] && [ -f inventory.py ] || fail 'Incomplete toolkit checkout.'
     for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
@@ -139,19 +217,20 @@ main() {
         check_example secrets.json secrets.json.gpg.example
     fi
     command -v flock >/dev/null 2>&1 || fail 'flock (util-linux) is required to initialize secrets.'
+    stage 3 'Python environment'
+    status RUN 'Synchronizing dependencies with uv...'
     # Keep optional development packages already installed in an existing venv.
     set -- sync --inexact
     [ "$dev" = no ] || set -- "$@" --extra dev
     uv "$@" || fail 'Python environment setup failed; check uv and Python requirements, then retry.'
+    status OK 'Dependency synchronization complete.'
+    stage 4 'Configuration'
     for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
         seed_config "$config" "$config.example"
     done
+    stage 5 'Secrets'
     seed_secrets
-    printf '\nToolkit ready in %s\n' "$(pwd -P)"
-    printf '%s\n' 'Review inventory.py, group_data/@local.py and group_data/workstation.py.' \
-        'Review APT sync exclusions and configure encrypted secrets if needed. No deployment has been run.' \
-        'From the toolkit directory, preview a local deployment only after reviewing configuration:' \
-        '  uv run pyinfra inventory.py deploy.py --limit @local --dry --diff'
+    summary
 }
 
 # The outer compound command must be fully parsed before any installation starts.
