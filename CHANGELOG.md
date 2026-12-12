@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [12.12.2026]
+
+- Add a repeatable shell bootstrap installer with distribution-packaged prerequisites, optional development dependencies and non-overwriting inventory initialization; deployment remains an explicit separate step.
+
 ## [10.12.2026]
 
 - Add opt-in Home Assistant Container with LAN discovery and persistent configuration under `~/.docker/homeassistant/config/`.

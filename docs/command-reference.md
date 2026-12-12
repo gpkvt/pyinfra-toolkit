@@ -6,6 +6,10 @@ Run these commands from the repository root. Use `uv sync` for deployment depend
 - **Synchronize** — review live settings before importing them into inventory.
 - **Build documentation** — generate offline or web-hosted HTML.
 
+## Installation
+
+Use the [shell installer](deployment.md#install-the-toolkit) to clone the toolkit and initialize its Python environment and missing configuration. It supports `--dir`, `--dev` and `--no-apt`; it never deploys to a target.
+
 ## Preview and apply a deployment
 
 ```bash

@@ -31,7 +31,7 @@ See [development](development.md) for the project environment and [configuration
 
 ## Deployment
 
-Install the Python environment, review the inventory and host data, then preview the deployment:
+Use the [toolkit installer](deployment.md#install-the-toolkit) or install the Python environment manually. Review the inventory and host data, then preview the deployment:
 
 ```bash
 uv sync
