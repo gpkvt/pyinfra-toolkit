@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [12.12.2026]
 
+- Initialize APT sync exclusions and a private plaintext placeholder secrets template during bootstrap, preserving existing plaintext and encrypted vaults and coordinating with vault writers.
+
 - Add a repeatable shell bootstrap installer with distribution-packaged prerequisites, optional development dependencies and non-overwriting inventory initialization; deployment remains an explicit separate step.
 
 ## [10.12.2026]

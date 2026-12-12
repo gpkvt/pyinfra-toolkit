@@ -16,7 +16,8 @@ Usage: sh install.sh [--dir PATH] [--dev] [--no-apt]
   --no-apt    Require Git and uv to be installed already
   --help      Show this help and exit
 
-Existing toolkit checkouts and configuration are preserved. No deployment runs.
+Missing configuration and a plaintext placeholder secrets template are initialized.
+Existing toolkit checkouts, configuration and vaults are preserved. No deployment runs.
 HELP
 }
 
@@ -37,20 +38,47 @@ install_prerequisites() {
         fail 'Git or uv is still unavailable on PATH.'
 }
 
-seed_config() {
-    config=$1
-    if [ -e "$config" ] || [ -L "$config" ]; then
-        [ -f "$config" ] || fail "Configuration is not a regular file: $config"
+file_present() {
+    if [ -e "$1" ] || [ -L "$1" ]; then
+        [ -f "$1" ] || fail "Not a regular file: $1"
         return 0
     fi
+    return 1
+}
+
+seed_config() {
+    config=$1
+    example=$2
+    file_present "$config" && return 0
     # Publish a complete private file without replacing a concurrently created one.
     (
         umask 077
         temporary=$(mktemp "$config.tmp.XXXXXXXX") || exit 1
         trap 'rm -f -- "$temporary"' 0
-        cat "$config.example" > "$temporary" && ln -T -- "$temporary" "$config"
+        cat "$example" > "$temporary" && ln -T -- "$temporary" "$config"
     ) || fail "Could not initialize $config; inspect it before retrying."
     printf 'Created %s (review before deployment)\n' "$config"
+}
+
+check_example() {
+    file_present "$1" || [ -f "$2" ] || fail "Missing configuration example: $2"
+}
+
+seed_secrets() {
+    # Coordinate with gpg-vault and Manager; never create a second vault source.
+    (
+        flock -n -x 9 || fail 'Another vault writer is active or the vault cannot be locked.'
+        if file_present secrets.json.gpg; then
+            if file_present secrets.json; then
+                printf '%s\n' 'Warning: both encrypted and plaintext secrets exist; review the plaintext file securely.' >&2
+            fi
+            exit 0
+        fi
+        seed_config secrets.json secrets.json.gpg.example
+        printf '%s\n' 'secrets.json is a plaintext working file, not an active vault.' \
+            'Remove unused entries and replace placeholders privately, then encrypt before deployment:' \
+            '  bash files/scripts/gpg-vault encrypt'
+    ) 9<. || fail 'Could not initialize secrets; existing files have not been overwritten.'
 }
 
 main() {
@@ -104,18 +132,24 @@ main() {
         cd "$destination"
     fi
     [ -f pyproject.toml ] && [ -f deploy.py ] && [ -f inventory.py ] || fail 'Incomplete toolkit checkout.'
-    for config in group_data/@local.py group_data/workstation.py; do
-        [ -f "$config.example" ] || fail "Missing configuration example: $config.example"
+    for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
+        check_example "$config" "$config.example"
     done
+    if ! file_present secrets.json.gpg; then
+        check_example secrets.json secrets.json.gpg.example
+    fi
+    command -v flock >/dev/null 2>&1 || fail 'flock (util-linux) is required to initialize secrets.'
     # Keep optional development packages already installed in an existing venv.
     set -- sync --inexact
     [ "$dev" = no ] || set -- "$@" --extra dev
     uv "$@" || fail 'Python environment setup failed; check uv and Python requirements, then retry.'
-    seed_config group_data/@local.py
-    seed_config group_data/workstation.py
+    for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
+        seed_config "$config" "$config.example"
+    done
+    seed_secrets
     printf '\nToolkit ready in %s\n' "$(pwd -P)"
     printf '%s\n' 'Review inventory.py, group_data/@local.py and group_data/workstation.py.' \
-        'Configure encrypted secrets if needed. No deployment has been run.' \
+        'Review APT sync exclusions and configure encrypted secrets if needed. No deployment has been run.' \
         'From the toolkit directory, preview a local deployment only after reviewing configuration:' \
         '  uv run pyinfra inventory.py deploy.py --limit @local --dry --diff'
 }
