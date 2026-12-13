@@ -298,11 +298,6 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
             )
         sablier_services = sorted(compose_services)
 
-        if not sablier_services:
-            raise ValueError(
-                f"Docker Compose returned no services for {service!r}; "
-                "cannot assign Sablier groups"
-            )
     else:
         sablier_services = []
 

@@ -259,6 +259,7 @@ def build_dehydrated_certificates(  # pylint: disable=R0912,R0914,R0915,R1702
 
     if auto_enabled and not isinstance(hostnames, dict):
         raise ValueError("hostnames must be a mapping of IP addresses to hostname lists")
+    normalized_hosts = []
     if auto_enabled:
         # An IP blacklist excludes every name associated with that IP, even if
         # the same name is also listed against another address.
@@ -267,6 +268,7 @@ def build_dehydrated_certificates(  # pylint: disable=R0912,R0914,R0915,R1702
                 normalized_ip = str(ipaddress.ip_address(address))
             except (ValueError, TypeError):
                 raise ValueError(f"Invalid IP address in hostnames: {address!r}") from None
+            normalized_hosts.append((address, normalized_ip, names))
             if normalized_ip in blocked_ips:
                 if not isinstance(names, list):
                     raise ValueError(f"hostnames[{address!r}] must be a list of hostnames")
@@ -305,11 +307,7 @@ def build_dehydrated_certificates(  # pylint: disable=R0912,R0914,R0915,R1702
         return certificates
 
     seen = set(explicit_names)
-    for address, names in hostnames.items():
-        try:
-            normalized_ip = str(ipaddress.ip_address(address))
-        except (ValueError, TypeError):
-            raise ValueError(f"Invalid IP address in hostnames: {address!r}") from None
+    for address, normalized_ip, names in normalized_hosts:
         if normalized_ip in blocked_ips:
             continue
         if not isinstance(names, list):
