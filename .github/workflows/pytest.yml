@@ -47,9 +47,9 @@ jobs:
         id: pytest
         env:
           PYTEST_ADDOPTS: --trace-fds
-        run: |
-          # Reproduce ordinary workstation limits without changing system settings.
-          ulimit -Sn 1024
+        # Cap both limits so uv cannot raise the soft limit again.
+        run: |-
+          ulimit -n 1024
           make test
       - name: Summarize regression results
         if: always()
