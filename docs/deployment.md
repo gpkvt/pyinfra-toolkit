@@ -41,7 +41,10 @@ The installer uses Git and the distribution's uv package (0.4.21 or newer). If e
 | `--dir PATH` | Install into a different directory; defaults to `~/pyinfra-toolkit`. |
 | `--dev` | Include development and documentation dependencies. |
 | `--no-apt` | Fail if Git or uv is missing instead of using sudo or APT. |
+| `--no-color` | Disable colors in installer messages; also honors a nonempty `NO_COLOR` environment variable. |
 | `--help` | Show installer usage without changing anything. |
+
+The installer displays five numbered stages, distinguishes new files (`NEW`) from preserved files (`KEEP`), and reports warnings and errors explicitly. Colors are enabled only when both output streams are terminals and `TERM` is not `dumb`; redirected output is plain. Git, APT and uv keep their native output so progress and failure details remain visible. Successful runs print next steps appropriate to the existing vault state. No additional terminal UI dependency is required.
 
 Pass options after `sh -s --` when piping the script:
 

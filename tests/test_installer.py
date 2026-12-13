@@ -1,7 +1,9 @@
 """Exercise the piped installer with an isolated Git repository and fake uv/APT."""
 
+import errno
 import fcntl
 import os
+import pty
 import shutil
 import stat
 import subprocess
@@ -51,7 +53,7 @@ def sandbox_fixture(tmp_path, monkeypatch):
     home.mkdir()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for command in ("git", "sh", "cat", "mkdir", "mktemp", "ln", "rm", "cp", "flock"):
+    for command in ("git", "sh", "cat", "mkdir", "mktemp", "ln", "rm", "cp", "flock", "tr"):
         (bin_dir / command).symlink_to(shutil.which(command))
     executable(bin_dir / "id", 'printf "%s\\n" "${TEST_UID:-1000}"\n')
     uv = tmp_path / "fake-uv"
@@ -266,3 +268,91 @@ def test_dangling_vault_symlink_is_not_replaced(sandbox):
     assert run_installer().returncode != 0
     assert vault.is_symlink()
     assert not (destination / "secrets.json").exists()
+
+
+def test_plain_progress_and_next_steps_reflect_state(sandbox, monkeypatch):
+    home, _, _, _ = sandbox
+    monkeypatch.setenv("TERM", "xterm-256color")
+    result = run_installer()
+    assert result.returncode == 0, result.stderr
+    assert "\x1b" not in result.stdout + result.stderr
+    assert all(f"[{number}/5]" in result.stdout for number in range(1, 6))
+    assert "NEW      group_data/@local.py" in result.stdout
+    assert "bash files/scripts/gpg-vault encrypt" in result.stdout
+    assert "Installation complete" in result.stdout
+    assert "No deployment has been run." in result.stdout
+    destination = home / "pyinfra-toolkit"
+    (destination / "secrets.json").unlink()
+    (destination / "secrets.json.gpg").write_bytes(b"synthetic ciphertext")
+    second = run_installer()
+    assert second.returncode == 0, second.stderr
+    assert "KEEP     group_data/@local.py" in second.stdout
+    assert "KEEP     secrets.json.gpg" in second.stdout
+    assert "bash files/scripts/gpg-vault edit" in second.stdout
+    assert "bash files/scripts/gpg-vault encrypt" not in second.stdout
+    assert "NEW " not in second.stdout
+
+
+def test_failed_stage_never_reports_completion(sandbox, monkeypatch):
+    monkeypatch.setenv("FAIL_UV", "1")
+    result = run_installer()
+    assert result.returncode != 0
+    assert "ERROR" in result.stderr
+    assert "Python environment setup failed" in result.stderr
+    assert "[3/5]" in result.stdout
+    assert "[4/5]" not in result.stdout
+    assert "Installation complete" not in result.stdout
+
+
+@pytest.mark.parametrize(("term", "no_color", "args", "colored"), [
+    ("xterm-256color", None, (), True),
+    ("xterm-256color", "1", (), False),
+    ("xterm-256color", None, ("--no-color",), False),
+    ("dumb", None, (), False),
+])
+def test_terminal_colors(sandbox, monkeypatch, term, no_color, args, colored):
+    home, _, _, _ = sandbox
+    monkeypatch.setenv("TERM", term)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    if no_color is not None:
+        monkeypatch.setenv("NO_COLOR", no_color)
+    # Use an unrelated destination to keep the PTY output small and avoid side effects.
+    destination = home / "unrelated"
+    destination.mkdir()
+    master, slave = pty.openpty()
+    try:
+        try:
+            result = subprocess.run(
+                ["/bin/sh", "-s", "--", "--dir", str(destination), *args],
+                input=SCRIPT.read_bytes(), stdout=slave, stderr=slave,
+                check=False, timeout=10,
+            )
+        finally:
+            os.close(slave)
+        output = bytearray()
+        while True:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    raise
+                break
+            if not chunk:
+                break
+            output.extend(chunk)
+    finally:
+        os.close(master)
+    assert result.returncode != 0
+    assert (b"\x1b[" in output) == colored
+    assert b"ERROR" in output
+
+
+def test_displayed_destination_escapes_control_characters(sandbox):
+    home, _, _, log = sandbox
+    destination = home / "unexpected\x1b[2J\npath"
+    destination.mkdir()
+    result = run_installer("--dir", str(destination))
+    assert result.returncode != 0
+    assert "\x1b" not in result.stdout + result.stderr
+    assert "unexpected?[2J?path" in result.stdout + result.stderr
+    assert not log.exists()

@@ -31,6 +31,8 @@ curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/
 
 This clones the toolkit into `~/pyinfra-toolkit`, installs missing Git and uv distribution packages through APT, synchronizes the Python environment and creates missing configuration files, APT sync exclusions and a private placeholder `secrets.json` from the tracked examples if neither secrets file exists. It does not run a deployment, update an existing checkout, overwrite inventory or modify existing secrets. Review the template, remove unused entries, replace placeholders privately and encrypt it with `bash files/scripts/gpg-vault encrypt` before using it for deployment.
 
+The installer reports five stages, distinguishes created and preserved files, and prints configuration-specific next steps. It uses color only on interactive terminals; use `--no-color` or `NO_COLOR=1` for plain installer messages. Git, APT and uv retain their own live output.
+
 For options, authenticated private-repository access, prerequisites and a download-before-execution alternative, see the [installation guide](docs/deployment.md#install-the-toolkit).
 
 ### Manual installation

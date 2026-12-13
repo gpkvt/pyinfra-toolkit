@@ -8,7 +8,7 @@ Run these commands from the repository root. Use `uv sync` for deployment depend
 
 ## Installation
 
-Use the [shell installer](deployment.md#install-the-toolkit) to clone the toolkit and initialize its Python environment, missing configuration, APT sync exclusions and a placeholder secrets template when neither secrets file exists. It supports `--dir`, `--dev` and `--no-apt`; it never deploys to a target.
+Use the [shell installer](deployment.md#install-the-toolkit) to clone the toolkit and initialize its Python environment, missing configuration, APT sync exclusions and a placeholder secrets template when neither secrets file exists. It supports `--dir`, `--dev`, `--no-apt` and `--no-color`; it never deploys to a target.
 
 ## Preview and apply a deployment
 
