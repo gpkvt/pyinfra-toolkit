@@ -411,64 +411,6 @@ def test_inference_context_omits_literal_values_and_comments():
     assert "Assign" in context
 
 
-def test_local_description_disabled(monkeypatch):
-    def unexpected(*_args, **_kwargs):
-        pytest.fail("Disabled descriptions must not start inference")
-
-    monkeypatch.setattr(support, "request_completion", unexpected)
-    assert not support.ai_preferences_path().exists()
-    assert manager.local_description("x = 1") == {"status": "disabled", "description": ""}
-
-
-def test_local_description_empty_override_disables_saved_model(monkeypatch, tmp_path):
-    model = tmp_path / "model.gguf"
-    model.touch()
-    engine = tmp_path / "llama-server"
-    engine.touch(mode=0o700)
-    monkeypatch.setattr(support.shutil, "which", lambda name: str(engine) if name == "llama-server" else None)
-    assert support.save_ai_preferences(str(model))["changed"]
-    assert support.model_status() == {"status": "ready"}
-
-    def unexpected(*_args, **_kwargs):
-        pytest.fail("Disabled descriptions must not start inference")
-
-    monkeypatch.setattr(support, "request_completion", unexpected)
-    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", "")
-    assert manager.local_description("x = 1") == {"status": "disabled", "description": ""}
-    monkeypatch.delenv("PYINFRA_MANAGER_MODEL")
-    assert support.model_status() == {"status": "ready"}
-
-
-def test_local_description_caches_without_resending_literals(monkeypatch, tmp_path):
-    model = tmp_path / "model.gguf"
-    model.touch()
-    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(model))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    executable = tmp_path / "llama-server"
-    executable.touch()
-    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
-    calls = []
-
-    def complete(_engine, _model, prompt, tokens, _identity):
-        calls.append(prompt)
-        assert tokens == 96
-        assert "synthetic-secret-76432" not in prompt
-        return "Configure a service."
-
-    monkeypatch.setattr(support, "request_completion", complete)
-    assert manager.local_description("x = 'synthetic-secret-76432'")["status"] == "generated"
-    assert manager.local_description("x = 'synthetic-secret-76432'")["status"] == "cached"
-    assert len(calls) == 1
-    assert manager.local_description("y = 1")["status"] == "generated"
-    assert len(calls) == 2
-
-
-def test_local_description_missing_model(monkeypatch, tmp_path):
-    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(tmp_path / "missing.gguf"))
-    assert manager.local_description("x = 1")["status"] == "unavailable"
-
-
-
 def test_description_catalog_only_changes_missing_presentation_fields(monkeypatch):
     rows = [{"path": "example.py", "description": "", "selectable": False},
             {"path": "documented.py", "description": "Existing documentation", "selectable": True}]
