@@ -2,7 +2,6 @@
 
 import ast
 import os
-from pathlib import Path
 import runpy
 import subprocess
 import sys
@@ -121,7 +120,7 @@ def test_ssh_refuses_ambiguous_blocks(text):
 def test_ssh_cli_preserves_existing_and_excludes_unsafe_blocks(inventory, monkeypatch, tmp_path):
     source = tmp_path / "ssh_config"
     source.write_text(
-        "Host existing\n HostName changed.example\n"
+        "# comment\n\nHost existing\n HostName changed.example\n"
         "Host safe\n HostName safe.example\n Port 2222\n"
         "Host unsafe\n ProxyCommand command\n User tester\n"
         "Host badvalue\n User invalid user\n Port 22\n",
@@ -216,4 +215,4 @@ def test_additive_import_rejects_incompatible_values():
 
 def test_inventory_group_without_setting_is_ignored(inventory):
     (inventory.parent / "other.py").write_text("unrelated = 1\n", encoding="utf-8")
-    assert sync_inventory.configured(inventory.parent.parent, inventory, "", "hostname") == []
+    assert not sync_inventory.configured(inventory.parent.parent, inventory, "", "hostname")
