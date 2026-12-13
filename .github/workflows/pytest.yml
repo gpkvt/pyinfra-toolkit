@@ -45,7 +45,12 @@ jobs:
           fi
       - name: Run pytest
         id: pytest
-        run: make test
+        env:
+          PYTEST_ADDOPTS: --trace-fds
+        run: |
+          # Reproduce ordinary workstation limits without changing system settings.
+          ulimit -Sn 1024
+          make test
       - name: Summarize regression results
         if: always()
         env:
