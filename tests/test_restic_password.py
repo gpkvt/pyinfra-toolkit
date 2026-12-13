@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 
 HELPER = Path(__file__).resolve().parents[1] / "helpers/restic_password.py"
 PASSWORD = "synthetic-secret-9517\n"
@@ -77,3 +79,21 @@ def test_manual_password_preserved(tmp_path):
     assert run_password(path, "manual-status", "").stdout.strip() == "current"
     assert run_password(path, "manual-apply", "").returncode == 0
     assert path.read_text(encoding="utf-8") == PASSWORD
+
+
+@pytest.mark.parametrize("invalid", [
+    "", "\n", " \t\n", "synthetic-no-newline", "synthetic\nextra\n",
+    "synthetic\r\n", "synthetic\0\n",
+], ids=["empty", "blank", "whitespace", "no-newline", "multiline", "carriage-return", "nul"])
+def test_invalid_password_is_rejected_without_mutation(tmp_path, invalid):
+    path = tmp_path / "pyinfra-restic/password"
+    assert run_password(path, "status", invalid).stdout.strip() == "invalid"
+    assert run_password(path, "apply", invalid).returncode != 0
+    assert not path.parent.exists()
+    assert run_password(path, "apply").returncode == 0
+    before = path.stat().st_mtime_ns
+    result = run_password(path, "apply", invalid)
+    assert result.returncode != 0
+    assert PASSWORD.strip() not in result.stdout + result.stderr
+    assert path.read_text(encoding="utf-8") == PASSWORD
+    assert path.stat().st_mtime_ns == before

@@ -86,11 +86,12 @@ def main():
         group_id = grp.getgrnam(group).gr_gid
         manual = mode in ("manual-status", "manual-apply")
         payload = None if manual else sys.stdin.buffer.read()
-        if payload is not None and (
-            not payload.endswith(b"\n") or not payload[:-1].strip()
-            or b"\n" in payload[:-1] or b"\r" in payload or b"\0" in payload
-        ):
-            raise ValueError("Invalid password")
+        if payload is not None:
+            if (
+                not payload.endswith(b"\n") or not payload[:-1].strip()
+                or b"\n" in payload[:-1] or b"\r" in payload or b"\0" in payload
+            ):
+                raise ValueError("Invalid password")
         if mode in ("status", "manual-status"):
             print(inspect_password(path, group_id, payload))
         elif mode in ("apply", "manual-apply"):

@@ -14,6 +14,14 @@ manager = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(manager)
 
 
+@pytest.fixture(autouse=True)
+def isolate_ai_environment(monkeypatch, tmp_path):
+    """Never read a developer's saved model, model directory or description cache."""
+    monkeypatch.delenv("PYINFRA_MANAGER_MODEL", raising=False)
+    for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+
+
 def test_discover_tasks_includes_core_and_nested_task_modules():
     tasks = {item["path"]: item for item in manager.discover_tasks()}
     assert tasks["tasks/apt.py"]["included_by_default"] is True
@@ -404,8 +412,31 @@ def test_inference_context_omits_literal_values_and_comments():
 
 
 def test_local_description_disabled(monkeypatch):
-    monkeypatch.delenv("PYINFRA_MANAGER_MODEL", raising=False)
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Disabled descriptions must not start inference")
+
+    monkeypatch.setattr(support, "request_completion", unexpected)
+    assert not support.ai_preferences_path().exists()
     assert manager.local_description("x = 1") == {"status": "disabled", "description": ""}
+
+
+def test_local_description_empty_override_disables_saved_model(monkeypatch, tmp_path):
+    model = tmp_path / "model.gguf"
+    model.touch()
+    engine = tmp_path / "llama-server"
+    engine.touch(mode=0o700)
+    monkeypatch.setattr(support.shutil, "which", lambda name: str(engine) if name == "llama-server" else None)
+    assert support.save_ai_preferences(str(model))["changed"]
+    assert support.model_status() == {"status": "ready"}
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Disabled descriptions must not start inference")
+
+    monkeypatch.setattr(support, "request_completion", unexpected)
+    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", "")
+    assert manager.local_description("x = 1") == {"status": "disabled", "description": ""}
+    monkeypatch.delenv("PYINFRA_MANAGER_MODEL")
+    assert support.model_status() == {"status": "ready"}
 
 
 def test_local_description_caches_without_resending_literals(monkeypatch, tmp_path):
