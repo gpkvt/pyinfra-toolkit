@@ -162,3 +162,27 @@ def test_ufw_cli_ambiguous_discovery_preserves_inventory(tmp_path, monkeypatch, 
         runpy.run_path(str(script), run_name="__main__")
         assert "no removals proposed" in capsys.readouterr().out
     assert path.read_text(encoding="utf-8") == original
+
+
+def test_ufw_removal_verifier_rejects_unexpected_result(monkeypatch, tmp_path):
+    """Fault injection: never return an edit that fails independent semantic verification."""
+    sync = load_sync("ufw")
+    original = "ufw = {'old': {'action': 'Allow', 'rule': '8080/tcp'}, 'ssh': 'Allow'}\n"
+    path = tmp_path / "inventory.py"
+    path.write_text(original, encoding="utf-8")
+    parse = sync["literal_config"]
+    checked = []
+
+    def verify(source, name):
+        mapping, node = parse(source, name)
+        checked.append(mapping.copy())
+        # Simulate the verification step observing an unexpected semantic result.
+        if source != original:
+            mapping = {}
+        return mapping, node
+
+    monkeypatch.setitem(sync["remove_inventory_rules"].__globals__, "literal_config", verify)
+    with pytest.raises(ValueError, match="Unable to safely remove"):
+        sync["remove_inventory_rules"](original, {"old"})
+    assert checked[-1] == {"ssh": "Allow"}
+    assert path.read_text(encoding="utf-8") == original
