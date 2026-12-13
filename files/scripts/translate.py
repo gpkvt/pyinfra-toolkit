@@ -143,18 +143,14 @@ def wrap_sub_line(text: str) -> str:
             lines.append(current)
 
         if len(lines) >= MAX_LINES - 1:
-            current = word
             break
 
         current = word
 
-    # Append all remaining words to the final line.
+    # Only complete lines preceding a new word were appended above, so
+    # nonempty input always has at least one word left for the final line.
     remaining = words[len(" ".join(lines).split()):]
-    if remaining:
-        current = " ".join(remaining)
-
-    if current:
-        lines.append(current)
+    lines.append(" ".join(remaining))
 
     return "\n".join(lines[:MAX_LINES])
 

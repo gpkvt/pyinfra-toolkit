@@ -36,21 +36,11 @@ if not hasattr(__import__('builtins'), 'homedir'):
     initialize(host)
 
 hostnames, docker_hosts, _, _, _ = resolve_docker_config(host.data)
-if not isinstance(hostnames, dict):
-    raise ValueError("hostnames must be a mapping of IP addresses to lists of hostnames")
-
 for ip in list(docker_hosts):
     if ip in hostnames:
         hostnames[ip].extend(docker_hosts.pop(ip))
 
 for ip, names in hostnames.items():
-    if not isinstance(names, list) or any(
-        not isinstance(name, str) or not name.strip() for name in names
-    ):
-        raise ValueError(
-            f"Invalid hostnames for {ip}: expected a list of non-empty strings"
-        )
-
     if not names:
         server.etc_hosts(
             name=f"Remove hostnames for {ip}",

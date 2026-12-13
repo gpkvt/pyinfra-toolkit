@@ -1,12 +1,13 @@
 """Behavioral tests for the standalone TTML-to-SRT translator."""
 # pylint: disable=redefined-outer-name
 
+import runpy
 import sys
 import types
 
 import pytest
 
-from conftest import load_module
+from conftest import ROOT, load_module
 
 
 @pytest.fixture
@@ -103,3 +104,28 @@ def test_main_writes_numbered_srt_cues_from_ttml(translator, monkeypatch, tmp_pa
         "1\n00:00:01,000 --> 00:00:02,000\nEN:Guten Morgen\n\n"
         "2\n00:00:03,000 --> 00:00:04,000\nEN:Auf Wiedersehen\n"
     )
+
+
+@pytest.mark.parametrize("line_limit", [1, 2, 3])
+def test_wrapping_preserves_words_with_different_line_limits(translator, line_limit):
+    translator.MAX_LINE = 5
+    translator.MAX_LINES = line_limit
+    words = ["short", "overlong", "a", "b", "c"]
+    lines = translator.wrap_sub_line(" ".join(words)).splitlines()
+    assert len(lines) <= line_limit
+    assert " ".join(lines).split() == words
+    assert lines[0].startswith("short")
+
+
+def test_entrypoint_propagates_unreadable_source_without_translation(translator, monkeypatch):
+    attempted = []
+
+    def unreadable(path):
+        attempted.append(path)
+        raise FileNotFoundError("synthetic missing subtitle")
+
+    monkeypatch.setattr(translator.etree, "parse", unreadable, raising=False)
+    monkeypatch.setattr(translator.translate, "translate", lambda *_args: pytest.fail("Unexpected translation"))
+    with pytest.raises(FileNotFoundError, match="synthetic missing subtitle"):
+        runpy.run_path(str(ROOT / "files/scripts/translate.py"), run_name="__main__")
+    assert attempted == [str(translator.SRC)]

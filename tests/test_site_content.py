@@ -5,7 +5,10 @@ from pathlib import Path
 
 from mkdocs.commands.build import build
 from mkdocs.config import load_config
+from mkdocs.structure.files import Files
 import yaml
+
+import mkdocs_changelog
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,3 +83,21 @@ def test_documentation_build_modes_keep_same_search(tmp_path):
     assert "material/offline" not in web.plugins
     assert "material/privacy" not in web.plugins
     assert not offline.use_directory_urls and not web.use_directory_urls
+
+
+def test_changelog_hook_generates_current_content_without_writing_source(tmp_path, monkeypatch):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    config_path = tmp_path / "mkdocs.yml"
+    config_path.write_text("site_name: Test\n", encoding="utf-8")
+    config = load_config(config_file=str(config_path))
+    monkeypatch.setattr(mkdocs_changelog, "ROOT", tmp_path)
+    source = tmp_path / "CHANGELOG.md"
+    original = "# Release\n[Guide](docs/releasing.md#heading)\n[External](https://example.test/docs/a.md)\n"
+    source.write_text(original, encoding="utf-8")
+    files = Files([])
+    assert mkdocs_changelog.on_files(files, config) is files
+    generated = files.get_file_from_path("changelog.md")
+    assert generated.content_string == original.replace("(docs/releasing.md", "(releasing.md")
+    assert source.read_text(encoding="utf-8") == original
+    assert not (docs / "changelog.md").exists()
