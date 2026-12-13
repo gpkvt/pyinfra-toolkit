@@ -188,3 +188,19 @@ def test_caddy_root_renewal_uses_owner_systemd_and_noop_guard(pyinfra_task_harne
     assert not timer["_if"]()
     harness.explicit_facts[("Command", check)] = "inactive"
     assert timer["_if"]()
+
+
+def test_caddy_only_wraps_routes_owned_by_configured_service(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    module = harness.load("caddy.py", {"caddy_enabled": False})
+    original = {"owned.example.test": {"reverse_proxy": "127.0.0.1:8080"},
+                "external.example.test": {"reverse_proxy": "127.0.0.1:8081"}}
+    result = module.build_sablier_caddy_config(
+        original, {"owned": {"port": 8080}, "unowned": {"port": 8081}},
+        {"enabled": True}, owners={"owned.example.test": "owned"},
+    )
+    assert result["external.example.test"] == original["external.example.test"]
+    assert result["owned.example.test"]["route"]["reverse_proxy"] == "127.0.0.1:8080"
+    assert "route" not in original["owned.example.test"]
+    assert not harness.calls and not harness.fact_requests
