@@ -128,6 +128,8 @@ def wrap_sub_line(text: str) -> str:
 
     if not words:
         return ""
+    if MAX_LINES == 1:
+        return " ".join(words)
 
     lines = []
     current = ""
