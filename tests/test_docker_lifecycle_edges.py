@@ -85,10 +85,10 @@ def test_cleanup_root_uses_configured_user_and_reports_only_stale_services(pyinf
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
     harness.explicit_facts.update({("Command", "id -u tester"): "1000", ("Command", "id -u"): "0"})
-    module = harness.load("docker_cleanup.py", {"homedir": "/home/tester", "username": "tester", "docker": {"grav": {}}})
+    harness.load("docker_cleanup.py", {"homedir": "/home/tester", "username": "tester", "docker": {"grav": {}}})
     apply = next(entry[2] for entry in harness.calls if entry[:2] == ("server", "shell"))
     assert shlex.split(apply["commands"][0])[:4] == ["runuser", "-u", "tester", "--"]
-    checker = module._cleanup_command("/home/tester", "tester", "1000", "0", {"grav"}, mode="check")
+    checker = shlex.join([*shlex.split(apply["commands"][0])[:-1], "check"])
     harness.explicit_facts[("Command", checker)] = []
     assert not apply["_if"]()
     harness.explicit_facts[("Command", checker)] = ["stale"]
