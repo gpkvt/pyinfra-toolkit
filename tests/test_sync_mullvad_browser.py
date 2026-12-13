@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import runpy
+import sys
 
 import pytest
 
@@ -338,3 +339,136 @@ def test_sync_removes_previously_imported_startup_state(tmp_path):
     source.write_text('user_pref("browser.startup.lastColdStartupCheck", 99);\n',
                       encoding="utf-8")
     assert sync.synchronize(distro, profile, source, inventory)[1] == updated
+
+
+def test_profile_discovery_prefers_explicit_default_absolute_path(tmp_path):
+    sync = load_sync_module()
+    root = tmp_path / "profiles"
+    root.mkdir()
+    relative = root / "relative"
+    relative.mkdir()
+    absolute = tmp_path / "absolute"
+    absolute.mkdir()
+    (root / "profiles.ini").write_text(
+        f"[General]\nVersion=2\n[Profile0]\nPath=relative\n"
+        f"[Profile1]\nPath={absolute}\nIsRelative=0\nDefault=1\n",
+        encoding="utf-8",
+    )
+    assert sync.discover_profile(root) == absolute
+
+
+@pytest.mark.parametrize("source", ["mullvad_extensions = dict()", "mullvad_browser_prefs = unknown"])
+def test_nonliteral_inventory_is_rejected_without_execution(source):
+    sync = load_sync_module()
+    with pytest.raises(ValueError, match="must be a literal mapping"):
+        sync.literal_assignments(source)
+
+
+def test_duplicate_assignment_is_rejected():
+    sync = load_sync_module()
+    with pytest.raises(ValueError, match="Duplicate assignment"):
+        sync.replace_assignments("mullvad_extensions = {}\nmullvad_extensions = {}\n",
+                                 {"mullvad_extensions": {}})
+
+
+def test_nonassignment_inventory_code_is_preserved():
+    sync = load_sync_module()
+    source = "import pathlib\n# keep me\nother = 1\nmullvad_extensions = {}\n"
+    assert sync.literal_assignments(source) == {"mullvad_extensions": {}}
+    assert sync.replace_assignments(source, {"mullvad_extensions": {}}) == source
+    assert not sync.valid_url(None)
+
+
+def test_profile_preferences_reject_bad_json_private_and_nonportable_settings(tmp_path):
+    sync = load_sync_module()
+    prefs = tmp_path / "prefs.js"
+    prefs.write_text(
+        'user_pref("browser.tabs.warnOnClose", bogus);\n'
+        'user_pref("network.proxy.http", 123);\n'
+        'user_pref("custom.unselected", true);\n'
+        'user_pref("browser.tabs.customLabel", "arbitrary");\n'
+        'user_pref("font.name.serif.x-western", "Liberation Serif");\n'
+        'user_pref("privacy.resistFingerprinting", true);\n',
+        encoding="utf-8",
+    )
+    assert sync.browser_preferences(prefs) == {
+        "font.name.serif.x-western": "Liberation Serif",
+        "privacy.resistFingerprinting": True,
+    }
+    assert sync.browser_preferences(prefs, include=["browser.tabs.customLabel"]) == {
+        "font.name.serif.x-western": "Liberation Serif",
+        "privacy.resistFingerprinting": True,
+        "browser.tabs.customLabel": "arbitrary",
+    }
+
+
+@pytest.mark.parametrize("source, message", [
+    ("mullvad_extensions = []\n", "extensions must be a literal mapping"),
+    ('mullvad_extensions = {"Invalid": 42}\n', "Invalid configured extension"),
+    ("mullvad_browser_prefs = []\n", "prefs must be a literal mapping"),
+])
+def test_sync_refuses_invalid_inventory_without_modification(tmp_path, source, message):
+    sync = load_sync_module()
+    distro = fixture_browser(tmp_path)
+    inventory = tmp_path / "@local.py"
+    inventory.write_text(source, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        sync.synchronize(distro, None, distro / "user.js", inventory)
+    assert inventory.read_text(encoding="utf-8") == source
+
+
+def test_sync_missing_inventory_refused(tmp_path):
+    sync = load_sync_module()
+    distro = fixture_browser(tmp_path)
+    inventory = tmp_path / "missing.py"
+    with pytest.raises(FileNotFoundError, match="Inventory file not found"):
+        sync.synchronize(distro, None, distro / "user.js", inventory)
+    assert not inventory.exists()
+
+
+def test_sync_discovered_url_and_unresolved_prune_preserve_missing_preferences(tmp_path):
+    sync = load_sync_module()
+    distro = fixture_browser(tmp_path)
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "extensions.json").write_text(json.dumps({"addons": [
+        {"id": "known@example.invalid", "active": True,
+         "sourceURI": "https://addons.example/known.xpi"},
+    ]}), encoding="utf-8")
+    inventory = tmp_path / "@local.py"
+    source = (
+        'mullvad_extensions = {"Unknown": {"id": "unknown@example.invalid", "url": None}}\n'
+        'mullvad_browser_prefs = {"browser.tabs.minWidth": 88}\n'
+    )
+    inventory.write_text(source, encoding="utf-8")
+    before, after, unresolved = sync.synchronize(
+        distro, profile, profile / "missing.js", inventory, prune=True,
+    )
+    assert before == source == inventory.read_text(encoding="utf-8")
+    assert unresolved == ["unknown@example.invalid"]
+    assert sync.literal_assignments(after) == {
+        "mullvad_extensions": {
+            "Unknown": {"id": "unknown@example.invalid", "url": None},
+            "known@example.invalid": {"id": "known@example.invalid",
+                                      "url": "https://addons.example/known.xpi"},
+        },
+        "mullvad_browser_prefs": {"browser.tabs.minWidth": 88},
+    }
+
+
+def test_cli_invalid_inventory_is_reported_without_contents(tmp_path, capsys):
+    sync = load_sync_module()
+    inventory = tmp_path / "missing.py"
+    with pytest.raises(SystemExit) as exc:
+        sync.main(["--inventory", str(inventory)])
+    assert exc.value.code == 1
+    assert "values withheld" in capsys.readouterr().err
+    assert not inventory.exists()
+
+
+def test_cli_entrypoint_help(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--help"])
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert exc.value.code == 0
+    assert "--write" in capsys.readouterr().out
