@@ -14,6 +14,14 @@ manager = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(manager)
 
 
+@pytest.fixture(autouse=True)
+def isolate_ai_environment(monkeypatch, tmp_path):
+    """Never read a developer's saved model, model directory or description cache."""
+    monkeypatch.delenv("PYINFRA_MANAGER_MODEL", raising=False)
+    for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+
+
 def test_discover_tasks_includes_core_and_nested_task_modules():
     tasks = {item["path"]: item for item in manager.discover_tasks()}
     assert tasks["tasks/apt.py"]["included_by_default"] is True
@@ -401,41 +409,6 @@ def test_inference_context_omits_literal_values_and_comments():
     assert "synthetic-secret-47182" not in context
     assert "synthetic-comment-54829" not in context
     assert "Assign" in context
-
-
-def test_local_description_disabled(monkeypatch):
-    monkeypatch.delenv("PYINFRA_MANAGER_MODEL", raising=False)
-    assert manager.local_description("x = 1") == {"status": "disabled", "description": ""}
-
-
-def test_local_description_caches_without_resending_literals(monkeypatch, tmp_path):
-    model = tmp_path / "model.gguf"
-    model.touch()
-    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(model))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    executable = tmp_path / "llama-server"
-    executable.touch()
-    monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
-    calls = []
-
-    def complete(_engine, _model, prompt, tokens, _identity):
-        calls.append(prompt)
-        assert tokens == 96
-        assert "synthetic-secret-76432" not in prompt
-        return "Configure a service."
-
-    monkeypatch.setattr(support, "request_completion", complete)
-    assert manager.local_description("x = 'synthetic-secret-76432'")["status"] == "generated"
-    assert manager.local_description("x = 'synthetic-secret-76432'")["status"] == "cached"
-    assert len(calls) == 1
-    assert manager.local_description("y = 1")["status"] == "generated"
-    assert len(calls) == 2
-
-
-def test_local_description_missing_model(monkeypatch, tmp_path):
-    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(tmp_path / "missing.gguf"))
-    assert manager.local_description("x = 1")["status"] == "unavailable"
-
 
 
 def test_description_catalog_only_changes_missing_presentation_fields(monkeypatch):

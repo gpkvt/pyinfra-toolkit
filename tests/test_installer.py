@@ -294,6 +294,7 @@ def test_plain_progress_and_next_steps_reflect_state(sandbox, monkeypatch):
 
 
 def test_failed_stage_never_reports_completion(sandbox, monkeypatch):
+    home, _, _, _ = sandbox
     monkeypatch.setenv("FAIL_UV", "1")
     result = run_installer()
     assert result.returncode != 0
@@ -302,6 +303,9 @@ def test_failed_stage_never_reports_completion(sandbox, monkeypatch):
     assert "[3/5]" in result.stdout
     assert "[4/5]" not in result.stdout
     assert "Installation complete" not in result.stdout
+    destination = home / "pyinfra-toolkit"
+    assert not (destination / "group_data" / "@local.py").exists()
+    assert not (destination / "secrets.json").exists()
 
 
 @pytest.mark.parametrize(("term", "no_color", "args", "colored"), [

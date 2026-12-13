@@ -16,6 +16,71 @@ from manager_grounding import setting_context, setting_evidence
 import manager_support as support
 
 
+@pytest.fixture(autouse=True)
+def isolate_ai_environment(monkeypatch, tmp_path):
+    """Never read a developer's saved model, model directory or description cache."""
+    monkeypatch.delenv("PYINFRA_MANAGER_MODEL", raising=False)
+    for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+
+
+def test_local_description_disabled(monkeypatch):
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Disabled descriptions must not start inference")
+
+    monkeypatch.setattr(support, "request_completion", unexpected)
+    assert not support.ai_preferences_path().exists()
+    assert support.local_description("x = 1") == {"status": "disabled", "description": ""}
+
+
+def test_local_description_empty_override_disables_saved_model(monkeypatch, tmp_path):
+    model = tmp_path / "model.gguf"
+    model.touch()
+    engine = tmp_path / "llama-server"
+    engine.touch(mode=0o700)
+    monkeypatch.setattr(support.shutil, "which", lambda name: str(engine) if name == "llama-server" else None)
+    assert support.save_ai_preferences(str(model))["changed"]
+    assert support.model_status() == {"status": "ready"}
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Disabled descriptions must not start inference")
+
+    monkeypatch.setattr(support, "request_completion", unexpected)
+    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", "")
+    assert support.local_description("x = 1") == {"status": "disabled", "description": ""}
+    monkeypatch.delenv("PYINFRA_MANAGER_MODEL")
+    assert support.model_status() == {"status": "ready"}
+
+
+def test_local_description_caches_without_resending_literals(monkeypatch, tmp_path):
+    model = tmp_path / "model.gguf"
+    model.touch()
+    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(model))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    executable = tmp_path / "llama-server"
+    executable.touch()
+    monkeypatch.setattr(support.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
+    calls = []
+
+    def complete(_engine, _model, prompt, tokens, _identity):
+        calls.append(prompt)
+        assert tokens == 96
+        assert "synthetic-secret-76432" not in prompt
+        return "Configure a service."
+
+    monkeypatch.setattr(support, "request_completion", complete)
+    assert support.local_description("x = 'synthetic-secret-76432'")["status"] == "generated"
+    assert support.local_description("x = 'synthetic-secret-76432'")["status"] == "cached"
+    assert len(calls) == 1
+    assert support.local_description("y = 1")["status"] == "generated"
+    assert len(calls) == 2
+
+
+def test_local_description_missing_model(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYINFRA_MANAGER_MODEL", str(tmp_path / "missing.gguf"))
+    assert support.local_description("x = 1")["status"] == "unavailable"
+
+
 def test_ai_setup_discovers_models_without_enabling_ai(monkeypatch, tmp_path):
     """Reuse local candidates, ignoring partial downloads and invalid headers."""
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
