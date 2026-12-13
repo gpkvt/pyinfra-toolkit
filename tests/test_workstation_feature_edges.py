@@ -39,8 +39,8 @@ def test_limusic_requires_identity_before_discovery(pyinfra_task_harness, missin
     assert not harness.fact_requests
 
 
-@pytest.fixture
-def cosmic_harness(pyinfra_task_harness, monkeypatch):
+@pytest.fixture(name="cosmic_harness")
+def fixture_cosmic_harness(pyinfra_task_harness, monkeypatch):
     """Use a fresh COSMIC helper bound to the current mocked deployment host."""
     monkeypatch.delitem(sys.modules, "helpers.cosmic_config", raising=False)
     pyinfra_task_harness.enable_strict_facts()
