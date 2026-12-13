@@ -45,7 +45,12 @@ jobs:
           fi
       - name: Run pytest
         id: pytest
-        run: make test
+        env:
+          PYTEST_ADDOPTS: --trace-fds
+        # Cap both limits so uv cannot raise the soft limit again.
+        run: |-
+          ulimit -n 1024
+          make test
       - name: Summarize regression results
         if: always()
         env:

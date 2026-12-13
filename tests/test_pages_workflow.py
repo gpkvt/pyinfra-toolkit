@@ -14,7 +14,7 @@ DEPLOY = ROOT / "deploy.py"
 
 
 CHECK_COMMANDS = {
-    "pytest.yml": "make test",
+    "pytest.yml": "ulimit -n 1024\nmake test",
     "pre-commit.yml": "make lint",
 }
 

@@ -13,6 +13,9 @@ from pathlib import Path
 import pytest
 
 
+pytest_plugins = ("fd_trace",)
+
+
 PYINFRA_SPEC = importlib.machinery.ModuleSpec("pyinfra", loader=None, is_package=True)
 PYINFRA_SPEC.submodule_search_locations = [str(Path(__file__).parent)]
 
