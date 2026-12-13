@@ -180,7 +180,7 @@ def test_sync_apt_cli_excludes_baseline_and_managed_packages(checkout, monkeypat
     baseline.write_text("baseline\n", encoding="utf-8")
     import apt_sources_sync  # pylint: disable=import-outside-toplevel
     monkeypatch.setattr(apt_sources_sync, "discover_sources", lambda: [])
-    monkeypatch.setattr(apt_sources_sync, "local_distribution_indexes", lambda: set())
+    monkeypatch.setattr(apt_sources_sync, "local_distribution_indexes", set)
     def read(*command):
         if command[0] == "dpkg-query":
             return "managed\tno\tstandard\nmalformed\nmanual\tno\toptional\n"
@@ -201,3 +201,24 @@ def test_apt_repository_candidates_without_index_filter(monkeypatch):
         return "manual:\n  Candidate: 1.0\n"
     monkeypatch.setitem(module["repository_candidates"].__globals__, "read_command", read)
     assert module["repository_candidates"]({"manual"}) == {"manual"}
+
+
+def test_cosmic_empty_nonverbose_and_compatibility_import(checkout, monkeypatch, tmp_path, capsys):
+    config = tmp_path / "empty-cosmic"
+    config.mkdir()
+    before = checkout.read_bytes()
+    with pytest.raises(SystemExit) as exc:
+        run_cli("sync-cosmic.py", monkeypatch, "--config-dir", config, "--inventory", checkout, "--no-verbose")
+    assert exc.value.code == 0
+    assert checkout.read_bytes() == before
+    assert "No supported COSMIC settings found" not in capsys.readouterr().out
+    runpy.run_path(str(ROOT / "scripts/export_cosmic_config.py"))
+    assert "Deprecated" not in capsys.readouterr().err
+
+
+def test_cosmic_literal_edit_preserves_unrelated_statements():
+    module = runpy.run_path(str(ROOT / "scripts/sync-cosmic.py"))
+    source = "cosmic = {}\nif False:\n    raise RuntimeError()\n"
+    updated = module["update_local_config"](source, {"appearance": {"mode": "dark"}})
+    assert updated.endswith("if False:\n    raise RuntimeError()\n")
+    assert sync_inventory.assignment(updated, "cosmic")[0] == {"appearance": {"mode": "dark"}}
