@@ -96,7 +96,8 @@ def test_changelog_hook_generates_current_content_without_writing_source(tmp_pat
     original = "# Release\n[Guide](docs/releasing.md#heading)\n[External](https://example.test/docs/a.md)\n"
     source.write_text(original, encoding="utf-8")
     files = Files([])
-    assert mkdocs_changelog.on_files(files, config) is files
+    config.plugins["test-changelog"] = mkdocs_changelog
+    assert config.plugins.on_files(files, config=config) is files
     generated = files.get_file_from_path("changelog.md")
     assert generated.content_string == original.replace("(docs/releasing.md", "(releasing.md")
     assert source.read_text(encoding="utf-8") == original
