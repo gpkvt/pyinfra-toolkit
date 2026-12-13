@@ -2,7 +2,6 @@
 
 import os
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -36,7 +35,9 @@ def test_atomic_write_preserves_group_when_new_file_has_different_group(tmp_path
     changes = []
 
     def different_group(fd):
-        return SimpleNamespace(st_gid=fstat(fd).st_gid + 1)
+        result = list(fstat(fd))
+        result[5] += 1  # st_gid in the POSIX stat result
+        return os.stat_result(result)
 
     def set_group(fd, uid, gid):
         assert fstat(fd).st_uid == original.st_uid
@@ -165,3 +166,11 @@ def test_interrupted_secret_confirmation_never_discloses_values(monkeypatch, cap
     output = capsys.readouterr().out
     assert "Values hidden" in output
     assert "synthetic-hidden-294" not in output
+
+
+def test_empty_mapping_diff_and_equal_sensitive_values_are_semantic_noops(capsys):
+    sync.report_inventory_changes("", "keyboard = {}\n", diff=True)
+    assert "+ [empty]" in capsys.readouterr().out
+    sync.report_inventory_changes("hostnames = {'192.0.2.1': ['example']}\n", "", diff=True)
+    assert "'example'" in capsys.readouterr().out
+    assert not list(sync.find_sensitive("token=synthetic-unchanged", "token=synthetic-unchanged", ("hostname",)))
