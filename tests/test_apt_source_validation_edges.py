@@ -204,3 +204,34 @@ def test_source_plan_refuses_invalid_configuration_and_preserves_known_sources(m
     assert apt_sync.import_signing({"inline_key": "é"}, {}, {}) is None
     monkeypatch.setattr(apt_sync, "validate_public_key", lambda *_args: None)
     assert apt_sync.import_signing({"inline_key": "invalid armor"}, {}, {}) is None
+
+
+def test_source_parsers_ignore_unmanaged_lines_and_unrestricted_signing():
+    assert not list(apt_sync.list_sources(f"# comment\n\ndeb {URL} stable main\n"))
+    assert not list(apt_sync.list_sources(f"deb [arch=amd64] {URL} stable main\n"))
+    assert apt_sync.signing_definition(f"{KEY} unexpected") is None
+    stanza = f"# comment\nTypes: deb\nURIs: {URL}\nSuites: stable\nSigned-By: {KEY}\n"
+    assert len(list(apt_sync.deb822_sources(stanza))) == 1
+
+
+def test_source_plan_reuses_key_material_and_never_overwrites_occupied_name(monkeypatch):
+    first = apt_sync.source_definition(URL, "stable", ["main"], [], ["deb"], KEY)
+    second = apt_sync.source_definition(URL, "testing", ["main"], [], ["deb"], KEY)
+    reads = []
+
+    def material(path):
+        assert path == KEY
+        reads.append(path)
+        return {"public_data": "abcdef", "fingerprints": [FINGERPRINT]}
+
+    monkeypatch.setattr(apt_sync, "public_key_material", material)
+    additions, usable = apt_sync.source_plan("", [first, second], sync=True)
+    assert reads == [KEY]
+    assert usable == {(URL, "stable/main"), (URL, "testing/main")}
+    assert len(additions) == 2
+    first_name = next(name for name, source in additions.items()
+                      if source["repository"]["distribution"] == "stable")
+    reads.clear()
+    reserved = f"apt_sources = {{{first_name!r}: {second!r}}}"
+    assert apt_sync.source_plan(reserved, [first], sync=True) == ({}, set())
+    assert not reads
