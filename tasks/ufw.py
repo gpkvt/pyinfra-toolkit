@@ -231,7 +231,10 @@ def ufw_custom_rule_exists(action, rule, comment=None):
 
 def schedule_rule(name, action, rule):
     """Add or relabel a rule in place using UFW's native comment update."""
-    tokens, _ = split_rule_comment(shlex.split(rule))
+    try:
+        tokens, _ = split_rule_comment(shlex.split(rule))
+    except ValueError as error:
+        raise ValueError(f"Invalid UFW custom rule for {name}: {error}") from error
     if not tokens:
         raise ValueError(f"Invalid UFW custom rule for {name}: empty rule")
     identity = rule_identity(action, tokens)
@@ -319,12 +322,6 @@ for app, action in ufw.items():
             )
         if not isinstance(custom_rule, str) or not custom_rule.strip():
             raise ValueError(f"UFW custom rule for {app} must be a non-empty string")
-        try:
-            rule_tokens = shlex.split(custom_rule)
-        except ValueError as error:
-            raise ValueError(f"Invalid UFW custom rule for {app}: {error}") from error
-        if not rule_tokens:
-            raise ValueError(f"UFW custom rule for {app} must not be empty")
         schedule_rule(app, custom_action, custom_rule)
         continue
 

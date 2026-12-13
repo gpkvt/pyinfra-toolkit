@@ -386,13 +386,12 @@ if udev:
 
         udev_operations.append(result)
 
-    if udev_operations:
-        server.shell(
-            name="Reload udev rules",
-            commands=["udevadm control --reload-rules"],
-            _sudo=True,
-            _if=any_changed(*udev_operations),
-        )
+    server.shell(
+        name="Reload udev rules",
+        commands=["udevadm control --reload-rules"],
+        _sudo=True,
+        _if=any_changed(*udev_operations),
+    )
 
 # Configure USBGuard
 usbguard = host.data.get("usbguard", {})
