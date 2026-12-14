@@ -116,6 +116,9 @@ def mpd_mapping_errors(value):
     if not problems:
         for role in ("server", "client"):
             problems.extend(mapping_errors(value.get(role, {}), f"mpd.{role}"))
+        server = value.get("server", {})
+        if isinstance(server, dict) and "manage_acl" in server and not isinstance(server["manage_acl"], bool):
+            problems.append("mpd.server.manage_acl: expected bool")
     return problems
 
 

@@ -538,6 +538,7 @@ mpd = {
     "server": {
         "enabled": True,
         "music_directory": "/var/lib/mpd/music",
+        "manage_acl": False,
         "bind_address": "127.0.0.1",
         "port": 6600,
         "alsa_device": "default",
@@ -546,9 +547,11 @@ mpd = {
 }
 ```
 
-All server options except `enabled` are optional; the example shows the defaults. Use an existing absolute library path and arrange read/traverse permissions for the service account without granting unnecessary write access. MPD automatically updates its database when local library files change. Its playlists, database, state and stickers remain in the package's usual `/var/lib/mpd/` locations.
+All server options except `enabled` are optional; the example shows the defaults. Use an existing absolute library path. By default, arrange read/traverse permissions for the service account yourself. Set `mpd.server.manage_acl` to `True` to grant the service account missing traversal on ancestors, read access to existing regular files, read/traverse on library directories and default read/traverse ACLs for new entries. This requires a Linux POSIX-ACL-capable filesystem and a real, non-root library path (no symlink components). Symlinks within the library are not followed; multiply linked files requiring a change and ACL mask changes that would broaden other principals' access are refused. Existing write permissions are not revoked, and no new write permission is granted. Default ACL inheritance replaces umask filtering. Where a directory has no default ACL, the task gives future entries no group/other access by default (apart from the named MPD entry); existing default ACLs are preserved. Files explicitly created without group-class permissions may still need reconciliation. Disabling ACL management leaves existing ACLs intact.
 
-The task installs a dedicated `/etc/pyinfra-mpd.conf`, an environment file at `/etc/default/pyinfra-mpd`, and `99-pyinfra.conf` drop-ins for `mpd.service` and `mpd.socket`. The original `/etc/mpd.conf` and `/etc/default/mpd` remain untouched. Review any existing MPD unit overrides and authentication settings before opting in: the managed configuration does not import custom settings or passwords. The socket override clears the package's default listeners and uses the configured specific IPv4 or IPv6 address and port; wildcard and multicast addresses are rejected. The daemon and socket are enabled and started. Unchanged settings do not restart either unit.
+MPD automatically updates its database when local library files change. The server role also installs `mpc`, checks that the library root is readable/traversable by the service account, and runs a full rescan on initial setup, a changed music path, missing database or repaired ACLs. The scan uses the configured listener and waits for completion; a root-owned marker under `/var/lib/pyinfra-mpd/` records the successful scan. An unchanged deployment does not rescan. ACL repairs restart MPD to refresh filesystem monitoring. Dry runs never write ACLs or request a scan. Its playlists, database, state and stickers remain in the package's usual `/var/lib/mpd/` locations.
+
+The task installs a dedicated `/etc/pyinfra-mpd.conf`, an environment file at `/etc/default/pyinfra-mpd`, and `99-pyinfra.conf` drop-ins for `mpd.service` and `mpd.socket`. The original `/etc/mpd.conf` and `/etc/default/mpd` remain untouched. Review any existing MPD unit overrides and authentication settings before opting in: the managed configuration does not import custom settings or passwords. The socket override clears the package's default listeners and uses the configured specific IPv4 or IPv6 address and port; wildcard and multicast addresses are rejected. The daemon and socket are enabled and started. Unchanged settings, library access and scan state do not restart either unit.
 
 Remote control is unauthenticated and unencrypted in this configuration. Keep loopback unless access is restricted to a trusted network or VPN; for a remote client, use a specific server LAN/VPN address and an appropriately scoped firewall rule. The task does not open firewall ports, enable Zeroconf discovery, or configure audio streaming. Clients control audio playback on the server.
 

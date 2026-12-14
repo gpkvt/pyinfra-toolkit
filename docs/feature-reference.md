@@ -250,7 +250,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | zsh, zshrc_imports, zplug_plugins, tmux, powerline, powerline_fonts | Shell, terminal and prompt. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |
 | samba | On-demand LAN/VPN shares and idle timeout. | [Samba](samba.md) |
-| mpd | Independent server and client installation; server music path, bind address, port and ALSA device. | [MPD](configuration.md#music-player-daemon-mpd) |
+| mpd | Independent server and client installation; server music path, optional ACL management, bind address, port and ALSA device. | [MPD](configuration.md#music-player-daemon-mpd) |
 | syncthing | User-level Syncthing and GUI address. | [Syncthing](configuration.md#syncthing) |
 | ufw | Firewall defaults and rules. | [Firewall](configuration.md#firewall) |
 | docker_install, docker_power_monitor, docker, docker_power_save | Docker installation, services and battery-aware containers. | [Docker](docker.md) |

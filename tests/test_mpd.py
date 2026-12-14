@@ -1,6 +1,8 @@
 """Regression tests for independent MPD roles and listener reconciliation."""
 
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from jinja2 import Environment, StrictUndefined
@@ -65,7 +67,7 @@ def test_mpd_server_templates_agree(pyinfra_task_harness, settings, address, soc
     assert 'zeroconf_enabled "no"' in rendered
     assert 'playlist_directory "/var/lib/mpd/playlists"' in rendered
     assert 'state_file "/var/lib/mpd/state"' in rendered
-    assert [item["packages"] for item in operations(harness, "apt", "packages")] == [["mpd"]]
+    assert [item["packages"] for item in operations(harness, "apt", "packages")] == [["mpd", "mpc"]]
     # The listener restriction must be installed before APT can start MPD.
     assert harness.calls.index(("files", "template", listener)) < next(
         index for index, (module, _, _) in enumerate(harness.calls) if module == "apt"
@@ -112,13 +114,16 @@ def test_mpd_restart_only_for_changes_or_listener_drift(pyinfra_task_harness, ch
     assert services.index(socket_stop) < services.index(service_stop)
     assert harness.fact_requests == ([] if drift is None else [("Command", task.SOCKET_DRIFT)])
     packages = [item["packages"] for item in operations(harness, "apt", "packages")]
-    assert ["mpd"] in packages and ["mpc", "ncmpcpp"] in packages
+    assert ["mpd", "mpc"] in packages and ["ncmpcpp"] in packages
 
 
 @pytest.mark.parametrize("settings, key", [
     ({"music_directory": "relative"}, "music_directory"),
     ({"music_directory": '/srv/"invalid'}, "music_directory"),
     ({"music_directory": None}, "music_directory"),
+    ({"music_directory": "/", "manage_acl": True}, "music_directory"),
+    ({"music_directory": "/srv/../music", "manage_acl": True}, "music_directory"),
+    ({"manage_acl": "yes"}, "manage_acl"),
     ({"bind_address": "0.0.0.0"}, "bind_address"),
     ({"bind_address": "::"}, "bind_address"),
     ({"bind_address": "ff02::1"}, "bind_address"),
@@ -147,3 +152,97 @@ def test_invalid_mpd_role_prepares_no_operations(pyinfra_task_harness, config):
     with pytest.raises(ValueError, match="mpd"):
         pyinfra_task_harness.load("mpd.py", {"mpd": config})
     assert not pyinfra_task_harness.calls
+
+
+@pytest.mark.parametrize("acl_status, scan_status, restart_needed, rescan_needed", [
+    ("current", "current", False, False),
+    ("needed", "needed", True, True),
+    ("current", "needed", True, True),
+])
+def test_mpd_acl_and_rescan_conditions(pyinfra_task_harness, acl_status, scan_status, restart_needed, rescan_needed):
+    """Read-only checks gate mutations and only a successful scan writes its marker."""
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.load("mpd.py", {"mpd": {"server": {
+        "enabled": True, "manage_acl": True, "music_directory": "/srv/My Music",
+        "bind_address": "fd00::42", "port": 6601,
+    }}})
+    assert not harness.fact_requests
+    commands = operations(harness, "server", "shell")
+    acl_op = next(item for item in commands if item["name"] == "Reconcile MPD library permissions")
+    scan = next(item for item in commands if item["name"] == "Rescan MPD music library")
+    restart = next(item for item in operations(harness, "systemd", "service") if item.get("restarted"))
+    reads = []
+
+    def inspect(command, **kwargs):
+        assert kwargs["_sudo"] is True
+        reads.append(command)
+        if "library-acl.py check '/srv/My Music'" in command:
+            return True, SimpleNamespace(stdout=acl_status, stderr="")
+        if "runuser -u mpd" in command:
+            assert "'/srv/My Music'" in command
+            return True, SimpleNamespace(stdout=scan_status, stderr="")
+        raise AssertionError(f"Unexpected command: {command}")
+
+    harness.host.run_shell_command = inspect
+    assert acl_op["_if"]() is (acl_status == "needed")
+    for _, _, kwargs, result in harness.operation_results:
+        if kwargs is acl_op:
+            result.changed = acl_status == "needed"
+    assert restart["_if"]() is restart_needed
+    assert scan["_if"]() is rescan_needed
+    assert len(reads) == 2  # one ACL walk and one scan/access decision
+    assert not harness.fact_requests
+    assert "rm -f -- /var/lib/pyinfra-mpd/library.scan && python3" in acl_op["commands"][0]
+    assert "mpc --host fd00::42 --port 6601 rescan --wait && printf" in scan["commands"][0]
+    assert harness.calls.index(("server", "shell", acl_op)) < harness.calls.index(("systemd", "service", restart))
+    assert harness.calls.index(("systemd", "service", restart)) < harness.calls.index(("server", "shell", scan))
+
+
+@pytest.mark.parametrize("status, success, expected", [
+    ("current", True, False), ("needed", True, True), ("", False, None), ("unexpected", True, None),
+])
+def test_mpd_scan_without_acl_management(pyinfra_task_harness, status, success, expected):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.load("mpd.py", {"mpd": {"server": {"enabled": True}}})
+    commands = operations(harness, "server", "shell")
+    assert not any(item["name"] == "Reconcile MPD library permissions" for item in commands)
+    scan = next(item for item in commands if item["name"] == "Rescan MPD music library")
+
+    def inspect(command, **kwargs):
+        assert "runuser -u mpd" in command
+        assert kwargs["_sudo"]
+        return success, SimpleNamespace(stdout=status, stderr="permission denied")
+
+    harness.host.run_shell_command = inspect
+    if expected is None:
+        with pytest.raises(ValueError, match="Cannot access MPD music directory"):
+            scan["_if"]()
+    else:
+        assert scan["_if"]() is expected
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_mpd_scan_marker_written_only_after_success(pyinfra_task_harness, monkeypatch, tmp_path, exit_code):
+    """Run the actual generated rescan command against a fake client and marker."""
+    harness = pyinfra_task_harness
+    task = harness.load("mpd.py", {"mpd": {}})
+    marker = tmp_path / "library.scan"
+    marker.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(task, "SCAN_MARKER", str(marker))
+    client = tmp_path / "mpc"
+    client.write_text(f"#!/bin/sh\nexit {exit_code}\n", encoding="utf-8")
+    client.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + ":/usr/bin:/bin")
+    settings = task.server_settings({"music_directory": "/srv/music"})
+    _, schedule = task.prepare_library(settings)
+    schedule()
+    scan = next(item for item in operations(harness, "server", "shell")
+                if item["name"] == "Rescan MPD music library")
+    result = subprocess.run(["sh", "-c", scan["commands"][0]], check=False)
+    assert result.returncode == exit_code
+    if exit_code:
+        assert not marker.exists()
+    else:
+        assert marker.read_text(encoding="utf-8").strip() == task.hashlib.sha256(b"/srv/music").hexdigest()

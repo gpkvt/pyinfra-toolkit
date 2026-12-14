@@ -73,6 +73,7 @@ mpd = {
     "server": {  # System-wide MPD daemon and playback settings.
         "enabled": False,  # Install and enable the server.
         "music_directory": "/var/lib/mpd/music",  # Existing music library readable by the mpd account.
+        "manage_acl": False,  # Grant MPD read/traverse ACLs and inheritance within the library.
         "bind_address": "127.0.0.1",  # Specific IP address; restrict remote access to a trusted LAN/VPN.
         "port": 6600,  # TCP control port.
         "alsa_device": "default",  # ALSA playback device on the server.

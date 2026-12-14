@@ -15,6 +15,7 @@
   "helpers/cosmic_config.py": "helper",
   "helpers/docker_config.py": "helper",
   "helpers/homepage_config.py": "helper",
+  "helpers/mpd_acl.py": "helper",
   "helpers/rclone_config.py": "helper",
   "helpers/restic_password.py": "helper",
   "helpers/task_selection.py": "helper",

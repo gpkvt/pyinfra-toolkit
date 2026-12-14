@@ -165,7 +165,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
     ```python
     mpd = {
-        "server": {"enabled": True, "music_directory": "/var/lib/mpd/music"},
+        "server": {"enabled": True, "music_directory": "/srv/music", "manage_acl": True},
         "client": {"enabled": True},
     }
     ```
