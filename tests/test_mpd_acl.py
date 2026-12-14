@@ -24,8 +24,8 @@ def test_acl_preserves_unrelated_effective_permissions():
     assert acl.effective_access(masked, info, 10002, []) == 5
 
 
-@pytest.fixture
-def isolated_library_parent():
+@pytest.fixture(name="isolated_library_parent")
+def _isolated_library_parent():
     """Keep ancestor permission changes inside an explicit disposable directory."""
     # Do not use a caller-supplied pytest basetemp that could live inside a home.
     assert os.stat("/tmp").st_mode & 0o001
