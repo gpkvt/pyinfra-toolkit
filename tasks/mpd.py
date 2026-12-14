@@ -186,7 +186,8 @@ def deploy_server(settings):
         name="Configure MPD server",
         src="templates/mpd/mpd.conf.j2", dest="/etc/pyinfra-mpd.conf",
         user="root", group="root", mode="0644", _sudo=True,
-        **settings,
+        music_directory=settings["music_directory"], bind_address=settings["bind_address"],
+        port=settings["port"], alsa_device=settings["alsa_device"],
     )
     environment = files.template(
         name="Select managed MPD configuration",
@@ -385,7 +386,9 @@ def deploy_user_server(settings):
                         path=path, mode="0700", **user_args)
     files.template(
         name="Configure desktop MPD with PipeWire", src="templates/mpd/user-mpd.conf.j2",
-        dest=config_path, mode="0600", state_directory=state, **settings, **user_args,
+        dest=config_path, mode="0600", state_directory=state,
+        music_directory=settings["music_directory"], bind_address=settings["bind_address"],
+        port=settings["port"], **user_args,
     )
     unit = files.template(
         name="Install desktop MPD user service", src="templates/mpd/user.service.j2",
