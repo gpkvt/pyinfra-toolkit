@@ -77,6 +77,7 @@
   "tasks/git.py": "deployment",
   "tasks/hosts.py": "deployment",
   "tasks/mc.py": "deployment",
+  "tasks/mpd.py": "deployment",
   "tasks/mullvad_extensions.py": "deployment",
   "tasks/powerline.py": "deployment",
   "tasks/proton.py": "deployment",

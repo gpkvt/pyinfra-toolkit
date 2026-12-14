@@ -159,6 +159,19 @@ Add individual samples to the appropriate host or group data file. Merge each sa
     syncthing = {"enabled": True, "gui_address": "127.0.0.1:8384"}
     ```
 
+??? example "Music Player Daemon (MPD)"
+
+    Install the server and/or the terminal clients. Both roles are disabled by default; the server listens on loopback unless explicitly configured otherwise.
+
+    ```python
+    mpd = {
+        "server": {"enabled": True, "music_directory": "/var/lib/mpd/music"},
+        "client": {"enabled": True},
+    }
+    ```
+
+    See [MPD configuration](configuration.md#music-player-daemon-mpd) for library permissions and remote access.
+
 ??? example "On-demand Samba"
 
     Replace the interface and network with the trusted LAN or VPN. Use the deployed Samba commands to start and stop sharing. See [Samba](samba.md).

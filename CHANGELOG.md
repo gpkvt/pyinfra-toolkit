@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [14.12.2026]
+
+- Add independent MPD server and terminal-client roles, a loopback-default systemd listener, ALSA playback, and managed configuration that preserves existing MPD configuration and state.
+
 ## [12.12.2026]
 
 - Give the shell installer numbered stages, terminal-aware colors, explicit created/preserved statuses and vault-aware next steps while retaining plain non-interactive logs.

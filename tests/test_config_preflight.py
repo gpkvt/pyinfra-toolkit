@@ -210,3 +210,15 @@ def test_current_and_custom_keys_are_not_rejected():
             "custom": {"workstation": {}}, "hostnames": {}}
     assert not obsolete_errors(inventory_for([target], {"active": data}))
     assert not obsolete_errors(inventory_for([], {}))
+
+
+@pytest.mark.parametrize("config, message", [
+    (None, "mpd: expected dictionary"),
+    ({"server": []}, "mpd.server: expected dictionary"),
+    ({"client": {"enabled": "true"}}, "mpd.client.enabled: expected bool"),
+])
+def test_invalid_mpd_mapping_is_rejected(config, message):
+    target = SimpleNamespace(name="node", data={"mpd": config})
+    errors = feature_errors(inventory_for([target], {}))
+    assert len(errors) == 1
+    assert message in errors[0]

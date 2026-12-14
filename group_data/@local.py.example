@@ -68,6 +68,20 @@ wireguard_config = {}  # WireGuard interfaces keyed by name; private/peer keys b
 # privatekey (interface private key) and peers (list of peer dictionaries containing PublicKey,
 # AllowedIPs, and optional PresharedKey, Endpoint and PersistentKeepalive).
 
+# Music Player Daemon (MPD). Server and clients are independently opt-in.
+mpd = {
+    "server": {  # System-wide MPD daemon and playback settings.
+        "enabled": False,  # Install and enable the server.
+        "music_directory": "/var/lib/mpd/music",  # Existing music library readable by the mpd account.
+        "bind_address": "127.0.0.1",  # Specific IP address; restrict remote access to a trusted LAN/VPN.
+        "port": 6600,  # TCP control port.
+        "alsa_device": "default",  # ALSA playback device on the server.
+    },
+    "client": {  # Terminal client installation, independent of the server.
+        "enabled": False,  # Install mpc and ncmpcpp without changing user configuration.
+    },
+}
+
 # On-demand Samba file exchange. Disabled until explicitly enabled.
 samba = {
     "enabled": False,  # Install and configure Samba; it remains stopped until samba-start.
