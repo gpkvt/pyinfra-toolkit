@@ -224,3 +224,26 @@ def test_obsolete_configuration_aborts_before_initialization(monkeypatch, select
     with pytest.raises(PyinfraError, match="obsolete key dehydrated_domains"):
         run_deploy(monkeypatch, {"dehydrated_domains": []}, events=events)
     assert not events
+
+
+@pytest.mark.parametrize("config, included", [
+    ({}, False),
+    ({"server": {"enabled": False}, "client": {"enabled": False}}, False),
+    ({"server": {"enabled": True}}, True),
+    ({"client": {"enabled": True}}, True),
+    ({"server": {"enabled": True}, "client": {"enabled": True}}, True),
+])
+def test_mpd_roles_are_independently_selectable(monkeypatch, config, included):
+    monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    assert ("tasks/mpd.py" in run_deploy(monkeypatch, {"mpd": config})) is included
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/mpd.py")
+    assert run_deploy(monkeypatch, {"mpd": config}) == (["tasks/mpd.py"] if included else [])
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/system.py")
+    assert run_deploy(monkeypatch, {"mpd": config}) == ["tasks/system.py"]
+
+
+def test_invalid_mpd_role_aborts_before_initialization(monkeypatch):
+    events = []
+    with pytest.raises(PyinfraError, match=r"mpd\.client\.enabled: expected bool"):
+        run_deploy(monkeypatch, {"mpd": {"client": {"enabled": "true"}}}, events=events)
+    assert not events

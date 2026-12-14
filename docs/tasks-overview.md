@@ -12,7 +12,7 @@ The deployment is composed of reusable Python modules under `tasks/`. The deploy
 | --- | --- | --- |
 | System foundations | APT, users, sudo, hostname, locale, sysctl, udev, SSH keys, Git and fonts | [Core task reference](tasks.md#core-tasks) |
 | Docker applications | Compose services, directories, bind-mounted data, systemd units and integrations | [Docker guide](docker.md) |
-| Network and services | WireGuard, VPN, Syncthing, Samba, UFW, Caddy, Dehydrated and AppArmor | [Optional task reference](tasks.md#optional-tasks) |
+| Network and services | WireGuard, VPN, Syncthing, MPD, Samba, UFW, Caddy, Dehydrated and AppArmor | [Optional task reference](tasks.md#optional-tasks) |
 | Workstation | COSMIC settings, Flatpak, backups, power, firmware, storage, peripherals and developer tools | [Workstation features](feature-reference.md#workstation-role-features) |
 
 The [complete feature reference](feature-reference.md) indexes the Python modules under `tasks/`, describes their inclusion conditions and documents relevant configuration.

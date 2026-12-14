@@ -110,6 +110,15 @@ def mapping_errors(value, path, *, check_enabled=True):
     return []
 
 
+def mpd_mapping_errors(value):
+    """Validate the independently opt-in MPD server and client roles."""
+    problems = mapping_errors(value, "mpd", check_enabled=False)
+    if not problems:
+        for role in ("server", "client"):
+            problems.extend(mapping_errors(value.get(role, {}), f"mpd.{role}"))
+    return problems
+
+
 def feature_errors(inventory):
     """Validate effective feature settings for every active host before initialization."""
     errors = []
@@ -127,6 +136,7 @@ def feature_errors(inventory):
                             check_enabled=component != "config_files",
                         ))
             errors.extend(prefix + problem for problem in problems)
+        errors.extend(prefix + problem for problem in mpd_mapping_errors(data.get("mpd", {})))
         # A separate helper variable is harmless if it has already been attached.
         missing = object()
         separate = data.get("cosmic_config_files", missing)

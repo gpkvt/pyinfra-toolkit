@@ -529,6 +529,38 @@ syncthing = {
 
 The package creates the device identity and initial configuration on first start. Add remote devices and shared folders through the Syncthing GUI or its CLI/API; this task does not replace the generated device identity or overwrite the complete `config.xml`.
 
+### Music Player Daemon (MPD)
+
+The optional `mpd` mapping enables the system-wide music player daemon and terminal clients independently. Both roles default to disabled. The server requires systemd, the Debian/Ubuntu MPD package, an ALSA playback device, and a music library accessible to the package's `mpd` account.
+
+```python
+mpd = {
+    "server": {
+        "enabled": True,
+        "music_directory": "/var/lib/mpd/music",
+        "bind_address": "127.0.0.1",
+        "port": 6600,
+        "alsa_device": "default",
+    },
+    "client": {"enabled": True},
+}
+```
+
+All server options except `enabled` are optional; the example shows the defaults. Use an existing absolute library path and arrange read/traverse permissions for the service account without granting unnecessary write access. MPD automatically updates its database when local library files change. Its playlists, database, state and stickers remain in the package's usual `/var/lib/mpd/` locations.
+
+The task installs a dedicated `/etc/pyinfra-mpd.conf`, an environment file at `/etc/default/pyinfra-mpd`, and `99-pyinfra.conf` drop-ins for `mpd.service` and `mpd.socket`. The original `/etc/mpd.conf` and `/etc/default/mpd` remain untouched. Review any existing MPD unit overrides and authentication settings before opting in: the managed configuration does not import custom settings or passwords. The socket override clears the package's default listeners and uses the configured specific IPv4 or IPv6 address and port; wildcard and multicast addresses are rejected. The daemon and socket are enabled and started. Unchanged settings do not restart either unit.
+
+Remote control is unauthenticated and unencrypted in this configuration. Keep loopback unless access is restricted to a trusted network or VPN; for a remote client, use a specific server LAN/VPN address and an appropriately scoped firewall rule. The task does not open firewall ports, enable Zeroconf discovery, or configure audio streaming. Clients control audio playback on the server.
+
+Client-only hosts need only `mpd = {"client": {"enabled": True}}`. This installs `mpc` and `ncmpcpp` without changing personal settings or installing the daemon through package recommendations. For example, on a client with access to the server:
+
+```bash
+mpc --host 127.0.0.1 --port 6600 status
+ncmpcpp --host 127.0.0.1 --port 6600
+```
+
+Replace the address and port for remote connections; use `mpc update` with the appropriate connection parameters to request a library scan. Disabling either role stops toolkit management of that role; it does not uninstall packages, stop existing services or remove music or state. To return to an existing unmanaged system MPD configuration, remove the toolkit's two named systemd drop-ins and reload/restart the service and socket with the original settings after reviewing their listeners.
+
 ### Firewall
 
 UFW supports the application/service keys `chromecast-dlna`, `kdeconnect`, `localsend` and `ssh` (TCP port 22), with `Allow` or `Deny` string values. It also accepts custom rules as dictionaries containing an `action` and a `rule` argument string. All configured rules use their inventory key as the UFW comment. Existing matching rules are relabelled in place using UFW's comment update, replacing any comment embedded in a custom rule string. Rules with matching comments are left untouched. Reverse synchronization reuses suitable unique comments as keys, falling back to stable generated names for missing or conflicting comments. Unsupported keys and invalid values raise an error.

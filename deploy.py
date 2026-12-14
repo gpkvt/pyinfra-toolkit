@@ -64,6 +64,7 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/git.py",
     "tasks/hosts.py",
     "tasks/mc.py",
+    "tasks/mpd.py",
     "tasks/mullvad_extensions.py",
     "tasks/powerline.py",
     "tasks/proton.py",
@@ -167,6 +168,10 @@ if (
 syncthing_config = host.data.get("syncthing", {})
 if syncthing_config and syncthing_config.get("enabled", True):
     include_selected("tasks/syncthing.py")
+
+mpd_config = host.data.get("mpd", {})
+if mpd_config.get("server", {}).get("enabled", False) or mpd_config.get("client", {}).get("enabled", False):
+    include_selected("tasks/mpd.py")
 
 if host.data.get("zsh"):
     include_selected("tasks/zsh.py")
