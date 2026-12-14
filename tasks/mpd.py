@@ -394,7 +394,7 @@ def deploy_user_server(settings):
     stop_system_for_desktop(username, control)
 
     def needs_reload():
-        if unit.did_change():
+        if any_changed(unit)():
             return True
         value = checked_read(f"{control} show -p NeedDaemonReload --value {USER_UNIT}",
                              "Cannot inspect desktop MPD user unit")
