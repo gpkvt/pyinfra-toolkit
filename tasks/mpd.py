@@ -98,16 +98,19 @@ def deploy_server(settings):
     )
     apt.packages(name="Install MPD server", packages=["mpd"], no_recommends=True, _sudo=True)
 
+    listener_changed = any_changed(listener)
+    configuration_changed = any_changed(configuration, environment, service_override)
+
     def needs_service_stop():
         """Release listeners held by MPD before (re)starting its socket."""
-        return listener.did_change() or command_output_text(
+        return listener_changed() or command_output_text(
             host.get_fact(Command, command=SOCKET_DRIFT)
         ).strip() == "yes"
 
     # Stop activation first so new requests cannot restart MPD during rebinding.
     systemd.service(
         name="Stop old MPD socket listener", service="mpd.socket",
-        running=False, _sudo=True, _if=any_changed(listener),
+        running=False, _sudo=True, _if=listener_changed,
     )
     systemd.service(
         name="Release MPD listener before rebinding", service="mpd.service",
@@ -120,9 +123,7 @@ def deploy_server(settings):
     systemd.service(
         name="Restart MPD after configuration changes", service="mpd.service",
         restarted=True, _sudo=True,
-        _if=lambda: not listener.did_change() and any_changed(
-            configuration, environment, service_override
-        )(),
+        _if=lambda: not listener_changed() and configuration_changed(),
     )
     systemd.service(
         name="Enable and start MPD server", service="mpd.service",
