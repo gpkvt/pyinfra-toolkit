@@ -170,7 +170,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
     }
     ```
 
-    See [MPD configuration](configuration.md#music-player-daemon-mpd) for library permissions and remote access.
+    On a desktop with PipeWire, set `"mode": "user"` and use the user's music directory instead. See [MPD configuration](configuration.md#music-player-daemon-mpd) for migration, library permissions and remote access.
 
 ??? example "On-demand Samba"
 

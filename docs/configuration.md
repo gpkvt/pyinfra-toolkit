@@ -531,12 +531,13 @@ The package creates the device identity and initial configuration on first start
 
 ### Music Player Daemon (MPD)
 
-The optional `mpd` mapping enables the system-wide music player daemon and terminal clients independently. Both roles default to disabled. The server requires systemd, the Debian/Ubuntu MPD package, an ALSA playback device, and a music library accessible to the package's `mpd` account.
+The optional `mpd` mapping enables the music player daemon and terminal clients independently. Both roles default to disabled. System mode (the default) uses the Debian/Ubuntu package's system daemon, ALSA playback and a library readable by the `mpd` account. User mode is intended for desktop PipeWire sessions.
 
 ```python
 mpd = {
     "server": {
         "enabled": True,
+        "mode": "system",
         "music_directory": "/var/lib/mpd/music",
         "manage_acl": False,
         "bind_address": "127.0.0.1",
@@ -547,13 +548,34 @@ mpd = {
 }
 ```
 
-All server options except `enabled` are optional; the example shows the defaults. Use an existing absolute library path. By default, arrange read/traverse permissions for the service account yourself. Set `mpd.server.manage_acl` to `True` to grant the service account missing traversal on ancestors, read access to existing regular files, read/traverse on library directories and default read/traverse ACLs for new entries. This requires a Linux POSIX-ACL-capable filesystem and a real, non-root library path (no symlink components). Symlinks within the library are not followed; multiply linked files requiring a change and ACL mask changes that would broaden other principals' access are refused. Existing write permissions are not revoked, and no new write permission is granted. Default ACL inheritance replaces umask filtering. Where a directory has no default ACL, the task gives future entries no group/other access by default (apart from the named MPD entry); existing default ACLs are preserved. Files explicitly created without group-class permissions may still need reconciliation. Disabling ACL management leaves existing ACLs intact.
+All server options except `enabled` are optional; the example shows the system-mode defaults. Use an existing absolute library path. By default, arrange read/traverse permissions for the service account yourself. Set `mpd.server.manage_acl` to `True` to grant the service account missing traversal on ancestors, read access to existing regular files, read/traverse on library directories and default read/traverse ACLs for new entries. This requires a Linux POSIX-ACL-capable filesystem and a real, non-root library path (no symlink components). Symlinks within the library are not followed; multiply linked files requiring a change and ACL mask changes that would broaden other principals' access are refused. Existing write permissions are not revoked, and no new write permission is granted. Default ACL inheritance replaces umask filtering. Where a directory has no default ACL, the task gives future entries no group/other access by default (apart from the named MPD entry); existing default ACLs are preserved. Files explicitly created without group-class permissions may still need reconciliation. Disabling ACL management leaves existing ACLs intact.
 
 MPD automatically updates its database when local library files change. The server role also installs `mpc`, checks that the library root is readable/traversable by the service account, and runs a full rescan on initial setup, a changed music path, missing database or repaired ACLs. The scan uses the configured listener and waits for completion; a root-owned marker under `/var/lib/pyinfra-mpd/` records the successful scan. An unchanged deployment does not rescan. ACL repairs restart MPD to refresh filesystem monitoring. Dry runs never write ACLs or request a scan. Its playlists, database, state and stickers remain in the package's usual `/var/lib/mpd/` locations.
 
 The task installs a dedicated `/etc/pyinfra-mpd.conf`, an environment file at `/etc/default/pyinfra-mpd`, and `99-pyinfra.conf` drop-ins for `mpd.service` and `mpd.socket`. The original `/etc/mpd.conf` and `/etc/default/mpd` remain untouched. Review any existing MPD unit overrides and authentication settings before opting in: the managed configuration does not import custom settings or passwords. The socket override clears the package's default listeners and uses the configured specific IPv4 or IPv6 address and port; wildcard and multicast addresses are rejected. The daemon and socket are enabled and started. Unchanged settings, library access and scan state do not restart either unit.
 
 Remote control is unauthenticated and unencrypted in this configuration. Keep loopback unless access is restricted to a trusted network or VPN; for a remote client, use a specific server LAN/VPN address and an appropriately scoped firewall rule. The task does not open firewall ports, enable Zeroconf discovery, or configure audio streaming. Clients control audio playback on the server.
+
+#### Desktop PipeWire playback
+
+On a workstation whose ALSA default device routes through a personal PipeWire session, use the user service:
+
+```python
+mpd = {
+    "server": {
+        "enabled": True,
+        "mode": "user",
+        "music_directory": f"{homedir}/Music",
+    },
+    "client": {"enabled": True},
+}
+```
+
+User mode uses the configured non-root `username` and `homedir` (which must match the account's home), the native MPD PipeWire output plugin and the session's default audio sink. The default library is `<homedir>/Music`; `manage_acl` and `alsa_device` are system-mode options and do not affect desktop playback. Deploy while the configured user's systemd and PipeWire session is running. The desktop user must use the standard systemd user unit path under `~/.config/systemd/user/`. No audio group, session socket permissions or PipeWire security settings are changed, and no lingering is enabled. The service is enabled in the user's default target and uses the configured TCP listener. For a non-loopback bind address, ensure it is available when the user service starts.
+
+The task keeps the existing system configuration, database, queue and playlists intact, disables the previous toolkit-managed system service and socket (or prevents a fresh package's system instance from starting), and enables `pyinfra-mpd.service` in the user's session. It refuses to stop an independently active/enabled system or user MPD instance or overwrite unrelated desktop MPD configuration. The user service has its own private database and playlists under `~/.local/state/pyinfra-mpd/` and configuration under `~/.config/pyinfra-mpd/`; the library is indexed once initially and again when the path changes or the database is missing. The service records its successfully activated configuration to retry failed activations without restarting unchanged playback. Existing system playlists and queue are not copied automatically. No music or previous state is deleted. Use `journalctl --user -u pyinfra-mpd.service` for playback diagnostics.
+
+To return to system mode, first run `systemctl --user disable --now pyinfra-mpd.service` as the desktop user, then remove only the toolkit's `/etc/pyinfra-mpd-user-mode` marker and reload the system manager with `sudo systemctl daemon-reload`. Change `mode` to `"system"` and redeploy. The two desktop guard drop-ins are inert without the marker; user data remains available. Do not remove the marker while the desktop instance is active. The system task refuses to start while the marker exists.
 
 Client-only hosts need only `mpd = {"client": {"enabled": True}}`. This installs `mpc` and `ncmpcpp` without changing personal settings or installing the daemon through package recommendations. For example, on a client with access to the server:
 
