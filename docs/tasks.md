@@ -27,7 +27,7 @@ Feature selection belongs in host or group data, not in edits to the task module
 ```python
 # Example host/group data
 wireguard_config = {...}  # enables WireGuard configuration
-syncthing = True          # enables Syncthing
+syncthing = {"enabled": True}  # enables Syncthing
 power = {
     "enabled": True,
     "manager": "tlp",
@@ -67,7 +67,7 @@ The mandatory `tasks/config_preflight.py` check runs before initialization on ev
 | `tasks/vpn.py` | `local_network_cidr` and `wireguard_interface` | Starts `wg-quick@<interface>` during deployment when the host is outside the configured IPv4 network; the core APT task ensures `wireguard-tools` is installed. |
 | `tasks/caddy.py` | `docker` and `caddy_config` | Builds and deploys the Docker-based Caddy image with the Sablier plugin and Dehydrated/Hetzner DNS-01 certificate renewal. |
 | `tasks/mpd.py` | `mpd.server.enabled` or `mpd.client.enabled` | Installs and configures the MPD system daemon with a loopback-only default listener and ALSA playback, and/or installs mpc and ncmpcpp independently. See [MPD configuration](configuration.md#music-player-daemon-mpd). |
-| `tasks/syncthing.py` | `syncthing` | Installs Syncthing, enables `syncthing@<username>`, and configures its GUI listen address (loopback by default). Device and folder sharing is configured separately in Syncthing. |
+| `tasks/syncthing.py` | `syncthing` | Installs Syncthing, enables `syncthing@<username>`, and configures its GUI listen address (loopback by default). Optional selected devices and additive folder sharing are managed without deleting data. |
 | `tasks/zsh.py` | `zsh` | Configures Zsh using `zsh`, `playerctl` and `zplug` installed by the core APT task, deploys a LiMusic-specific MPRIS helper, and displays the current track in HyFetch only while LiMusic is playing. The helper forces a UTF-8 locale for `playerctl` metadata so non-ASCII track names also work when Neowofetch runs with `LC_ALL=C`. |
 | `tasks/tmux.py` | `tmux` | Deploys tmux configuration. |
 | `tasks/powerline.py` | `powerline` | Deploys Powerline prompt configuration. |

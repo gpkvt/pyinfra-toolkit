@@ -56,7 +56,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | WireGuard — tasks/wireguard.py | wireguard_config, secrets.wireguard, and wireguard_enabled (default true). | Installs WireGuard and writes interface configuration; does not start the interface. |
 | Automatic VPN — tasks/vpn.py | local_network_cidr and wireguard_interface, plus vpn_enabled (default true). | Starts wg-quick during deployment when no global IPv4 address is in the local CIDR; disables boot enablement. IPv6 is not considered. |
 | MPD — tasks/mpd.py | mpd.server.enabled or mpd.client.enabled (both default false). | Manages a system MPD daemon with an explicit listener and ALSA playback, and/or installs mpc and ncmpcpp. See [MPD](configuration.md#music-player-daemon-mpd). |
-| Syncthing — tasks/syncthing.py | syncthing is truthy and syncthing.enabled (default true). | Installs/enables the configured user's service. GUI binds to loopback by default; sharing is configured in Syncthing. |
+| Syncthing — tasks/syncthing.py | syncthing is truthy and syncthing.enabled (default true). | Installs/enables the configured user's service. GUI binds to loopback by default; optional selected devices and additive folder sharing. |
 | Zsh — tasks/zsh.py | zsh is truthy. | Deploys Zsh configuration, imports/plugins and the LiMusic-aware HyFetch helper. |
 | tmux — tasks/tmux.py | tmux is truthy. | Deploys tmux configuration. |
 | Powerline — tasks/powerline.py | powerline is truthy. | Deploys Powerline prompt configuration. |
@@ -251,7 +251,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |
 | samba | On-demand LAN/VPN shares and idle timeout. | [Samba](samba.md) |
 | mpd | Independent server and client installation; server music path, bind address, port and ALSA device. | [MPD](configuration.md#music-player-daemon-mpd) |
-| syncthing | User-level Syncthing and GUI address. | [Syncthing](configuration.md#syncthing) |
+| syncthing | User-level Syncthing, GUI address, devices and folders. | [Syncthing](configuration.md#syncthing) |
 | ufw | Firewall defaults and rules. | [Firewall](configuration.md#firewall) |
 | docker_install, docker_power_monitor, docker, docker_power_save | Docker installation, services and battery-aware containers. | [Docker](docker.md) |
 | docker_sablier | On-demand container sessions and provider strategy. | [Docker/Sablier](docker.md#optional-lifecycle-integrations) |

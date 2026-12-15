@@ -422,7 +422,9 @@ dehydrated_wildcards = []  # Explicit wildcard certificates, e.g. [
 cron_jobs = []  # Named cron jobs; each needs name, command and at least one schedule field.
 syncthing = {}  # Syncthing settings; an empty mapping keeps the GUI on its safe loopback default.
 # Example: {
-#     "gui_address": "127.0.0.1:8384"
+#     "gui_address": "127.0.0.1:8384",  # Keep the web GUI local.
+#     "devices": {},  # Trusted remote device IDs mapped to name, addresses and optional paused state.
+#     "folders": {},  # Folder IDs mapped to path, type, optional settings and additive device IDs.
 # }; avoid exposing the GUI without authentication.
 
 # Firewall is deliberately disabled in this example.

@@ -527,7 +527,14 @@ syncthing = {
 }
 ```
 
-The package creates the device identity and initial configuration on first start. Add remote devices and shared folders through the Syncthing GUI or its CLI/API; this task does not replace the generated device identity or overwrite the complete `config.xml`.
+The package creates the device identity and initial configuration on first start. Optional `devices` and `folders` mappings manage selected sharing configuration via Syncthing's granular REST API (Syncthing 1.12+ or 2.x). Existing identities, unrelated settings, pause states and shares are preserved. No device or folder is removed, and no synchronized data is deleted. Changing an existing folder path or type requires manual migration.
+
+- `devices`: canonical remote device ID (copy from the trusted peer) mapped to optional `name`, `addresses` (list of `dynamic` or plain `tcp://host:port` / `quic://host:port`), and boolean `paused`. New devices do not automatically accept folders or act as introducers.
+- `folders`: folder ID mapped to required `path` (absolute or `~/`), optional `type` (`sendreceive`, `sendonly`, `receiveonly`; new defaults to `sendreceive`), `label`, `devices` (list of trusted remote IDs), `paused` (boolean), `rescan_interval` (seconds, 0–86400), and `watcher_enabled` (boolean). New directories must already exist and must not overlap another configured folder. New folders default to paused; explicitly set `paused: False` to activate them after reviewing sharing and remote data. Existing pause states are unchanged unless explicitly configured. Omitted devices are not removed from shares. Encrypted or untrusted sharing additions require manual configuration.
+
+The API uses the service account's standard Syncthing configuration location and local TCP GUI (loopback or wildcard listener); HTTPS verifies the locally stored GUI certificate. No API key, password or device private key is exported or logged. Custom service configuration directories, Unix sockets and remote-only GUI listeners are not supported by sharing management. Existing GUI-address-only configurations retain their CLI behavior. Avoid simultaneous GUI configuration edits while deploying, since Syncthing does not expose a conditional revision for membership patches. Syncthing itself handles the effect of active shares, including propagation of remote changes; review before unpausing.
+
+Run `python3 scripts/sync-syncthing.py --device DEVICE_ID --folder FOLDER_ID` as the running instance's owner to preview selected devices/folders and their trusted peers. Repeat either option, then add `--write` after review. Without selections the collector is a no-op. Existing declarations take precedence, new inventory starts disabled, and API keys, encrypted shares, pause state, connection state and other unsupported values are excluded. For `sync-all.py`, use `--syncthing-device` and `--syncthing-folder`.
 
 ### Music Player Daemon (MPD)
 
