@@ -42,6 +42,7 @@ The example file documents the current data shape:
 | `shared.git_credentials` | `tasks/git.py` | Git credentials inherited by every host unless overridden. |
 | `hosts.<hostname>.network_secrets.<uuid>.psk` | `tasks/system.py` | Passphrase for explicit new WPA-PSK/SAE NetworkManager profile creation. Transferred via private stdin; existing credentials are not rotated. |
 | `hosts.<hostname>.wireguard` | `tasks/wireguard.py` | Interface-indexed private keys and peer values, including optional preshared keys. |
+| `hosts.<hostname>.backup_secrets.borgmatic_passphrase` | `tasks/workstation/backup.py` | Required existing (or new repository) encryption passphrase; private stdin, root-only config, no rotation. |
 | `hosts.<hostname>.backup_secrets.restic_password` | `tasks/workstation/backup.py` | Restic repository password (required unless an existing usable file is present), privately provisioned to `~/.config/pyinfra-restic/password` (0600); existing different passwords are refused. |
 | `hosts.<hostname>.backup_secrets.protondrive` | `tasks/workstation/backup.py` | Opt-in rclone Proton Drive seed: `username`, `password`, `2fa`, `mailbox_password`, `client_uid`, `client_access_token`, `client_refresh_token`, `client_salted_key_pass`. Copy values from a working configuration; passwords must already be rclone-obscured. All fields are strings, with empty optional fields allowed. Existing remote state is preserved. |
 | `hosts.<hostname>.notification_secrets.<channel>` | `tasks/system.py` | HTTPS `url` and optional bearer `token` for an explicitly configured failure notification channel. Kept in a root-owned 0600 file; never printed in deployment diffs. |
@@ -62,6 +63,8 @@ The example file documents the current data shape:
 
 
 ### Backup credential migration
+
+For Borgmatic, enter the **current repository passphrase** in `backup_secrets.borgmatic_passphrase` using the encrypted vault editor. Never choose a different value for an existing repository simply to migrate configuration. The task rejects a mismatch or unrecognized legacy configuration before preparing operations. Align the public settings with the existing file before migrating, and verify repository access privately. Previously published fallback credentials must be treated as compromised; perform a separate, reviewed Borg passphrase change using Borg's own tooling, verify recovery, and then update the vault and existing local configuration together. Deployment does not initialize, unlock, contact or rotate any repository.
 
 Rename the encrypted vault's `backup` dictionary to `backup_secrets` in its existing scope (flat, shared or selected host). Preserve all values. The inventory key `backup` is unchanged. Deployment rejects the old vault key during initialization before preparing operations.
 

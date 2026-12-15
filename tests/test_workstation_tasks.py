@@ -116,14 +116,40 @@ def test_peripherals_install_scanning_without_printing_service(task_environment)
     assert calls["server"] == []
 
 
-def test_backup_installs_tools_and_deploys_config(task_environment):
-    calls, load = task_environment
-    load("backup", {"enabled": True})
+@pytest.mark.parametrize("status", ["needed", "current", "mismatch", "unmanaged", "invalid"])
+def test_backup_installs_tools_and_deploys_config(pyinfra_task_harness, monkeypatch, status):
+    harness = pyinfra_task_harness
+    password = "synthetic-borgmatic-private-821"
+    monkeypatch.setattr(builtins, "secrets", {"backup_secrets": {"borgmatic_passphrase": password}})
+    def inspect(command, **kwargs):
+        assert shlex.split(command)[3:] == ["status", "/etc/borgmatic/config.yaml"]
+        assert password not in command and not kwargs["print_input"] and not kwargs["print_output"]
+        assert password in json.loads(kwargs["_stdin"])["desired"]
+        return True, SimpleNamespace(stdout=status)
+    harness.host.run_shell_command = inspect
+    data = {"homedir": "/home/tester", "backup": {"enabled": True}}
+    if status not in ("needed", "current"):
+        with pytest.raises(ValueError) as error:
+            harness.load("workstation/backup.py", data)
+        assert password not in str(error.value)
+        assert not harness.calls
+        return
+    harness.load("workstation/backup.py", data)
+    assert [entry["packages"] for namespace, name, entry in harness.calls
+            if (namespace, name) == ("apt", "packages")] == [["restic", "borgbackup", "rsync", "borgmatic"]]
+    operations = [entry for namespace, name, entry in harness.calls if (namespace, name) == ("server", "shell")]
+    if status == "needed":
+        assert operations[0]["_if"]()
+        assert password not in repr(operations[0]["commands"])
+        assert password in operations[0]["_stdin"]
+    else:
+        assert not operations
 
-    assert calls["apt"][0]["packages"] == [
-        "restic", "borgbackup", "rsync", "borgmatic",
-    ]
-    assert calls["files"][0]["dest"] == "/etc/borgmatic/config.yaml"
+
+def test_borgmatic_requires_vault_before_operations(pyinfra_task_harness):
+    with pytest.raises(ValueError, match="backup_secrets.borgmatic_passphrase"):
+        pyinfra_task_harness.load("workstation/backup.py", {"backup": {"enabled": True}})
+    assert not pyinfra_task_harness.calls
 
 
 def test_storage_installs_health_tools(task_environment):

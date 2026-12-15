@@ -65,14 +65,14 @@ Some older service templates used Docker-managed named volumes. Switching an exi
 | SSH client configuration | `~/.ssh/config`, restrictive mode `0600`. |
 | WireGuard interface | `/etc/wireguard/<interface>.conf`, owned by root with mode `0640`. The task does not start the interface. |
 | dehydrated config | `/etc/dehydrated/config`, root-owned with mode `0600`. |
-| Borgmatic config | `/etc/borgmatic/config.yaml`, root-owned with mode `0600`; review and complete its repository/source settings before relying on it. The current template also contains the literal fallback passphrase `B0rgm4t1C!`—do not use that default for real backups. |
+| Borgmatic config | `/etc/borgmatic/config.yaml`, root-owned mode `0600`; rendered from validated settings and `backup_secrets.borgmatic_passphrase`, with private stdin and no content diff. |
 | dehydrated hook | `/etc/dehydrated/hook.sh`, root-owned with executable permissions. |
 | Docker Compose | `~/.docker/<service>/` under the configured user's home. |
 | Docker systemd unit | `~/.config/systemd/user/<service>.service`. |
 | Git credentials | `~/.git-credentials`, mode `0600`, only when matching secrets exist. |
 | User scripts | `~/scripts/`; symlinks are created in `/usr/local/bin/`. |
 
-**Borgmatic passphrase warning:** `templates/workstation/borgmatic.yml.j2` renders `encryption_passphrase` from `borg_passphrase` or the literal fallback `B0rgm4t1C!`. `tasks/workstation/backup.py` currently does not pass `borg_passphrase` explicitly, so the fallback is used by the current task. The generated config is root-owned with mode `0600`, which protects it from unprivileged local users, but the fallback is public in source and is not suitable for a real repository. Do not initialize or rely on a production Borg repository with this fallback; replace it with a unique secret and verify the rendering path before use.
+**Borgmatic credential migration:** The former public fallback is removed. Supply the actual repository passphrase via the encrypted vault and verify existing repository access privately. The task refuses a different passphrase or a legacy configuration that does not match the selected public settings. See [Secrets management](secrets.md).
 
 Exact paths can be service- or task-specific and should be confirmed in the implementation before changing them.
 
