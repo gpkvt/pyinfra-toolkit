@@ -20,13 +20,13 @@ FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatp
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
           "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot",
-          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config", "docker", "wireguard_interface", "samba", "mpd")
+          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config", "docker", "wireguard_interface", "samba", "mpd", "backup", "storage")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
     "ssh_authorized_keys_enabled", "apparmor_enabled",
     "wireguard_enabled", "vpn_enabled",
-    "local_network_cidr", "backup", "storage",
+    "local_network_cidr",
     "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
     "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
@@ -637,6 +637,10 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
                 elif field == "docker":
                     current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query)
+                elif field == "storage":
+                    current = storage_drift.storage_current(desired, root, query, apt_current)
+                elif field == "backup":
+                    current = storage_drift.backup_current(desired, root, home, username, same_user, query, apt_current)
                 elif field == "samba":
                     current = media_drift.samba_current(desired, root)
                 elif field == "mpd":
