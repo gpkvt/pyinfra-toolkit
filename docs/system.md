@@ -212,3 +212,20 @@ python3 scripts/sync-usbguard.py --write
 ```
 
 The first command previews the changes. The second updates only `usbguard` in `group_data/@local.py`; run the utility from the repository checkout. It reads active rules using `sudo usbguard list-rules`, strips transient numeric IDs (with or without a colon), and retains the complete rule contents and order. Unsupported output lines abort the entire import, reporting line numbers without exposing device identifiers. The daemon must be running; command failures or empty rule lists abort without writing. Review the active policy carefully: runtime-only rules may be made persistent by a subsequent deployment. Temporary device authorizations that are not rules are not imported. The daemon configuration file supplies `ImplicitPolicyTarget` and `PresentDevicePolicy`; the script uses `sudo cat` only if that file is unreadable. It never starts/restarts USBGuard and retains the inventory's existing `enabled` flag (defaults to false if missing). Use `--inventory` or `--daemon-config` to override paths. Review the inventory before deployment, especially rules for input devices. Unchanged inventory is not rewritten.
+
+## Persistent data mounts
+
+The optional `mounts` mapping manages selected records in the existing regular `/etc/fstab`. Keys must be normalized paths below `/mnt`, `/media` or `/srv`. Sources use stable UUID/PARTUUID/LABEL/PARTLABEL identifiers, `/dev/disk/by-*`, NFS exports, or absolute bind sources. Each entry requires `nofail` or `noauto` (defaults are `defaults,nofail`). Inline credentials, boot/root/swap entries and duplicate mountpoints are excluded. Existing source and filesystem-type changes require manual migration. No mounted filesystem is activated, unmounted or formatted; omitted entries remain unchanged. The mountpoint directory is ensured, and existing permissions are not managed. Review source availability and mount options before reboot or manual activation.
+
+```python
+mounts = {
+    "/mnt/archive": {
+        "source": "UUID=replace-with-real-filesystem-uuid",
+        "fstype": "ext4",
+        "options": ["defaults", "nofail"],
+        "passno": 2,
+    },
+}
+```
+
+Preview supported records with `python3 scripts/sync-mounts.py` (or use `--fstab-file PATH` for a reviewed alternate file). Existing inventory declarations are preserved. The collector does not import system mounts or records outside the supported subset.

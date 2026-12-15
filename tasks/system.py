@@ -36,6 +36,9 @@ Configuration:
         Dictionary of udev rules.
         Keys are rule filenames, values are rule contents.
 
+    mounts:
+        Persistent non-system data mount records, without mounting or unmounting.
+
     systemd_settings:
         Selected journald, timesyncd, sleep and coredump settings in managed drop-ins.
 
@@ -131,9 +134,11 @@ import re
 import shlex
 from io import StringIO
 from pyinfra import host
+from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
+from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
 
 def configure_supplementary_groups(groups):
@@ -190,6 +195,28 @@ def configure_systemd_settings(settings):
 
 
 configure_systemd_settings(host.data.get("systemd_settings", {}))
+
+def configure_mounts(settings):
+    """Preserve unrelated fstab records and never activate or remove mounts."""
+    normalized = normalize_mounts(settings)
+    if not normalized:
+        return
+    metadata = host.get_fact(File, path="/etc/fstab", _sudo=True)
+    if not isinstance(metadata, dict):
+        raise ValueError("Mount management requires an existing regular /etc/fstab")
+    current = host.get_fact(FileContents, path="/etc/fstab", _sudo=True)
+    if not isinstance(current, list):
+        raise ValueError("Cannot read /etc/fstab")
+    updates = mount_changes(current, normalized)
+    for target in sorted(normalized):
+        files.directory(name=f"Ensure data mountpoint {target}", path=target, _sudo=True)
+        if target in updates:
+            files.line(name=f"Manage persistent data mount {target}", path="/etc/fstab",
+                       line=r"^[ \t]*[^# \t]+[ \t]+" + re.escape(target) + r"[ \t]+.*$",
+                       replace=updates[target], extended_regex=True, ensure_newline=True, _sudo=True)
+
+
+configure_mounts(host.data.get("mounts", {}))
 
 # Load configuration
 hostname = host.data.get("hostname")
