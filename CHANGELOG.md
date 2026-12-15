@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [15.12.2026]
+
+- Add a read-only local configuration coverage audit with privacy-safe metadata markers and optional JSON output.
+
 ## [14.12.2026]
 
 - Exclude generated Python cache directories and bytecode from script deployment and command links, preventing UTF-8 decoding failures with `--diff` while preserving existing destination files.
