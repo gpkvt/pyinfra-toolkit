@@ -1,9 +1,9 @@
 """Configure Borgmatic or Restic, including optional Restic schedules and sample restores."""
 
 import builtins
-import json
 from hashlib import sha256
 from io import StringIO
+import json
 from pathlib import Path, PurePosixPath
 import re
 import shlex
@@ -152,7 +152,7 @@ def freshness_case(args, sources, hours):
         return 'freshness)\n    echo "Configure backup.freshness_max_age_hours first." >&2\n    exit 2\n    ;;\n'
     script = Path("helpers/restic_freshness.py").read_text(encoding="utf-8")
     command = shlex.join(["/usr/bin/python3", "-c", script, str(hours), json.dumps(sources), *args])
-    return ('freshness)\n    [ "$#" -eq 1 ] || exit 2\n' + f"    exec {command}\n    ;;\n")
+    return 'freshness)\n    [ "$#" -eq 1 ] || exit 2\n' + f"    exec {command}\n    ;;\n"
 
 
 def restore_case(command, path_filters, directory, samples):
