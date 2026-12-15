@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Add opt-in non-secret Git preferences and aliases with preview-first synchronization, retaining the existing credential configuration.
+
 - Manage selected desktop MIME defaults and home-relative XDG directory preferences with additive synchronization.
 
 - Manage opt-in journald, timesyncd, sleep and core-dump policy drop-ins with selected-file inventory synchronization.

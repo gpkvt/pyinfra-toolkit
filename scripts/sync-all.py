@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git",
 )
 
 

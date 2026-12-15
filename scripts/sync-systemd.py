@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
-from systemd_settings import SETTINGS, normalize, parse_selected
+from helpers.systemd_settings import SETTINGS, normalize, parse_selected
 
 
 def selected_settings(paths):

@@ -37,7 +37,7 @@ The configuration preflight runs first on every full or partial deploy.py run, i
 | tasks/sudo.py | Custom sudoers drop-in, validation and permissions. | sudoers_rules; validated with visudo. |
 | tasks/system.py | Hostname, timezone, locale, editor environment, keyboard, sysctl, udev, supplementary groups, selected systemd daemon settings and USBGuard. | See [System configuration](system.md). |
 | tasks/ssh_keys.py | SSH key generation when absent and authorized-key reconciliation. | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, secrets.ssh; existing private keys are not overwritten. |
-| tasks/git.py | Git installation/configuration and credential integration. | Git host data and secrets.git_credentials. |
+| tasks/git.py | Git installation and optional non-secret preferences/configuration and credential integration. | Git host data and secrets.git_credentials. |
 | tasks/fonts.py | Font packages and optional Powerline-patched fonts. | powerline_fonts. |
 | tasks/scripts.py | User scripts and command links, including gpg-vault. | username, usergroup; see [Secrets](secrets.md). |
 | tasks/mc.py | Midnight Commander installation and user configuration. | username, usergroup. |
@@ -193,7 +193,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/docker_sablier.py | Sablier deployment. |
 | tasks/flatpak.py | User-scoped Flatpak management. |
 | tasks/fonts.py | Fonts. |
-| tasks/git.py | Git configuration. |
+| tasks/git.py | Git configuration and optional non-secret preferences. |
 | helpers/homepage_config.py | Homepage configuration helpers. |
 | helpers/docker_config.py | Resolve Docker endpoint hostnames, Caddy routes and certificate discovery. |
 | tasks/hosts.py | /etc/hosts entries. |

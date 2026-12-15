@@ -87,6 +87,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-ssh.py` | SSH client aliases | `--config PATH` (defaults to `~/.ssh/config`). |
 | `sync-usbguard.py` | Active USBGuard policy | `--daemon-config PATH`. |
 | `sync-ufw.py` | Firewall rules | `--remove` includes absent rules in the proposed inventory removals. |
+| `sync-git.py` | Selected non-secret Git preferences and ordinary aliases | Reads the regular user Git configuration without includes; preserves declared values. |
 | `sync-desktop.py` | Portable MIME defaults and XDG directories | Standard user configuration files; preserves declared preferences and does not enable the desktop task. |
 | `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
 | `sync-mullvad-browser.py` | Browser extensions and selected preferences | `--distribution DIR`, `--profile DIR`, `--profile-root DIR`, `--prefs-file PATH`, repeatable `--include-pref KEY`, `--prune` for absent extensions with known URLs. |

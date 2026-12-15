@@ -11,6 +11,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Direct script execution places scripts/, not the checkout, on sys.path.
+# Shared deployment helpers live in helpers/ to avoid collision with tasks/scripts.py.
+if "__file__" in globals():
+    _checkout = str(Path(__file__).resolve().parents[1])
+    if _checkout not in sys.path:
+        sys.path.insert(0, _checkout)
+
 
 def repository_root():
     """Find a checkout from the current directory or installed script."""
@@ -180,7 +187,7 @@ def repository_extension_ids(root):
 SYNC_FIELDS = frozenset({
     "apt_packages", "apt_sources", "flatpak_packages", "hostname", "timezone", "locale",
     "editor", "visual_editor", "keyboard", "sysctl", "hostnames", "udev",
-    "cron_jobs", "ssh_config", "cosmic", "usbguard", "ufw", "supplementary_groups", "systemd_settings", "desktop",
+    "cron_jobs", "ssh_config", "cosmic", "usbguard", "ufw", "supplementary_groups", "systemd_settings", "desktop", "git_settings",
     "vscodium", "mullvad_extensions", "mullvad_browser_prefs",
 })
 def safe_label(key):
