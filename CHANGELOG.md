@@ -20,6 +20,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage and synchronize ordered, typed Fontconfig conditional rendering rules with selected text and numeric predicates.
 
+- Manage reviewed per-device KDE Connect clipboard and notification plugin settings.
+
 - Manage and synchronize selected plugin enablement for existing paired KDE Connect devices without altering trust or pairing data.
 
 - Allow explicit creation of public HTTPS rclone HTTP remotes without contacting remote storage or redirecting existing remotes.

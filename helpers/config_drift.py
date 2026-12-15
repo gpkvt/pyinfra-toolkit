@@ -149,7 +149,7 @@ def preferences_current(desired, root, home, same_user):
                 continue
             if target.is_symlink():
                 raise ValueError("Symlinked preference file")
-            if family == "kdeconnect_plugins":
+            if family in {"kdeconnect_plugins", "kdeconnect_plugin_settings"}:
                 if portable_preferences.reconcile(target, family, options):
                     return False
                 continue
