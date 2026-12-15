@@ -96,7 +96,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-browser-resources.py` | Selected saved Mullvad Browser bookmarks and search engines | `--browser-profile PATH`, repeat `--bookmark-folder TITLE_OR_GUID` / `--search-engine NAME`; close browser first. |
 | `sync-editor-profiles.py` | Selected VSCodium keybindings, snippets and existing named profiles | `--editor-keybindings`, repeat `--editor-snippet FILE` / `--editor-profile NAME`; optional `--editor-user-dir PATH`. |
 | `sync-shell.py` | Reviewed Zsh aliases, functions and literal environment values | Repeat `--shell-file PATH`; does not source files or import runtime environment. |
-| `sync-desktop.py` | Portable MIME defaults, XDG directories and selected application launchers | Repeat `--launcher ID.desktop` (combined sync: `--desktop-launcher ID.desktop`); preserves declared preferences and does not enable the desktop task. |
+| `sync-desktop.py` | Portable MIME defaults, XDG directories, selected launchers and autostart entries | Repeat `--launcher ID.desktop` or `--autostart ID.desktop` (combined sync: `--desktop-launcher` or `--desktop-autostart`); preserves declared preferences and does not enable the desktop task. |
 | `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
 | `sync-mullvad-browser.py` | Browser extensions and selected preferences | `--distribution DIR`, `--profile DIR`, `--profile-root DIR`, `--prefs-file PATH`, repeatable `--include-pref KEY`, `--prune` for absent extensions with known URLs. |
 | `sync-vscodium.py` | Portable VSCodium settings and extensions | `--settings-file PATH`. |
@@ -168,6 +168,8 @@ The audit reports toolkit capability, presence of inventory declarations and fil
 ### Local configuration drift
 
 `python3 scripts/audit-config.py --drift --json` compares selected literal local/workstation inventory declarations against actual persistent configuration. It never deploys, executes inventory Python, reads the vault or prints desired/actual values. Report statuses are `current`, `drift`, `unknown`, `not-declared` and `not-managed`. Duplicate or computed declarations and unavailable checks report unknown; user settings require the configured username and home to match the current account. The checks cover hostname, timezone, APT and Flatpak package presence, supplementary groups, explicit Flatpak overrides, Git, desktop MIME/user directories and selected launchers, data mounts, selected NetworkManager properties and portable preferences. Flatpak remote trust remains unknown if the URL matches; the public key cannot be confirmed by this report. This is not a full deployment simulation, does not verify active service state, and does not resolve inventory inheritance. Use the same report from Pyinfra Manager Diagnostics → Check local configuration drift.
+
+The desktop drift check also compares explicitly selected user autostart entries and masks; it does not check the live desktop session or effective system-wide autostart behavior.
 
 ### CUPS printing preferences
 

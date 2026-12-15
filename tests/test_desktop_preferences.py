@@ -137,3 +137,44 @@ def test_launcher_discovery_is_additive(tmp_path, monkeypatch):
     assert result["launchers"]["example.desktop"]["Exec"] == "example %F"
     assert module.collect(tmp_path, inventory, updated, args) == updated
     assert not inventory.exists()
+
+
+@pytest.mark.parametrize("status", ["needed", "current"])
+def test_autostart_task_checks_private_owner_and_scope(pyinfra_task_harness, status):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    def read(command, **kwargs):
+        assert " status /home/tester/.config/autostart autostart" in command
+        assert kwargs["_sudo"] and kwargs["_sudo_user"] == "tester"
+        assert not kwargs["print_input"] and not kwargs["print_output"]
+        return True, SimpleNamespace(stdout=status)
+    harness.host.run_shell_command = read
+    harness.load("workstation/desktop.py", {"username": "tester", "homedir": "/home/tester",
+                 "desktop": {"enabled": True, "packages": [], "autostart": {"vendor.desktop": {"Hidden": "true"}}}})
+    assert bool(harness.calls) is (status == "needed")
+    if status == "needed":
+        _, _, kwargs = harness.calls[0]
+        assert " apply /home/tester/.config/autostart autostart" in kwargs["commands"][0]
+        assert kwargs["_if"]()
+    assert not harness.fact_requests
+
+
+def test_autostart_discovery_preserves_existing_and_never_activates(tmp_path, monkeypatch):
+    module = load_module("scripts/sync-desktop.py", "desktop_autostart_collector")
+    monkeypatch.setattr(os, "getuid", lambda: 1000)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    answers = {
+        tmp_path / ".config/autostart/mask.desktop": b"[Desktop Entry]\nHidden=true\n",
+        tmp_path / ".config/autostart/existing.desktop": b"[Desktop Entry]\nName=Other\nExec=other\n",
+    }
+    monkeypatch.setattr(module, "read_launcher", lambda path: (None, answers[path]))
+    source = "desktop = {'enabled': False, 'autostart': {'existing.desktop': {'Name': 'Existing', 'Exec': 'existing'}}}\n"
+    inventory = tmp_path / "inventory.py"
+    args = SimpleNamespace(autostart=["mask.desktop", "existing.desktop"], verbose=False, diff=True)
+    updated = module.collect(tmp_path, inventory, source, args)
+    result = assignment(updated, "desktop")[0]
+    assert not result["enabled"]
+    assert result["autostart"]["existing.desktop"]["Exec"] == "existing"
+    assert result["autostart"]["mask.desktop"] == {"Type": "Application", "Hidden": "true"}
+    assert module.collect(tmp_path, inventory, updated, args) == updated
+    assert not inventory.exists()

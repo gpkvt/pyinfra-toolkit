@@ -58,9 +58,9 @@ def configure_preferences(defaults, directories):
                   _sudo=True, _sudo_user=account)
 
 
-def configure_launchers(settings):
+def configure_launchers(settings, *, autostart=False):
     """Privately compare selected files as their owner; avoid rewriting unchanged files."""
-    validate_launchers(settings)
+    validate_launchers(settings, autostart=autostart)
     if not settings:
         return
     account = host.data.get("username")
@@ -69,11 +69,12 @@ def configure_launchers(settings):
         raise ValueError("Desktop launchers require an explicit username and home")
     if not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
         raise ValueError("Desktop launchers require an absolute home")
-    directory = str(PurePosixPath(home) / ".local/share/applications")
+    directory = str(PurePosixPath(home) / (".config/autostart" if autostart else ".local/share/applications"))
+    scope = ["autostart"] if autostart else []
     script = Path("helpers/desktop_preferences.py").read_text(encoding="utf-8")
     payload = json.dumps(settings)
-    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", directory])
-    apply_command = shlex.join(["/usr/bin/python3", "-c", script, "apply", directory])
+    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", directory, *scope])
+    apply_command = shlex.join(["/usr/bin/python3", "-c", script, "apply", directory, *scope])
 
     def needs_change():
         success, output = host.run_shell_command(status_command, _stdin=payload, _sudo=True, _sudo_user=account,
@@ -84,7 +85,7 @@ def configure_launchers(settings):
         return status == "needed"
 
     if needs_change():
-        server.shell(name="Manage selected desktop launchers", commands=[apply_command], _stdin=payload,
+        server.shell(name="Manage selected desktop autostart entries" if autostart else "Manage selected desktop launchers", commands=[apply_command], _stdin=payload,
                      _sudo=True, _sudo_user=account, _if=needs_change)
 
 
@@ -100,7 +101,9 @@ if config.get("enabled", False):
         raise ValueError("desktop.packages must be a list of package names")
 
     validate(config.get("mime_defaults", {}), config.get("user_dirs", {}))
+    validate_launchers(config.get("autostart", {}), autostart=True)
     configure_launchers(config.get("launchers", {}))
+    configure_launchers(config.get("autostart", {}), autostart=True)
     configure_preferences(config.get("mime_defaults", {}), config.get("user_dirs", {}))
     if packages:
         apt.packages(

@@ -100,7 +100,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Default applications and XDG directories"
 
-    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers, see [custom desktop launchers](configuration.md#custom-desktop-launchers).
+    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers and login-time entries, see [custom desktop launchers](configuration.md#custom-desktop-launchers) and [desktop autostart](configuration.md#desktop-autostart).
 
     ```python
     desktop = {
@@ -110,6 +110,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
         "launchers": {  # Optional custom application launcher definitions.
             "example-editor.desktop": {"Name": "Example editor", "Exec": "editor %F", "Terminal": "false"},
         },
+        "autostart": {},  # Optional reviewed login-time entries or masks.
     }
     ```
 
