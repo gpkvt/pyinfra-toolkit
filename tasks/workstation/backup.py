@@ -1,4 +1,4 @@
-"""Configure Borgmatic or Restic without initializing or running backups."""
+"""Configure Borgmatic or Restic, including optional Restic schedules and sample restores."""
 
 import builtins
 from hashlib import sha256
@@ -9,8 +9,10 @@ import shlex
 
 from jinja2 import StrictUndefined, Template
 from pyinfra import host
+from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command
-from pyinfra.operations import apt, files, server
+from pyinfra.operations import apt, files, server, systemd
+from pyinfra.operations.util import any_changed
 
 from common import command_output_text
 
@@ -100,7 +102,137 @@ def restic_policy(config):
     return caches, compression, retention, checks
 
 
-def restic_wrapper(args, directory, sources, policy):
+def scheduled_policy(config, sources, directory):
+    """Validate opt-in timers and explicit sample files before any target discovery."""
+    schedule = config.get("schedule", {})
+    if not isinstance(schedule, dict) or set(schedule) - {"backup", "maintenance", "verify-restore"}:
+        raise ValueError("Invalid Restic schedule")
+    for value in schedule.values():
+        if value is False:
+            continue
+        if not isinstance(value, str) or not re.fullmatch(r"(?:hourly|daily|weekly|monthly|(?:Mon |Tue |Wed |Thu |Fri |Sat |Sun )?\*-\*-\* (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)", value):
+            raise ValueError("Restic schedule must use a supported systemd calendar or false")
+    persistent = config.get("schedule_persistent", False)
+    if not isinstance(persistent, bool):
+        raise ValueError("backup.schedule_persistent must be a bool")
+    samples = config.get("restore_verify_paths", [])
+    if not isinstance(samples, list):
+        raise ValueError("backup.restore_verify_paths must be a list of sample files")
+    for sample in samples:
+        if not absolute_path(sample) or str(PurePosixPath(sample)) != sample or any(char in sample for char in "*?[]\\"):
+            raise ValueError("Restore verification requires literal absolute sample file paths")
+        path = PurePosixPath(sample)
+        if path.is_relative_to(PurePosixPath(directory)) or not any(path.is_relative_to(PurePosixPath(source)) for source in sources):
+            raise ValueError("Restore verification samples must be inside backed-up sources, not private configuration")
+    if len(samples) != len(set(samples)):
+        raise ValueError("Duplicate restore verification sample")
+    if schedule.get("verify-restore") and not samples:
+        raise ValueError("Restore verification schedule requires sample paths")
+    return schedule, persistent, samples
+
+
+def restore_case(command, path_filters, directory, samples):
+    """Generate an isolated, verified restore test; never restore over live data."""
+    if not samples:
+        return 'verify-restore)\n    echo "Configure backup.restore_verify_paths first." >&2\n    exit 2\n    ;;\n'
+    includes = shlex.join([arg for path in samples for arg in ("--include", path)])
+    return (
+        'verify-restore)\n'
+        '    [ "$#" -eq 1 ] || { echo "Use verify-restore without arguments" >&2; exit 2; }\n'
+        f'    temporary=$(mktemp -d -- {shlex.quote(directory + "/restore-XXXXXX")})\n'
+        '    trap \'rm -rf -- "$temporary"\' EXIT\n'
+        '    trap \'exit 1\' HUP INT TERM\n'
+        f'    {command} restore latest --host "$(hostname)" {path_filters} {includes} --verify --target "$temporary"\n'
+        + "".join(
+            f'    restored="$temporary"{shlex.quote(path)}\n'
+            '    [ -f "$restored" ] && [ ! -L "$restored" ] || { echo "Restore sample missing or not a regular file." >&2; exit 1; }\n'
+            '    resolved=$(realpath -e -- "$restored")\n'
+            '    case "$resolved" in "$temporary"/*) ;; *) echo "Unsafe restored path." >&2; exit 1;; esac\n'
+            for path in samples
+        )
+        + '    echo "Selected restore samples verified."\n    ;;\n'
+    )
+
+
+def unit_argument(value):
+    """Quote a literal systemd ExecStart argument, including dollar and percent signs."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$") + '"'
+
+
+def schedule_units(owner, directory, action, calendar, persistent):
+    """Render a timer and its unprivileged service with a shared scheduled-job lock."""
+    prefix = f"pyinfra-restic-{owner}-{action}"
+    service = (
+        "# Managed by pyinfra-toolkit\n[Unit]\nDescription=Scheduled Restic " + action + "\n"
+        "[Service]\nType=oneshot\nUser=" + owner + "\nUMask=0077\n"
+        "ExecStart=/usr/bin/flock -w 3600 " + unit_argument(directory + "/schedule.lock") + " "
+        + unit_argument(directory + "/run") + " " + action + "\n"
+    )
+    timer = (
+        "# Managed by pyinfra-toolkit\n[Unit]\nDescription=Restic " + action + " schedule\n"
+        "[Timer]\nOnCalendar=" + calendar + "\nPersistent=" + ("true" if persistent else "false")
+        + "\n[Install]\nWantedBy=timers.target\n"
+    )
+    return {prefix + ".service": service, prefix + ".timer": timer}
+
+
+def existing_schedule_file(path):
+    """Require ownership evidence before managing an existing scheduler unit."""
+    info = host.get_fact(File, path=path, _sudo=True)
+    if info is None:
+        return False
+    if not isinstance(info, dict) or info.get("user") != "root":
+        raise ValueError("Unsafe existing Restic scheduler unit")
+    lines = host.get_fact(FileContents, path=path, _sudo=True)
+    if not isinstance(lines, list) or not lines or lines[0] != "# Managed by pyinfra-toolkit":
+        raise ValueError("Refusing to overwrite an unmanaged Restic scheduler unit")
+    return True
+
+
+def prepare_schedule(owner, directory, schedule, persistent):
+    """Check all unit paths before any writes and preserve omitted timers."""
+    if not schedule:
+        return {}
+    if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", owner):
+        raise ValueError("Restic schedule requires a portable account name")
+    plans = {}
+    for action, calendar in sorted(schedule.items()):
+        timer = f"pyinfra-restic-{owner}-{action}.timer"
+        if calendar is False:
+            if existing_schedule_file("/etc/systemd/system/" + timer):
+                plans[timer] = None
+            continue
+        units = schedule_units(owner, directory, action, calendar, persistent)
+        for unit in units:
+            existing_schedule_file("/etc/systemd/system/" + unit)
+        plans[timer] = units
+    return plans
+
+
+def deploy_schedule(plans):
+    """Install units and reload only on change; never directly start backup services."""
+    results = {}
+    for timer, units in plans.items():
+        if units is None:
+            continue
+        results[timer] = [
+            files.put(name=f"Configure Restic scheduled unit {unit}", src=StringIO(content),
+                      dest="/etc/systemd/system/" + unit, user="root", group="root", mode="0644", _sudo=True)
+            for unit, content in units.items()
+        ]
+    changes = [operation for items in results.values() for operation in items]
+    if changes:
+        systemd.daemon_reload(name="Reload Restic timer definitions", _if=any_changed(*changes), _sudo=True)
+    for timer, units in plans.items():
+        if units is None:
+            systemd.service(name=f"Disable Restic timer {timer}", service=timer, running=False, enabled=False, _sudo=True)
+        else:
+            systemd.service(name=f"Enable Restic timer {timer}", service=timer, running=True, enabled=True, _sudo=True)
+            systemd.service(name=f"Refresh changed Restic timer {timer}", service=timer, running=None, restarted=True,
+                            _if=results[timer][-1].did_change, _sudo=True)
+
+
+def restic_wrapper(args, directory, sources, policy, samples=()):
     """Build a manual CLI with scoped retention and success-based check intervals."""
     caches, compression, retention, checks = policy
     command = shlex.join(args)
@@ -127,7 +259,7 @@ def restic_wrapper(args, directory, sources, policy):
     return (
         "#!/bin/sh\nset -eu\numask 077\n"
         'if [ "$#" -eq 0 ]; then\n'
-        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | init | snapshots | check | prune | restore ..." >&2\n'
+        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | init | snapshots | check | prune | restore ..." >&2\n'
         "    exit 2\nfi\n"
         f"if [ ! -r {password} ]; then\n"
         '    echo "Restic password file missing or unreadable; set secrets.backup_secrets.restic_password and redeploy." >&2\n'
@@ -167,6 +299,7 @@ def restic_wrapper(args, directory, sources, policy):
         '        echo "No Restic integrity checks due."\n'
         "    fi\n"
         "    ;;\n"
+        + restore_case(command, path_filters, directory, samples) +
         "*)\n"
         f'    exec {command} "$@"\n'
         "    ;;\n"
@@ -327,6 +460,8 @@ def deploy_restic(config):
     if not owner or not group:
         raise ValueError("Restic requires username and usergroup")
     directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
+    schedule, persistent, samples = scheduled_policy(config, sources, directory)
+    plans = prepare_schedule(owner, directory, schedule, persistent)
     password = f"{directory}/password"
     exclusion_file = f"{directory}/exclude.txt"
     deploy_restic_password(password_payload, password, owner, group)
@@ -347,13 +482,14 @@ def deploy_restic(config):
     args = ["/usr/bin/restic", "--repo", repository, "--password-file", password]
     if target != "local":
         args.extend(["-o", f"rclone.program={program}"])
-    script = restic_wrapper(args, directory, sources, policy)
+    script = restic_wrapper(args, directory, sources, policy, samples)
     if remote_config:
         config_path = deploy_protondrive(remote_config, home, owner, group)
         script = script.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(config_path)}\n", 1)
     files.put(name="Configure Restic backup command", src=StringIO(script),
               dest=f"{directory}/run", user=owner, group=group, mode="0700", _sudo=True,
               create_remote_dir=False)
+    deploy_schedule(plans)
 
 
 backup_config = host.data.get("backup", {})
@@ -362,6 +498,8 @@ if backup_config.get("enabled", False):
     if backend == "restic":
         deploy_restic(backup_config)
     elif backend == "borgmatic":
+        if backup_config.get("schedule") or backup_config.get("restore_verify_paths"):
+            raise ValueError("Backup schedule and sample restore verification require Restic")
         apt.packages(
             name="Install workstation backup tools",
             packages=["restic", "borgbackup", "rsync", "borgmatic"],

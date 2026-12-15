@@ -55,7 +55,7 @@ The inventory collectors read the machine where the command runs. `--target` sel
 | `--dry-run` | Preview only. This is also the default when neither mode is supplied. |
 | `--write` | Write the proposed changes to the destination inventory file. A subsequent deployment is a separate command. |
 | `--target local` | Select `group_data/@local.py`. This is the usual default. |
-| `--target workstation` | Select `group_data/workstation.py`. COSMIC defaults to this destination. |
+| `--target workstation` | Select `group_data/workstation.py`. COSMIC, desktop preferences, CUPS and power default to this destination. |
 | `--inventory PATH` | Override the destination with an existing regular Python data file. |
 | `--diff` / `--no-diff` | Show grouped, sanitized changes by default or display concise counts. |
 | `--verbose` / `--no-verbose` | Show discovery diagnostics by default or hide routine diagnostic detail. |
@@ -67,7 +67,7 @@ Preview persistent system settings and user-installed Flatpaks without routine d
 uv run python scripts/sync-all.py --only system --only flatpak --no-verbose
 ```
 
-After reviewing the diff, repeat the same selection with `--write`. Without explicit destinations, combined sync uses workstation data for COSMIC and local data for the other collectors. Combined sync stops writes after the first failed collector. A previous collector may already have written its changes.
+After reviewing the diff, repeat the same selection with `--write`. Without explicit destinations, combined sync uses workstation data for COSMIC, desktop preferences and CUPS and local data for the other collectors. Combined sync stops writes after the first failed collector. A previous collector may already have written its changes.
 
 ```bash
 uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --write
@@ -79,7 +79,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | --- | --- | --- |
 | `sync-all.py` | Runs the collectors below | Repeat `--only NAME` or `--skip NAME`. Use the script name without `sync-` or `.py`. Forwards `--sync-sources`, `--exclude-unverified`, `--rule-file`, `--include-command` and `--sysctl-file` to the relevant collectors. |
 | `sync-apt.py` | Installed APT packages and optionally repository definitions | `--sync-sources`, `--exclude-unverified`, repeatable `--baseline PATH`, `--exclude PATTERN`, `--exclude-file PATH`, `--key-url KEYRING=HTTPS_URL`. |
-| `sync-flatpak.py` | User-installed Flatpak applications | Shared options. |
+| `sync-flatpak.py` | User-installed Flatpak applications | Shared options.; `--sync-overrides` and repeatable `--remote-key NAME PUBLIC_KEY` import reviewed overrides/remotes. |
 | `sync-system.py` | Persistent OS settings | `--etc DIR`, repeatable `--sysctl-file PATH`. |
 | `sync-hosts.py` | Unmanaged address and hostname mappings | `--hosts-file PATH` (defaults to `/etc/hosts`). |
 | `sync-udev.py` | Selected administrator rules | `--rules-dir DIR`, `--dpkg-info DIR`, repeatable `--rule-file PATH`. |
@@ -87,6 +87,16 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-ssh.py` | SSH client aliases | `--config PATH` (defaults to `~/.ssh/config`). |
 | `sync-usbguard.py` | Active USBGuard policy | `--daemon-config PATH`. |
 | `sync-ufw.py` | Firewall rules | `--remove` includes absent rules in the proposed inventory removals. |
+| `sync-syncthing.py` | Reviewed persistent Syncthing devices and folders | Repeat `--device ID` / `--folder ID`; sync-all forwards `--syncthing-device` / `--syncthing-folder`. No credential or runtime-state import. |
+| `sync-preferences.py` | Reviewed portable audio, Bluetooth, security, greeter and font preferences | Repeat `--preference-file FAMILY PATH`; imports typed supported options only. |
+| `sync-network.py` | Selected persistent NetworkManager settings | Repeat `--profile UUID`; no live activation or secrets. Combined sync uses `--network-profile UUID`. |
+| `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Never activates mounts. |
+| `sync-git.py` | Selected non-secret Git preferences and ordinary aliases | Reads the regular user Git configuration without includes; preserves declared values. |
+| `sync-power.py` | Selected persistent TLP policy | Repeat `--tlp-file PATH` in precedence order; does not switch the configured manager. |
+| `sync-browser-resources.py` | Selected saved Mullvad Browser bookmarks and search engines | `--browser-profile PATH`, repeat `--bookmark-folder TITLE_OR_GUID` / `--search-engine NAME`; close browser first. |
+| `sync-editor-profiles.py` | Selected VSCodium keybindings, snippets and existing named profiles | `--editor-keybindings`, repeat `--editor-snippet FILE` / `--editor-profile NAME`; optional `--editor-user-dir PATH`. |
+| `sync-shell.py` | Reviewed Zsh aliases, functions and literal environment values | Repeat `--shell-file PATH`; does not source files or import runtime environment. |
+| `sync-desktop.py` | Portable MIME defaults, XDG directories and selected application launchers | Repeat `--launcher ID.desktop` (combined sync: `--desktop-launcher ID.desktop`); preserves declared preferences and does not enable the desktop task. |
 | `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
 | `sync-mullvad-browser.py` | Browser extensions and selected preferences | `--distribution DIR`, `--profile DIR`, `--profile-root DIR`, `--prefs-file PATH`, repeatable `--include-pref KEY`, `--prune` for absent extensions with known URLs. |
 | `sync-vscodium.py` | Portable VSCodium settings and extensions | `--settings-file PATH`. |
@@ -140,3 +150,25 @@ make docs-web
 ```
 
 Both builds write to `site/`. Use the offline build to open `site/index.html` directly and the web build for HTTP hosting. See [Development](development.md) for the full check suite.
+
+### Systemd daemon settings import
+
+`python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` previews supported settings from a reviewed file. Repeat the flag for other files, or pass it to `sync-all.py`. See [systemd daemon settings](system.md#systemd-daemon-settings). Use repeatable `--system-unit-file PATH` and `--user-unit-file PATH` to import explicitly reviewed custom units and drop-ins without lifecycle state. See [custom systemd units](system.md#custom-systemd-units).
+
+### Supplementary group import
+
+`python3 scripts/sync-users.py` previews additive memberships for the current desktop user; use `--write` only after reviewing group privileges. The configured username must match the local account. This collector is also included in `sync-all.py`. See [supplementary groups](system.md#supplementary-groups).
+
+## Audit local configuration coverage
+
+Run `python3 scripts/audit-config.py` as the desktop user to identify areas where configuration might exist without dedicated toolkit support. Use `--inventory PATH` repeatedly to select applicable inventory files, or `--json` for machine-readable output. By default, the audit reads existing local and workstation inventory files without executing them.
+
+The audit reports toolkit capability, presence of inventory declarations and filesystem metadata markers separately. A marker does not prove a customization exists, and a declaration does not prove a feature is enabled or deployed. Inaccessible markers are reported as unknown. The audit never reads profile contents, prints credentials or writes configuration. It is not a drift detector, backup or synchronization command.
+
+### Local configuration drift
+
+`python3 scripts/audit-config.py --drift --json` compares selected literal local/workstation inventory declarations against actual persistent configuration. It never deploys, executes inventory Python, reads the vault or prints desired/actual values. Report statuses are `current`, `drift`, `unknown`, `not-declared` and `not-managed`. Duplicate or computed declarations and unavailable checks report unknown; user settings require the configured username and home to match the current account. The checks cover hostname, timezone, APT and Flatpak package presence, supplementary groups, explicit Flatpak overrides, Git, desktop MIME/user directories and selected launchers, data mounts, selected NetworkManager properties and portable preferences. Flatpak remote trust remains unknown if the URL matches; the public key cannot be confirmed by this report. This is not a full deployment simulation, does not verify active service state, and does not resolve inventory inheritance. Use the same report from Pyinfra Manager Diagnostics → Check local configuration drift.
+
+### CUPS printing preferences
+
+Run `python3 scripts/sync-cups.py --queue office --user-options` to review selected local IPP endpoints and explicit user defaults; append `--write` only after review. The default destination is workstation inventory. `sync-all.py` supports repeatable `--printer-queue NAME` and `--printer-user-options`.

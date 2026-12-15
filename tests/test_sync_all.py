@@ -34,7 +34,7 @@ def test_preview_runs_all_inventory_collectors(runner, monkeypatch, tmp_path):
     for command, kwargs in calls:
         assert "--dry-run" in command and "--write" not in command
         assert "--diff" in command and "--verbose" in command
-        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem == "sync-cosmic" else inventory
+        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem in {"sync-cosmic", "sync-desktop", "sync-cups", "sync-power"} else inventory
         assert command[command.index("--inventory") + 1] == str(expected_inventory)
         assert kwargs == {"check": False}
     assert (inventory.read_bytes(), inventory.stat().st_mtime_ns) == before
@@ -125,3 +125,103 @@ def test_missing_default_destination_prevents_all_writes(runner, monkeypatch, tm
     with pytest.raises(SystemExit) as exc:
         runner.main(["--only", "apt", "--only", "cosmic", "--write"])
     assert exc.value.code == 1
+
+
+def test_cups_flags_only_reach_cups_collector(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "cups", "--printer-queue", "office",
+                        "--printer-queue", "lab", "--printer-user-options"]) == 0
+    assert len(calls) == 2
+    apt = calls[0]
+    cups = calls[1]
+    assert "--queue" not in apt and "--user-options" not in apt
+    assert [cups[index + 1] for index, value in enumerate(cups) if value == "--queue"] == ["office", "lab"]
+    assert "--user-options" in cups and "--dry-run" in cups
+    assert cups[cups.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+
+
+def test_syncthing_flags_only_reach_syncthing(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "syncthing", "--syncthing-device", "peer",
+                        "--syncthing-folder", "docs"]) == 0
+    assert len(calls) == 2
+    assert "--device" not in calls[0] and "--folder" not in calls[0]
+    command = calls[1]
+    assert command[command.index("--device") + 1] == "peer"
+    assert command[command.index("--folder") + 1] == "docs"
+    assert command[command.index("--inventory") + 1] == str(tmp_path / "group_data/@local.py")
+    assert "--dry-run" in command
+
+
+def test_desktop_launcher_flag_only_reaches_desktop(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "desktop", "--desktop-launcher", "example.desktop"]) == 0
+    assert len(calls) == 2
+    assert "--launcher" not in calls[0]
+    command = calls[1]
+    assert command[command.index("--launcher") + 1] == "example.desktop"
+    assert command[command.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+    assert "--dry-run" in command
+
+
+def test_shell_file_forwarding(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "shell", "--shell-file", "/tmp/reviewed.zsh"]) == 0
+    assert "--shell-file" not in calls[0]
+    assert calls[1][calls[1].index("--shell-file") + 1] == "/tmp/reviewed.zsh"
+
+
+def test_tlp_file_forwarding(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "power", "--tlp-file", "/etc/tlp.conf"]) == 0
+    assert "--tlp-file" not in calls[0]
+    assert calls[1][calls[1].index("--tlp-file") + 1] == "/etc/tlp.conf"
+    assert calls[1][calls[1].index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+
+
+def test_cosmic_display_file_requires_explicit_target(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    with pytest.raises(SystemExit):
+        runner.main(["--only", "cosmic", "--cosmic-display-file", "/tmp/outputs.ron"])
+    assert not calls
+    assert runner.main(["--only", "cosmic", "--target", "local", "--cosmic-display-file", "/tmp/outputs.ron"]) == 0
+    assert calls[0][calls[0].index("--display-file") + 1] == "/tmp/outputs.ron"
+
+
+def test_editor_profile_flags_only_reach_editor_profiles(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "editor-profiles", "--editor-keybindings",
+                        "--editor-profile", "Development", "--editor-snippet", "python.json"]) == 0
+    assert "--editor-keybindings" not in calls[0]
+    assert "--editor-keybindings" in calls[1]
+    assert calls[1][calls[1].index("--editor-profile") + 1] == "Development"
+    assert calls[1][calls[1].index("--editor-snippet") + 1] == "python.json"
+
+
+def test_browser_resource_flags_only_reach_collector(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "browser-resources", "--browser-profile", "/tmp/profile",
+                        "--bookmark-folder", "Docs", "--search-engine", "Example"]) == 0
+    assert "--browser-profile" not in calls[0]
+    assert calls[1][calls[1].index("--browser-profile") + 1] == "/tmp/profile"
+    assert calls[1][calls[1].index("--bookmark-folder") + 1] == "Docs"
+    assert calls[1][calls[1].index("--search-engine") + 1] == "Example"

@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell", "power", "editor-profiles", "browser-resources",
 )
 
 
@@ -20,7 +20,7 @@ def parser_for_sync():
     """Expose the shared options and explicit selection of reviewed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     add_sync_arguments(parser, default=None)
-    parser.epilog = ("Without --target or --inventory, COSMIC uses workstation data "
+    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS and power use workstation data "
                      "and other collectors use local data.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
@@ -37,6 +37,29 @@ def parser_for_sync():
                         help="Select an approved cron executable (repeatable)")
     parser.add_argument("--sysctl-file", action="append", default=[], metavar="PATH",
                         help="Select a persistent sysctl file (repeatable)")
+    parser.add_argument("--systemd-config-file", action="append", default=[], metavar="PATH",
+                        help="Select a reviewed systemd daemon configuration file (repeatable)")
+    parser.add_argument("--system-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed system unit or drop-in")
+    parser.add_argument("--user-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
+    parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
+    parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
+    parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
+    parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
+    parser.add_argument("--printer-queue", action="append", default=[], help="Select a reviewed IPP Everywhere queue")
+    parser.add_argument("--printer-user-options", action="store_true", help="Import explicit user print defaults")
+    parser.add_argument("--syncthing-device", action="append", default=[], metavar="ID", help="Select a trusted remote Syncthing device")
+    parser.add_argument("--syncthing-folder", action="append", default=[], metavar="ID", help="Select a Syncthing folder and its trusted peers")
+    parser.add_argument("--desktop-launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
+    parser.add_argument("--shell-file", action="append", default=[], metavar="PATH", help="Select reviewed shell definitions")
+    parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
+    parser.add_argument("--cosmic-display-file", metavar="PATH", help="Explicit saved COSMIC output layouts; use --target local or --inventory")
+    parser.add_argument("--editor-keybindings", action="store_true", help="Import reviewed default VSCodium keybindings")
+    parser.add_argument("--editor-snippet", action="append", default=[], metavar="FILE")
+    parser.add_argument("--editor-profile", action="append", default=[], metavar="NAME")
+    parser.add_argument("--editor-user-dir", metavar="PATH")
+    parser.add_argument("--browser-profile", metavar="PATH", help="Explicit closed Mullvad Browser profile")
+    parser.add_argument("--bookmark-folder", action="append", default=[], metavar="TITLE_OR_GUID")
+    parser.add_argument("--search-engine", action="append", default=[], metavar="NAME")
     return parser
 
 
@@ -51,6 +74,25 @@ def collector_command(name, args, inventory):
     ]
     if args.show_secrets:
         command.append("--show-secrets")
+    if name == "flatpak":
+        if args.sync_overrides:
+            command.append("--sync-overrides")
+        for remote, key in args.remote_key:
+            command.extend(("--remote-key", remote, key))
+    if name == "preferences":
+        for family, path in args.preference_file:
+            command.extend(("--preference-file", family, path))
+    if name == "cups" and args.printer_user_options:
+        command.append("--user-options")
+    if name == "cosmic" and args.cosmic_display_file:
+        command.extend(("--display-file", args.cosmic_display_file))
+    if name == "editor-profiles":
+        if args.editor_keybindings:
+            command.append("--editor-keybindings")
+        if args.editor_user_dir:
+            command.extend(("--editor-user-dir", args.editor_user_dir))
+    if name == "browser-resources" and args.browser_profile:
+        command.extend(("--browser-profile", args.browser_profile))
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")
@@ -60,6 +102,20 @@ def collector_command(name, args, inventory):
         ("udev", "--rule-file", args.rule_file),
         ("cron", "--include-command", args.include_command),
         ("system", "--sysctl-file", args.sysctl_file),
+        ("systemd", "--systemd-config-file", args.systemd_config_file),
+        ("systemd", "--system-unit-file", args.system_unit_file),
+        ("systemd", "--user-unit-file", args.user_unit_file),
+        ("network", "--profile", args.network_profile),
+        ("cups", "--queue", args.printer_queue),
+        ("syncthing", "--device", args.syncthing_device),
+        ("syncthing", "--folder", args.syncthing_folder),
+        ("desktop", "--launcher", args.desktop_launcher),
+        ("shell", "--shell-file", args.shell_file),
+        ("power", "--tlp-file", args.tlp_file),
+        ("editor-profiles", "--editor-snippet", args.editor_snippet),
+        ("editor-profiles", "--editor-profile", args.editor_profile),
+        ("browser-resources", "--bookmark-folder", args.bookmark_folder),
+        ("browser-resources", "--search-engine", args.search_engine),
     ):
         if name == collector:
             for value in values:
@@ -77,12 +133,14 @@ def main(argv=None):
                 if (args.only is None or name in args.only) and name not in args.skip]
     if not selected:
         parser.error("No collectors selected")
+    if args.cosmic_display_file and "cosmic" in selected and not (args.target == "local" or args.inventory):
+        parser.error("COSMIC display layouts require --target local or explicit --inventory")
     # Resolve every selected destination before starting any write.
     try:
         root = repository_root()
         destinations = {}
         for name in selected:
-            target = args.target or ("workstation" if name == "cosmic" and not args.inventory else "local")
+            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups", "power"} and not args.inventory else "local")
             options = argparse.Namespace(**{**vars(args), "target": target})
             destinations[name] = (options, destination(options, root).absolute())
     except (OSError, ValueError):

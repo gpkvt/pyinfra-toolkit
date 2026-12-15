@@ -16,6 +16,17 @@ timezone = "Etc/UTC"  # Timezone database name used by the OS and services.
 locale = "en_US.UTF-8"  # System locale; the locale must be available on the target.
 username = "YOUR_USERNAME"  # Primary non-root account used by user-level tasks.
 usergroup = "YOUR_USERNAME"  # Primary group used for ownership of user files.
+supplementary_groups = []  # Add memberships in existing groups; review privileges and never remove unrelated memberships.
+portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SSH, PAM limits, GnuPG, greeter, Fontconfig, KDE Connect and non-secret rclone settings.
+# KDE Connect example: portable_preferences['kdeconnect'] = {'General.name': 'Workstation'}  # Local device name; no pairing data.
+
+network_profiles = {}  # Selected persistent NetworkManager profiles by UUID; Wi-Fi secrets belong in the vault.
+
+mounts = {}  # Persistent data mounts under /mnt, /media or /srv; use stable sources and nofail/noauto.
+
+systemd_units = {}  # Reviewed custom system/user service, timer, socket and path files; optional lifecycle state.
+
+systemd_settings = {}  # Optional journald, timesyncd, sleep and coredump drop-in settings.
 homedir = "/home/YOUR_USERNAME"  # Absolute home directory; also roots user data mounts.
 editor = "nano"  # Default command-line editor exported to the user's environment.
 visual_editor = "nano"  # GUI/editor command; falls back to editor when omitted.
@@ -104,6 +115,7 @@ samba = {
 
 # User shell and terminal tools.
 zsh = False  # Installs/configures Zsh and the LiMusic-aware HyFetch music helper.
+shell_preferences = {}  # Optional reviewed aliases, functions and literal environment values.
 zshrc_imports = []  # Extra Zsh files sourced from the user's ~/.zshrc.
 zplug_plugins = []  # Zplug plugin identifiers loaded by the Zsh configuration.
 powerline = False  # Deploys the Powerline shell prompt configuration.
@@ -146,6 +158,12 @@ apt_sources = {}  # Third-party APT repositories; sync-apt.py --sync-sources can
 #     },
 #
 # }
+git_settings = {}  # Optional non-secret Git settings and ordinary command aliases (e.g. user.name, alias.st).
+
+flatpak_overrides = {}  # Explicit per-application user sandbox permission overrides; review grants carefully.
+flatpak_remotes = {}  # Signed HTTPS remotes with a reviewed public GPG key file on the target.
+flatpak_package_remotes = {}  # Optional application/runtime ID to remote name mapping for missing packages.
+
 flatpak_packages = []  # Flatpak application IDs installed for the configured user from Flathub when possible.
 # sysctl = {}  # Kernel sysctl settings, e.g. {
 #     "net.ipv4.ip_forward": 1
@@ -185,6 +203,10 @@ ssh_keys = []  # SSH keypairs to generate; existing private keys are never overw
 vscodium = {  # VSCodium user settings and extension configuration.
     "extensions": [],  # Marketplace extension IDs to install for the configured user.
     "settings": {},  # JSON-compatible user settings to merge; empty leaves settings untouched.
+    "keybindings": [],  # Selected keybinding objects; matching identities update, unrelated rules remain.
+    "snippets": {},  # Reviewed filename-to-snippet mappings; unrelated snippets remain.
+    "profiles": {},  # Existing named profiles mapped to settings, keybindings and snippets.
+    # "profile_user_dir": "/home/YOUR_USERNAME/.config/VSCodium/User",  # Optional absolute user data directory.
     # "settings_path": "/home/YOUR_USERNAME/.config/VSCodium/User/settings.json",  # Optional absolute path override.
 }
 proton = {  # Proton application configuration; defining this mapping enables the Proton task.
@@ -204,6 +226,7 @@ mullvad_extensions = {}  # Browser extensions keyed by name; each entry requires
 #         "url": "https://addons.mozilla.org/...xpi"
 #     }
 # }.
+mullvad_resources = {}  # Optional managed bookmark tree and non-secret custom search engines.
 mullvad_browser_prefs = {}  # Optional browser/about:config settings (string, bool, or number), synced by sync-mullvad-browser.py.
 mullvad_browser_dir = None  # Distribution directory; None uses /usr/lib/mullvad-browser/distribution.
 mullvad_profile_root = None  # Profile registry containing profiles.ini; None uses ~/.mullvad/mullvadbrowser.
@@ -407,7 +430,9 @@ dehydrated_wildcards = []  # Explicit wildcard certificates, e.g. [
 cron_jobs = []  # Named cron jobs; each needs name, command and at least one schedule field.
 syncthing = {}  # Syncthing settings; an empty mapping keeps the GUI on its safe loopback default.
 # Example: {
-#     "gui_address": "127.0.0.1:8384"
+#     "gui_address": "127.0.0.1:8384",  # Keep the web GUI local.
+#     "devices": {},  # Trusted remote device IDs mapped to name, addresses and optional paused state.
+#     "folders": {},  # Folder IDs mapped to path, type, optional settings and additive device IDs.
 # }; avoid exposing the GUI without authentication.
 
 # Firewall is deliberately disabled in this example.
@@ -439,7 +464,7 @@ ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH
 
 # Host-specific backup configuration; keep this out of shared workstation data.
 backup = {  # Optional Borgmatic or Restic backup configuration.
-    "enabled": False,  # Deploy configuration only; never run backups automatically.
+    "enabled": False,  # Deploy backup configuration; automatic schedules are opt-in.
     "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic".
     # "target": "protondrive",  # Restic target: local, rclone or protondrive.
     # "repository": "rclone:protondrive:Backups/workstation",  # Repository path without credentials.
@@ -452,6 +477,9 @@ backup = {  # Optional Borgmatic or Restic backup configuration.
     # "keep_yearly": 2,  # Yearly snapshots retained.
     # "check_frequency": "1 week",  # Metadata check interval for manual maintenance; 0 disables.
     # "read_data_frequency": "1 month",  # Full data check interval (30 days); 0 disables.
+    # "schedule": {"backup": "daily", "maintenance": "weekly"},  # Optional systemd timer calendars; false disables a managed timer.
+    # "schedule_persistent": False,  # Catch up on missed runs when true (may run immediately after timer start).
+    # "restore_verify_paths": [],  # Explicit absolute sample files to restore privately and verify.
     # "compression": "auto",  # Repository v2 zstd compression: auto, max or off.
     # "configure_rclone": False,  # Seed a Proton Drive remote from encrypted backup_secrets.protondrive secrets.
     # "install_rclone": True,  # Install upstream rclone for remote targets.

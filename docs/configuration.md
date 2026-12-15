@@ -89,13 +89,13 @@ The tracked `group_data/workstation.py.example` defines independent top-level fe
 
 | Setting | Default in tracked example | Effect |
 | --- | --- | --- |
-| `backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration only; no backup job is run or scheduled. |
-| `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. |
+| `backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration; optional Restic timers are explicitly configured. |
+| `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. Optional `tlp_settings` configures reviewed power policies and charge thresholds. |
 | `hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
-| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; no monitoring schedule or alerting is configured. |
+| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy. |
 | `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
 | `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
-| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; no unattended upgrades or automatic reboots are enabled. |
+| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; optional `unattended_upgrades: True` enables periodic upgrades without requesting automatic reboot. |
 
 Example role configuration:
 
@@ -138,7 +138,7 @@ cosmic = {
 
 The source directories are synchronized as supplied, with files owned by the configured user and group. Keep machine-specific files and secrets out of tracked source directories. Do not put display/output configuration in these directories if the goal is to keep display layouts machine-specific.
 
-The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. The backup task deploys the selected backend's tools and configuration; it does not configure repository credentials or schedule backups. The current Borgmatic template also contains a literal fallback encryption passphrase (`B0rgm4t1C!`) and the generated file is mode `0600`; do not use that fallback for real backups. See [Templates and static assets](templates.md) for the security caveat.
+The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. The backup task deploys the selected backend's tools and configuration; Restic supports vault-backed credentials and optional timers. The current Borgmatic template also contains a literal fallback encryption passphrase (`B0rgm4t1C!`) and the generated file is mode `0600`; do not use that fallback for real backups. See [Templates and static assets](templates.md) for the security caveat.
 
 ### Restic backup to Proton Drive
 
@@ -187,7 +187,7 @@ Initialize a **new** repository once, then test and run backups explicitly:
 ~/.config/pyinfra-restic/run check
 ```
 
-Skip initialization for an existing repository. Test a restore into a separate directory before relying on backups. Run as the configured user, not root; files inaccessible to that user are not backed up. Use a separate repository from Borgmatic; switching backends does not migrate or delete existing archives or disable existing independently configured jobs. No automatic backup schedule, retention, pruning, initialization or repository access occurs during deployment.
+Skip initialization for an existing repository. Test a restore into a separate directory before relying on backups. Run as the configured user, not root; files inaccessible to that user are not backed up. Use a separate repository from Borgmatic; switching backends does not migrate or delete existing archives or disable existing independently configured jobs. Without a configured schedule, no backup job is activated. Deployment never directly runs backup, retention, pruning, initialization or restore.
 
 The options above are defaults; existing exclusions remain unchanged. `exclude_caches` skips contents of directories marked by a valid `CACHEDIR.TAG`. `compression` accepts `auto`, `max` or `off`; zstd compression requires Restic repository format v2 (new repositories on Restic 0.14+ default to v2). Existing v1 repositories are not migrated automatically.
 
@@ -202,7 +202,7 @@ Use the wrapper for manual maintenance:
 
 Review the preview before running `forget`, which removes snapshots permanently. The policy filters to the current hostname and configured source paths, grouped by host and paths. Restic path filters match snapshots containing a configured path; use a dedicated repository for this backup set. Zero disables a retention tier; all zero refuses `forget`. Pruning is separate and reclaims unused data repository-wide; it can be expensive on remote storage. Neither command runs implicitly after backup or maintenance.
 
-`maintenance` checks elapsed time since the last successful maintenance check: a full `check --read-data` takes precedence and also satisfies the metadata check. The initial invocation runs the full check when enabled. Intervals accept positive whole days, weeks or months (a month is 30 days), or integer `0` to disable. Success timestamps and a concurrency lock are stored privately under the generated configuration directory, keyed by configured repository address. A failed check remains due. Manual `check` and `check --read-data` are still available independently and do not update maintenance timestamps. Run maintenance regularly yourself or via your own scheduler; deployment installs no timer. A full data check downloads the entire repository, which can be expensive over Proton Drive.
+`maintenance` checks elapsed time since the last successful maintenance check: a full `check --read-data` takes precedence and also satisfies the metadata check. The initial invocation runs the full check when enabled. Intervals accept positive whole days, weeks or months (a month is 30 days), or integer `0` to disable. Success timestamps and a concurrency lock are stored privately under the generated configuration directory, keyed by configured repository address. A failed check remains due. Manual `check` and `check --read-data` are still available independently and do not update maintenance timestamps. Run maintenance regularly yourself or configure the optional maintenance timer. A full data check downloads the entire repository, which can be expensive over Proton Drive.
 
 ## Network and name resolution
 
@@ -291,7 +291,7 @@ All twelve sync utilities enable `--diff` and `--verbose` by default, showing gr
 
 ### Run all inventory synchronization tools
 
-Run `python3 scripts/sync-all.py` from the checkout to preview all twelve inventory collectors in order. By default COSMIC targets `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
+Run `python3 scripts/sync-all.py` from the checkout to preview the inventory collectors in order. By default COSMIC, desktop preferences, CUPS and power target `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
 
 ```bash
 python3 scripts/sync-all.py
@@ -527,7 +527,14 @@ syncthing = {
 }
 ```
 
-The package creates the device identity and initial configuration on first start. Add remote devices and shared folders through the Syncthing GUI or its CLI/API; this task does not replace the generated device identity or overwrite the complete `config.xml`.
+The package creates the device identity and initial configuration on first start. Optional `devices` and `folders` mappings manage selected sharing configuration via Syncthing's granular REST API (Syncthing 1.12+ or 2.x). Existing identities, unrelated settings, pause states and shares are preserved. No device or folder is removed, and no synchronized data is deleted. Changing an existing folder path or type requires manual migration.
+
+- `devices`: canonical remote device ID (copy from the trusted peer) mapped to optional `name`, `addresses` (list of `dynamic` or plain `tcp://host:port` / `quic://host:port`), and boolean `paused`. New devices do not automatically accept folders or act as introducers.
+- `folders`: folder ID mapped to required `path` (absolute or `~/`), optional `type` (`sendreceive`, `sendonly`, `receiveonly`; new defaults to `sendreceive`), `label`, `devices` (list of trusted remote IDs), `paused` (boolean), `rescan_interval` (seconds, 0–86400), and `watcher_enabled` (boolean). New directories must already exist and must not overlap another configured folder. New folders default to paused; explicitly set `paused: False` to activate them after reviewing sharing and remote data. Existing pause states are unchanged unless explicitly configured. Omitted devices are not removed from shares. Encrypted or untrusted sharing additions require manual configuration.
+
+The API uses the service account's standard Syncthing configuration location and local TCP GUI (loopback or wildcard listener); HTTPS verifies the locally stored GUI certificate. No API key, password or device private key is exported or logged. Custom service configuration directories, Unix sockets and remote-only GUI listeners are not supported by sharing management. Existing GUI-address-only configurations retain their CLI behavior. Avoid simultaneous GUI configuration edits while deploying, since Syncthing does not expose a conditional revision for membership patches. Syncthing itself handles the effect of active shares, including propagation of remote changes; review before unpausing.
+
+Run `python3 scripts/sync-syncthing.py --device DEVICE_ID --folder FOLDER_ID` as the running instance's owner to preview selected devices/folders and their trusted peers. Repeat either option, then add `--write` after review. Without selections the collector is a no-op. Existing declarations take precedence, new inventory starts disabled, and API keys, encrypted shares, pause state, connection state and other unsupported values are excluded. For `sync-all.py`, use `--syncthing-device` and `--syncthing-folder`.
 
 ### Music Player Daemon (MPD)
 
@@ -626,6 +633,7 @@ The following features combine host data with encrypted secrets:
 
 - WireGuard requires `wireguard_config` plus matching `secrets.wireguard` entries.
 - Caddy's Dehydrated DNS-01 certificate workflow requires `secrets.dehydrated.hetzner_api_token` when Docker and `caddy_config` enable the Caddy task.
+- Optional `git_settings` is a mapping of Git keys to strings, for example `{"user.name": "Example User", "alias.st": "status --short"}`. Supported scalar preferences cover user identity, default branch, pull/push behavior, fetch pruning, selected core/diff/merge/rebase options, rerere, commit verbosity and color. Ordinary aliases are restricted to recognized Git commands; shell aliases, credential settings and includes are excluded. The existing repository Git configuration remains the baseline and selected preferences are appended to override its defaults. The task still manages the complete `~/.gitconfig`; manually maintained settings not represented by the baseline or inventory are not preserved. Preview safe additions with `python3 scripts/sync-git.py` before deploying. It reads only the regular `~/.gitconfig`, without resolving includes; repeated keys are skipped.
 - Git credentials are deployed only when `secrets.git_credentials` is present.
 - SSH key generation can use `secrets.ssh` passphrases.
 - Huginn requires `secrets.docker.huginn` for PostgreSQL, application session, seed login and invitation code credentials.
@@ -705,3 +713,127 @@ caddy_config = {}  # Manual non-Docker routes.
 Set `hostname`, `caddy` or `dehydrated` to `False` independently; set `sablier: {"enabled": False}` for always-running services. Use `docker_caddy_defaults` for shared directives, and `caddy_replace: True` with a custom Caddy dictionary for full replacement. Firefly III supports `fints_domain`, `fints_port` and corresponding `fints_hostname`, `fints_caddy`, `fints_dehydrated` overrides. Its opt-in `fints_bank_sync` setting is `"off"` (default), `"booked"` (preview provisional entries) or `"effective"` (import provisional entries); both enabled modes use the reported provisional net amount directly as the final balance, as supplied by ING; see [Firefly III in Docker services](docker.md) for bank snapshot and ledger behavior. AdGuard Home uses `web_port`; WG-Easy uses `ui_port`. Certificate discovery respects the existing zone allowlist and blacklist.
 
 **Migration:** copy existing Docker domains and published ports into their service entries; move custom Caddy directives into the corresponding `caddy` dictionaries, then remove duplicate Docker domains from manual `hostnames` and `caddy_config`. Keep unrelated entries. Back up your ignored inventory and review a dry run before deployment. Existing persistent container data and certificate files are not deleted.
+
+### Scheduled Restic jobs and restore verification
+
+After initializing or verifying the repository and manually testing a backup, optionally set `backup["schedule"]` to a mapping with keys `backup`, `maintenance` and `verify-restore`. Each accepts hourly, daily, weekly, monthly, or a calendar such as `*-*-* 02:30:00` or `Sun *-*-* 04:00:00`. Set a previously configured entry to `False` and deploy while the Restic feature is enabled to disable its managed timer. Omitted entries leave existing timers alone. Stop managed timers before disabling the backup feature or switching backends. Units are named `pyinfra-restic-<username>-<action>.service/.timer`; the system timers invoke the wrapper as the configured user and serialize scheduled jobs with a lock. No service is directly started during deployment. Timers are enabled and started, and can trigger when due; `schedule_persistent: True` also catches up missed runs (may run immediately). Default false. No scheduled retention or pruning is performed.
+
+Choose one or more small, known regular sample files under your configured source paths via `restore_verify_paths`. The wrapper command `~/.config/pyinfra-restic/run verify-restore` restores the latest matching host/source snapshot into a private temporary directory, uses Restic's verification mode, requires every requested file to exist and be regular, and removes only that temporary restore directory afterward. It never restores over live files. Missing samples and Restic errors fail the check. Sample restores are not a complete disaster-recovery test; periodically test full recovery separately.
+
+### Flatpak remotes and overrides
+
+The Flatpak task manages the invoking user's installation. `flatpak_remotes` maps remote names to `url` (HTTPS repository endpoint, not a .flatpakrepo descriptor) and `gpg_key_file` (an existing reviewed public GPG key on the target). New remotes are added with signature verification enabled. Existing conflicting URLs or unsigned definitions are refused; keys of existing remotes are not replaced or verified against the supplied file. No remote is removed. For packages from a newly added remote, explicitly set `flatpak_package_remotes` to map application/runtime IDs to the remote name; otherwise existing remote discovery is used, preferring Flathub. The key must already exist and be readable to the invoking user.
+
+```python
+flatpak_overrides = {
+    "org.example.App": {
+        "shared": {"network": False},
+        "sockets": {"wayland": True, "x11": False},
+        "devices": {"dri": True},
+        "filesystems": {"xdg-download:ro": True},
+    },
+}
+```
+
+Only explicit user overrides are compared and applied, not the application manifest's default permissions. Supported groups are shared (network, ipc), sockets (x11, wayland, fallback-x11, pulseaudio, system-bus, session-bus, ssh-auth, pcsc, cups, gpg-agent), devices (dri, all, kvm, shm), and portable filesystem identifiers (home, host, host-os, host-etc, xdg directories and home-relative paths). Filesystem grants may include :ro or :create; :rw is the default. False denies the named permission. Omitted entries and unrelated override sections are preserved. Grants can weaken sandbox isolation; review them before deployment. Restart applications manually if necessary. Global overrides, arbitrary D-Bus rules and environment variables are not managed.
+
+`python3 scripts/sync-flatpak.py --sync-overrides` previews supported explicit overrides of installed user applications. Use repeatable `--remote-key NAME /path/to/reviewed-public-key.gpg` to import selected existing signed remotes with the provided public key path. This does not export trust keys, credentials or runtime state. Both options are forwarded by sync-all; existing declarations are preserved. See the [Flatpak command reference](https://docs.flatpak.org/en/latest/flatpak-command-reference.html).
+
+### CUPS printing preferences
+
+When `peripherals.enabled` and `peripherals.printing` are true, optional `peripherals.cups` manages selected IPP Everywhere queues and explicit user defaults. Enable the base printing service first if CUPS is not already running. New queues use driverless IPP Everywhere and are enabled for printing; an existing queue with a different endpoint is refused, never redirected. Neither existing queues nor jobs are removed. Options are applied as the configured user using `lpoptions`, not system-wide. Example:
+
+```python
+peripherals = {
+    "enabled": True,  # Enable peripheral support.
+    "printing": True,  # Enable local CUPS.
+    "cups": {  # Explicit reviewed printing preferences.
+        "queues": {"office": "ipps://printer.example/ipp/print"},  # Driverless endpoint without credentials.
+        "default": "office",  # Optional user default printer.
+        "options": {"office": {"media": "A4", "sides": "two-sided-long-edge"}},  # Optional supported options.
+    },
+}
+```
+
+Supported options: `media`, `sides`, `print-color-mode`, `print-quality`, `orientation-requested`, and `number-up`, with portable values validated before deployment. Use `scripts/sync-cups.py --queue office --user-options` to preview additive discovery (default workstation inventory). It imports only explicitly selected endpoints and supported user defaults, never credentials, PPDs, job state or arbitrary printer settings. For `sync-all.py`, use `--printer-queue` and `--printer-user-options`. Do not assume every discovered IPP queue uses IPP Everywhere; review compatibility before importing.
+
+### Custom desktop launchers
+
+With `desktop.enabled: True`, optional `desktop.launchers` maps reviewed filenames ending in `.desktop` to complete application entry definitions under the configured user's `~/.local/share/applications/`. Standard paths are used; custom XDG_DATA_HOME is not managed.
+
+```python
+desktop = {
+    "enabled": True,  # Enable desktop integration.
+    "launchers": {  # Optional user application entries.
+        "example-editor.desktop": {  # Local filename, not a path.
+            "Name": "Example editor",  # Visible application name.
+            "Exec": "editor %F",  # Reviewed command; replace with your installed application.
+            "Icon": "accessories-text-editor",  # Optional icon name or path.
+            "Terminal": "false",  # Desktop Entry boolean string.
+        },
+    },
+}
+```
+
+`Name` and `Exec` are required; `Type` defaults to Application. Supported optional fields: GenericName, Comment, TryExec, Icon, Path, Terminal, NoDisplay, StartupNotify, StartupWMClass, Categories, MimeType, Keywords, OnlyShowIn, NotShowIn and localized Name/GenericName/Comment/Keywords. All values are literal Desktop Entry strings (including booleans true/false and semicolon-separated lists). Complex desktop actions, additional sections, DBus activation and arbitrary vendor-specific fields are not imported or managed. The toolkit does not execute launcher commands, install their applications or create autostart entries. Review all commands and exclude credentials.
+
+New files are marked as managed; existing equivalent unmanaged files are left untouched and conflicting unmanaged files are refused. Managed definitions are replaced only on semantic drift; omitted launcher IDs are never removed. Updates run as the configured user, preserve existing mode/group and refuse symlinks, nonregular files and unsafe directories. No session reload is forced. The local drift report also checks selected launchers; unmanaged conflicts are reported as unknown rather than silently overwritten.
+
+Preview selected regular user launchers with `python3 scripts/sync-desktop.py --launcher example-editor.desktop` (repeatable), then add `--write` after review. Existing declarations take precedence; unsupported entries and detected credentials are refused. Combined sync forwards repeatable `--desktop-launcher ID.desktop` to the desktop collector. MIME and user-directory discovery continues as before.
+
+### Shell preferences
+
+When `zsh` is enabled, optional `shell_preferences` declares three mappings: `aliases` (name to command), `functions` (name to reviewed Zsh function body) and `environment` (name to literal string). They are rendered at the end of the existing managed .zshrc, after imports. No shell is started during deployment or synchronization. The generated .zshrc remains fully managed; omit the mapping to retain the previous template behavior. Functions execute only when invoked. Do not include credentials or machine-generated session variables. PATH and dynamic shell environment expressions are deliberately excluded; use the existing reviewed imports for those.
+
+```python
+shell_preferences = {
+    "aliases": {"ll": "ls -lah"},  # Reviewed alias commands.
+    "functions": {"mkcd": 'mkdir -p -- "$1" && cd -- "$1"'},  # Reviewed function bodies.
+    "environment": {"PAGER": "less"},  # Literal environment values.
+}
+```
+
+Preview with `python3 scripts/sync-shell.py --shell-file ~/.config/my-reviewed-shell.zsh`, then repeat with `--write`. Select files containing only simple literal alias/export assignments and simple function definitions. Complex, dynamic or ambiguous definitions require manual review; no live shell environment is imported. Combined sync forwards repeatable `--shell-file PATH`. Existing declarations are retained.
+
+### Importing TLP policy
+
+Run `python3 scripts/sync-power.py --tlp-file /etc/tlp.conf` to preview supported literal TLP settings, optionally adding reviewed drop-ins in precedence order. Existing inventory values take precedence. Each selected file must contain complete valid charge-threshold pairs. No dynamic shell configuration, device state or unsupported settings are imported. Existing inventory must already select `power.manager = "tlp"`; the collector never switches managers or enables the task. New declarations start disabled. Combined sync forwards repeatable `--tlp-file PATH`; the default destination is workstation inventory. Add `--write` after review.
+
+### KDE Connect preferences
+
+Use `portable_preferences["kdeconnect"]` to manage the local device name and explicit discovery addresses in the existing user's KDE Connect configuration. Example: `{"General.name": "Workstation", "General.customDevices": "192.0.2.10, 192.0.2.11"}`. Addresses are a Qt INI string list separated by comma and space, using simple hostnames or IP literals. Pairing, trusted-device records, certificates, private keys, provider security settings and plugin data are never copied. Set up pairing normally in KDE Connect. Close KDE Connect before modifying the configuration and restart it manually afterwards. Use `python3 scripts/sync-preferences.py --preference-file kdeconnect ~/.config/kdeconnect/config` for preview-first discovery. Existing inventory values take precedence.
+
+### Non-secret rclone remote definitions
+
+Use `portable_preferences["rclone"]` for explicitly selected non-secret rclone remotes in the configured user's standard `~/.config/rclone/rclone.conf`. It can create or update credential-free alias and local definitions, for example `{"archive": {"type": "alias", "remote": "/mnt/archive"}}`. For existing SFTP, WebDAV, HTTP, S3, Drive and crypt remotes, supported non-secret fields are checked without changing authenticated endpoints or credentials. Create these remotes normally with rclone first; missing/mismatched definitions fail safely. The existing Proton Drive backup seeding remains separate. Encrypted configuration files and unsupported backends require manual management. No remote is deleted, and the task does not run rclone or access remote data. New configuration files use private permissions.
+
+Preview with `python3 scripts/sync-preferences.py --preference-file rclone ~/.config/rclone/rclone.conf` and review before adding `--write`. Only known backend types and allowlisted non-secret options are imported; tokens, passwords and other unknown fields are excluded. Existing inventory values take precedence. Review imported remote paths and names; they may be host-specific.
+
+### COSMIC saved display layouts
+
+`cosmic.display_layouts` is an optional list of explicitly reviewed hardware-specific RON output groups. Each entry contains `outputs` (the saved list of connector/make/model records) and `settings` (the corresponding output mode, position, scale, transform and enablement records). The task uses the standard `~/.local/state/cosmic-comp/outputs.ron` path. It updates only matching previously saved groups, retains other layouts byte-for-byte, rejects unknown hardware or unsupported/malformed fields, and requires at least one enabled display per group. It never issues live display commands. Configure the hardware in COSMIC first, log out before applying changed layouts, then log back in. Use host-local inventory rather than sharing a hardware layout across machines; custom XDG state directories are not supported.
+
+Preview saved layouts with `python3 scripts/sync-cosmic.py --target local --display-file ~/.local/state/cosmic-comp/outputs.ron` (or an explicit inventory path containing the cosmic mapping). Existing selected display groups take precedence; review the saved snapshot before using `--write`. Combined sync forwards `--cosmic-display-file PATH` and requires an explicit local target or inventory. Do not duplicate the top-level cosmic key across applicable inventories.
+
+Additional `cosmic.window_management` options are `active_hint` and `cursor_shake_to_find` (booleans), `focus_follows_cursor_delay` (0–10000 ms), `decoration_preference` (ClientSide or ServerSide) and `activation_policy` (Focus, FocusIfActiveWorkspace or Urgent). They are optional and synchronized from their known compositor v1 keys. Use only settings supported by the installed COSMIC version.
+
+### VSCodium keybindings, snippets and named profiles
+
+Extend the existing `vscodium` mapping with optional `keybindings` (list of key/command/when/args objects), `snippets` (filename to named snippet objects), and `profiles` (existing profile name to settings/keybindings/snippets mappings). The default resource root is the configured user's `~/.config/VSCodium/User`; `profile_user_dir` optionally overrides it. Keybinding updates preserve unrelated ordered rules; snippet and profile setting objects merge selected entries. Existing equivalent JSONC files are untouched; changed files are serialized as JSON, so comments in those changed files are not retained. The task does not run commands inside keybindings or snippets, change extension installation or create profiles automatically. Create a unique named profile in VSCodium first. Profile resources inherited from the default profile must be managed through that default profile, not copied. No generated profile IDs, associations, history or global state are imported.
+
+Preview with `python3 scripts/sync-editor-profiles.py --editor-keybindings --editor-snippet python.json --editor-profile Development`. Each selection is optional and repeatable where applicable. Close VSCodium first for a stable saved snapshot. Add `--write` after review; existing declarations take precedence and potential credentials are rejected. Combined sync forwards the same flags to the editor-profiles collector. Named profile creation and per-profile extension management remain manual.
+
+### Mullvad Browser bookmarks and search engines
+
+Optional `mullvad_resources` adds explicitly reviewed bookmarks and custom search engines via the browser-local distribution `policies.json`, not the system-wide Firefox policies or live profile database. Example:
+
+```python
+mullvad_resources = {
+    "bookmarks": [{"name": "Documentation", "url": "https://example.org/docs"}],  # Ordered bookmarks; folders use children lists.
+    "search_engines": {"Example": {"url": "https://example.org/search?q={searchTerms}", "alias": "ex"}},  # Explicit HTTPS search definitions.
+}
+```
+
+Bookmarks are added under the managed Pyinfra Toolkit folder. Search engines support an HTTPS URL template, optional alias and optional POST data containing the searchTerms placeholder. Existing unrelated policies and managed entries are retained; conflicts are refused rather than silently overwritten. No default search, browser privacy, update or suggestion policy is changed. The distribution directory must already exist and be root-owned. Restart the browser and verify active policies in about:policies; the installed browser version must support these policies. See [Mozilla ManagedBookmarks](https://firefox-admin-docs.mozilla.org/reference/policies/managedbookmarks/) and [SearchEngines](https://firefox-admin-docs.mozilla.org/reference/policies/searchengines--default/). Managed entries apply to profiles using the distribution; ordinary personal bookmarks are not replaced. Custom search engines can send queries to their providers, so review destinations.
+
+Close the browser first. Preview saved resources with `python3 scripts/sync-browser-resources.py --browser-profile /path/to/closed/profile --bookmark-folder Documentation --search-engine Example`. Repeat the selections as needed; folder title or GUID must resolve uniquely. The collector reads only selected bookmarked URLs from the saved read-only database and selected user/policy search engines from saved Mozilla search JSON. It never writes the profile, imports history, cookies, logins or built-in engine metadata, or accesses the network. Unsupported URLs/credentials and ambiguous entries are refused. Existing inventory values take precedence. Add `--write` after review. Combined sync forwards the same flags to browser-resources.

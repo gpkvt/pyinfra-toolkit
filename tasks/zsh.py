@@ -44,9 +44,14 @@ Notes:
 from pyinfra import host
 from pyinfra.operations import files, server
 
+from helpers.shell_preferences import render
+
 if not hasattr(__import__('builtins'), 'homedir'):
     from common import initialize
     initialize(host)
+
+shell_preferences = host.data.get("shell_preferences", {})
+shell_fragment = render(shell_preferences) if shell_preferences else ""
 
 files.sync(
     name="Ensure that zsh .dotfiles are in the expected state",
@@ -97,6 +102,7 @@ files.template(
     group=host.data.get("usergroup", "root"),
     mode="640",
     zshrc_imports=host.data.get("zshrc_imports", []),
+    shell_fragment=shell_fragment,
     _sudo=False,
 )
 

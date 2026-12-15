@@ -4,6 +4,54 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+## [15.12.2026]
+
+- Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.
+
+- Manage selected VSCodium keybindings, snippets and resources of existing named profiles with additive synchronization.
+
+- Manage explicitly reviewed COSMIC saved output groups and additional compositor preferences, with hardware matching and no live display changes.
+
+- Manage credential-free rclone aliases/local remotes and verify selected non-secret existing remote definitions without changing credentials or endpoints.
+
+- Manage and synchronize the KDE Connect local device name and explicit discovery addresses without touching pairing or keys.
+
+- Synchronize reviewed persistent TLP policies and charge thresholds without changing power managers.
+
+- Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.
+
+- Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
+
+- Manage selected Syncthing devices and additive shared folders through private local REST calls, with preview-first synchronization and new folders paused by default.
+
+- Manage explicitly selected driverless IPP Everywhere queues and portable CUPS user defaults with read-only synchronization.
+
+- Compare supported literal local inventory settings against persistent configuration with privacy-safe drift statuses, including an explicit Pyinfra Manager diagnostics action.
+
+- Manage and synchronize selected portable PipeWire/WirePlumber, BlueZ, SSH server, PAM resource limits, GnuPG, GDM/SDDM/greetd and Fontconfig preferences without forcing service restarts.
+
+- Add opt-in Restic backup, maintenance and sample-restore systemd timers and private verified sample restores without touching live data.
+
+- Manage selected persistent NetworkManager profile properties and new Ethernet/WPA Wi-Fi profiles with private vault-backed keyfile seeding and no explicit connection activation.
+
+- Manage signed user Flatpak remotes and selected explicit sandbox overrides with reviewed additive synchronization.
+
+- Add opt-in TLP charge thresholds and power policies, smartd monitoring, and periodic unattended APT upgrades without automatic reboot.
+
+- Manage explicitly reviewed custom systemd system/user units and drop-ins, with optional lifecycle state and change-triggered daemon reloads.
+
+- Manage selected persistent data mount records with safe additive fstab synchronization and no mount activation.
+
+- Add opt-in non-secret Git preferences and aliases with preview-first synchronization, retaining the existing credential configuration.
+
+- Manage selected desktop MIME defaults and home-relative XDG directory preferences with additive synchronization.
+
+- Manage opt-in journald, timesyncd, sleep and core-dump policy drop-ins with selected-file inventory synchronization.
+
+- Manage additive supplementary group memberships for an existing account and add a preview-first synchronization collector.
+
+- Add a read-only local configuration coverage audit with privacy-safe metadata markers and optional JSON output.
+
 ## [14.12.2026]
 
 - Manage opt-in MPD music library ACLs with safe traversal and inheritance; rescan on initial setup, music path changes, missing database or repaired access, retaining successful scan state across deployments.

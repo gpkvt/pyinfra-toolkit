@@ -36,6 +36,25 @@ Configuration:
         Dictionary of udev rules.
         Keys are rule filenames, values are rule contents.
 
+    portable_preferences:
+        Selected audio, Bluetooth, security, login-manager and font preferences.
+
+    network_profiles:
+        Selected persistent Ethernet/Wi-Fi profiles and DNS settings via NetworkManager.
+
+    mounts:
+        Persistent non-system data mount records, without mounting or unmounting.
+
+    systemd_units:
+        Reviewed custom system and user unit files, drop-ins and optional lifecycle state.
+
+    systemd_settings:
+        Selected journald, timesyncd, sleep and coredump settings in managed drop-ins.
+
+    supplementary_groups:
+        Add these existing supplementary groups to the configured existing user.
+        Never remove memberships or create accounts. Empty list disables management.
+
     usbguard:
         USBGuard configuration for controlling USB device access.
 
@@ -120,12 +139,294 @@ Target:
     Debian / Ubuntu
 """
 
+import builtins
+import json
 import re
+import shlex
 from io import StringIO
+from pathlib import Path, PurePosixPath
 from pyinfra import host
-from pyinfra.facts.server import Locales, Timezone
-from pyinfra.operations import apt, files, server
+from pyinfra.facts.files import File, FileContents
+from pyinfra.facts.server import Command, Locales, Timezone
+from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
+from common import command_output_text
+from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
+from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences
+from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
+from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
+from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
+
+def configure_supplementary_groups(groups):
+    """Add requested memberships to an existing account without removing others."""
+    if not isinstance(groups, list) or not all(
+        isinstance(group, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*\$?", group)
+        for group in groups
+    ):
+        raise ValueError("supplementary_groups must contain valid group names")
+    if not groups:
+        return
+    username = host.data.get("username")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*\$?", username):
+        raise ValueError("A valid existing username is required for supplementary_groups")
+    memberships = host.get_fact(Command, command=f"id -Gn -- {shlex.quote(username)}", _sudo=False)
+    if not isinstance(memberships, str) or not memberships.strip():
+        raise ValueError("Cannot determine existing account group memberships")
+    missing = sorted(set(groups) - set(memberships.split()))
+    if not missing:
+        return
+    existing = host.get_fact(Command, command="getent group " + " ".join(map(shlex.quote, missing)), _sudo=False)
+    if not isinstance(existing, str) or not set(missing) <= {line.split(":", 1)[0] for line in existing.splitlines()}:
+        raise ValueError("Configured supplementary groups must already exist")
+    server.user(
+        name="Add configured supplementary group memberships",
+        user=username,
+        groups=missing,
+        append=True,
+        ensure_home=False,
+        _sudo=True,
+    )
+
+
+configure_supplementary_groups(host.data.get("supplementary_groups", []))
+
+def configure_systemd_settings(settings):
+    """Install isolated drop-ins and restart only already-running affected daemons."""
+    normalized = normalize_systemd_settings(settings)
+    for family, settings_values in sorted(normalized.items()):
+        if not settings_values:
+            continue
+        dropin_result = files.put(
+            name=f"Configure systemd {family} settings",
+            src=StringIO(render_systemd_settings(family, settings_values)),
+            dest=f"/etc/systemd/{family}.conf.d/90-pyinfra-toolkit.conf",
+            user="root", group="root", mode="0644", _sudo=True,
+        )
+        if family in {"journald", "timesyncd"}:
+            systemd.service(
+                name=f"Apply changed systemd {family} settings to running daemon",
+                service=f"systemd-{family}.service",
+                running=None, restarted=True, _if=dropin_result.did_change, _sudo=True,
+            )
+
+
+configure_systemd_settings(host.data.get("systemd_settings", {}))
+
+def configure_mounts(settings):
+    """Preserve unrelated fstab records and never activate or remove mounts."""
+    normalized = normalize_mounts(settings)
+    if not normalized:
+        return
+    metadata = host.get_fact(File, path="/etc/fstab", _sudo=True)
+    if not isinstance(metadata, dict):
+        raise ValueError("Mount management requires an existing regular /etc/fstab")
+    current = host.get_fact(FileContents, path="/etc/fstab", _sudo=True)
+    if not isinstance(current, list):
+        raise ValueError("Cannot read /etc/fstab")
+    updates = mount_changes(current, normalized)
+    for target in sorted(normalized):
+        files.directory(name=f"Ensure data mountpoint {target}", path=target, _sudo=True)
+        if target in updates:
+            files.line(name=f"Manage persistent data mount {target}", path="/etc/fstab",
+                       line=r"^[ \t]*[^# \t]+[ \t]+" + re.escape(target) + r"[ \t]+.*$",
+                       replace=updates[target], extended_regex=True, ensure_newline=True, _sudo=True)
+
+
+configure_mounts(host.data.get("mounts", {}))
+
+def unit_file_update(path, desired, owner, owner_group):
+    """Inspect one regular file and refuse unintended ownership or configuration takeover."""
+    privileges = {"_sudo": True, **({"_sudo_user": owner} if owner != "root" else {})}
+    metadata = host.get_fact(File, path=path, **privileges)
+    if metadata is None:
+        current = None
+        mode = "0644"
+    else:
+        if not isinstance(metadata, dict) or metadata.get("user") != owner:
+            raise ValueError("Managed systemd file must be regular and have the expected owner")
+        contents = host.get_fact(FileContents, path=path, **privileges)
+        if not isinstance(contents, list):
+            raise ValueError("Cannot read existing systemd unit file")
+        current = "\n".join(contents) + "\n"
+        mode = str(metadata["mode"]).zfill(4)
+        owner_group = metadata["group"]
+    updated = reconcile_unit(current, desired)
+    if updated is not None:
+        return path, updated, owner_group, mode
+    return None
+
+
+def prepare_unit_scope(scope, units):
+    """Validate paths and state requests before scheduling writes."""
+    user_mode = scope == "user"
+    if user_mode:
+        account = host.data.get("username")
+        group = host.data.get("usergroup")
+        home = host.data.get("homedir")
+        valid_account = isinstance(account, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", account)
+        valid_home = isinstance(home, str) and PurePosixPath(home).is_absolute() and ".." not in PurePosixPath(home).parts
+        if not valid_account or not group or not valid_home:
+            raise ValueError("User units require a valid account and absolute home")
+        directory = f"{home.rstrip('/')}/.config/systemd/user"
+        manager = host.get_fact(Command, command=f"systemctl --user --machine={account}@.host show-environment >/dev/null 2>&1 && printf ready || printf unavailable", _sudo=True)
+        available = isinstance(manager, str) and manager.strip() == "ready"
+        if not available and any(set(entry) & {"running", "enabled", "restart_on_change"} for entry in units.values()):
+            raise ValueError("User systemd manager must be running to manage lifecycle")
+    else:
+        account, group, directory, available = "root", "root", "/etc/systemd/system", True
+    updates = {}
+    for unit, entry in sorted(units.items()):
+        updates[unit] = []
+        for relative, desired in unit_files(unit, entry).items():
+            change = unit_file_update(f"{directory}/{relative}", desired, account, group)
+            if change:
+                updates[unit].append(change)
+    manager_options = {"user_mode": user_mode, "_sudo": True}
+    if user_mode:
+        manager_options["user_name"] = account
+    return account, available, manager_options, updates
+
+
+def configure_systemd_units(settings):
+    """Manage reviewed unit files, reload on change and preserve unspecified state."""
+    normalized = normalize_units(settings)
+    plans = {scope: prepare_unit_scope(scope, units) for scope, units in normalized.items() if units}
+    for scope, (account, available, manager_options, updates) in plans.items():
+        unit_results = {}
+        for unit, changes in updates.items():
+            unit_results[unit] = [
+                files.put(name=f"Manage {scope} systemd unit file {PurePosixPath(path).name}",
+                          src=StringIO(content), dest=path, user=account, group=group, mode=mode,
+                          _sudo=True, **({"_sudo_user": account} if scope == "user" else {}))
+                for path, content, group, mode in changes
+            ]
+        changed = [item for results in unit_results.values() for item in results]
+        if available and changed:
+            systemd.daemon_reload(name=f"Reload {scope} systemd manager after unit changes",
+                                  _if=any_changed(*changed), **manager_options)
+        if not available:
+            continue
+        for unit, entry in normalized[scope].items():
+            if "running" in entry or "enabled" in entry:
+                systemd.service(name=f"Manage {scope} systemd state of {unit}", service=unit,
+                                running=entry.get("running"), enabled=entry.get("enabled"), **manager_options)
+            if entry.get("restart_on_change") and unit_results[unit]:
+                systemd.service(name=f"Restart changed running {scope} unit {unit}", service=unit,
+                                running=None, restarted=True, _if=any_changed(*unit_results[unit]), **manager_options)
+
+
+configure_systemd_units(host.data.get("systemd_units", {}))
+
+def read_network_profile(command):
+    """Require successful non-secret nmcli output, including an explicit empty listing."""
+    output = command_output_text(host.get_fact(Command, command=command + " && printf '\\nPYINFRA_NM_OK\\n'", _sudo=True))
+    if not output.rstrip().endswith("PYINFRA_NM_OK"):
+        raise ValueError("Cannot read NetworkManager profiles")
+    return output.rstrip().removesuffix("PYINFRA_NM_OK").rstrip("\n")
+
+
+def new_network_profile(identity, entry):
+    """Plan a private keyfile seed followed by a profile load, never connection up."""
+    password = None
+    if entry["kind"] == "wifi":
+        private = getattr(builtins, "secrets", {}).get("network_secrets", {})
+        record = private.get(identity, {}) if isinstance(private, dict) else {}
+        password = record.get("psk") if isinstance(record, dict) else None
+    payload = create_keyfile(identity, entry, password)
+    profile_path = f"/etc/NetworkManager/system-connections/pyinfra-{identity}.nmconnection"
+    script = Path("helpers/network_profile_seed.py").read_text(encoding="utf-8")
+    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", profile_path])
+    success, output = host.run_shell_command(status_command, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+    status = output.stdout.strip() if success else "invalid"
+    if status not in {"needed", "current"}:
+        raise ValueError("Cannot safely seed NetworkManager profile; review existing file privately")
+    return profile_path, payload, script, status
+
+
+def configure_network_profiles(settings):
+    """Manage persistent profiles by UUID, preserving unrelated settings and live interfaces."""
+    desired = normalize_network_profiles(settings)
+    if not desired:
+        return
+    existing = profile_rows(read_network_profile(PROFILES_QUERY))
+    plans = []
+    for identity, entry in sorted(desired.items()):
+        if identity not in existing:
+            if not entry.get("create") or any(name == entry["name"] for _, name in existing.values()):
+                raise ValueError("Network profile missing or name conflicts; explicit reviewed creation required")
+            plans.append((identity, "create", new_network_profile(identity, entry)))
+            continue
+        if existing[identity] != (entry["kind"], entry["name"]):
+            raise ValueError("Network profile UUID identity conflicts; review manually")
+        wanted = entry["settings"]
+        if wanted:
+            actual = parse_properties(read_network_profile(profile_query(identity, tuple(sorted(wanted)))), wanted)
+            modifications = [part for key, value in sorted(wanted.items()) if actual[key] != value for part in (key, value)]
+            if modifications:
+                plans.append((identity, "modify", modifications))
+    for identity, action, details in plans:
+        if action == "modify":
+            server.shell(name=f"Update persistent NetworkManager profile {identity}",
+                         commands=[shlex.join(["nmcli", "connection", "modify", "uuid", identity, *details])], _sudo=True)
+            continue
+        profile_path, payload, script, status = details
+        if status == "needed":
+            server.shell(name=f"Create private NetworkManager profile {identity}",
+                         commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply", profile_path])],
+                         _stdin=payload, _sudo=True)
+        server.shell(name=f"Load new NetworkManager profile {identity}",
+                     commands=[shlex.join(["nmcli", "connection", "load", profile_path])], _sudo=True)
+
+
+configure_network_profiles(host.data.get("network_profiles", {}))
+
+def preference_plan(family, settings, script):
+    """Inspect persistent configuration without exposing unrelated private values."""
+    scope, relative, _kind = PREFERENCE_FILES[family]
+    privileges = {"_sudo": True}
+    if scope == "user":
+        account = host.data.get("username")
+        home = host.data.get("homedir")
+        if not isinstance(account, str) or not account or not isinstance(home, str):
+            raise ValueError("User preferences require explicit username and home")
+        if not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+            raise ValueError("User preferences require a normalized absolute home")
+        target_path = f"{home.rstrip('/')}/{relative}"
+        privileges["_sudo_user"] = account
+    else:
+        target_path = relative
+    payload = json.dumps(settings, ensure_ascii=True)
+    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", family, target_path])
+    apply_command = shlex.join(["/usr/bin/python3", "-c", script, "apply", family, target_path])
+
+    def needs_change():
+        success, output = host.run_shell_command(status_command, _stdin=payload, print_input=False, print_output=False, **privileges)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError(f"Cannot safely inspect {family} preferences; review existing configuration privately")
+        return status == "needed"
+
+    return needs_change, apply_command, payload, privileges
+
+
+def configure_portable_preferences(settings):
+    """Apply selected preferences only on drift, without forcing a service reload."""
+    desired = normalize_preferences(settings)
+    if not any(desired.values()):
+        return
+    script = Path("helpers/portable_preferences.py").read_text(encoding="utf-8")
+    plans = []
+    for family, settings_values in sorted(desired.items()):
+        if settings_values:
+            plan = preference_plan(family, settings_values, script)
+            if plan[0]():
+                plans.append((family, plan))
+    for family, (needed, command, payload, privileges) in plans:
+        server.shell(name=f"Configure {family} persistent preferences", commands=[command],
+                     _stdin=payload, _if=needed, **privileges)
+
+
+configure_portable_preferences(host.data.get("portable_preferences", {}))
 
 # Load configuration
 hostname = host.data.get("hostname")

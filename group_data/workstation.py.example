@@ -9,6 +9,7 @@ specific hardware or that a desktop session is installed.
 power = {  # Select and configure one power-management daemon.
     "enabled": False,  # Installs and configures the selected power-management daemon.
     "manager": "power-profiles-daemon",  # Selects "power-profiles-daemon" or "tlp".
+    "tlp_settings": {},  # Optional supported TLP policies and paired battery charge thresholds.
 }
 
 hardware = {  # Firmware tooling and optional CPU microcode.
@@ -17,24 +18,30 @@ hardware = {  # Firmware tooling and optional CPU microcode.
 }
 
 storage = {  # Storage inspection utilities.
-    "enabled": False,  # Installs SMART and NVMe command-line monitoring tools; no polling is configured.
+    "enabled": False,  # Installs SMART and NVMe command-line monitoring tools.
+    "smartd": False,  # Enable smartd with the distribution or administrator disk monitoring policy.
 }
 
 peripherals = {  # Printer and scanner support.
     "enabled": False,  # Enables the optional printer/scanner package group.
     "printing": False,  # Installs printer support and enables CUPS when True.
+    "cups": {},  # Optional named IPP Everywhere queues and explicit per-user printing defaults.
     "scanning": False,  # Installs scanner support packages when True.
 }
 
-desktop = {  # Common desktop integration packages.
-    "enabled": False,  # Installs common desktop integration utilities.
+desktop = {  # Common desktop integration packages and freedesktop preferences.
+    "enabled": False,  # Installs common desktop integration utilities and applies selected preferences.
+    "mime_defaults": {},  # MIME types mapped to ordered lists of installed desktop application IDs.
+    "user_dirs": {},  # XDG directory names (e.g. DOWNLOAD) mapped to existing home-relative paths.
+    "launchers": {},  # Reviewed user .desktop filenames mapped to complete supported application fields.
     # "packages": [
 #             "example-package"
 #         ],  # Optional replacement package list; omit to use task defaults.
 }
 
 maintenance = {  # Interactive system maintenance utilities.
-    "enabled": False,  # Installs interactive maintenance tools; does not enable unattended upgrades or reboots.
+    "enabled": False,  # Installs interactive maintenance tools.
+    "unattended_upgrades": False,  # Enable periodic upgrades using the existing APT origin policy, without automatic reboot.
 }
 
 cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.
@@ -44,12 +51,18 @@ cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.
         "enabled": False,  # Applies the selected COSMIC appearance mode.
         "mode": "dark",  # COSMIC theme mode: "dark" or "light".
     },
+    "display_layouts": [],  # Explicit saved hardware-specific output groups; keep in host-local inventory when possible.
     "window_management": {  # COSMIC window focus, tiling and snapping behavior.
         "enabled": False,  # Applies COSMIC window-management preferences.
         "autotile": False,  # Enables automatic tiling of windows.
         "autotile_behavior": "PerWorkspace",  # Controls whether autotiling is shared or tracked per workspace.
         "focus_follows_cursor": False,  # Focuses a window when the pointer enters it.
         "cursor_follows_focus": False,  # Moves the pointer when keyboard focus changes.
+        # "active_hint": True,  # Show active window outline.
+        # "cursor_shake_to_find": True,  # Magnify cursor when shaken.
+        # "focus_follows_cursor_delay": 250,  # Focus delay in milliseconds.
+        # "decoration_preference": "ServerSide",  # Preferred decoration type.
+        # "activation_policy": "Focus",  # Window activation policy.
         "edge_snap_threshold": 10,  # Distance in logical pixels used for edge snapping.
     },
     "input": {  # Raw mouse and touchpad settings in RON syntax.

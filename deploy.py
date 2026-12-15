@@ -211,7 +211,7 @@ include_selected("tasks/docker_cleanup.py")
 if host.data.get("apparmor_profiles") and host.data.get("apparmor_enabled", True):
     include_selected("tasks/apparmor.py")
 
-if (host.data.get("mullvad_extensions") or host.data.get("mullvad_browser_prefs")) and host.data.get("mullvad_browser_enabled", True):
+if (host.data.get("mullvad_extensions") or host.data.get("mullvad_browser_prefs") or host.data.get("mullvad_resources")) and host.data.get("mullvad_browser_enabled", True):
     include_selected("tasks/mullvad_extensions.py")
 
 if host.data.get("vscodium") and host.data.get("vscodium_enabled", True):

@@ -32,7 +32,7 @@ fi
 popd > /dev/null
 
 if [ -f ~/.local/share/fnm/fnm ]; then
-    export PATH="/home/gpkvt/.local/share/fnm:$PATH"
+    export PATH="$HOME/.local/share/fnm:$PATH"
     eval "`fnm env`"
     fnm use v23
 fi
@@ -41,6 +41,9 @@ fi
 {% for source in zshrc_imports %}
 source ~/.dotfiles/zsh/{{ source }}.zsh
 {% endfor %}
+
+{% if shell_fragment %}
+{{ shell_fragment }}{% endif %}
 
 {#
 {% if 'tmux' in zshrc_imports %}

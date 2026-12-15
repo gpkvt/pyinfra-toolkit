@@ -1,8 +1,8 @@
 """
 Deploy host-specific COSMIC desktop configuration using pyinfra.
 
-Only explicitly managed COSMIC settings are deployed. Display/output settings
-are intentionally excluded because they vary between workstation setups.
+Only explicitly managed COSMIC settings are deployed. Saved display layouts
+are optional, hardware-specific and reconciled by the config_files task.
 """
 
 import os

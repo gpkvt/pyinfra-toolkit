@@ -40,6 +40,7 @@ The example file documents the current data shape:
 | Key | Consumer | Values |
 | --- | --- | --- |
 | `shared.git_credentials` | `tasks/git.py` | Git credentials inherited by every host unless overridden. |
+| `hosts.<hostname>.network_secrets.<uuid>.psk` | `tasks/system.py` | Passphrase for explicit new WPA-PSK/SAE NetworkManager profile creation. Transferred via private stdin; existing credentials are not rotated. |
 | `hosts.<hostname>.wireguard` | `tasks/wireguard.py` | Interface-indexed private keys and peer values, including optional preshared keys. |
 | `hosts.<hostname>.backup_secrets.restic_password` | `tasks/workstation/backup.py` | Restic repository password (required unless an existing usable file is present), privately provisioned to `~/.config/pyinfra-restic/password` (0600); existing different passwords are refused. |
 | `hosts.<hostname>.backup_secrets.protondrive` | `tasks/workstation/backup.py` | Opt-in rclone Proton Drive seed: `username`, `password`, `2fa`, `mailbox_password`, `client_uid`, `client_access_token`, `client_refresh_token`, `client_salted_key_pass`. Copy values from a working configuration; passwords must already be rclone-obscured. All fields are strings, with empty optional fields allowed. Existing remote state is preserved. |
