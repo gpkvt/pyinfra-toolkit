@@ -183,6 +183,10 @@ def test_apt_repository_fields_follow_mapping_entries_and_local_helpers(project)
     """Real APT task reads dynamically named repository fields and signing keys."""
     repository = Path(__file__).resolve().parents[1]
     shutil.copyfile(repository / "tasks/apt.py", project / "operations.py")
+    # The task now uses a shared pure repository renderer. Keep its explicit
+    # local imports reachable in the disposable grounding fixture.
+    (project / "helpers").mkdir()
+    shutil.copyfile(repository / "helpers/apt_repository.py", project / "helpers/apt_repository.py")
     fields = ("enabled", "repository.url", "repository.distribution", "repository.components",
               "repository.architectures", "repository.types", "key.path", "key.url", "key.keyid")
     keys = {f"apt_sources.custom.{field}" for field in fields}
