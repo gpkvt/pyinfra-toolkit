@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Recognize containerd image manifest/index identities as well as classic configuration IDs during public upstream freshness checks; verify selected child manifests against their descriptors.
+
 - Add explicit live Restic and Borg repository access, metadata integrity and full-data verification with vault opt-in, bounded execution, remote mount consent and private output.
 
 - Add an explicit anonymous public upstream freshness audit for selected applications, Docker images and shell plugins without downloading or installing updates.

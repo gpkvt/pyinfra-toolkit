@@ -1,5 +1,6 @@
 """Exercise public metadata comparison without real network or daemon access."""
 
+import hashlib
 import json
 
 import pytest
@@ -9,7 +10,6 @@ from helpers import docker_drift, upstream_freshness as upstream
 IMAGE = "docker.io/library/postgres:16"
 LOCAL = "sha256:" + "a" * 64
 OTHER = "sha256:" + "b" * 64
-MANIFEST = "sha256:" + "c" * 64
 COMMIT = "d" * 40
 
 
@@ -19,26 +19,56 @@ def write(path, content):
     return path
 
 
+def digest(raw):
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
 def test_platform_manifest_comparison_no_pull():
     inspect = ("/usr/bin/skopeo", "--command-timeout", "10s", "inspect", "--no-creds", "--tls-verify=true", "--raw")
-    platform = (*docker_drift.DOCKER, "image", "inspect", "--format",
-                "{{json .Os}}\t{{json .Architecture}}\t{{json .Variant}}", "--", LOCAL)
+    child = json.dumps({"schemaVersion": 2, "config": {"digest": LOCAL}}).encode()
+    child_id = digest(child)
+    index = json.dumps({"schemaVersion": 2, "manifests": [
+        {"digest": child_id, "platform": {"os": "linux", "architecture": "amd64"}},
+        {"digest": OTHER, "platform": {"os": "linux", "architecture": "arm64"}}]}).encode()
+    index_id = digest(index)
+    fmt = "{{json .Os}}\t{{json .Architecture}}\t{{json .Variant}}"
+    platform = (*docker_drift.DOCKER, "image", "inspect", "--format", fmt, "--", LOCAL)
+    tag = (*inspect, "docker://" + IMAGE)
+    selected = (*inspect, "docker://docker.io/library/postgres@" + child_id)
     replies = {
-        (*inspect, "docker://" + IMAGE): json.dumps({"schemaVersion": 2, "manifests": [
-            {"digest": MANIFEST, "platform": {"os": "linux", "architecture": "amd64"}},
-            {"digest": OTHER, "platform": {"os": "linux", "architecture": "arm64"}}]}),
+        tag: index,
         platform: '"linux"\t"amd64"\t""\n',
-        (*inspect, "docker://docker.io/library/postgres@" + MANIFEST): json.dumps({"schemaVersion": 2, "config": {"digest": LOCAL}}),
+        (*platform[:-1], child_id): '"linux"\t"amd64"\t""\n',
+        selected: child,
     }
     def query(*args):
         return replies[args]
-    assert upstream.image_current(IMAGE, {LOCAL}, query) == "current"
-    replies[(*inspect, "docker://docker.io/library/postgres@" + MANIFEST)] = json.dumps(
-        {"schemaVersion": 2, "config": {"digest": OTHER}})
+    assert upstream.image_current(IMAGE, {LOCAL, child_id, index_id}, query) == "current"
+    # A tag matching the entire index needs no local platform or child lookup.
+    assert upstream.image_current(IMAGE, {index_id}, lambda *args: {tag: index}[args]) == "current"
+    changed = json.dumps({"schemaVersion": 2, "config": {"digest": OTHER}}).encode()
+    changed_id = digest(changed)
+    replies[tag] = index.replace(child_id.encode(), changed_id.encode())
+    replies[(*inspect, "docker://docker.io/library/postgres@" + changed_id)] = changed
     assert upstream.image_current(IMAGE, {LOCAL}, query) == "different"
+    # Never trust a child whose bytes disagree with the index descriptor.
+    replies[(*inspect, "docker://docker.io/library/postgres@" + changed_id)] = child
+    assert upstream.image_current(IMAGE, {LOCAL}, query) == "unknown"
     replies[platform] = '"linux"\t"s390x"\t""\n'
     assert upstream.image_current(IMAGE, {LOCAL}, query) == "unknown"
     assert upstream.image_current(IMAGE, set(), lambda *_: pytest.fail("No network")) == "unknown"
+
+
+def test_single_manifest_ids_and_exact_raw_bytes():
+    raw = b'{\r\n"schemaVersion": 2, "config": {"digest": "' + LOCAL.encode() + b'"}}\r\n'
+    def query(*args):
+        assert args[0] == "/usr/bin/skopeo"
+        assert args[-1] == "docker://" + IMAGE
+        return raw
+    assert upstream.image_current(IMAGE, {LOCAL, digest(raw)}, query) == "current"
+    assert upstream.image_current(IMAGE, {OTHER}, query) == "different"
+    assert upstream.image_current(IMAGE.split(":")[0] + "@" + OTHER, {LOCAL},
+                                  lambda *_: pytest.fail("No network")) == "pinned"
 
 
 def test_public_reference_validation():
