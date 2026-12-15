@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.
+
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
 
 - Manage selected Syncthing devices and additive shared folders through private local REST calls, with preview-first synchronization and new folders paused by default.
