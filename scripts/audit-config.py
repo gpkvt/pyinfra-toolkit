@@ -11,9 +11,9 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from sync_common import repository_root
+from helpers import backup_verify
 from helpers.config_drift import UNKNOWN, audit as audit_drift, declarations, query
 from helpers.storage_drift import recorded_health
-from helpers import backup_verify
 
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (

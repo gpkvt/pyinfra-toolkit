@@ -65,3 +65,25 @@ def test_missing_credentials_and_timeout():
     assert backup_verify.verify(selected, {}, "access", **kwargs)["status"] == "unknown"
     vault = {"backup_secrets": {"restic_password": SECRET}}
     assert backup_verify.verify(selected, vault, "access", run=lambda *_: None, **kwargs)["status"] == "timed-out"
+
+
+def test_remote_verification_requires_owned_config_and_trusted_program(tmp_path):
+    selected = config("rclone")
+    selected["homedir"] = str(tmp_path)
+    rclone = tmp_path / ".config/rclone/rclone.conf"
+    rclone.parent.mkdir(parents=True)
+    rclone.write_text("[fixture]\ntype = local\n")
+    vault = {"backup_secrets": {"restic_password": SECRET}}
+    def run(args, env, timeout):
+        assert args == ["/usr/bin/restic", "--no-cache", "--repo", "rclone:fixture:backup",
+                        "-o", "rclone.program=/usr/local/bin/rclone", "snapshots", "--json"]
+        assert env["RCLONE_CONFIG"] == str(rclone) and env["RESTIC_PASSWORD"] == SECRET and timeout == 300
+        return 0
+    kwargs = {"username": "fixture", "home": tmp_path, "uid": 1000, "run": run, "program_check": lambda _: True}
+    rclone.chmod(0o644)
+    assert backup_verify.verify(selected, vault, "access", True, **kwargs)["status"] == "unknown"
+    rclone.chmod(0o600)
+    assert backup_verify.verify(selected, vault, "access", True, **kwargs)["status"] == "verified"
+    selected["backup"]["install_rclone"] = False
+    selected["backup"]["rclone_program"] = "/home/fixture/custom-rclone"
+    assert backup_verify.verify(selected, vault, "access", True, **kwargs)["status"] == "unknown"

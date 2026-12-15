@@ -33,7 +33,7 @@ def execute(args, environment, timeout):
                           stderr=subprocess.DEVNULL, start_new_session=True) as process:
         try:
             return process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
             try:
                 os.killpg(process.pid, signal.SIGINT)
                 process.wait(timeout=15)
@@ -84,12 +84,12 @@ def restic_command(config, home, password, mode, allow_remote, program_check):
     return args, environment
 
 
-def borg_command(config, home, context, password, mode, program_check, version_query):
+def borg_command(config, home, context, password, mode, program_check, version_query, runtime_home):
     """Use Borg's installed major-version CLI without repair or key changes."""
     settings = borgmatic_config.settings(config, str(home), context)
     if not program_check("/usr/bin/borg"):
         return None
-    environment = base_environment(Path("/root"))
+    environment = base_environment(runtime_home)
     installed = version_query(["/usr/bin/borg", "--version"], environment)
     match = re.fullmatch(r"borg ([12])\.[0-9][A-Za-z0-9.+-]*", installed)
     if not match:
@@ -137,7 +137,7 @@ def verify(configured, secrets, mode, allow_remote=False, timeout=300, *,
                 return row
             context = {key: configured[key] for key in borgmatic_config.CONTEXT if key in configured}
             command = borg_command(config, configured.get("homedir"), context, credentials.get("borgmatic_passphrase"),
-                                   mode, program_check, version_query)
+                                   mode, program_check, version_query, home)
         else:
             return row
         if command is not None:
