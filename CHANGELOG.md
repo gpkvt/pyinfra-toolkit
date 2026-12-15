@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage opt-in journald, timesyncd, sleep and core-dump policy drop-ins with selected-file inventory synchronization.
+
 - Manage additive supplementary group memberships for an existing account and add a preview-first synchronization collector.
 
 - Add a read-only local configuration coverage audit with privacy-safe metadata markers and optional JSON output.

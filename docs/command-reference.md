@@ -141,6 +141,10 @@ make docs-web
 
 Both builds write to `site/`. Use the offline build to open `site/index.html` directly and the web build for HTTP hosting. See [Development](development.md) for the full check suite.
 
+### Systemd daemon settings import
+
+`python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` previews supported settings from a reviewed file. Repeat the flag for other files, or pass it to `sync-all.py`. See [systemd daemon settings](system.md#systemd-daemon-settings).
+
 ### Supplementary group import
 
 `python3 scripts/sync-users.py` previews additive memberships for the current desktop user; use `--write` only after reviewing group privileges. The configured username must match the local account. This collector is also included in `sync-all.py`. See [supplementary groups](system.md#supplementary-groups).

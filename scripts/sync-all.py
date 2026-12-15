@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd",
 )
 
 
@@ -37,6 +37,8 @@ def parser_for_sync():
                         help="Select an approved cron executable (repeatable)")
     parser.add_argument("--sysctl-file", action="append", default=[], metavar="PATH",
                         help="Select a persistent sysctl file (repeatable)")
+    parser.add_argument("--systemd-config-file", action="append", default=[], metavar="PATH",
+                        help="Select a reviewed systemd daemon configuration file (repeatable)")
     return parser
 
 
@@ -60,6 +62,7 @@ def collector_command(name, args, inventory):
         ("udev", "--rule-file", args.rule_file),
         ("cron", "--include-command", args.include_command),
         ("system", "--sysctl-file", args.sysctl_file),
+        ("systemd", "--systemd-config-file", args.systemd_config_file),
     ):
         if name == collector:
             for value in values:
