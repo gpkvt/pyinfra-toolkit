@@ -23,8 +23,26 @@ See the [collapsible core task samples](system-examples.md#core-tasks) for host 
 | `keyboard` | dictionary | `{}` | XKB keyboard settings; empty disables management. |
 | `sysctl` | dictionary | `{}` | Kernel parameters; empty disables management. |
 | `udev` | dictionary | `{}` | Rule filename to rule-content mapping. |
+| `systemd_settings` | dictionary | `{}` | Opt-in systemd daemon configuration drop-ins. |
 | `supplementary_groups` | list of strings | `[]` | Add memberships in existing supplementary groups without removing other memberships. |
 | `usbguard` | dictionary | Disabled unless enabled | USB device authorization policy. |
+
+## Systemd daemon settings
+
+The optional `systemd_settings` mapping manages dedicated `/etc/systemd/<family>.conf.d/90-pyinfra-toolkit.conf` drop-ins. It preserves other files and does not start stopped daemons. Changed journald or timesyncd drop-ins restart an already-running corresponding daemon; sleep and core-dump policies apply on subsequent use. Later drop-ins can override the managed settings. The relevant systemd facilities must be installed. Omitting a previously configured family does not remove its file.
+
+```python
+systemd_settings = {
+    "journald": {"Storage": "persistent", "SystemMaxUse": "1G", "MaxRetentionSec": "30d"},
+    "timesyncd": {"NTP": "time.example.org", "FallbackNTP": ""},
+    "sleep": {"AllowSuspend": True},
+    "coredump": {"Storage": "none", "ProcessSizeMax": 0},
+}
+```
+
+Supported options: journald `Storage`, `Compress`, `SystemMaxUse`, `RuntimeMaxUse`, `MaxRetentionSec`; timesyncd `NTP`, `FallbackNTP` (space-separated names/addresses or empty to reset); sleep `AllowSuspend`, `AllowHibernation`, `AllowSuspendThenHibernate`, `AllowHybridSleep`, `HibernateDelaySec`; coredump `Storage`, `Compress`, `ProcessSizeMax`, `ExternalSizeMax`, `JournalSizeMax`. Boolean options accept booleans or systemd boolean strings; supported sizes and durations use simple systemd suffixes. Review log retention and core-dump policy before deployment.
+
+Use `python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` to preview supported settings from an explicitly selected administrator file. Repeat the flag for additional files; conflicting values and continuation lines require manual review. Unrecognized options are not imported, existing inventory values are preserved, and no files are written without `--write`. With no selected files, the collector only reports candidate counts. `sync-all.py` forwards the same flag. This does not manage custom service or timer units.
 
 ## Supplementary groups
 
