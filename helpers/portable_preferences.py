@@ -38,69 +38,42 @@ FILES = {
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
 KEYFILE_FAMILIES = {"gtk3", "gtk4", "mc"}
 GTK_OPTIONS = {
-    "Settings.gtk-theme-name": "gtk-label",
-    "Settings.gtk-icon-theme-name": "gtk-label",
-    "Settings.gtk-font-name": "gtk-label",
-    "Settings.gtk-cursor-theme-name": "gtk-label",
+    **dict.fromkeys(("Settings.gtk-theme-name", "Settings.gtk-icon-theme-name", "Settings.gtk-font-name",
+                    "Settings.gtk-cursor-theme-name"), "gtk-label"),
     "Settings.gtk-cursor-theme-size": (0, 256),
-    "Settings.gtk-enable-animations": bool,
-    "Settings.gtk-cursor-blink": bool,
-    "Settings.gtk-overlay-scrolling": bool,
+    **dict.fromkeys(("Settings.gtk-enable-animations", "Settings.gtk-cursor-blink", "Settings.gtk-overlay-scrolling"), bool),
 }
 SCHEMAS = {
     "gtk3": {**GTK_OPTIONS, "Settings.gtk-application-prefer-dark-theme": bool},
     "gtk4": dict(GTK_OPTIONS),
     "mc": {
-        "Midnight-Commander.use_internal_edit": bool,
-        "Midnight-Commander.use_internal_view": bool,
-        "Midnight-Commander.auto_save_setup": bool,
+        **{f"Midnight-Commander.{key}": bool for key in (
+            "use_internal_edit", "use_internal_view", "auto_save_setup", "editor_fill_tabs_with_spaces",
+            "editor_return_does_auto_indent", "editor_syntax_highlighting", "editor_line_state")},
         "Midnight-Commander.editor_tab_spacing": (1, 16),
-        "Midnight-Commander.editor_fill_tabs_with_spaces": bool,
-        "Midnight-Commander.editor_return_does_auto_indent": bool,
-        "Midnight-Commander.editor_syntax_highlighting": bool,
-        "Midnight-Commander.editor_line_state": bool,
-        "Panels.show_dot_files": bool,
-        "Panels.show_backups": bool,
-        "Panels.show_mini_info": bool,
-        "Panels.mix_all_files": bool,
-        "Panels.kilobyte_si": bool,
-        "Panels.mark_moves_down": bool,
+        **{f"Panels.{key}": bool for key in (
+            "show_dot_files", "show_backups", "show_mini_info", "mix_all_files", "kilobyte_si", "mark_moves_down")},
     },
     "pipewire": {
         "default.clock.rate": (8000, 384000),
         "default.clock.allowed-rates": "rates",
-        "default.clock.quantum": (16, 8192),
-        "default.clock.min-quantum": (16, 8192),
-        "default.clock.max-quantum": (16, 8192),
-        "clock.power-of-two-quantum": bool,
-        "settings.check-quantum": bool,
-        "settings.check-rate": bool,
+        **dict.fromkeys(("default.clock.quantum", "default.clock.min-quantum", "default.clock.max-quantum"), (16, 8192)),
+        **dict.fromkeys(("clock.power-of-two-quantum", "settings.check-quantum", "settings.check-rate"), bool),
     },
     "wireplumber": {
-        "bluetooth.autoswitch-to-headset-profile": bool,
-        "device.restore-profile": bool,
-        "device.restore-routes": bool,
-        "linking.allow-moving-streams": bool,
-        "linking.follow-default-target": bool,
-        "stream.restore-props": bool,
-        "stream.restore-target": bool,
-        "stream.restore-default-targets": bool,
-        "linking.pause-playback": bool,
-        "linking.allow-passthrough": bool,
-        "stream.default-playback-volume": "volume",
-        "stream.default-capture-volume": "volume",
-        "device.routes.default-sink-volume": "volume",
-        "device.routes.default-source-volume": "volume",
-        "device.routes.mute-on-alsa-playback-removed": bool,
-        "device.routes.mute-on-bluetooth-playback-removed": bool,
+        **dict.fromkeys((
+            "bluetooth.autoswitch-to-headset-profile", "device.restore-profile", "device.restore-routes",
+            "linking.allow-moving-streams", "linking.follow-default-target", "stream.restore-props",
+            "stream.restore-target", "stream.restore-default-targets", "linking.pause-playback", "linking.allow-passthrough",
+            "device.routes.mute-on-alsa-playback-removed", "device.routes.mute-on-bluetooth-playback-removed"), bool),
+        **dict.fromkeys(("stream.default-playback-volume", "stream.default-capture-volume",
+                        "device.routes.default-sink-volume", "device.routes.default-source-volume"), "volume"),
         "bluetooth.profile-preference": {"quality", "latency"},
     },
     "bluetooth": {
         "General.ControllerMode": {"dual", "bredr", "le"},
-        "General.DiscoverableTimeout": (1, 86400),
-        "General.PairableTimeout": (1, 86400),
-        "General.FastConnectable": bool,
-        "Policy.AutoEnable": bool,
+        **dict.fromkeys(("General.DiscoverableTimeout", "General.PairableTimeout"), (1, 86400)),
+        "General.FastConnectable": bool, "Policy.AutoEnable": bool,
     },
     "sshd": {
         "PermitRootLogin": {"no", "prohibit-password", "forced-commands-only"},
@@ -119,15 +92,10 @@ SCHEMAS = {
     "gpg": {
         "keyid-format": {"long", "0xlong"},
         "default-key": "fingerprint",
-        "no-emit-version": bool,
-        "no-comments": bool,
-        "with-fingerprint": bool,
+        **dict.fromkeys(("no-emit-version", "no-comments", "with-fingerprint"), bool),
     },
     "gpg_agent": {
-        "default-cache-ttl": (0, 86400),
-        "max-cache-ttl": (0, 86400),
-        "default-cache-ttl-ssh": (0, 86400),
-        "max-cache-ttl-ssh": (0, 86400),
+        **dict.fromkeys(("default-cache-ttl", "max-cache-ttl", "default-cache-ttl-ssh", "max-cache-ttl-ssh"), (0, 86400)),
         "enable-ssh-support": bool,
     },
     "gdm": {"daemon.WaylandEnable": bool},
@@ -872,18 +840,13 @@ def merge_mc(original, options, skin):
         raise ValueError("Invalid Midnight Commander skin path")
     # Earlier versions could leave a single ungrouped skin entry in an otherwise empty file.
     previous = (original or "").splitlines()
-    prefix = []
-    for index, line in enumerate(previous):
-        if line.lstrip().startswith("["):
-            break
-        if not line.strip() or line.lstrip().startswith(("#", ";")):
-            continue
-        if re.fullmatch(r"\s*skin\s*=.*", line) and not prefix:
-            prefix.append(index)
-        else:
+    first_section = next((index for index, line in enumerate(previous) if line.lstrip().startswith("[")), len(previous))
+    ungrouped = [index for index, line in enumerate(previous[:first_section])
+                 if line.strip() and not line.lstrip().startswith(("#", ";"))]
+    if ungrouped:
+        if len(ungrouped) != 1 or not re.fullmatch(r"\s*skin\s*=.*", previous[ungrouped[0]]):
             raise ValueError("Malformed Midnight Commander configuration requires review")
-    if prefix:
-        del previous[prefix[0]]
+        del previous[ungrouped[0]]
         original = "\n".join(previous) + "\n"
     configured = merge_keyfile("mc", original, options)
     previous = (configured or "").splitlines()
