@@ -29,8 +29,8 @@ def device_id(value):
     digits = value.replace("-", "")
     for offset in range(0, 56, 14):
         total = 0
-        for index, char in enumerate(digits[offset:offset + 13]):
-            addend = ALPHABET.index(char) * (1 + index % 2)
+        for position, char in enumerate(digits[offset:offset + 13]):
+            addend = ALPHABET.index(char) * (1 + position % 2)
             total += addend // 32 + addend % 32
         if digits[offset + 13] != ALPHABET[-total % 32]:
             raise ValueError("Invalid Syncthing device ID checksum")
@@ -197,7 +197,9 @@ class LocalAPI:
             hostname = "127.0.0.1"
         elif hostname == "::":
             hostname = "::1"
-        if parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment or not parsed.port or not ipaddress.ip_address(hostname).is_loopback:
+        if any((parsed.username, parsed.password, parsed.path, parsed.query, parsed.fragment)):
+            raise ValueError("Syncthing GUI endpoint must not contain credentials or a path")
+        if not parsed.port or not ipaddress.ip_address(hostname).is_loopback:
             raise ValueError("Syncthing sharing requires a local TCP GUI endpoint")
         self.host = hostname
         self.port = parsed.port

@@ -41,6 +41,7 @@ class FakeAPI:
         else:
             assert method == "PATCH"
             next(record for record in records if record[key] == endpoint.rsplit("/", 1)[1]).update(deepcopy(data))
+        return None
 
 
 def test_preview_create_and_noop(tmp_path):

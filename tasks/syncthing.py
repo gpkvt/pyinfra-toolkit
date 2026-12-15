@@ -21,8 +21,8 @@ from pyinfra import host
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, server, systemd
 
-from common import command_output_text
 from helpers.syncthing_config import normalize
+from common import command_output_text
 
 if not hasattr(__import__("builtins"), "homedir"):
     from common import initialize
