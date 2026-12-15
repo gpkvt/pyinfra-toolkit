@@ -19,7 +19,7 @@ AREAS = (
     ('Mounts', 'unmanaged', (), ('/etc/fstab',)),
     ('Desktop defaults', 'unmanaged', (), ('~/.config/mimeapps.list', '~/.local/share/applications/*.desktop', '~/.config/user-dirs.dirs')),
     ('Audio', 'partial', ('mpd',), ('~/.config/pipewire/*', '~/.config/wireplumber/*', '/etc/pipewire/*', '/etc/wireplumber/*')),
-    ('User groups', 'unmanaged', (), ('/etc/group',)),
+    ('User groups', 'partial', ('supplementary_groups',), ('/etc/group',)),
     ('Syncthing', 'partial', ('syncthing',), ('~/.local/state/syncthing/config.xml', '~/.config/syncthing/config.xml')),
     ('COSMIC', 'partial', ('cosmic',), ('~/.config/cosmic/*',)),
     ('Printing', 'partial', ('peripherals',), ('/etc/cups/printers.conf', '~/.cups/lpoptions')),

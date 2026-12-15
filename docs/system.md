@@ -23,7 +23,14 @@ See the [collapsible core task samples](system-examples.md#core-tasks) for host 
 | `keyboard` | dictionary | `{}` | XKB keyboard settings; empty disables management. |
 | `sysctl` | dictionary | `{}` | Kernel parameters; empty disables management. |
 | `udev` | dictionary | `{}` | Rule filename to rule-content mapping. |
+| `supplementary_groups` | list of strings | `[]` | Add memberships in existing supplementary groups without removing other memberships. |
 | `usbguard` | dictionary | Disabled unless enabled | USB device authorization policy. |
+
+## Supplementary groups
+
+Set `supplementary_groups = ["audio", "video"]` to add the configured existing `username` to those existing groups. The task never creates accounts or groups, changes primary membership, or removes unrelated memberships. Missing accounts/groups fail during preparation; groups created later in a deployment must already exist or be deployed separately first. Log out and back in to refresh session permissions. Review privileged groups such as `sudo` or `docker` carefully.
+
+Run `python3 scripts/sync-users.py` as the desktop user to preview supplementary memberships (excluding the primary group). `--write` imports additions into the selected inventory without deploying. The inventory username must match the local user; ambiguous declarations are refused or preserved. `sync-all.py` also invokes this collector.
 
 ## Hostname and timezone
 
