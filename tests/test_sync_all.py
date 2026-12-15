@@ -201,3 +201,15 @@ def test_cosmic_display_file_requires_explicit_target(runner, monkeypatch):
     assert not calls
     assert runner.main(["--only", "cosmic", "--target", "local", "--cosmic-display-file", "/tmp/outputs.ron"]) == 0
     assert calls[0][calls[0].index("--display-file") + 1] == "/tmp/outputs.ron"
+
+
+def test_editor_profile_flags_only_reach_editor_profiles(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "editor-profiles", "--editor-keybindings",
+                        "--editor-profile", "Development", "--editor-snippet", "python.json"]) == 0
+    assert "--editor-keybindings" not in calls[0]
+    assert "--editor-keybindings" in calls[1]
+    assert calls[1][calls[1].index("--editor-profile") + 1] == "Development"
+    assert calls[1][calls[1].index("--editor-snippet") + 1] == "python.json"
