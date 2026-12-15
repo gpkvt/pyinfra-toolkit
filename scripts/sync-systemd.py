@@ -120,7 +120,7 @@ def collect(root, inventory, source, args):
 def add_options(parser):
     """Require explicit review of administrator files before importing settings."""
     parser.add_argument("--systemd-config-file", action="append", type=Path, default=[], metavar="PATH",
-                        help="Select a journald, timesyncd, sleep or coredump configuration file (repeatable)")
+                        help="Select a journald, timesyncd, sleep, coredump or logind configuration file (repeatable)")
     parser.add_argument("--system-unit-file", action="append", type=Path, default=[], metavar="PATH", help="Select a reviewed system unit or drop-in")
     parser.add_argument("--user-unit-file", action="append", type=Path, default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
 

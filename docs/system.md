@@ -29,7 +29,7 @@ See the [collapsible core task samples](system-examples.md#core-tasks) for host 
 
 ## Systemd daemon settings
 
-The optional `systemd_settings` mapping manages dedicated `/etc/systemd/<family>.conf.d/90-pyinfra-toolkit.conf` drop-ins. It preserves other files and does not start stopped daemons. Changed journald or timesyncd drop-ins restart an already-running corresponding daemon; sleep and core-dump policies apply on subsequent use. Later drop-ins can override the managed settings. The relevant systemd facilities must be installed. Omitting a previously configured family does not remove its file.
+The optional `systemd_settings` mapping manages dedicated `/etc/systemd/<family>.conf.d/90-pyinfra-toolkit.conf` drop-ins. It preserves other files and does not start stopped daemons. Changed journald or timesyncd drop-ins restart an already-running corresponding daemon; sleep and core-dump policies apply on subsequent use. Logind policies are written without restarting logind; activate them during the next planned reboot to avoid interrupting existing sessions. Later drop-ins can override the managed settings. The relevant systemd facilities must be installed. Omitting a previously configured family does not remove its file.
 
 ```python
 systemd_settings = {
@@ -37,10 +37,13 @@ systemd_settings = {
     "timesyncd": {"NTP": "time.example.org", "FallbackNTP": ""},
     "sleep": {"AllowSuspend": True},
     "coredump": {"Storage": "none", "ProcessSizeMax": 0},
+    "logind": {"HandleLidSwitch": "suspend", "HandleLidSwitchDocked": "ignore", "IdleAction": "lock", "IdleActionSec": "30min"},
 }
 ```
 
-Supported options: journald `Storage`, `Compress`, `SystemMaxUse`, `RuntimeMaxUse`, `MaxRetentionSec`; timesyncd `NTP`, `FallbackNTP` (space-separated names/addresses or empty to reset); sleep `AllowSuspend`, `AllowHibernation`, `AllowSuspendThenHibernate`, `AllowHybridSleep`, `HibernateDelaySec`; coredump `Storage`, `Compress`, `ProcessSizeMax`, `ExternalSizeMax`, `JournalSizeMax`. Boolean options accept booleans or systemd boolean strings; supported sizes and durations use simple systemd suffixes. Review log retention and core-dump policy before deployment.
+Supported options: journald `Storage`, `Compress`, `SystemMaxUse`, `RuntimeMaxUse`, `MaxRetentionSec`; timesyncd `NTP`, `FallbackNTP` (space-separated names/addresses or empty to reset); sleep `AllowSuspend`, `AllowHibernation`, `AllowSuspendThenHibernate`, `AllowHybridSleep`, `HibernateDelaySec`; coredump `Storage`, `Compress`, `ProcessSizeMax`, `ExternalSizeMax`, `JournalSizeMax`; logind `HandlePowerKey`, `HandleSuspendKey`, `HandleHibernateKey`, `HandleRebootKey`, `HandleLidSwitch`, `HandleLidSwitchExternalPower`, `HandleLidSwitchDocked`, `IdleAction`, `IdleActionSec`. Boolean options accept booleans or systemd boolean strings; supported sizes and durations use simple systemd suffixes. Review log retention and core-dump policy before deployment.
+
+Logind actions accept `ignore`, `poweroff`, `reboot`, `halt`, `kexec`, `suspend`, `hibernate`, `hybrid-sleep`, `suspend-then-hibernate` and `lock`. Omitted actions retain the system policy. Desktop environments can take over handling with inhibitor locks; these settings do not override inhibitors or manage session termination. Review idle power-off and sleep behavior, and ensure the target supports the selected action.
 
 Use `python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` to preview supported settings from an explicitly selected administrator file. Repeat the flag for additional files; conflicting values and continuation lines require manual review. Unrecognized options are not imported, existing inventory values are preserved, and no files are written without `--write`. With no selected files, the collector only reports candidate counts. `sync-all.py` forwards the same flag. This does not manage custom service or timer units.
 
