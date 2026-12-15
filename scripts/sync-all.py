@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences",
 )
 
 
@@ -44,6 +44,7 @@ def parser_for_sync():
     parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
     parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
     parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
+    parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
     return parser
 
 
@@ -63,6 +64,9 @@ def collector_command(name, args, inventory):
             command.append("--sync-overrides")
         for remote, key in args.remote_key:
             command.extend(("--remote-key", remote, key))
+    if name == "preferences":
+        for family, path in args.preference_file:
+            command.extend(("--preference-file", family, path))
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")

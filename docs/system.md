@@ -267,3 +267,36 @@ network_profiles = {
 ```
 
 List profiles locally with `nmcli -f NAME,UUID,TYPE connection show`, then preview `python3 scripts/sync-network.py --profile UUID` (repeatable); sync-all forwards `--network-profile UUID`. Only selected Ethernet/Wi-Fi persistent settings are imported, never credentials, SSIDs for creation, live leases, active routes, or automatically enabling creation. Existing declarations win. On hosts without NetworkManager skip this collector. See [NetworkManager keyfile documentation](https://networkmanager.dev/docs/api/latest/nm-settings-keyfile.html).
+
+## Portable audio, security and desktop preferences
+
+The optional `portable_preferences` mapping manages selected typed settings in the following families. Existing unrelated configuration is preserved. Dedicated toolkit fragments are not overwritten unless marked as managed; existing file contents are compared privately, with no raw configuration diff. User files are edited as the configured user. These options require the relevant software already installed and use standard Debian/Ubuntu paths. No service is restarted, no Bluetooth device is paired, no GPG keys are imported, and no display manager is enabled. Review changes and apply by restarting the affected application/service manually when safe. Omission leaves existing managed files untouched.
+
+| Family | Destination | Supported options |
+| --- | --- | --- |
+| pipewire | ~/.config/pipewire/pipewire.conf.d/90-pyinfra-toolkit.conf | default.clock.rate, default.clock.allowed-rates (integer list), default.clock.quantum, default.clock.min-quantum, default.clock.max-quantum |
+| wireplumber | ~/.config/wireplumber/wireplumber.conf.d/90-pyinfra-toolkit.conf | Boolean bluetooth.autoswitch-to-headset-profile, device.restore-profile, device.restore-routes, linking.allow-moving-streams, linking.follow-default-target, stream.restore-props, stream.restore-target (WirePlumber 0.5+) |
+| bluetooth | /etc/bluetooth/main.conf | General.ControllerMode (dual/bredr/le), General.DiscoverableTimeout, General.PairableTimeout, General.FastConnectable, Policy.AutoEnable |
+| sshd | /etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf | PermitRootLogin (no/prohibit-password/forced-commands-only), PasswordAuthentication/KbdInteractiveAuthentication/PermitEmptyPasswords/X11Forwarding (no), PubkeyAuthentication (yes), AllowTcpForwarding (no/local/remote/yes), MaxAuthTries, LoginGraceTime, ClientAliveInterval, ClientAliveCountMax, Port |
+| pam_limits | /etc/security/limits.d/90-pyinfra-toolkit.conf | Domain (user, @group, or *) to resource (nofile, nproc, memlock, core, fsize, stack, as) to soft/hard nonnegative integers |
+| gpg | ~/.gnupg/gpg.conf | keyid-format (long/0xlong), default-key (public fingerprint), no-emit-version, no-comments, with-fingerprint (booleans) |
+| gpg_agent | ~/.gnupg/gpg-agent.conf | default-cache-ttl, max-cache-ttl, default-cache-ttl-ssh, max-cache-ttl-ssh (seconds), enable-ssh-support |
+| gdm | /etc/gdm3/custom.conf | daemon.WaylandEnable (bool) |
+| sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland), Theme.Current (installed theme name) |
+| greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
+| fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting (bool), hintstyle, rgba, sans-serif/serif/monospace (ordered preferred font family lists) |
+
+```python
+portable_preferences = {
+    "pipewire": {"default.clock.rate": 48000, "default.clock.allowed-rates": [44100, 48000]},
+    "wireplumber": {"bluetooth.autoswitch-to-headset-profile": False},
+    "bluetooth": {"Policy.AutoEnable": False},
+    "pam_limits": {"@audio": {"nofile": {"soft": 4096, "hard": 8192}}},
+    "gpg_agent": {"default-cache-ttl": 600},
+    "fontconfig": {"hinting": True, "hintstyle": "hintslight", "monospace": ["DejaVu Sans Mono"]},
+}
+```
+
+SSH settings are deliberately restricted to selected directives; ensure the main sshd configuration includes the drop-in directory, validate with `sshd -t`, inspect effective settings with `sshd -T`, and retain a working administrative session before manually reloading. Earlier SSH directives may take precedence. PAM limits apply to new sessions only and do not alter the authentication stack. GnuPG false flags remove only the corresponding selected directive. Existing Bluetooth, GDM and greetd settings use a preserving line merge; ambiguous duplicate selected sections/options are refused. WirePlumber saved runtime settings may override static configuration.
+
+Preview explicit imports with `python3 scripts/sync-preferences.py --preference-file bluetooth /etc/bluetooth/main.conf` (repeat FAMILY PATH for other files, also supported by sync-all). Audio imports support simple scalar/list settings from a reviewed fragment; complex nested expressions are not imported. Fontconfig imports recognize simple unconditional assignments and preferred aliases. No application profile contents outside the selected files are discovered automatically. Existing inventory values take precedence.
