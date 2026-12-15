@@ -169,22 +169,23 @@ def test_tmux_plugin_commands_run_after_package_installation(pyinfra_task_harnes
     assert "update_plugins all" in command
 
 
-def test_mc_skin_line_replaces_existing_skin_setting(pyinfra_task_harness):
-    """The mc skin task matches the existing setting and replaces it with one stable line."""
-    pyinfra_task_harness.load("mc.py", {
-        "username": "tester",
-        "usergroup": "tester",
-    })
-    skin_call = next(
-        call for call in pyinfra_task_harness.calls
-        if call[0] == "files" and call[1] == "line"
-        and call[2].get("name") == "Configure mc skin"
-    )
-    assert skin_call[2]["line"] == r"^skin[[:space:]]*=.*$"
-    assert skin_call[2]["replace"] == (
-        "skin = /home/tester/.config/mc/solarized.ini"
-    )
-    assert "flags" not in skin_call[2]
+def test_mc_skin_and_preferences_use_private_execution_check(pyinfra_task_harness):
+    """The skin and selected settings use one owner-scoped reconciliation."""
+    harness = pyinfra_task_harness
+    settings = {"Panels.show_dot_files": False}
+    harness.load("mc.py", {"username": "tester", "usergroup": "tester",
+                           "portable_preferences": {"mc": settings}})
+    shell = next(kw for ns, op, kw in harness.calls if (ns, op) == ("server", "shell"))
+    assert shell["_sudo"] and shell["_sudo_user"] == "tester"
+    assert shell["commands"][0].endswith("apply mc /home/tester/.config/mc/ini")
+    assert json.loads(shell["_stdin"]) == settings
+
+    def read(command, **kwargs):
+        assert command.endswith("status mc /home/tester/.config/mc/ini")
+        assert not kwargs["print_input"] and not kwargs["print_output"]
+        return True, types.SimpleNamespace(stdout="current")
+    harness.host.run_shell_command = read
+    assert not shell["_if"]()
 
 
 def test_hosts_task_schedules_list_based_hostname_mappings(pyinfra_task_harness):
