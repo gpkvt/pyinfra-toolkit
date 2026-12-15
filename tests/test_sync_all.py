@@ -157,3 +157,17 @@ def test_syncthing_flags_only_reach_syncthing(runner, monkeypatch, tmp_path):
     assert command[command.index("--folder") + 1] == "docs"
     assert command[command.index("--inventory") + 1] == str(tmp_path / "group_data/@local.py")
     assert "--dry-run" in command
+
+
+def test_desktop_launcher_flag_only_reaches_desktop(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "desktop", "--desktop-launcher", "example.desktop"]) == 0
+    assert len(calls) == 2
+    assert "--launcher" not in calls[0]
+    command = calls[1]
+    assert command[command.index("--launcher") + 1] == "example.desktop"
+    assert command[command.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+    assert "--dry-run" in command

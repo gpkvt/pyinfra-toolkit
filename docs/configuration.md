@@ -753,3 +753,27 @@ peripherals = {
 ```
 
 Supported options: `media`, `sides`, `print-color-mode`, `print-quality`, `orientation-requested`, and `number-up`, with portable values validated before deployment. Use `scripts/sync-cups.py --queue office --user-options` to preview additive discovery (default workstation inventory). It imports only explicitly selected endpoints and supported user defaults, never credentials, PPDs, job state or arbitrary printer settings. For `sync-all.py`, use `--printer-queue` and `--printer-user-options`. Do not assume every discovered IPP queue uses IPP Everywhere; review compatibility before importing.
+
+### Custom desktop launchers
+
+With `desktop.enabled: True`, optional `desktop.launchers` maps reviewed filenames ending in `.desktop` to complete application entry definitions under the configured user's `~/.local/share/applications/`. Standard paths are used; custom XDG_DATA_HOME is not managed.
+
+```python
+desktop = {
+    "enabled": True,  # Enable desktop integration.
+    "launchers": {  # Optional user application entries.
+        "example-editor.desktop": {  # Local filename, not a path.
+            "Name": "Example editor",  # Visible application name.
+            "Exec": "editor %F",  # Reviewed command; replace with your installed application.
+            "Icon": "accessories-text-editor",  # Optional icon name or path.
+            "Terminal": "false",  # Desktop Entry boolean string.
+        },
+    },
+}
+```
+
+`Name` and `Exec` are required; `Type` defaults to Application. Supported optional fields: GenericName, Comment, TryExec, Icon, Path, Terminal, NoDisplay, StartupNotify, StartupWMClass, Categories, MimeType, Keywords, OnlyShowIn, NotShowIn and localized Name/GenericName/Comment/Keywords. All values are literal Desktop Entry strings (including booleans true/false and semicolon-separated lists). Complex desktop actions, additional sections, DBus activation and arbitrary vendor-specific fields are not imported or managed. The toolkit does not execute launcher commands, install their applications or create autostart entries. Review all commands and exclude credentials.
+
+New files are marked as managed; existing equivalent unmanaged files are left untouched and conflicting unmanaged files are refused. Managed definitions are replaced only on semantic drift; omitted launcher IDs are never removed. Updates run as the configured user, preserve existing mode/group and refuse symlinks, nonregular files and unsafe directories. No session reload is forced. The local drift report also checks selected launchers; unmanaged conflicts are reported as unknown rather than silently overwritten.
+
+Preview selected regular user launchers with `python3 scripts/sync-desktop.py --launcher example-editor.desktop` (repeatable), then add `--write` after review. Existing declarations take precedence; unsupported entries and detected credentials are refused. Combined sync forwards repeatable `--desktop-launcher ID.desktop` to the desktop collector. MIME and user-directory discovery continues as before.

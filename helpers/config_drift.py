@@ -94,7 +94,8 @@ def desktop_current(desired, home):
     mime = desired.get("mime_defaults", {})
     directories = desired.get("user_dirs", {})
     desktop_preferences.validate(mime, directories)
-    if not mime and not directories:
+    launchers = desktop_preferences.validate_launchers(desired.get("launchers", {}))
+    if not mime and not directories and not launchers:
         return None
     for name, options, discover in (
         ("mimeapps.list", mime, desktop_preferences.discover_mime),
@@ -102,6 +103,8 @@ def desktop_current(desired, home):
     ):
         if options and not check_subset(options, discover(read_lines(home / ".config" / name, missing=True))):
             return False
+    if launchers and desktop_preferences.launcher_plan(home / ".local/share/applications", launchers):
+        return False
     return True
 
 

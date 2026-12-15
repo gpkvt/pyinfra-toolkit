@@ -1,13 +1,15 @@
 """Install desktop integration utilities and manage selected freedesktop preferences."""
 
 from io import StringIO
-from pathlib import PurePosixPath
+import json
+from pathlib import Path, PurePosixPath
+import shlex
 
 from pyinfra import host
 from pyinfra.facts.files import File, FileContents
-from pyinfra.operations import apt, files
+from pyinfra.operations import apt, files, server
 
-from helpers.desktop_preferences import merge_directories, merge_mime, validate
+from helpers.desktop_preferences import merge_directories, merge_mime, validate, validate_launchers
 
 
 def preference_update(path, desired, merge, account, account_group):
@@ -56,6 +58,36 @@ def configure_preferences(defaults, directories):
                   _sudo=True, _sudo_user=account)
 
 
+def configure_launchers(settings):
+    """Privately compare selected files as their owner; avoid rewriting unchanged files."""
+    validate_launchers(settings)
+    if not settings:
+        return
+    account = host.data.get("username")
+    home = host.data.get("homedir")
+    if not account or not isinstance(home, str):
+        raise ValueError("Desktop launchers require an explicit username and home")
+    if not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+        raise ValueError("Desktop launchers require an absolute home")
+    directory = str(PurePosixPath(home) / ".local/share/applications")
+    script = Path("helpers/desktop_preferences.py").read_text(encoding="utf-8")
+    payload = json.dumps(settings)
+    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", directory])
+    apply_command = shlex.join(["/usr/bin/python3", "-c", script, "apply", directory])
+
+    def needs_change():
+        success, output = host.run_shell_command(status_command, _stdin=payload, _sudo=True, _sudo_user=account,
+                                                 print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect selected desktop launchers")
+        return status == "needed"
+
+    if needs_change():
+        server.shell(name="Manage selected desktop launchers", commands=[apply_command], _stdin=payload,
+                     _sudo=True, _sudo_user=account, _if=needs_change)
+
+
 config = host.data.get("desktop", {})
 if config.get("enabled", False):
     packages = config.get(
@@ -67,6 +99,8 @@ if config.get("enabled", False):
     ):
         raise ValueError("desktop.packages must be a list of package names")
 
+    validate(config.get("mime_defaults", {}), config.get("user_dirs", {}))
+    configure_launchers(config.get("launchers", {}))
     configure_preferences(config.get("mime_defaults", {}), config.get("user_dirs", {}))
     if packages:
         apt.packages(

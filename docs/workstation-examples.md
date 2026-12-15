@@ -100,13 +100,16 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Default applications and XDG directories"
 
-    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. Only the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files are managed; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`.
+    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers, see [custom desktop launchers](configuration.md#custom-desktop-launchers).
 
     ```python
     desktop = {
         "enabled": True,
         "mime_defaults": {"text/plain": ["org.gnome.TextEditor.desktop"]},
         "user_dirs": {"DOWNLOAD": "Downloads", "DOCUMENTS": "Documents"},
+        "launchers": {  # Optional custom application launcher definitions.
+            "example-editor.desktop": {"Name": "Example editor", "Exec": "editor %F", "Terminal": "false"},
+        },
     }
     ```
 

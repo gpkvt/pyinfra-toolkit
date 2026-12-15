@@ -89,3 +89,51 @@ def test_discovery_preserves_declared_preferences(tmp_path, monkeypatch):
     }
     assert module.collect(tmp_path, inventory, updated, args) == updated
     assert not inventory.exists()
+
+
+def test_launcher_task_checks_as_owner(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    desired = {"example.desktop": {"Name": "Example", "Exec": "example %F"}}
+    def read(command, **kwargs):
+        assert " status /home/tester/.local/share/applications" in command
+        assert kwargs["_sudo"] and kwargs["_sudo_user"] == "tester"
+        assert not kwargs["print_input"] and not kwargs["print_output"]
+        return True, SimpleNamespace(stdout="needed")
+    harness.host.run_shell_command = read
+    harness.load("workstation/desktop.py", {"username": "tester", "homedir": "/home/tester",
+                 "desktop": {"enabled": True, "packages": [], "launchers": desired}})
+    kwargs = next(kw for ns, op, kw in harness.calls if (ns, op) == ("server", "shell"))
+    assert kwargs["_if"]()
+    assert kwargs["_sudo_user"] == "tester"
+    assert not harness.fact_requests
+
+
+def test_launcher_task_unchanged_is_noop(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.host.run_shell_command = lambda *_args, **_kwargs: (True, SimpleNamespace(stdout="current"))
+    harness.load("workstation/desktop.py", {"username": "tester", "homedir": "/home/tester",
+                 "desktop": {"enabled": True, "packages": [], "launchers": {"example.desktop": {"Name": "Example", "Exec": "example"}}}})
+    assert not harness.calls and not harness.fact_requests
+
+
+def test_launcher_discovery_is_additive(tmp_path, monkeypatch):
+    module = load_module("scripts/sync-desktop.py", "desktop_launcher_collector")
+    monkeypatch.setattr(os, "getuid", lambda: 1000)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    answers = {
+        tmp_path / ".local/share/applications/example.desktop": b"[Desktop Entry]\nName=Example\nExec=example %F\n",
+        tmp_path / ".local/share/applications/existing.desktop": b"[Desktop Entry]\nName=Other\nExec=other\n",
+    }
+    monkeypatch.setattr(module, "read_launcher", lambda path: (None, answers[path]))
+    source = "desktop = {'enabled': False, 'launchers': {'existing.desktop': {'Name': 'Existing', 'Exec': 'existing'}}}\n"
+    inventory = tmp_path / "inventory.py"
+    args = SimpleNamespace(launcher=["example.desktop", "existing.desktop"], verbose=False, diff=True)
+    updated = module.collect(tmp_path, inventory, source, args)
+    result = assignment(updated, "desktop")[0]
+    assert not result["enabled"]
+    assert result["launchers"]["existing.desktop"]["Name"] == "Existing"
+    assert result["launchers"]["example.desktop"]["Exec"] == "example %F"
+    assert module.collect(tmp_path, inventory, updated, args) == updated
+    assert not inventory.exists()

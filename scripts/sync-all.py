@@ -49,6 +49,7 @@ def parser_for_sync():
     parser.add_argument("--printer-user-options", action="store_true", help="Import explicit user print defaults")
     parser.add_argument("--syncthing-device", action="append", default=[], metavar="ID", help="Select a trusted remote Syncthing device")
     parser.add_argument("--syncthing-folder", action="append", default=[], metavar="ID", help="Select a Syncthing folder and its trusted peers")
+    parser.add_argument("--desktop-launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
     return parser
 
 
@@ -89,6 +90,7 @@ def collector_command(name, args, inventory):
         ("cups", "--queue", args.printer_queue),
         ("syncthing", "--device", args.syncthing_device),
         ("syncthing", "--folder", args.syncthing_folder),
+        ("desktop", "--launcher", args.desktop_launcher),
     ):
         if name == collector:
             for value in values:
