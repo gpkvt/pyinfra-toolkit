@@ -92,7 +92,7 @@ The tracked `group_data/workstation.py.example` defines independent top-level fe
 | `backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration; optional Restic timers are explicitly configured. |
 | `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. Optional `tlp_settings` configures reviewed power policies and charge thresholds. |
 | `hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
-| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy. |
+| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy; `health_checks` configures selected timed checks. |
 | `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
 | `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
 | `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; optional `unattended_upgrades: True` enables periodic upgrades without requesting automatic reboot. `update_package_lists_interval` and `unattended_upgrade_interval` set the respective intervals (default `1` day). |
@@ -736,11 +736,34 @@ Set `hostname`, `caddy` or `dehydrated` to `False` independently; set `sablier: 
 
 **Migration:** copy existing Docker domains and published ports into their service entries; move custom Caddy directives into the corresponding `caddy` dictionaries, then remove duplicate Docker domains from manual `hostnames` and `caddy_config`. Keep unrelated entries. Back up your ignored inventory and review a dry run before deployment. Existing persistent container data and certificate files are not deleted.
 
+### Storage health monitoring
+
+In the existing `storage` dictionary, use `health_checks` to configure periodic SMART/NVMe health checks independently of the distribution's smartd configuration. Select whole disks using stable identifiers from `/dev/disk/by-id/` (not partitions).
+
+```python
+storage = {
+    "enabled": True,  # Install storage monitoring tools.
+    "smartd": False,  # Leave existing smartd service state unchanged.
+    "health_checks": {
+        "archive": {  # Stable name for this monitored drive.
+            "device": "/dev/disk/by-id/ata-EXAMPLE",  # Replace with the reviewed whole-disk identifier.
+            "type": "auto",  # auto, ata, sat, scsi or nvme.
+            "interval_minutes": 60,  # Check every 5–10080 minutes; default 60.
+            "failure_unit": "storage-alert.service",  # Optional existing systemd notification service.
+        },
+    },
+}
+```
+
+Each check has its own root-owned service and timer; only timers start during deployment (first check after five minutes). The read-only smartctl health query can wake sleeping disks; no self-tests, firmware changes, formatting or repair are performed. The checker distinguishes a confirmed healthy verdict, reported drive trouble, and an unavailable or inconclusive result. Both failure kinds cause a failed unit and optional OnFailure notification. The journal contains generic status, not raw SMART output. A health verdict is not a full diagnostic or prediction of all failures. Review overlapping smartd polling if both are enabled. The external notification service must already exist and be configured separately; omission reports failures through systemd/journal only. Set a previously configured name to False to disable its managed timer before removing the declaration or disabling storage. Omission leaves existing timers unchanged. No unmanaged smartd files are modified.
+
 ### Scheduled Restic jobs and restore verification
 
-After initializing or verifying the repository and manually testing a backup, optionally set `backup["schedule"]` to a mapping with keys `backup`, `maintenance` and `verify-restore`. Each accepts hourly, daily, weekly, monthly, or a calendar such as `*-*-* 02:30:00` or `Sun *-*-* 04:00:00`. Set a previously configured entry to `False` and deploy while the Restic feature is enabled to disable its managed timer. Omitted entries leave existing timers alone. Stop managed timers before disabling the backup feature or switching backends. Units are named `pyinfra-restic-<username>-<action>.service/.timer`; the system timers invoke the wrapper as the configured user and serialize scheduled jobs with a lock. No service is directly started during deployment. Timers are enabled and started, and can trigger when due; `schedule_persistent: True` also catches up missed runs (may run immediately). Default false. No scheduled retention or pruning is performed.
+After initializing or verifying the repository and manually testing a backup, optionally set `backup["schedule"]` to a mapping with keys `backup`, `maintenance`, `verify-restore` and `freshness`. Each accepts hourly, daily, weekly, monthly, or a calendar such as `*-*-* 02:30:00` or `Sun *-*-* 04:00:00`. Set a previously configured entry to `False` and deploy while the Restic feature is enabled to disable its managed timer. Omitted entries leave existing timers alone. Stop managed timers before disabling the backup feature or switching backends. Units are named `pyinfra-restic-<username>-<action>.service/.timer`; the system timers invoke the wrapper as the configured user and serialize scheduled jobs with a lock. No service is directly started during deployment. Timers are enabled and started, and can trigger when due; `schedule_persistent: True` also catches up missed runs (may run immediately). Default false. No scheduled retention or pruning is performed.
 
 Choose one or more small, known regular sample files under your configured source paths via `restore_verify_paths`. The wrapper command `~/.config/pyinfra-restic/run verify-restore` restores the latest matching host/source snapshot into a private temporary directory, uses Restic's verification mode, requires every requested file to exist and be regular, and removes only that temporary restore directory afterward. It never restores over live files. Missing samples and Restic errors fail the check. Sample restores are not a complete disaster-recovery test; periodically test full recovery separately.
+
+Set `backup["freshness_max_age_hours"] = 36` (integer 1–8760) and `backup["schedule"]["freshness"] = "daily"` to detect missing or stale backups independently of the backup timer. The manual command `~/.config/pyinfra-restic/run freshness` queries actual repository snapshot metadata, checks the exact current hostname and configured source set, and fails if no matching non-future snapshot is recent enough. It does not restore, delete, or create snapshots. Repository access errors fail separately, and no snapshot metadata or credential values are printed by the check. It requires Python 3 and repository access; remote metadata queries may be slow (10-minute timeout). For alerts, set `backup["failure_unit"]` to an existing administrator-configured systemd service (not a Restic job), which is triggered by failures of the managed scheduled jobs, including freshness. Without it, failures remain visible in systemd and the journal. Configure and test external notification delivery separately; no mail service is installed.
 
 ### Flatpak remotes and overrides
 
@@ -865,9 +888,15 @@ Preview with `python3 scripts/sync-shell.py --shell-file ~/.config/my-reviewed-s
 
 Run `python3 scripts/sync-power.py --tlp-file /etc/tlp.conf` to preview supported literal TLP settings, optionally adding reviewed drop-ins in precedence order. Existing inventory values take precedence. Each selected file must contain complete valid charge-threshold pairs. No dynamic shell configuration, device state or unsupported settings are imported. Existing inventory must already select `power.manager = "tlp"`; the collector never switches managers or enables the task. New declarations start disabled. Combined sync forwards repeatable `--tlp-file PATH`; the default destination is workstation inventory. Add `--write` after review.
 
+### GTK application preferences
+
+Use `portable_preferences["gtk3"]` and `portable_preferences["gtk4"]` for selected application appearance and interaction settings in the standard user settings.ini files. See [portable preferences](system.md#portable-audio-security-and-desktop-preferences) for supported fields. Preview with `python3 scripts/sync-preferences.py --preference-file gtk3 ~/.config/gtk-3.0/settings.ini` (use gtk4 and the matching file for GTK 4); existing inventory values take precedence. No live desktop settings or CSS are changed.
+
 ### KDE Connect preferences
 
 Use `portable_preferences["kdeconnect"]` to manage the local device name and explicit discovery addresses in the existing user's KDE Connect configuration. Example: `{"General.name": "Workstation", "General.customDevices": "192.0.2.10, 192.0.2.11"}`. Addresses are a Qt INI string list separated by comma and space, using simple hostnames or IP literals. Pairing, trusted-device records, certificates, private keys, provider security settings and plugin data are never copied. Set up pairing normally in KDE Connect. Close KDE Connect before modifying the configuration and restart it manually afterwards. Use `python3 scripts/sync-preferences.py --preference-file kdeconnect ~/.config/kdeconnect/config` for preview-first discovery. Existing inventory values take precedence.
+
+Optional `portable_preferences["kdeconnect_plugins"]` manages explicit enable/disable flags for existing paired devices by their saved device ID, for example `{"0123456789abcdef0123456789abcdef": {"kdeconnect_battery": True, "kdeconnect_clipboard": False}}`. Supported plugin IDs: kdeconnect_battery, kdeconnect_ping, kdeconnect_findmyphone, kdeconnect_notifications, kdeconnect_mpriscontrol and kdeconnect_clipboard. Use only plugins supported by the installed version and review information sharing (particularly clipboard and notifications). The toolkit requires a matching existing trusted-device registry entry and configuration directory, creates or merges only that device’s config file, and never modifies pairing, certificates, keys, or the registry. Stop KDE Connect before deployment and restart manually. Preview an explicitly selected saved file with `python3 scripts/sync-preferences.py --preference-file kdeconnect_plugins ~/.config/kdeconnect/DEVICE_ID/config`; sync-all forwards the same flag. Existing declarations take precedence. Unsupported plugin-specific settings (commands, remote input and file-access rules) remain manual.
 
 ### Non-secret rclone remote definitions
 

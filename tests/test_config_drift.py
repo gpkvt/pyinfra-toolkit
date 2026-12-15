@@ -113,3 +113,27 @@ def test_systemd_unreadable_dropin_unknown(tmp_path, monkeypatch):
         raise PermissionError("synthetic-private-value")
     monkeypatch.setattr(Path, "read_bytes", denied)
     assert config_drift.systemd_settings_current({"logind": {"IdleAction": "lock"}}, tmp_path) is None
+
+
+def test_gtk_drift_reads_only_persisted_user_preferences(tmp_path):
+    home = tmp_path / "home"
+    path = home / ".config/gtk-3.0/settings.ini"
+    path.parent.mkdir(parents=True)
+    desired = {"gtk3": {"Settings.gtk-enable-animations": False, "Settings.gtk-font-name": "Noto Sans 11"}}
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"username = 'tester'\nhomedir = {str(home)!r}\nportable_preferences = {desired!r}\n",
+                         encoding="utf-8")
+    def status(username="tester"):
+        rows = config_drift.audit([inventory], root=tmp_path, home=home, username=username)
+        assert "Noto Sans" not in json.dumps(rows)
+        return {row["setting"]: row["status"] for row in rows}["portable_preferences"]
+    assert status() == "drift"
+    assert not path.exists()
+    path.write_text("[Settings]\ngtk-enable-animations=0\ngtk-font-name=Noto Sans 11\n"
+                    "gtk-modules=synthetic-private-value\n", encoding="utf-8")
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert status() == "current"
+    assert status("other") == "unknown"
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    path.write_text("[Settings]\ngtk-enable-animations=1\ngtk-font-name=Noto Sans 11\n", encoding="utf-8")
+    assert status() == "drift"
