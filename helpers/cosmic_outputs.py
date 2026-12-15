@@ -322,7 +322,7 @@ def seed_layout(entries, fingerprints):
         if f"{width}x{height}" not in hardware[name[0]][1]:
             raise ValueError("Reviewed resolution is not advertised by connected monitor")
     entry = entries[0]
-    return f"(config: {{\\n{entry['outputs']}: {entry['settings']},\\n}},)\\n".encode("utf-8")
+    return f"(config: {{\n{entry['outputs']}: {entry['settings']},\n}},)\n".encode("utf-8")
 
 
 def create_seed(path, entries, fingerprints, apply):
