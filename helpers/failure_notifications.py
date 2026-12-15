@@ -1,6 +1,7 @@
 # Managed by pyinfra-toolkit
 """Provision and deliver generic failure notifications without exposing credentials."""
 
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -47,7 +48,7 @@ def validated(channels):
         if entry.get("backend") not in ("ntfy", "webhook"):
             raise ValueError("Unsupported notification backend")
         url = entry.get("url")
-        if not isinstance(url, str) or not url or any(not char.isascii() or char.isspace() or ord(char) < 32 for char in url):
+        if not isinstance(url, str) or not url or any(not char.isascii() or char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\" for char in url):
             raise ValueError("Invalid notification URL")
         try:
             parsed = urlsplit(url)
@@ -192,7 +193,7 @@ def main():
             print("Failure notification delivered.")
         else:
             raise ValueError("Invalid notification operation")
-    except (OSError, ValueError, TypeError, KeyError, IndexError):
+    except (OSError, ValueError, TypeError, KeyError, IndexError, HTTPException):
         print("Notification operation failed; review configuration privately.", file=sys.stderr)
         return 1
     return 0

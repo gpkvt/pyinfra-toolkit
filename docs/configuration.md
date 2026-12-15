@@ -736,6 +736,21 @@ Set `hostname`, `caddy` or `dehydrated` to `False` independently; set `sablier: 
 
 **Migration:** copy existing Docker domains and published ports into their service entries; move custom Caddy directives into the corresponding `caddy` dictionaries, then remove duplicate Docker domains from manual `hostnames` and `caddy_config`. Keep unrelated entries. Back up your ignored inventory and review a dry run before deployment. Existing persistent container data and certificate files are not deleted.
 
+### Failure notifications
+
+Define named channels in host inventory, for example:
+
+```python
+failure_notifications = {
+    'backup': {'backend': 'ntfy'},
+    'storage': {'backend': 'webhook'},
+}
+```
+
+For each channel, put its complete HTTPS `url` (including a private ntfy topic or webhook path) and optional bearer `token` in the encrypted vault under `notification_secrets.<channel>`. No endpoint or token belongs in inventory. Set the backup `failure_unit` or storage check's `failure_unit` to `pyinfra-notify@backup.service` or `pyinfra-notify@storage.service` respectively. The system task installs the root-owned private configuration and notification template without enabling or starting the template or contacting any endpoint. A webhook receives JSON with the source, channel, hostname and failure status; ntfy receives a short text message. No logs, disk details or backup metadata are sent. TLS verification is required; redirects and ambient proxies are disabled. Delivery failures are reported in the journal. An existing mail or other notification unit can still be selected instead.
+
+To test delivery deliberately, run `sudo systemctl start pyinfra-notify@backup.service` after deployment (this sends a notification). Omitting a previously provisioned channel preserves it; remove references from failure units before manually retiring unused channels. No automatic retries or delivery guarantee are provided.
+
 ### Storage health monitoring
 
 In the existing `storage` dictionary, use `health_checks` to configure periodic SMART/NVMe health checks independently of the distribution's smartd configuration. Select whole disks using stable identifiers from `/dev/disk/by-id/` (not partitions).
@@ -755,7 +770,7 @@ storage = {
 }
 ```
 
-Each check has its own root-owned service and timer; only timers start during deployment (first check after five minutes). The read-only smartctl health query can wake sleeping disks; no self-tests, firmware changes, formatting or repair are performed. The checker distinguishes a confirmed healthy verdict, reported drive trouble, and an unavailable or inconclusive result. Both failure kinds cause a failed unit and optional OnFailure notification. The journal contains generic status, not raw SMART output. A health verdict is not a full diagnostic or prediction of all failures. Review overlapping smartd polling if both are enabled. The external notification service must already exist and be configured separately; omission reports failures through systemd/journal only. Set a previously configured name to False to disable its managed timer before removing the declaration or disabling storage. Omission leaves existing timers unchanged. No unmanaged smartd files are modified.
+Each check has its own root-owned service and timer; only timers start during deployment (first check after five minutes). The read-only smartctl health query can wake sleeping disks; no self-tests, firmware changes, formatting or repair are performed. The checker distinguishes a confirmed healthy verdict, reported drive trouble, and an unavailable or inconclusive result. Both failure kinds cause a failed unit and optional OnFailure notification. The journal contains generic status, not raw SMART output. A health verdict is not a full diagnostic or prediction of all failures. Review overlapping smartd polling if both are enabled. Use the integrated [failure notifications](#failure-notifications) or an existing notification service; omission reports failures through systemd/journal only. Set a previously configured name to False to disable its managed timer before removing the declaration or disabling storage. Omission leaves existing timers unchanged. No unmanaged smartd files are modified.
 
 ### Scheduled Restic jobs and restore verification
 
@@ -763,7 +778,7 @@ After initializing or verifying the repository and manually testing a backup, op
 
 Choose one or more small, known regular sample files under your configured source paths via `restore_verify_paths`. The wrapper command `~/.config/pyinfra-restic/run verify-restore` restores the latest matching host/source snapshot into a private temporary directory, uses Restic's verification mode, requires every requested file to exist and be regular, and removes only that temporary restore directory afterward. It never restores over live files. Missing samples and Restic errors fail the check. Sample restores are not a complete disaster-recovery test; periodically test full recovery separately.
 
-Set `backup["freshness_max_age_hours"] = 36` (integer 1–8760) and `backup["schedule"]["freshness"] = "daily"` to detect missing or stale backups independently of the backup timer. The manual command `~/.config/pyinfra-restic/run freshness` queries actual repository snapshot metadata, checks the exact current hostname and configured source set, and fails if no matching non-future snapshot is recent enough. It does not restore, delete, or create snapshots. Repository access errors fail separately, and no snapshot metadata or credential values are printed by the check. It requires Python 3 and repository access; remote metadata queries may be slow (10-minute timeout). For alerts, set `backup["failure_unit"]` to an existing administrator-configured systemd service (not a Restic job), which is triggered by failures of the managed scheduled jobs, including freshness. Without it, failures remain visible in systemd and the journal. Configure and test external notification delivery separately; no mail service is installed.
+Set `backup["freshness_max_age_hours"] = 36` (integer 1–8760) and `backup["schedule"]["freshness"] = "daily"` to detect missing or stale backups independently of the backup timer. The manual command `~/.config/pyinfra-restic/run freshness` queries actual repository snapshot metadata, checks the exact current hostname and configured source set, and fails if no matching non-future snapshot is recent enough. It does not restore, delete, or create snapshots. Repository access errors fail separately, and no snapshot metadata or credential values are printed by the check. It requires Python 3 and repository access; remote metadata queries may be slow (10-minute timeout). For alerts, set `backup["failure_unit"]` to an existing administrator-configured systemd service (not a Restic job), which is triggered by failures of the managed scheduled jobs, including freshness. Without it, failures remain visible in systemd and the journal. Use the integrated [failure notifications](#failure-notifications) or configure and test an existing notification service separately; no mail service is installed.
 
 ### Flatpak remotes and overrides
 
