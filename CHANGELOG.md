@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Check saved Restic and storage-health policies and timers without executing backup commands or accessing disks.
+
 - Check saved Samba share/network/idle settings and MPD library/listener/audio settings without accessing live services.
 
 - Audit WireGuard VPN boot enablement and conditional running state without activating the tunnel.

@@ -2,10 +2,13 @@
 
 import configparser
 import json
+import os
+import re
+import shlex
 from pathlib import Path
 import stat
 
-from helpers import crypttab_config, rclone_crypt, systemd_boot
+from helpers import backup_config, crypttab_config, rclone_crypt, storage_health, systemd_boot
 
 
 def regular_bytes(path):
@@ -116,3 +119,148 @@ def boot_current(desired, root):
         return not systemd_boot.plan(esp, boot, settings)
     except FileNotFoundError:
         return False
+
+
+def unit_state_current(name, enabled, query):
+    """Compare only positively identified systemd states without starting a unit."""
+    properties = dict(line.split("=", 1) for line in query(
+        "systemctl", "show", "--property=LoadState,UnitFileState,ActiveState", name
+    ).splitlines() if "=" in line)
+    if properties.get("LoadState") != "loaded":
+        return None
+    state = properties.get("UnitFileState")
+    active = properties.get("ActiveState")
+    if state not in {"enabled", "enabled-runtime", "disabled"} or active not in {"active", "inactive", "failed"}:
+        return None
+    return state == ("enabled" if enabled else "disabled") and active == ("active" if enabled else "inactive")
+
+
+def schedule_current(root, timer, definitions, query, marker):
+    """Compare managed unit files and their explicit timer lifecycle."""
+    path = root / "etc/systemd/system" / timer
+    if definitions is None:
+        raw = regular_bytes(path)
+        if raw is None:
+            return True
+        if not raw.startswith((marker + "\n").encode()):
+            return None
+    else:
+        for unit, content in definitions.items():
+            raw = regular_bytes(root / "etc/systemd/system" / unit)
+            if raw != content.encode():
+                return False
+    return unit_state_current(timer, definitions is not None, query) if root == Path("/") else None
+
+
+def storage_current(config, root, query, packages_current):
+    """Inspect saved health policy and timers; never invoke SMART or access disks."""
+    if not isinstance(config, dict) or config.get("enabled") is not True:
+        return None
+    monitor = config.get("smartd", False)
+    if not isinstance(monitor, bool):
+        return None
+    settings = storage_health.normalize(config.get("health_checks", {}))
+    if any(entry is not False for entry in settings.values()):
+        raw = regular_bytes(root / storage_health.SCRIPT.lstrip("/"))
+        if raw is None:
+            return False
+        if not raw.startswith((storage_health.MARKER + "\n").encode()):
+            return None
+    unknown = any(entry is not False for entry in settings.values())
+    for name, entry in settings.items():
+        timer = storage_health.PREFIX + name + ".timer"
+        result = schedule_current(root, timer, None if entry is False else storage_health.units(name, entry),
+                                  query, storage_health.MARKER)
+        if result is False:
+            return False
+        unknown |= result is None
+    if not packages_current(["smartmontools", "nvme-cli"]):
+        return False
+    if monitor:
+        result = unit_state_current("smartmontools.service", True, query) if root == Path("/") else None
+        if result is False:
+            return False
+        unknown |= result is None
+    return None if unknown else True
+
+
+def private_metadata(path, mode):
+    """Inspect private file metadata only; never read the password."""
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ValueError("Unsafe backup configuration path")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.getuid()
+            and stat.S_IMODE(info.st_mode) == mode and info.st_size > 0)
+
+
+def backup_current(config, root, home, username, same_user, query, packages_current):
+    """Compare saved local backup policy without executing wrappers or reading credentials."""
+    if not isinstance(config, dict) or config.get("enabled") is not True:
+        return None
+    backend = config.get("backend", "borgmatic")
+    if backend == "borgmatic":
+        if not packages_current(["restic", "borgbackup", "rsync", "borgmatic"]):
+            return False
+        # The generated YAML contains a credential; inspect only presence and mode.
+        path = root / "etc/borgmatic/config.yaml"
+        if path.is_symlink():
+            return None
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return False
+        return None if stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600 else False
+    if backend != "restic" or not same_user:
+        return None
+    target, repository, sources, exclude, program, install_rclone, _version = backup_config.restic_settings(config, str(home))
+    caches, compression, retention, checks = backup_config.restic_policy(config)
+    directory = home / ".config/pyinfra-restic"
+    schedule, persistent, _samples = backup_config.scheduled_policy(config, sources, str(directory))
+    _hours, failure = backup_config.freshness_policy(config, schedule)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", username):
+        return None
+    for name, mode in (("password", 0o600), ("exclude.txt", 0o600), ("run", 0o700)):
+        if not private_metadata(directory / name, mode):
+            return False
+    patterns = [*exclude, str(directory), str(home / ".config/rclone")]
+    if regular_bytes(directory / "exclude.txt") != ("\n".join(patterns) + "\n").encode():
+        return False
+    raw = regular_bytes(directory / "run")
+    if raw is None:
+        return False
+    args = ["/usr/bin/restic", "--repo", repository, "--password-file", str(directory / "password")]
+    if target != "local":
+        args.extend(["-o", f"rclone.program={program}"])
+    command = shlex.join(args)
+    cache_flag = " --exclude-caches" if caches else ""
+    wanted = [
+        f'    exec {command} backup --compression {compression}{cache_flag} --exclude-file {shlex.quote(str(directory / "exclude.txt"))} "$@" -- {shlex.join(sources)}',
+        f'    if due "$state/data" {checks[1]}; then',
+        f'    elif due "$state/repository" {checks[0]}; then',
+    ]
+    if retention:
+        filters = shlex.join([arg for source in sources for arg in ("--path", source)])
+        wanted.append(f'    exec {command} forget --host "$(hostname)" --group-by host,paths {filters} {shlex.join(retention)} "$@"')
+    else:
+        wanted.append('    echo "Retention is disabled; no snapshots removed." >&2')
+    lines = raw.decode("utf-8").splitlines()
+    if any(lines.count(line) != 1 for line in wanted):
+        return False
+    for action, calendar in schedule.items():
+        timer = f"pyinfra-restic-{username}-{action}.timer"
+        definitions = None if calendar is False else backup_config.schedule_units(
+            username, str(directory), action, calendar, persistent, failure
+        )
+        if schedule_current(root, timer, definitions, query, "# Managed by pyinfra-toolkit") is False:
+            return False
+    packages = ["restic"]
+    if target != "local" and install_rclone:
+        packages.extend(["curl", "unzip", "ca-certificates"])
+    if not packages_current(packages):
+        return False
+    # Credentials, remote configuration, helper freshness/sample code and the
+    # actual repository are not verified; a matching subset remains unknown.
+    return None
