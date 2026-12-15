@@ -26,7 +26,7 @@ def test_audit_never_executes_inventory_or_reads_profile_values(tmp_path, monkey
     keys = module.inventory_keys([inventory])
     rows = {row['area']: row for row in module.audit(keys, root, home)}
     assert rows['Flatpak']['declared'] is True
-    assert rows['Desktop defaults']['coverage'] == 'unmanaged'
+    assert rows['Desktop defaults']['coverage'] == 'partial'
     assert rows['Desktop defaults']['markers'] == 'present'
     assert rows['Mounts']['markers'] == 'absent'
     monkeypatch.setattr(module, 'audit', lambda *_args: list(rows.values()))

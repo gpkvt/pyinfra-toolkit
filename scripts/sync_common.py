@@ -180,7 +180,7 @@ def repository_extension_ids(root):
 SYNC_FIELDS = frozenset({
     "apt_packages", "apt_sources", "flatpak_packages", "hostname", "timezone", "locale",
     "editor", "visual_editor", "keyboard", "sysctl", "hostnames", "udev",
-    "cron_jobs", "ssh_config", "cosmic", "usbguard", "ufw", "supplementary_groups", "systemd_settings",
+    "cron_jobs", "ssh_config", "cosmic", "usbguard", "ufw", "supplementary_groups", "systemd_settings", "desktop",
     "vscodium", "mullvad_extensions", "mullvad_browser_prefs",
 })
 def safe_label(key):

@@ -76,6 +76,18 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
     desktop = {"enabled": True, "packages": ["xdg-utils", "xdg-user-dirs"]}
     ```
 
+??? example "Default applications and XDG directories"
+
+    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. Only the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files are managed; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`.
+
+    ```python
+    desktop = {
+        "enabled": True,
+        "mime_defaults": {"text/plain": ["org.gnome.TextEditor.desktop"]},
+        "user_dirs": {"DOWNLOAD": "Downloads", "DOCUMENTS": "Documents"},
+    }
+    ```
+
 ??? example "System maintenance"
 
     Install maintenance utilities for interactive use.
