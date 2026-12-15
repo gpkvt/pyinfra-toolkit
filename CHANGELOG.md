@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Inspect Borgmatic root-only configuration metadata and opt-in invariant public policy without contacting the backup repository or exposing credentials.
+
 - Check Samba generated auxiliary files and on-demand lifecycle, and MPD saved scan markers and selected systemd lifecycle without launching workloads.
 
 - Compare generated Restic wrapper content, storage checker source, private notification configuration with opt-in vault access, and Flatpak public signing-key fingerprint sets.

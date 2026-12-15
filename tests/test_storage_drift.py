@@ -167,3 +167,13 @@ def test_rclone_detects_missing_dependency(tmp_path):
     path.chmod(0o600)
     desired = {"remotes": {"archive": {"remote": "backing:data"}}}
     assert storage_drift.rclone_current(desired, tmp_path) is False
+
+
+def test_borgmatic_invariant_policy_does_not_expose_credentials():
+    """Only compare selected invariant public fields in a credential-bearing file."""
+    content = b"exclude_patterns:\n  - /home/*/.cache\nexclude_caches: true\ncompression: zstd\nencryption_passphrase: fixture-private-password\n"
+    actual = storage_drift.borgmatic_static_policy(content)
+    assert actual == {"exclude_patterns": ["", "- /home/*/.cache"],
+                      "exclude_caches": ["true"], "compression": ["zstd"]}
+    assert "fixture-private-password" not in repr(actual)
+    assert storage_drift.borgmatic_static_policy(content + b"compression: other\n") is None
