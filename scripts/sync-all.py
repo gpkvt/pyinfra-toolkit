@@ -52,6 +52,7 @@ def parser_for_sync():
     parser.add_argument("--desktop-launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
     parser.add_argument("--shell-file", action="append", default=[], metavar="PATH", help="Select reviewed shell definitions")
     parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
+    parser.add_argument("--cosmic-display-file", metavar="PATH", help="Explicit saved COSMIC output layouts; use --target local or --inventory")
     return parser
 
 
@@ -76,6 +77,8 @@ def collector_command(name, args, inventory):
             command.extend(("--preference-file", family, path))
     if name == "cups" and args.printer_user_options:
         command.append("--user-options")
+    if name == "cosmic" and args.cosmic_display_file:
+        command.extend(("--display-file", args.cosmic_display_file))
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")
@@ -112,6 +115,8 @@ def main(argv=None):
                 if (args.only is None or name in args.only) and name not in args.skip]
     if not selected:
         parser.error("No collectors selected")
+    if args.cosmic_display_file and "cosmic" in selected and not (args.target == "local" or args.inventory):
+        parser.error("COSMIC display layouts require --target local or explicit --inventory")
     # Resolve every selected destination before starting any write.
     try:
         root = repository_root()

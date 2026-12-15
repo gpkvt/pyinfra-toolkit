@@ -141,7 +141,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Window management"
 
-    Merge window_management into the existing cosmic dictionary.
+    Merge window_management into the existing cosmic dictionary. See [saved display layouts and extended settings](configuration.md#cosmic-saved-display-layouts).
 
     ```python
     cosmic = {

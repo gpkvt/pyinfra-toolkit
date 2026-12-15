@@ -190,3 +190,14 @@ def test_tlp_file_forwarding(runner, monkeypatch, tmp_path):
     assert "--tlp-file" not in calls[0]
     assert calls[1][calls[1].index("--tlp-file") + 1] == "/etc/tlp.conf"
     assert calls[1][calls[1].index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+
+
+def test_cosmic_display_file_requires_explicit_target(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    with pytest.raises(SystemExit):
+        runner.main(["--only", "cosmic", "--cosmic-display-file", "/tmp/outputs.ron"])
+    assert not calls
+    assert runner.main(["--only", "cosmic", "--target", "local", "--cosmic-display-file", "/tmp/outputs.ron"]) == 0
+    assert calls[0][calls[0].index("--display-file") + 1] == "/tmp/outputs.ron"
