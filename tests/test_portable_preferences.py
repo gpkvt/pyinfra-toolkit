@@ -215,7 +215,7 @@ def test_gtk_deploy_owner_scoped_read_only_preparation(pyinfra_task_harness, sta
 @pytest.mark.parametrize("raw", ["2_4", "٢٤", "yes", "TRUE"])
 def test_gtk_import_rejects_non_glib_literals(raw):
     key = "gtk-cursor-theme-size" if raw in {"2_4", "٢٤"} else "gtk-enable-animations"
-    assert selected_preferences("gtk3", f"[Settings]\n{key}={raw}\n") == {}
+    assert not selected_preferences("gtk3", f"[Settings]\n{key}={raw}\n")
 
 
 def test_gtk_glib_string_whitespace_and_escape_semantics(tmp_path):
