@@ -14,6 +14,7 @@ from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 
 from common import command_output_text
+from helpers import borgmatic_config
 from helpers.backup_config import (freshness_policy, restic_policy, restic_settings,
                                    restic_wrapper as render_restic_wrapper,
                                    schedule_units, scheduled_policy)
@@ -267,29 +268,49 @@ def deploy_restic(config):
     deploy_schedule(plans)
 
 
+
+def deploy_borgmatic(config):
+    """Render privately and refuse replacing a different existing repository password."""
+    secrets = getattr(builtins, "secrets", {}).get("backup_secrets", {})
+    if not isinstance(secrets, dict) or "borgmatic_passphrase" not in secrets:
+        raise ValueError("Set backup_secrets.borgmatic_passphrase in the encrypted vault before deploying Borgmatic")
+    password = borgmatic_config.single_line(secrets["borgmatic_passphrase"])
+    values = borgmatic_config.settings(config, host.data.get("homedir"), {
+        key: host.data.get(key) for key in borgmatic_config.CONTEXT if host.data.get(key) is not None
+    })
+    template = Path("templates/workstation/borgmatic.yml.j2").read_text(encoding="utf-8")
+    payload = borgmatic_config.payload(template, values, password)
+    script = Path("helpers/borgmatic_config.py").read_text(encoding="utf-8")
+
+    def command(mode):
+        return shlex.join(["/usr/bin/python3", "-c", script, mode, "/etc/borgmatic/config.yaml"])
+
+    def needs_config():
+        success, output = host.run_shell_command(command("status"), _sudo=True, _stdin=payload,
+                                                 print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status == "mismatch":
+            raise ValueError("Existing Borgmatic passphrase differs from the vault; verify existing repository credentials privately")
+        if status == "unmanaged":
+            raise ValueError("Existing Borgmatic configuration is not the selected legacy policy; review migration privately")
+        if status not in ("needed", "current"):
+            raise ValueError("Cannot safely inspect Borgmatic configuration")
+        return status == "needed"
+
+    changed = needs_config()
+    apt.packages(name="Install workstation backup tools", packages=["restic", "borgbackup", "rsync", "borgmatic"],
+                 present=True, _sudo=True)
+    if changed:
+        server.shell(name="Provision private Borgmatic configuration", commands=[command("apply")],
+                     _stdin=payload, _sudo=True, _if=needs_config)
+
+
 backup_config = host.data.get("backup", {})
 if backup_config.get("enabled", False):
     backend = backup_config.get("backend", "borgmatic")
     if backend == "restic":
         deploy_restic(backup_config)
     elif backend == "borgmatic":
-        if (backup_config.get("schedule") or backup_config.get("restore_verify_paths")
-                or "freshness_max_age_hours" in backup_config or "failure_unit" in backup_config):
-            raise ValueError("Backup scheduling, notifications, freshness and sample restore verification require Restic")
-        apt.packages(
-            name="Install workstation backup tools",
-            packages=["restic", "borgbackup", "rsync", "borgmatic"],
-            present=True,
-            _sudo=True,
-        )
-        files.template(
-            name="Create borgmatic config",
-            src="templates/workstation/borgmatic.yml.j2",
-            dest="/etc/borgmatic/config.yaml",
-            mode="600",
-            user="root",
-            group="root",
-            _sudo=True,
-        )
+        deploy_borgmatic(backup_config)
     else:
         raise ValueError("backup.backend must be borgmatic or restic")

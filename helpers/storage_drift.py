@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 import stat
 
-from helpers import backup_config, crypttab_config, rclone_crypt, storage_health, systemd_boot
+from helpers import backup_config, borgmatic_config, crypttab_config, rclone_crypt, storage_health, systemd_boot
 
 
 def regular_bytes(path):
@@ -202,28 +202,8 @@ def private_metadata(path, mode):
 
 
 
-def borgmatic_static_policy(raw):
-    """Extract invariant generated public YAML lines without interpreting YAML tags or secrets."""
-    fields = {"exclude_patterns", "exclude_caches", "compression"}
-    result = {}
-    selected = None
-    for line in raw.decode("utf-8").splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if not line[0].isspace():
-            key, separator, value = line.partition(":")
-            selected = key if separator and key in fields else None
-            if selected is not None:
-                if selected in result:
-                    return None
-                result[selected] = [value.strip()]
-        elif selected is not None:
-            result[selected].append(line.strip())
-    return result
-
-
-def borgmatic_current(root, repository, inspect_private=False):
-    """Check root-only metadata and opt-in invariant policy, not repository credentials."""
+def borgmatic_current(root, repository, config, home, context, secrets=None):
+    """Compare exact generated policy only with explicit vault credentials; otherwise metadata only."""
     path = root / "etc/borgmatic/config.yaml"
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         return None
@@ -233,26 +213,20 @@ def borgmatic_current(root, repository, inspect_private=False):
         return False
     if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_gid != 0 or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600:
         return False
-    if not inspect_private or repository is None:
+    if not isinstance(secrets, dict) or "borgmatic_passphrase" not in secrets or repository is None:
         return None
     source = regular_bytes(repository / "templates/workstation/borgmatic.yml.j2")
     if source is None:
         return None
-    wanted = borgmatic_static_policy(source)
+    desired = borgmatic_config.render(source.decode("utf-8"), borgmatic_config.settings(config, str(home), context),
+                                      secrets["borgmatic_passphrase"])
     raw = regular_bytes(path)
     if raw is None:
         return False
-    actual = borgmatic_static_policy(raw)
-    if wanted is None or actual is None or not wanted:
-        return None
-    if any(actual.get(key) != value for key, value in wanted.items()):
-        return False
-    # Render-time inventory variables and the repository password cannot
-    # be inferred from fixed YAML; matching public policy is partial evidence.
-    return None
+    return hmac.compare_digest(raw, desired.encode())
 
 
-def backup_current(config, root, home, username, same_user, query, packages_current, repository_root=None, secrets=None):
+def backup_current(config, root, home, username, same_user, query, packages_current, repository_root=None, secrets=None, context=None):
     """Compare saved local backup policy without executing wrappers; compare credentials only with explicit vault access."""
     if not isinstance(config, dict) or config.get("enabled") is not True:
         return None
@@ -260,7 +234,7 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
     if backend == "borgmatic":
         if not packages_current(["restic", "borgbackup", "rsync", "borgmatic"]):
             return False
-        return borgmatic_current(root, repository_root, secrets is not None)
+        return borgmatic_current(root, repository_root, config, home, context or {}, secrets)
     if backend != "restic" or not same_user:
         return None
     target, repository, sources, exclude, program, install_rclone, _version = backup_config.restic_settings(config, str(home))

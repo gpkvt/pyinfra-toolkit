@@ -1,3 +1,4 @@
+# Managed by pyinfra-toolkit
 # ============================================================
 # Borgmatic backup configuration
 # Notebook
@@ -5,12 +6,12 @@
 
 # Directories to back up
 source_directories:
-  - {{ homedir | default('/home') }}
+{{ sources }}
 
 # Backup repository
 repositories:
-  - path: {{ mount | default('/mnt/backup/borg/notebook') }}
-    label: {{ label | default('notebook') }}
+  - path: {{ mount }}
+    label: {{ label }}
 
 # ============================================================
 # Exclusions
@@ -103,10 +104,10 @@ exclude_caches: true
 # Retention policy
 # ============================================================
 
-keep_daily: {{ keep_daily | default('7') }}
-keep_weekly: {{ keep_weekly | default('4') }}
-keep_monthly: {{ keep_monthly | default('6') }}
-keep_yearly: {{ keep_yearly | default('2') }}
+keep_daily: {{ keep_daily }}
+keep_weekly: {{ keep_weekly }}
+keep_monthly: {{ keep_monthly }}
+keep_yearly: {{ keep_yearly }}
 
 # ============================================================
 # Repository checks
@@ -114,10 +115,10 @@ keep_yearly: {{ keep_yearly | default('2') }}
 
 checks:
   - name: repository
-    frequency: {{ check_repo_freq | default('1 week') }}
+    frequency: {{ check_repo_freq }}
 
   - name: archives
-    frequency: {{ check_archive_freq | default('1 month') }}
+    frequency: {{ check_archive_freq }}
 
 # ============================================================
 # Compression
@@ -129,4 +130,4 @@ compression: zstd
 # Repository passphrase
 # ============================================================
 
-encryption_passphrase: "{{ borg_passphrase | default("B0rgm4t1C!") }}"
+encryption_passphrase: {{ passphrase }}

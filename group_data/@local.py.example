@@ -486,7 +486,9 @@ ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH
 # Host-specific backup configuration; keep this out of shared workstation data.
 backup = {  # Optional Borgmatic or Restic backup configuration.
     "enabled": False,  # Deploy backup configuration; automatic schedules are opt-in.
-    "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic".
+    "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic"; set the backend password in the encrypted vault.
+    # "repository": "/mnt/backup/borg/notebook",  # Borgmatic local repository; existing top-level mount is retained if omitted.
+    # "label": "notebook",  # Optional Borgmatic repository label; existing top-level label is retained if omitted.
     # "target": "protondrive",  # Restic target: local, rclone or protondrive.
     # "repository": "rclone:protondrive:Backups/workstation",  # Repository path without credentials.
     # "sources": [homedir],  # Absolute sources; defaults to the configured home directory.

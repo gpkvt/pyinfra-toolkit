@@ -39,7 +39,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Borgmatic backend"
 
-    This selects the legacy template. Review its example repository and replace the bundled passphrase before using it. See [template notes](templates.md).
+    Select the local Borgmatic backend and set `backup_secrets.borgmatic_passphrase` in the encrypted vault. For an existing repository use its actual passphrase, not a new one. Review repository and source paths before deployment. See [Secrets management](secrets.md).
 
     ```python
     backup = {"enabled": True, "backend": "borgmatic"}

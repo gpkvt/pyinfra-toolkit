@@ -10,7 +10,7 @@ import shlex
 import stat
 import subprocess
 
-from helpers import application_drift, caddy_drift
+from helpers import application_drift, borgmatic_config, caddy_drift
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
 from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences, wireguard_config
@@ -44,7 +44,7 @@ ABSENT = object()
 def declarations(paths):
     """Select unambiguous literal declarations; never execute Python or include files."""
     result = {}
-    selected = set(FIELDS) | {"username", "homedir"}
+    selected = set(FIELDS) | {"username", "homedir"} | set(borgmatic_config.CONTEXT)
     for path in paths:
         if path.is_symlink() or not path.is_file():
             raise ValueError("Inventory must be a regular file")
@@ -655,6 +655,19 @@ def mpd_audit_current(desired, root, home, username, same_user, repository):
                                       repository, unit_lifecycle_current)
 
 
+def backup_audit_current(desired, configured, root, home, username, same_user, repository, secrets):
+    """Use selected home and literal legacy context for private Borgmatic policy."""
+    context = {key: configured[key] for key in borgmatic_config.CONTEXT if key in configured}
+    if isinstance(desired, dict) and desired.get("backend", "borgmatic") == "borgmatic":
+        selected_home = configured.get("homedir")
+        if not isinstance(selected_home, str) or any(value is UNKNOWN for value in context.values()):
+            return None
+        home = Path(selected_home)
+    return storage_drift.backup_current(desired, root, home, username, same_user, query, apt_current,
+                                        repository_root=repository, secrets=None if secrets is None else secrets.get("backup_secrets"),
+                                        context=context)
+
+
 def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
@@ -717,7 +730,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "storage":
                     current = storage_drift.storage_current(desired, root, query, apt_current, repository)
                 elif field == "backup":
-                    current = storage_drift.backup_current(desired, root, home, username, same_user, query, apt_current, repository_root=repository, secrets=None if secrets is None else secrets.get("backup_secrets"))
+                    current = backup_audit_current(desired, configured, root, home, username, same_user, repository, secrets)
                 elif field == "samba":
                     current = samba_audit_current(desired, root, repository)
                 elif field == "mpd":
