@@ -3,6 +3,8 @@
 # pylint: disable=protected-access
 
 import builtins
+from configparser import ConfigParser
+from pathlib import Path
 import sys
 from types import SimpleNamespace
 
@@ -563,16 +565,15 @@ def test_ssh_keypair_validation_runs_for_incomplete_pairs_and_skips_complete_pai
     assert complete_generation["_if"][0]() is False
 
 
-def test_dehydrated_fact_handles_true_false_and_empty_output(pyinfra_task_harness):
-    module = pyinfra_task_harness.load("dehydrated.py")
-    fact = module.CertNeedsRenewal()
-    assert fact.process(["false"]) is False
-    assert fact.process(["true"]) is True
-    assert fact.process([]) is False
+def test_caddy_renewal_uses_persistent_owner_timer():
+    """The supported renewal path catches up after missed runs."""
+    root = Path(__file__).resolve().parents[1]
+    timer = ConfigParser()
+    timer.read_string((root / "templates/caddy/dehydrated-renew.timer.j2").read_text(encoding="utf-8"))
+    assert timer.getboolean("Timer", "Persistent")
+    assert timer["Timer"]["Unit"] == "caddy-renew.service"
+    assert timer["Install"]["WantedBy"] == "timers.target"
 
-    # Keep the wildcard unquoted so the remote shell expands certificate paths.
-    assert 'for cert in /var/lib/dehydrated/certs/*/fullchain.pem; do' in fact.command
-    assert 'for cert in "/var/lib/dehydrated/certs/*/fullchain.pem"; do' not in fact.command
 
 @pytest.mark.parametrize(
     ("config", "message"),

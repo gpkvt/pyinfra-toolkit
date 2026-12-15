@@ -150,7 +150,7 @@ cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.
     #
 #         },
 
-    # Display/output configuration is intentionally not managed by these tasks.
+    # Optional reviewed saved display layouts are managed below; keep hardware-specific values host-local.
 }
 
 limusic = {  # Optional LiMusic AppImage and COSMIC launcher.

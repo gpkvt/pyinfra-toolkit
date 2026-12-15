@@ -19,37 +19,74 @@ AREAS = (
     ('systemd units', 'partial', ('cron_jobs', 'systemd_units'), ('/etc/systemd/system/*.service', '/etc/systemd/system/*.timer', '/etc/systemd/system/*.d/*', '~/.config/systemd/user/*')),
     ('Mounts', 'partial', ('mounts',), ('/etc/fstab',)),
     ('Desktop defaults', 'partial', ('desktop',), ('~/.config/mimeapps.list', '~/.local/share/applications/*.desktop', '~/.config/user-dirs.dirs', '~/.config/autostart/*.desktop', '/etc/xdg/autostart/*.desktop')),
-    ('Audio', 'partial', ('mpd', 'portable_preferences'), ('~/.config/pipewire/*', '~/.config/wireplumber/*', '/etc/pipewire/*', '/etc/wireplumber/*')),
+    ('Audio', 'partial', ('mpd', 'portable_preferences.pipewire', 'portable_preferences.wireplumber'), ('~/.config/pipewire/*', '~/.config/wireplumber/*', '/etc/pipewire/*', '/etc/wireplumber/*')),
     ('User groups', 'partial', ('supplementary_groups',), ('/etc/group',)),
     ('Syncthing', 'partial', ('syncthing',), ('~/.local/state/syncthing/config.xml', '~/.config/syncthing/config.xml')),
-    ('COSMIC', 'partial', ('cosmic',), ('~/.config/cosmic/*',)),
-    ('Printing', 'partial', ('peripherals',), ('/etc/cups/printers.conf', '~/.cups/lpoptions')),
-    ('Bluetooth', 'partial', ('portable_preferences',), ('/etc/bluetooth/main.conf',)),
-    ('Login manager', 'partial', ('portable_preferences',), ('/etc/gdm3/*', '/etc/lightdm/*', '/etc/greetd/*')),
-    ('SSH server', 'partial', ('ssh_authorized_keys', 'ssh_keys', 'portable_preferences'), ('/etc/ssh/sshd_config.d/*',)),
-    ('GnuPG', 'partial', ('portable_preferences',), ('~/.gnupg/gpg.conf', '~/.gnupg/gpg-agent.conf')),
-    ('Time synchronization', 'partial', ('systemd_settings',), ('/etc/systemd/timesyncd.conf.d/*', '/etc/chrony/conf.d/*')),
-    ('Journal', 'partial', ('systemd_settings',), ('/etc/systemd/journald.conf.d/*',)),
-    ('Bootloader', 'partial', ('portable_preferences',), ('/etc/default/grub', '/etc/default/grub.d/*.cfg', '/etc/kernel/cmdline')),
-    ('Backup', 'partial', ('backup',), ('~/.config/borgmatic/*', '~/.config/restic/*')),
+    ('COSMIC', 'partial', ('cosmic',), ('~/.config/cosmic/*', '~/.local/state/cosmic-comp/outputs.ron')),
+    ('Printing', 'partial', ('peripherals.printing', 'peripherals.cups'), ('/etc/cups/printers.conf', '~/.cups/lpoptions')),
+    ('Scanning', 'partial', ('peripherals.scanning',), ('/etc/sane.d/*', '~/.config/simple-scan/*')),
+    ('Bluetooth', 'partial', ('portable_preferences.bluetooth', 'portable_preferences.bluetooth_devices'), ('/etc/bluetooth/main.conf',)),
+    ('Login manager', 'partial', ('portable_preferences.gdm', 'portable_preferences.sddm', 'portable_preferences.greetd'), ('/etc/gdm3/*', '/etc/sddm.conf', '/etc/sddm.conf.d/*', '/etc/lightdm/*', '/etc/greetd/*')),
+    ('SSH server', 'partial', ('ssh_authorized_keys', 'portable_preferences.sshd'), ('/etc/ssh/sshd_config.d/*',)),
+    ('GnuPG', 'partial', ('portable_preferences.gpg', 'portable_preferences.gpg_agent'), ('~/.gnupg/gpg.conf', '~/.gnupg/gpg-agent.conf')),
+    ('Time synchronization', 'partial', ('systemd_settings.timesyncd',), ('/etc/systemd/timesyncd.conf.d/*', '/etc/chrony/conf.d/*')),
+    ('Journal', 'partial', ('systemd_settings.journald',), ('/etc/systemd/journald.conf.d/*',)),
+    ('Bootloader', 'partial', ('portable_preferences.grub',), ('/etc/default/grub', '/etc/default/grub.d/*.cfg', '/etc/kernel/cmdline')),
+    ('Backup', 'partial', ('backup',), ('~/.config/borgmatic/*', '~/.config/pyinfra-restic/run', '/etc/systemd/system/pyinfra-restic-*.timer')),
     ('Storage monitoring', 'partial', ('storage',), ('/etc/smartd.conf', '/etc/systemd/system/pyinfra-storage-health-*.timer')),
-    ('Security updates and PAM', 'partial', ('apparmor_profiles', 'sudoers_rules', 'ufw', 'usbguard'), ('/etc/apt/apt.conf.d/*', '/etc/security/limits.d/*', '/etc/pam.d/*', '/etc/systemd/coredump.conf.d/*')),
-    ('Power', 'partial', ('power', 'systemd_settings'), ('/etc/tlp.d/*', '/etc/systemd/sleep.conf.d/*', '/etc/systemd/logind.conf.d/*', '/etc/systemd/logind.conf')),
+    ('Security updates and PAM', 'partial', ('apparmor_profiles', 'sudoers_rules', 'ufw', 'usbguard', 'maintenance.unattended_upgrades', 'portable_preferences.pam_limits', 'systemd_settings.coredump'), ('/etc/apt/apt.conf.d/*', '/etc/security/limits.d/*', '/etc/pam.d/*', '/etc/systemd/coredump.conf.d/*')),
+    ('Power', 'partial', ('power', 'systemd_settings.sleep', 'systemd_settings.logind'), ('/etc/tlp.d/*', '/etc/systemd/sleep.conf.d/*', '/etc/systemd/logind.conf.d/*', '/etc/systemd/logind.conf')),
     ('VSCodium', 'partial', ('vscodium',), ('~/.config/VSCodium/User/keybindings.json', '~/.config/VSCodium/User/snippets/*', '~/.config/VSCodium/User/profiles/*')),
-    ('Mullvad Browser', 'partial', ('mullvad_browser_prefs', 'mullvad_extensions'), ('~/.mullvad/mullvadbrowser/profiles.ini',)),
+    ('Mullvad Browser', 'partial', ('mullvad_browser_prefs', 'mullvad_extensions', 'mullvad_resources'), ('~/.mullvad/mullvadbrowser/profiles.ini',)),
     ('Shell', 'partial', ('zsh', 'zshrc_imports', 'shell_preferences', 'tmux', 'tmux_settings'), ('~/.zshrc', '~/.bashrc', '~/.profile', '~/.tmux.conf', '~/.config/tmux/*.conf')),
-    ('Fonts', 'partial', ('powerline_fonts', 'portable_preferences'), ('~/.config/fontconfig/*', '/etc/fonts/local.conf')),
-    ('GTK appearance', 'partial', ('portable_preferences',), ('~/.config/gtk-3.0/settings.ini', '~/.config/gtk-4.0/settings.ini')),
-    ('Rclone', 'partial', ('backup', 'portable_preferences'), ('~/.config/rclone/rclone.conf',)),
-    ('KDE Connect', 'partial', ('portable_preferences',), ('~/.config/kdeconnect/*',)),
+    ('Fonts', 'partial', ('powerline_fonts', 'portable_preferences.fontconfig'), ('~/.config/fontconfig/*', '/etc/fonts/local.conf')),
+    ('GTK appearance', 'partial', ('portable_preferences.gtk3', 'portable_preferences.gtk4'), ('~/.config/gtk-3.0/settings.ini', '~/.config/gtk-4.0/settings.ini')),
+    ('Rclone', 'partial', ('backup.configure_rclone', 'portable_preferences.rclone'), ('~/.config/rclone/rclone.conf',)),
+    ('KDE Connect', 'partial', ('portable_preferences.kdeconnect', 'portable_preferences.kdeconnect_plugins'), ('~/.config/kdeconnect/*',)),
     ('Git', 'partial', ('git_settings',), ('~/.gitconfig', '~/.config/git/config')),
     ('Firewall', 'managed', ('ufw',), ('/etc/ufw/user.rules',)),
     ('USBGuard', 'managed', ('usbguard',), ('/etc/usbguard/rules.conf',)),
 )
 
 
+NESTED_ROOTS = {field.split('.', 1)[0] for _, _, fields, _ in AREAS for field in fields if '.' in field}
+DECLARED_FIELDS = {field for _, _, fields, _ in AREAS for field in fields}
+
+
+def record_mapping(keys, name, value):
+    """Record only known literal family keys, not arbitrary names or values."""
+    if name not in NESTED_ROOTS:
+        return
+    if not isinstance(value, ast.Dict):
+        keys.add(name + '.*')
+        return
+    for key in value.keys:
+        if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+            keys.add(name + '.*')
+            continue
+        field = f'{name}.{key.value}'
+        if field in DECLARED_FIELDS:
+            keys.add(field)
+
+
+def record_assignment(keys, target, value):
+    """Recognize direct top-level assignments and literal family selections."""
+    if isinstance(target, ast.Name):
+        if target.id in DECLARED_FIELDS:
+            keys.add(target.id)
+        record_mapping(keys, target.id, value)
+    elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name) and target.value.id in NESTED_ROOTS:
+        name = target.value.id
+        if isinstance(target.slice, ast.Constant) and isinstance(target.slice.value, str):
+            field = f'{name}.{target.slice.value}'
+            if field in DECLARED_FIELDS:
+                keys.add(field)
+        else:
+            keys.add(name + '.*')
+
+
 def inventory_keys(paths):
-    """Inspect literal top-level assignments; never execute or print inventory."""
+    """Inspect explicit top-level declarations; never execute or print inventory."""
     keys = set()
     for path in paths:
         if path.is_symlink() or not path.is_file():
@@ -57,10 +94,20 @@ def inventory_keys(paths):
         tree = ast.parse(path.read_text(encoding='utf-8'))
         for node in tree.body:
             if isinstance(node, ast.Assign):
-                keys.update(target.id for target in node.targets if isinstance(target, ast.Name))
-            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                keys.add(node.target.id)
+                for target in node.targets:
+                    record_assignment(keys, target, node.value)
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                record_assignment(keys, node.target, node.value)
     return keys
+
+
+def declared_state(keys, fields):
+    """Return unknown for unresolved computed families, not a false declaration."""
+    if keys.intersection(fields):
+        return True
+    if any('.' in field and field.split('.', 1)[0] + '.*' in keys for field in fields):
+        return None
+    return False
 
 
 def marker_state(pattern, root, home):
@@ -94,7 +141,7 @@ def audit(keys, root, home):
     for name, coverage, fields, patterns in AREAS:
         states = {marker_state(pattern, root, home) for pattern in patterns}
         observed = 'present' if 'present' in states else 'unknown' if 'unknown' in states else 'absent'
-        rows.append({'area': name, 'coverage': coverage, 'declared': bool(keys.intersection(fields)), 'markers': observed})
+        rows.append({'area': name, 'coverage': coverage, 'declared': declared_state(keys, fields), 'markers': observed})
     return rows
 
 
@@ -120,7 +167,7 @@ def main(argv=None):
         for row in rows:
             print(f"{row['setting']}: {row['status']}")
     else:
-        print('Coverage = toolkit capability; declared = key exists, not necessarily enabled.')
+        print('Coverage = toolkit capability; declared = explicit key exists, not necessarily enabled; None = computed family unknown.')
         print('Markers = configuration may exist; defaults and managed files also count.')
         for row in rows:
             print(f"{row['area']}: {row['coverage']}; declared={row['declared']}; markers={row['markers']}")

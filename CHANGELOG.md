@@ -6,11 +6,15 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Check CUPS queue and user preference drift at execution time, after printing packages and the service are available, allowing fresh-install provisioning.
+
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
 
 - Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
 
 - Monitor selected stable SMART/NVMe disks using independent health-check timers and optional failure handlers.
+
+- Add opt-in ntfy and HTTPS webhook failure notifications with vault-only destinations and idempotent private provisioning.
 
 - Extend selected PipeWire/WirePlumber, SDDM greeter and Fontconfig policies, including audio default volumes and named font substitutions.
 
@@ -36,6 +40,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage explicitly reviewed COSMIC saved output groups and additional compositor preferences, with hardware matching and no live display changes.
 
+- Align desktop feature and command references with implemented display restoration, profile resources and Bluetooth discovery.
+
 - Manage credential-free rclone aliases/local remotes and verify selected non-secret existing remote definitions without changing credentials or endpoints.
 
 - Manage and synchronize the KDE Connect local device name and explicit discovery addresses without touching pairing or keys.
@@ -44,7 +50,11 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.
 
+- Retire the unused standalone Dehydrated deployment module; retain Caddy certificate renewal and all existing target data.
+
 - Manage selected literal tmux options in a separate fragment with preview-first synchronization and no active session reload.
+
+- Manage and synchronize selected Midnight Commander preferences and reconcile the existing Solarized skin within its correct INI section.
 
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
 
@@ -81,6 +91,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Manage additive supplementary group memberships for an existing account and add a preview-first synchronization collector.
 
 - Add a read-only local configuration coverage audit with privacy-safe metadata markers and optional JSON output.
+
+- Report explicit preference and daemon families in configuration coverage audits instead of treating every sibling as declared; distinguish computed families from absent ones.
 
 ## [14.12.2026]
 

@@ -88,13 +88,13 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-usbguard.py` | Active USBGuard policy | `--daemon-config PATH`. |
 | `sync-ufw.py` | Firewall rules | `--remove` includes absent rules in the proposed inventory removals. |
 | `sync-syncthing.py` | Reviewed persistent Syncthing devices and folders | Repeat `--device ID` / `--folder ID`; sync-all forwards `--syncthing-device` / `--syncthing-folder`. No credential or runtime-state import. |
-| `sync-preferences.py` | Reviewed portable audio, Bluetooth, security, greeter and font preferences | Repeat `--preference-file FAMILY PATH`; imports typed supported options only. |
+| `sync-preferences.py` | Reviewed portable audio, Bluetooth, security, greeter and font preferences | Repeat `--preference-file FAMILY PATH` or `--bluetooth-device ADAPTER DEVICE` for existing paired devices; imports typed supported options only. |
 | `sync-network.py` | Selected persistent NetworkManager settings | Repeat `--profile UUID`; no live activation or secrets. Combined sync uses `--network-profile UUID`. |
 | `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Never activates mounts. |
 | `sync-git.py` | Selected non-secret Git preferences and ordinary aliases | Reads the regular user Git configuration without includes; preserves declared values. |
 | `sync-power.py` | Selected persistent TLP policy | Repeat `--tlp-file PATH` in precedence order; does not switch the configured manager. |
 | `sync-browser-resources.py` | Selected saved Mullvad Browser bookmarks and search engines | `--browser-profile PATH`, repeat `--bookmark-folder TITLE_OR_GUID` / `--search-engine NAME`; close browser first. |
-| `sync-editor-profiles.py` | Selected VSCodium keybindings, snippets and existing named profiles | `--editor-keybindings`, repeat `--editor-snippet FILE` / `--editor-profile NAME`; optional `--editor-user-dir PATH`. |
+| `sync-editor-profiles.py` | Selected VSCodium keybindings, snippets, existing named profiles and their independent extension indexes | `--editor-keybindings`, repeat `--editor-snippet FILE` / `--editor-profile NAME`; optional `--editor-user-dir PATH`. |
 | `sync-shell.py` | Reviewed Zsh definitions and literal tmux options | Repeat `--shell-file PATH` or `--tmux-file PATH` (also forwarded by sync-all); does not source files or query live sessions. |
 | `sync-desktop.py` | Portable MIME defaults, XDG directories, selected launchers and autostart entries | Repeat `--launcher ID.desktop` or `--autostart ID.desktop` (combined sync: `--desktop-launcher` or `--desktop-autostart`); preserves declared preferences and does not enable the desktop task. |
 | `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
@@ -165,7 +165,7 @@ Both builds write to `site/`. Use the offline build to open `site/index.html` di
 
 ## Audit local configuration coverage
 
-Run `python3 scripts/audit-config.py` as the desktop user to identify areas where configuration might exist without dedicated toolkit support. Use `--inventory PATH` repeatedly to select applicable inventory files, or `--json` for machine-readable output. By default, the audit reads existing local and workstation inventory files without executing them.
+Run `python3 scripts/audit-config.py` as the desktop user to identify areas where configuration might exist without dedicated toolkit support. Use `--inventory PATH` repeatedly to select applicable inventory files, or `--json` for machine-readable output. By default, the audit reads existing local and workstation inventory files without executing them. Declaration hints distinguish known preference families (for example GTK from Bluetooth or GRUB) and individual systemd policy families. An explicit key counts even when disabled or empty; an empty parent mapping does not declare its children. Computed or unpacked parent mappings are unknown (`null` in JSON) unless the selected family is explicitly declared. The audit is a static hint and does not resolve conditional Python or inventory inheritance.
 
 The audit reports toolkit capability, presence of inventory declarations and filesystem metadata markers separately. A marker does not prove a customization exists, and a declaration does not prove a feature is enabled or deployed. Inaccessible markers are reported as unknown. The audit never reads profile contents, prints credentials or writes configuration. It is not a drift detector, backup or synchronization command.
 

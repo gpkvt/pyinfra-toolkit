@@ -1,10 +1,13 @@
 """Verify conditional Fontconfig preferences without touching the workstation."""
 
+import json
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 
 import pytest
 
-from helpers.portable_preferences import normalize, reconcile, render, selected_preferences
+from helpers.portable_preferences import normalize, reconcile, render, selected_preferences, target_source
 
 
 RULES = [
@@ -68,3 +71,20 @@ def test_font_rules_refuse_unowned_configuration(tmp_path):
     with pytest.raises(ValueError, match="unmanaged"):
         reconcile(path, "fontconfig", {"rules": RULES}, apply=True)
     assert path.read_text(encoding="utf-8") == original
+
+
+def test_bundled_target_helper_without_repository(tmp_path):
+    path = tmp_path / "fontconfig" / "managed.conf"
+    options = {"rules": RULES}
+    script = target_source()
+    def invoke(mode):
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", script, mode, "fontconfig", str(path)],
+            input=json.dumps(options), text=True, capture_output=True, check=True, cwd=tmp_path,
+        )
+        return result.stdout.strip()
+    assert invoke("status") == "needed"
+    assert not path.parent.exists()
+    invoke("apply")
+    assert selected_preferences("fontconfig", path.read_text(encoding="utf-8")) == options
+    assert invoke("status") == "current"

@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
-import xml.etree.ElementTree as ET
+from helpers import fontconfig_preferences
 
 MARKER = "# Managed by pyinfra-toolkit"
 # Dedicated files and existing files have different ownership/update rules.
@@ -33,57 +33,47 @@ FILES = {
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
     "gtk3": ("user", ".config/gtk-3.0/settings.ini", "ini"),
     "gtk4": ("user", ".config/gtk-4.0/settings.ini", "ini"),
+    "mc": ("user", ".config/mc/ini", "ini"),
 }
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
-GTK_FAMILIES = {"gtk3", "gtk4"}
+KEYFILE_FAMILIES = {"gtk3", "gtk4", "mc"}
 GTK_OPTIONS = {
-    "Settings.gtk-theme-name": "gtk-label",
-    "Settings.gtk-icon-theme-name": "gtk-label",
-    "Settings.gtk-font-name": "gtk-label",
-    "Settings.gtk-cursor-theme-name": "gtk-label",
+    **dict.fromkeys(("Settings.gtk-theme-name", "Settings.gtk-icon-theme-name", "Settings.gtk-font-name",
+                    "Settings.gtk-cursor-theme-name"), "gtk-label"),
     "Settings.gtk-cursor-theme-size": (0, 256),
-    "Settings.gtk-enable-animations": bool,
-    "Settings.gtk-cursor-blink": bool,
-    "Settings.gtk-overlay-scrolling": bool,
+    **dict.fromkeys(("Settings.gtk-enable-animations", "Settings.gtk-cursor-blink", "Settings.gtk-overlay-scrolling"), bool),
 }
 SCHEMAS = {
     "gtk3": {**GTK_OPTIONS, "Settings.gtk-application-prefer-dark-theme": bool},
     "gtk4": dict(GTK_OPTIONS),
+    "mc": {
+        **{f"Midnight-Commander.{key}": bool for key in (
+            "use_internal_edit", "use_internal_view", "auto_save_setup", "editor_fill_tabs_with_spaces",
+            "editor_return_does_auto_indent", "editor_syntax_highlighting", "editor_line_state")},
+        "Midnight-Commander.editor_tab_spacing": (1, 16),
+        **{f"Panels.{key}": bool for key in (
+            "show_dot_files", "show_backups", "show_mini_info", "mix_all_files", "kilobyte_si", "mark_moves_down")},
+    },
     "pipewire": {
         "default.clock.rate": (8000, 384000),
         "default.clock.allowed-rates": "rates",
-        "default.clock.quantum": (16, 8192),
-        "default.clock.min-quantum": (16, 8192),
-        "default.clock.max-quantum": (16, 8192),
-        "clock.power-of-two-quantum": bool,
-        "settings.check-quantum": bool,
-        "settings.check-rate": bool,
+        **dict.fromkeys(("default.clock.quantum", "default.clock.min-quantum", "default.clock.max-quantum"), (16, 8192)),
+        **dict.fromkeys(("clock.power-of-two-quantum", "settings.check-quantum", "settings.check-rate"), bool),
     },
     "wireplumber": {
-        "bluetooth.autoswitch-to-headset-profile": bool,
-        "device.restore-profile": bool,
-        "device.restore-routes": bool,
-        "linking.allow-moving-streams": bool,
-        "linking.follow-default-target": bool,
-        "stream.restore-props": bool,
-        "stream.restore-target": bool,
-        "stream.restore-default-targets": bool,
-        "linking.pause-playback": bool,
-        "linking.allow-passthrough": bool,
-        "stream.default-playback-volume": "volume",
-        "stream.default-capture-volume": "volume",
-        "device.routes.default-sink-volume": "volume",
-        "device.routes.default-source-volume": "volume",
-        "device.routes.mute-on-alsa-playback-removed": bool,
-        "device.routes.mute-on-bluetooth-playback-removed": bool,
+        **dict.fromkeys((
+            "bluetooth.autoswitch-to-headset-profile", "device.restore-profile", "device.restore-routes",
+            "linking.allow-moving-streams", "linking.follow-default-target", "stream.restore-props",
+            "stream.restore-target", "stream.restore-default-targets", "linking.pause-playback", "linking.allow-passthrough",
+            "device.routes.mute-on-alsa-playback-removed", "device.routes.mute-on-bluetooth-playback-removed"), bool),
+        **dict.fromkeys(("stream.default-playback-volume", "stream.default-capture-volume",
+                        "device.routes.default-sink-volume", "device.routes.default-source-volume"), "volume"),
         "bluetooth.profile-preference": {"quality", "latency"},
     },
     "bluetooth": {
         "General.ControllerMode": {"dual", "bredr", "le"},
-        "General.DiscoverableTimeout": (1, 86400),
-        "General.PairableTimeout": (1, 86400),
-        "General.FastConnectable": bool,
-        "Policy.AutoEnable": bool,
+        **dict.fromkeys(("General.DiscoverableTimeout", "General.PairableTimeout"), (1, 86400)),
+        "General.FastConnectable": bool, "Policy.AutoEnable": bool,
     },
     "sshd": {
         "PermitRootLogin": {"no", "prohibit-password", "forced-commands-only"},
@@ -102,15 +92,10 @@ SCHEMAS = {
     "gpg": {
         "keyid-format": {"long", "0xlong"},
         "default-key": "fingerprint",
-        "no-emit-version": bool,
-        "no-comments": bool,
-        "with-fingerprint": bool,
+        **dict.fromkeys(("no-emit-version", "no-comments", "with-fingerprint"), bool),
     },
     "gpg_agent": {
-        "default-cache-ttl": (0, 86400),
-        "max-cache-ttl": (0, 86400),
-        "default-cache-ttl-ssh": (0, 86400),
-        "max-cache-ttl-ssh": (0, 86400),
+        **dict.fromkeys(("default-cache-ttl", "max-cache-ttl", "default-cache-ttl-ssh", "max-cache-ttl-ssh"), (0, 86400)),
         "enable-ssh-support": bool,
     },
     "gdm": {"daemon.WaylandEnable": bool},
@@ -120,14 +105,7 @@ SCHEMAS = {
              "Theme.EnableAvatars": bool, "X11.EnableHiDPI": bool, "Wayland.EnableHiDPI": bool},
     "greetd": {"terminal.vt": (1, 63)},
     "kdeconnect": {"General.name": "device-name", "General.customDevices": "device-addresses"},
-    "fontconfig": {
-        "antialias": bool, "hinting": bool, "autohint": bool, "embeddedbitmap": bool,
-        "lcdfilter": {"lcdnone", "lcddefault", "lcdlight", "lcdlegacy"},
-        "aliases": "font-aliases", "rules": "font-rules",
-        "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
-        "rgba": {"none", "rgb", "bgr", "vrgb", "vbgr"},
-        "sans-serif": "fonts", "serif": "fonts", "monospace": "fonts",
-    },
+    "fontconfig": fontconfig_preferences.SCHEMA,
 }
 
 
@@ -162,17 +140,8 @@ def valid(value, rule):
         )
     if rule == "volume":
         return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
-    if rule == "font-name":
-        return (isinstance(value, str) and value == value.strip() and
-                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,80}", value)) and
-                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
-    if rule == "fonts":
-        return isinstance(value, list) and bool(value) and all(valid(item, "font-name") for item in value)
-    if rule == "font-aliases":
-        return (isinstance(value, dict) and all(valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
-                                              and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items()))
-    if rule == "font-rules":
-        return isinstance(value, list) and bool(value) and all(valid_font_rule(item) for item in value)
+    if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
+        return fontconfig_preferences.valid(value, rule)
     return False
 
 
@@ -651,111 +620,6 @@ def merge_gpg(lines, desired):
             if replacements.get(index, line) is not None] + additions
 
 
-FONT_EDITS = {"antialias", "hinting", "autohint", "embeddedbitmap", "lcdfilter", "hintstyle", "rgba"}
-FONT_NUMERIC_TESTS = {"size", "pixelsize", "dpi"}
-FONT_TEXT_TESTS = {"family", "style", "lang"}
-FONT_ORDER_COMPARISONS = {"eq", "not_eq", "less", "less_eq", "more", "more_eq"}
-
-
-def valid_font_test(test):
-    """Allow explicit scalar predicates, not arbitrary Fontconfig expressions."""
-    if not isinstance(test, dict) or set(test) != {"name", "compare", "value"}:
-        return False
-    name, compare, value = test["name"], test["compare"], test["value"]
-    if not isinstance(name, str) or not isinstance(compare, str):
-        return False
-    if name in FONT_NUMERIC_TESTS:
-        return (compare in FONT_ORDER_COMPARISONS and isinstance(value, (int, float))
-                and not isinstance(value, bool) and 0 < value <= 10000)
-    if name not in FONT_TEXT_TESTS or compare not in {"eq", "not_eq", "contains", "not_contains"}:
-        return False
-    if name == "lang":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", value))
-    return valid(value, "font-name")
-
-
-def valid_font_rule(rule):
-    """Validate a nonempty ordered match with allowlisted rendering assignments."""
-    if not isinstance(rule, dict) or set(rule) != {"target", "tests", "edits"}:
-        return False
-    target, tests, edits = rule["target"], rule["tests"], rule["edits"]
-    return (target in ("pattern", "font") and isinstance(tests, list) and bool(tests)
-            and all(valid_font_test(test) for test in tests)
-            and isinstance(edits, dict) and bool(edits) and set(edits) <= FONT_EDITS
-            and all(valid(value, SCHEMAS["fontconfig"][key]) for key, value in edits.items()))
-
-
-def render_font_edits(match, edits):
-    """Append typed assignments in deterministic order."""
-    for key, value in sorted(edits.items()):
-        edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
-        ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
-
-
-def render_font_rule(root, rule):
-    """Keep rule and predicate order; append after the default assignments."""
-    match = ET.SubElement(root, "match", {"target": rule["target"]})
-    for test in rule["tests"]:
-        node = ET.SubElement(match, "test", {"name": test["name"], "compare": test["compare"]})
-        numeric = test["name"] in FONT_NUMERIC_TESTS
-        value = float(test["value"]) if numeric else test["value"]
-        ET.SubElement(node, "double" if numeric else "string").text = str(value)
-    render_font_edits(match, rule["edits"])
-
-
-def read_font_rule(match):
-    """Import a complete supported rule, or skip it without changing its meaning."""
-    if set(match.attrib) != {"target"} or match.get("target") not in {"pattern", "font"}:
-        return None
-    tests, edits = [], {}
-    for child in match:
-        if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
-            return None
-        name, raw = child.get("name"), child[0].text
-        if child.tag == "test" and not edits and set(child.attrib) == {"name", "compare"}:
-            if name in FONT_NUMERIC_TESTS and child[0].tag == "double":
-                if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw):
-                    return None
-                value = float(raw)
-            elif name in FONT_TEXT_TESTS and child[0].tag == "string":
-                value = raw
-            else:
-                return None
-            tests.append({"name": name, "compare": child.get("compare"), "value": value})
-        elif (child.tag == "edit" and set(child.attrib) == {"name", "mode"}
-              and child.get("mode") == "assign" and name in FONT_EDITS and name not in edits):
-            schema = SCHEMAS["fontconfig"][name]
-            if child[0].tag != ("bool" if schema is bool else "const"):
-                return None
-            if schema is bool and raw not in {"true", "false"}:
-                return None
-            edits[name] = raw == "true" if schema is bool else raw
-        else:
-            return None
-    rule = {"target": match.get("target"), "tests": tests, "edits": edits}
-    return rule if valid_font_rule(rule) else None
-
-
-def render_fonts(options):
-    """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
-    root = ET.Element("fontconfig")
-    attributes = {key: value for key, value in options.items() if key in FONT_EDITS}
-    if attributes:
-        render_font_edits(ET.SubElement(root, "match", {"target": "font"}), attributes)
-    aliases = {name: options[name] for name in ("sans-serif", "serif", "monospace") if name in options}
-    aliases.update(sorted(options.get("aliases", {}).items()))
-    for name, fonts in aliases.items():
-        alias = ET.SubElement(root, "alias")
-        ET.SubElement(alias, "family").text = name
-        preferred = ET.SubElement(alias, "prefer")
-        for font in fonts:
-            ET.SubElement(preferred, "family").text = font
-    for rule in options.get("rules", []):
-        render_font_rule(root, rule)
-    ET.indent(root, space="  ")
-    return '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<!-- Managed by pyinfra-toolkit -->\n' + ET.tostring(root, encoding="unicode") + "\n"
-
-
 def render(family, options):
     """Render a dedicated managed file; never render arbitrary program directives."""
     normalize({family: options})
@@ -772,7 +636,7 @@ def render(family, options):
         return MARKER + "\n" + "".join(f"{domain} {bound} {item} {value}\n"
             for domain, items in sorted(options.items()) for item, bounds in sorted(items.items()) for bound, value in sorted(bounds.items()))
     if kind == "xml":
-        return render_fonts(options)
+        return fontconfig_preferences.render_fonts(options)
     if kind == "ini_dropin":
         return MARKER + "\n" + "\n".join(merge_ini([], options)).lstrip("\n") + "\n"
     raise ValueError("Family requires a preserving merge")
@@ -820,7 +684,7 @@ def selected_preferences(family, text):
     lines = text.splitlines()
     raw = {}
     if kind in {"ini", "ini_dropin", "toml"}:
-        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in GTK_FAMILIES)
+        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in KEYFILE_FAMILIES)
         raw = {key: value for key, (_, value) in entries.items()}
     elif kind == "gpg":
         entries = gpg_entries(lines, schema)
@@ -873,52 +737,13 @@ def selected_preferences(family, text):
             target[bound] = int(value)
         return normalize_limits(result)
     elif kind == "xml":
-        try:
-            root = ET.fromstring(text)
-        except ET.ParseError:
-            raise ValueError("Invalid Fontconfig XML") from None
-        result = {}
-        for match in root.findall("match"):
-            if any(child.tag == "test" for child in match):
-                rule = read_font_rule(match)
-                if rule is not None:
-                    result.setdefault("rules", []).append(rule)
-                continue
-            if match.attrib != {"target": "font"} or any(child.tag != "edit" for child in match):
-                continue
-            for edit in match:
-                key = edit.get("name")
-                if key in FONT_EDITS and edit.get("mode") == "assign" and len(edit) == 1:
-                    raw[key] = edit[0].text or ""
-        for alias in root.findall("alias"):
-            if alias.attrib or [child.tag for child in alias] != ["family", "prefer"]:
-                continue
-            family_node, preferred = alias
-            if (family_node.attrib or len(family_node) or preferred.attrib
-                    or any(child.tag != "family" or child.attrib or len(child) for child in preferred)):
-                continue
-            name = family_node.text
-            fonts = [element.text for element in alias.findall("prefer/family")]
-            if name in {"sans-serif", "serif", "monospace"} and valid(fonts, "fonts"):
-                if name in result:
-                    raise ValueError("Duplicate selected Fontconfig alias")
-                result[name] = fonts
-            elif valid(name, "font-name") and valid({name: fonts}, "font-aliases"):
-                aliases = result.setdefault("aliases", {})
-                if name in aliases:
-                    raise ValueError("Duplicate selected Fontconfig alias")
-                aliases[name] = fonts
-        for key, value in raw.items():
-            parsed = typed(value, schema[key])
-            if valid(parsed, schema[key]):
-                result[key] = parsed
-        return result
+        return fontconfig_preferences.discover(text)
     result = {}
     for key, value in raw.items():
         try:
             if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
                 value = json.loads(value)
-            parsed = typed_gtk(value, schema[key]) if family in GTK_FAMILIES else typed(value, schema[key])
+            parsed = typed_gtk(value, schema[key]) if family in KEYFILE_FAMILIES else typed(value, schema[key])
         except ValueError:
             continue
         if valid(parsed, schema[key]):
@@ -926,8 +751,8 @@ def selected_preferences(family, text):
     return result
 
 
-def merge_gtk(family, original, options):
-    """Create or merge settings.ini without rewriting equivalent values."""
+def merge_keyfile(family, original, options):
+    """Create or merge GLib key files without rewriting equivalent values."""
     normalize({family: options})
     if not options:
         return original
@@ -938,6 +763,28 @@ def merge_gtk(family, original, options):
         return original
     updated = "\n".join(merge_ini(previous, changes, preserve_value_whitespace=True)) + "\n"
     return updated if original is not None else updated.lstrip("\n")
+
+
+def merge_mc(original, options, skin):
+    """Keep the Solarized skin in its actual application section, not another group."""
+    if not skin.startswith("/") or any(ord(char) < 32 for char in skin):
+        raise ValueError("Invalid Midnight Commander skin path")
+    # Earlier versions could leave a single ungrouped skin entry in an otherwise empty file.
+    previous = (original or "").splitlines()
+    first_section = next((index for index, line in enumerate(previous) if line.lstrip().startswith("[")), len(previous))
+    ungrouped = [index for index, line in enumerate(previous[:first_section])
+                 if line.strip() and not line.lstrip().startswith(("#", ";"))]
+    if ungrouped:
+        if len(ungrouped) != 1 or not re.fullmatch(r"\s*skin\s*=.*", previous[ungrouped[0]]):
+            raise ValueError("Malformed Midnight Commander configuration requires review")
+        del previous[ungrouped[0]]
+        original = "\n".join(previous) + "\n"
+    configured = merge_keyfile("mc", original, options)
+    previous = (configured or "").splitlines()
+    updated = merge_ini(previous, {"Midnight-Commander.skin": skin.replace("\\", "\\\\")})
+    if updated == previous:
+        return configured
+    return "\n".join(updated).lstrip("\n") + "\n" if configured is None else "\n".join(updated) + "\n"
 
 
 def desired_text(family, original, options):
@@ -952,8 +799,8 @@ def desired_text(family, original, options):
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
-    if family in GTK_FAMILIES:
-        return merge_gtk(family, original, options)
+    if family in KEYFILE_FAMILIES:
+        return merge_keyfile(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
         if original is None and kind != "gpg":
             raise ValueError("Existing application configuration required")
@@ -1035,18 +882,19 @@ def reconcile_file(path, family, options, apply=False):
         raise ValueError("Existing GRUB configuration and drop-in directory required")
     info = safe_info(path)
     original = path.read_bytes() if info else None
-    updated = desired_text(family, original.decode("utf-8") if original is not None else None, options)
+    text = original.decode("utf-8") if original is not None else None
+    updated = merge_mc(text, options, str(path.parent / "solarized.ini")) if family == "mc" else desired_text(family, text, options)
     if updated is None or updated.encode() == original:
         return False
     if not apply:
         return True
     if parent is None:
-        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o755, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "mc"} else 0o755, parents=True, exist_ok=True)
         safe_info(path.parent, directory=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-settings-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
-            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o644))
+            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "mc"} else 0o644))
             if info and os.fstat(handle.fileno()).st_gid != info.st_gid:
                 os.fchown(handle.fileno(), -1, info.st_gid)
             handle.write(updated.encode())
@@ -1062,6 +910,23 @@ def reconcile_file(path, family, options, apply=False):
         finally:
             temporary.unlink(missing_ok=True)
     return True
+
+
+def target_source():
+    """Bundle both reviewed helpers for a target without the toolkit installed."""
+    source = Path(__file__).read_text(encoding="utf-8")
+    font_source = Path(__file__).with_name("fontconfig_preferences.py").read_text(encoding="utf-8")
+    return (
+        "import sys, types\n"
+        "package = types.ModuleType('helpers')\n"
+        "package.__path__ = []\n"
+        "sys.modules['helpers'] = package\n"
+        "module = types.ModuleType('helpers.fontconfig_preferences')\n"
+        "sys.modules[module.__name__] = module\n"
+        "package.fontconfig_preferences = module\n"
+        f"exec({font_source!r}, module.__dict__)\n"
+        f"exec({source!r})\n"
+    )
 
 
 def main():

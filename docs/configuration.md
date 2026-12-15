@@ -112,7 +112,7 @@ desktop = {"enabled": False}
 maintenance = {"enabled": False}
 ```
 
-COSMIC configuration uses the top-level `cosmic` dictionary; only its component dictionaries remain nested. Keep the complete dictionary in one applicable group or host file. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Display/output settings are intentionally excluded.
+COSMIC configuration uses the top-level `cosmic` dictionary; only its component dictionaries remain nested. Keep the complete dictionary in one applicable group or host file. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Selected saved display layouts are supported through `cosmic.display_layouts` and optional hardware-matched first-install seeding through `cosmic.display_seed_edids`. See [COSMIC saved display layouts](#cosmic-saved-display-layouts).
 
 Optional custom COSMIC configuration directories can be synchronized with `cosmic.config_files`. Each entry is a mapping with a repository-relative `src` directory and a destination `dest` relative to the configured user's home directory:
 
@@ -271,7 +271,7 @@ For detailed validation, file paths and safety considerations, see [System confi
 | `tmux` | `tasks/tmux.py` | Truthy enablement value; optional `tmux_settings` mapping. |
 | `powerline` | `tasks/powerline.py` | Truthy enablement value. |
 | `powerline_fonts` | `tasks/fonts.py` | Boolean-like flag for optional patched fonts. |
-| `cosmic` | `tasks/workstation/cosmic/deploy.py` | COSMIC desktop settings, enabled only through the workstation role. Display/output settings are deliberately excluded. |
+| `cosmic` | `tasks/workstation/cosmic/deploy.py` | COSMIC desktop settings, enabled only through the workstation role. Supports selected saved display layouts and opt-in hardware-matched first-install seeding. |
 | `cosmic.window_management` | `tasks/workstation/cosmic/window_management.py` | Optional `autotile`, `autotile_behavior` (`PerWorkspace` or `Global`), `focus_follows_cursor`, `cursor_follows_focus`, `edge_snap_threshold` value. |
 | `cosmic.input` | `tasks/workstation/cosmic/input.py` | Optional raw COSMIC RON strings for `default` (mouse) and `touchpad`; hardware-specific settings must be supplied explicitly. |
 | `cosmic.shortcuts` | `tasks/workstation/cosmic/shortcuts.py` | Optional raw RON map for `com.system76.CosmicSettings.Shortcuts/v1/custom`. |
@@ -337,7 +337,7 @@ Run as the desktop user (not root):
 
 The default target is the existing `group_data/@local.py`; use `--target workstation` or `--inventory PATH` to select another existing inventory. The utility reads default-profile extension IDs with `codium --list-extensions` and JSONC user settings from `${XDG_CONFIG_HOME:-~/.config}/VSCodium/User/settings.json`; use `--settings-file PATH` to select a different settings file. Synchronization works while VSCodium is running and reads only saved settings. Concurrent saves are retried; persistently invalid or unstable settings abort without updating inventory. Unsaved editor changes are not included. Preview lists extension additions/removals and capitalization normalization, counts changed and excluded settings, and identifies the inventory path with ordinary configuration values and detected credentials withheld. Only recognized portable preference families and language overrides are imported; sensitive keys and suspicious strings are excluded. Review local inventory before sharing it: filtering cannot guarantee detection of every private value. Previously configured settings not imported remain untouched. Marketplace extensions are imported without version pins. Repository-owned extensions discovered from `vscode/*/package.json` (including GPG Vault) are reported separately and excluded from the marketplace list, including previously imported entries. Deployment ignores these IDs even in older inventories; install repository extensions separately using their own instructions.
 
-The deployment task merges `vscodium.settings` into existing user settings (configured keys win), preserves unmanaged values and installs missing extensions without uninstalling others. An empty mapping leaves settings alone. The default destination is `<homedir>/.config/VSCodium/User/settings.json`; set `vscodium.settings_path` for a custom absolute path. Close VSCodium before deploying settings. Changed files are serialized as JSON, so JSONC comments and formatting are not preserved when a managed value changes; unchanged files are not rewritten. Do not put credentials in this mapping. Named profiles, workspace settings, keybindings and extension storage are not synchronized.
+The deployment task merges `vscodium.settings` into existing user settings (configured keys win), preserves unmanaged values and installs missing extensions without uninstalling others. An empty mapping leaves settings alone. The default destination is `<homedir>/.config/VSCodium/User/settings.json`; set `vscodium.settings_path` for a custom absolute path. Close VSCodium before deploying settings. Changed files are serialized as JSON, so JSONC comments and formatting are not preserved when a managed value changes; unchanged files are not rewritten. Do not put credentials in this mapping. Selected named profile resources, keybindings and snippets use the separate [editor profile settings](#vscodium-keybindings-snippets-and-named-profiles). Workspace settings and extension storage are not synchronized.
 
 ### Mullvad Browser reverse sync
 
@@ -736,6 +736,21 @@ Set `hostname`, `caddy` or `dehydrated` to `False` independently; set `sablier: 
 
 **Migration:** copy existing Docker domains and published ports into their service entries; move custom Caddy directives into the corresponding `caddy` dictionaries, then remove duplicate Docker domains from manual `hostnames` and `caddy_config`. Keep unrelated entries. Back up your ignored inventory and review a dry run before deployment. Existing persistent container data and certificate files are not deleted.
 
+### Failure notifications
+
+Define named channels in host inventory, for example:
+
+```python
+failure_notifications = {
+    'backup': {'backend': 'ntfy'},
+    'storage': {'backend': 'webhook'},
+}
+```
+
+For each channel, put its complete HTTPS `url` (including a private ntfy topic or webhook path) and optional bearer `token` in the encrypted vault under `notification_secrets.<channel>`. No endpoint or token belongs in inventory. Set the backup `failure_unit` or storage check's `failure_unit` to `pyinfra-notify@backup.service` or `pyinfra-notify@storage.service` respectively. The system task installs the root-owned private configuration and notification template without enabling or starting the template or contacting any endpoint. A webhook receives JSON with the source, channel, hostname and failure status; ntfy receives a short text message. No logs, disk details or backup metadata are sent. TLS verification is required; redirects and ambient proxies are disabled. Delivery failures are reported in the journal. An existing mail or other notification unit can still be selected instead.
+
+To test delivery deliberately, run `sudo systemctl start pyinfra-notify@backup.service` after deployment (this sends a notification). Omitting a previously provisioned channel preserves it; remove references from failure units before manually retiring unused channels. No automatic retries or delivery guarantee are provided.
+
 ### Storage health monitoring
 
 In the existing `storage` dictionary, use `health_checks` to configure periodic SMART/NVMe health checks independently of the distribution's smartd configuration. Select whole disks using stable identifiers from `/dev/disk/by-id/` (not partitions).
@@ -755,7 +770,7 @@ storage = {
 }
 ```
 
-Each check has its own root-owned service and timer; only timers start during deployment (first check after five minutes). The read-only smartctl health query can wake sleeping disks; no self-tests, firmware changes, formatting or repair are performed. The checker distinguishes a confirmed healthy verdict, reported drive trouble, and an unavailable or inconclusive result. Both failure kinds cause a failed unit and optional OnFailure notification. The journal contains generic status, not raw SMART output. A health verdict is not a full diagnostic or prediction of all failures. Review overlapping smartd polling if both are enabled. The external notification service must already exist and be configured separately; omission reports failures through systemd/journal only. Set a previously configured name to False to disable its managed timer before removing the declaration or disabling storage. Omission leaves existing timers unchanged. No unmanaged smartd files are modified.
+Each check has its own root-owned service and timer; only timers start during deployment (first check after five minutes). The read-only smartctl health query can wake sleeping disks; no self-tests, firmware changes, formatting or repair are performed. The checker distinguishes a confirmed healthy verdict, reported drive trouble, and an unavailable or inconclusive result. Both failure kinds cause a failed unit and optional OnFailure notification. The journal contains generic status, not raw SMART output. A health verdict is not a full diagnostic or prediction of all failures. Review overlapping smartd polling if both are enabled. Use the integrated [failure notifications](#failure-notifications) or an existing notification service; omission reports failures through systemd/journal only. Set a previously configured name to False to disable its managed timer before removing the declaration or disabling storage. Omission leaves existing timers unchanged. No unmanaged smartd files are modified.
 
 ### Scheduled Restic jobs and restore verification
 
@@ -763,7 +778,7 @@ After initializing or verifying the repository and manually testing a backup, op
 
 Choose one or more small, known regular sample files under your configured source paths via `restore_verify_paths`. The wrapper command `~/.config/pyinfra-restic/run verify-restore` restores the latest matching host/source snapshot into a private temporary directory, uses Restic's verification mode, requires every requested file to exist and be regular, and removes only that temporary restore directory afterward. It never restores over live files. Missing samples and Restic errors fail the check. Sample restores are not a complete disaster-recovery test; periodically test full recovery separately.
 
-Set `backup["freshness_max_age_hours"] = 36` (integer 1–8760) and `backup["schedule"]["freshness"] = "daily"` to detect missing or stale backups independently of the backup timer. The manual command `~/.config/pyinfra-restic/run freshness` queries actual repository snapshot metadata, checks the exact current hostname and configured source set, and fails if no matching non-future snapshot is recent enough. It does not restore, delete, or create snapshots. Repository access errors fail separately, and no snapshot metadata or credential values are printed by the check. It requires Python 3 and repository access; remote metadata queries may be slow (10-minute timeout). For alerts, set `backup["failure_unit"]` to an existing administrator-configured systemd service (not a Restic job), which is triggered by failures of the managed scheduled jobs, including freshness. Without it, failures remain visible in systemd and the journal. Configure and test external notification delivery separately; no mail service is installed.
+Set `backup["freshness_max_age_hours"] = 36` (integer 1–8760) and `backup["schedule"]["freshness"] = "daily"` to detect missing or stale backups independently of the backup timer. The manual command `~/.config/pyinfra-restic/run freshness` queries actual repository snapshot metadata, checks the exact current hostname and configured source set, and fails if no matching non-future snapshot is recent enough. It does not restore, delete, or create snapshots. Repository access errors fail separately, and no snapshot metadata or credential values are printed by the check. It requires Python 3 and repository access; remote metadata queries may be slow (10-minute timeout). For alerts, set `backup["failure_unit"]` to an existing administrator-configured systemd service (not a Restic job), which is triggered by failures of the managed scheduled jobs, including freshness. Without it, failures remain visible in systemd and the journal. Use the integrated [failure notifications](#failure-notifications) or configure and test an existing notification service separately; no mail service is installed.
 
 ### Flatpak remotes and overrides
 
@@ -786,7 +801,7 @@ Only explicit user overrides are compared and applied, not the application manif
 
 ### CUPS printing preferences
 
-When `peripherals.enabled` and `peripherals.printing` are true, optional `peripherals.cups` manages selected IPP Everywhere queues and explicit user defaults. Enable the base printing service first if CUPS is not already running. New queues use driverless IPP Everywhere and are enabled for printing; an existing queue with a different endpoint is refused, never redirected. Neither existing queues nor jobs are removed. Options are applied as the configured user using `lpoptions`, not system-wide. Example:
+When `peripherals.enabled` and `peripherals.printing` are true, optional `peripherals.cups` manages selected IPP Everywhere queues and explicit user defaults. CUPS installation and service startup precede queue checks in the same deployment. Dry runs list potential queue/user changes without querying a possibly absent service; execution checks current state before each mutation and skips unchanged preferences. New queues use driverless IPP Everywhere and are enabled for printing; an existing queue with a different endpoint is refused, never redirected. Neither existing queues nor jobs are removed. Options are applied as the configured user using `lpoptions`, not system-wide. Example:
 
 ```python
 peripherals = {

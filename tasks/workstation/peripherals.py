@@ -15,7 +15,7 @@ from helpers.cups_preferences import normalize
 
 
 def printer_plans(settings):
-    """Inspect private CUPS state and plan only changed queue/user operations."""
+    """Validate desired CUPS settings and prepare private status/apply commands."""
     desired = normalize(settings)
     if not desired["queues"] and not desired["options"] and desired["default"] is None:
         return []
@@ -50,9 +50,8 @@ def printer_changed(check, payload, privileges):
 
 
 def configure_printers(settings):
-    """Complete read-only checks before scheduling, then recheck on execution."""
-    plans = [plan for plan in printer_plans(settings) if printer_changed(plan[1], plan[3], plan[4])]
-    for mode, check, apply, payload, privileges in plans:
+    """Check drift during execution, after CUPS installation and service startup."""
+    for mode, check, apply, payload, privileges in printer_plans(settings):
         server.shell(name=f"Configure local CUPS {mode}", commands=[apply], _stdin=payload,
                      _if=lambda check=check, payload=payload, privileges=privileges: printer_changed(check, payload, privileges),
                      **privileges)

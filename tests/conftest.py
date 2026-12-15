@@ -184,8 +184,6 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
             return []
         if name == "VSCodiumExtensions":
             return set()
-        if name == "CertNeedsRenewal":
-            return False
         if name == "SudoersFile":
             return ""
         unexpected_facts.append((name, command))

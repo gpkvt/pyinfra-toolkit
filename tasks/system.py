@@ -151,8 +151,9 @@ from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 from common import command_output_text
+from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTENT as NOTIFICATION_CONTENT, configuration as notification_configuration
 from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
-from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences
+from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences, target_source as preference_source
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
@@ -316,7 +317,39 @@ def configure_systemd_units(settings):
                                 running=None, restarted=True, _if=any_changed(*unit_results[unit]), **manager_options)
 
 
-configure_systemd_units(host.data.get("systemd_units", {}))
+def configure_failure_notifications(settings, custom_units):
+    """Provision private destinations before making the notification unit available."""
+    if not isinstance(settings, dict):
+        raise ValueError("failure_notifications must be a mapping")
+    if not settings:
+        return custom_units
+    secrets = getattr(builtins, "secrets", {}).get("notification_secrets", {})
+    channels = notification_configuration(settings, secrets)
+    units = normalize_units(custom_units)
+    if NOTIFICATION_UNIT in units.get("system", {}):
+        raise ValueError("Failure notification template conflicts with custom systemd units")
+    script = Path("helpers/failure_notifications.py").read_text(encoding="utf-8")
+    payload = json.dumps({"channels": channels, "script": script})
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status"])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply"])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect failure notification configuration")
+        return status == "needed"
+
+    if needed():
+        server.shell(name="Configure private failure notifications", commands=[apply], _stdin=payload,
+                     _if=needed, _sudo=True)
+    units.setdefault("system", {})[NOTIFICATION_UNIT] = {"content": NOTIFICATION_CONTENT}
+    return units
+
+
+configure_systemd_units(configure_failure_notifications(
+    host.data.get("failure_notifications", {}), host.data.get("systemd_units", {}),
+))
 
 def read_network_profile(command):
     """Require successful non-secret nmcli output, including an explicit empty listing."""
@@ -415,10 +448,10 @@ def configure_portable_preferences(settings):
     desired = normalize_preferences(settings)
     if not any(desired.values()):
         return
-    script = Path("helpers/portable_preferences.py").read_text(encoding="utf-8")
+    script = preference_source()
     plans = []
     for family, settings_values in sorted(desired.items()):
-        if settings_values:
+        if settings_values and family != "mc":  # MC task also reconciles its managed skin.
             plan = preference_plan(family, settings_values, script)
             if plan[0]():
                 plans.append((family, plan))

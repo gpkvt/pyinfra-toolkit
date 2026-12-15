@@ -289,6 +289,7 @@ The optional `portable_preferences` mapping manages selected typed settings in t
 | greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
 | kdeconnect_plugins | ~/.config/kdeconnect/DEVICE_ID/config | Existing paired device ID to reviewed plugin IDs and boolean enablement; see [KDE Connect preferences](configuration.md#kde-connect-preferences). |
 | fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting, autohint, embeddedbitmap (bool), hintstyle, rgba, lcdfilter, sans-serif/serif/monospace (ordered preferred font family lists), aliases (named font to ordered preferred font families), rules (ordered conditional rendering assignments) |
+| mc | ~/.config/mc/ini | Midnight-Commander.use_internal_edit, use_internal_view, auto_save_setup, editor_fill_tabs_with_spaces, editor_return_does_auto_indent, editor_syntax_highlighting, editor_line_state (booleans, Midnight-Commander. prefix); editor_tab_spacing (1–16); Panels.show_dot_files, show_backups, show_mini_info, mix_all_files, kilobyte_si, mark_moves_down (booleans, Panels. prefix). |
 | gtk3, gtk4 | ~/.config/gtk-3.0/settings.ini, ~/.config/gtk-4.0/settings.ini | Settings.gtk-theme-name, gtk-icon-theme-name, gtk-font-name, gtk-cursor-theme-name, gtk-cursor-theme-size, gtk-enable-animations, gtk-cursor-blink, gtk-overlay-scrolling; gtk3 additionally supports gtk-application-prefer-dark-theme (all keys use the Settings. prefix). |
 
 ```python
@@ -303,6 +304,8 @@ portable_preferences = {
     "gtk4": {"Settings.gtk-font-name": "Noto Sans 11", "Settings.gtk-cursor-theme-size": 24},
 }
 ```
+
+Midnight Commander preferences are reconciled by the always-included MC task together with its existing Solarized skin. It preserves unrelated sections, never imports history, paths, credentials, command definitions or confirmation policies, and creates a valid key file if missing. Close MC before deploying or importing; a running MC can save older settings on exit. Preview selected settings with `python3 scripts/sync-preferences.py --preference-file mc ~/.config/mc/ini`. The same flag works with sync-all.
 
 GTK settings create or merge user settings.ini files, preserving unrelated sections and options. Themes and fonts must already be installed; label values are limited to 128 ASCII letters/digits, spaces, underscores, dots, commas, plus and minus signs, starting with a letter or digit and without surrounding whitespace. Cursor size accepts 0–256 (0 uses the default); animations, cursor blinking, overlay scrolling and the GTK 3 dark-theme preference are booleans. Numeric 0/1 in imported files are accepted as equivalent to false/true. No theme assets, CSS, modules, environment variables, recent files or session state are imported. Standard XDG paths only; desktop settings services, portals and application-specific settings (especially libadwaita and sandboxed apps) may override these defaults. Close relevant settings editors before deployment and reopen applications when needed. See [GTK 3 settings](https://docs.gtk.org/gtk3/class.Settings.html) and [GTK 4 settings](https://docs.gtk.org/gtk4/class.Settings.html).
 

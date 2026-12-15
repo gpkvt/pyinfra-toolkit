@@ -22,6 +22,7 @@ portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SS
 # Bluetooth example: portable_preferences['bluetooth_devices'] = {'AA:BB:CC:DD:EE:01': {'AA:BB:CC:DD:EE:02': {'Alias': 'Work keyboard', 'Trusted': False}}}  # Existing paired device; never pair automatically.
 # GRUB example: portable_preferences['grub'] = {'timeout': 5, 'timeout_style': 'menu', 'kernel_arguments': ['quiet']}  # Stage limited policy only; activation requires manual review/regeneration.
 # KDE Connect example: portable_preferences['kdeconnect'] = {'General.name': 'Workstation'}  # Local device name; no pairing data.
+# MC example: portable_preferences['mc'] = {'Panels.show_dot_files': True, 'Midnight-Commander.editor_tab_spacing': 4}  # Show hidden files and use four-column editor tabs.
 # GTK example: portable_preferences['gtk3'] = {'Settings.gtk-font-name': 'Noto Sans 11'}  # User GTK 3 application font; use gtk4 separately for GTK 4.
 # Audio example: portable_preferences['wireplumber'] = {'linking.pause-playback': True}  # Pause media when its sink disappears.
 # Font example: portable_preferences['fontconfig'] = {'aliases': {'Arial': ['Liberation Sans']}}  # Preferred substitution for a named family.
@@ -35,6 +36,8 @@ mounts = {}  # Persistent data mounts under /mnt, /media or /srv; use stable sou
 systemd_units = {}  # Reviewed custom system/user service, timer, socket and path files; optional lifecycle state.
 
 systemd_settings = {}  # Optional journald, timesyncd, sleep, coredump and logind drop-in settings.
+failure_notifications = {}  # Optional named ntfy or webhook destinations; URLs and tokens belong in encrypted notification_secrets.
+# failure_notifications = {'backup': {'backend': 'ntfy'}, 'storage': {'backend': 'webhook'}}  # Explicit channels for OnFailure units.
 homedir = "/home/YOUR_USERNAME"  # Absolute home directory; also roots user data mounts.
 editor = "nano"  # Default command-line editor exported to the user's environment.
 visual_editor = "nano"  # GUI/editor command; falls back to editor when omitted.
