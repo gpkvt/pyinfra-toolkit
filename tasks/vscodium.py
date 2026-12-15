@@ -57,6 +57,16 @@ class VSCodiumExtensions(FactBase):
 def configure_profiles(profile_config, account, user_home, directory=None):
     """Privately compare selected named/default profile resources and apply only drift."""
     normalize_profiles(profile_config)
+    if any(entry.get("extensions") for entry in profile_config.get("profiles", {}).values()):
+        profile_repo_root = Path(__file__).resolve().parents[1]
+        profile_helper = runpy.run_path(str(profile_repo_root / "scripts/sync_common.py"))
+        profile_local_ids = profile_helper["repository_extension_ids"](profile_repo_root)
+        profile_config = {**profile_config, "profiles": {
+            name: {**entry, "extensions": [
+                identifier for identifier in entry["extensions"] if identifier.lower() not in profile_local_ids
+            ]} if "extensions" in entry else entry
+            for name, entry in profile_config["profiles"].items()
+        }}
     if not any(profile_config.values()):
         return
     target = directory or (f"{user_home}/.config/VSCodium/User" if user_home else None)

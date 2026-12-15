@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sync_common import contains_secret, report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
-from helpers.editor_profiles import binding_index, discover, normalize
+from helpers.editor_profiles import binding_index, discover, extension_ids, normalize
 
 
 def merge_missing(current, additions):
@@ -18,6 +18,9 @@ def merge_missing(current, additions):
         elif key == "keybindings":
             known = binding_index(result[key])
             result[key] = result[key] + [value[index] for identity, index in binding_index(value).items() if identity not in known]
+        elif key == "extensions":
+            existing = set(extension_ids(result[key]))
+            result[key] = result[key] + [identifier for identifier in extension_ids(value) if identifier not in existing]
         elif isinstance(value, dict) and isinstance(result[key], dict):
             result[key] = merge_missing(result[key], value)
     return result
