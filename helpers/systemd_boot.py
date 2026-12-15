@@ -151,7 +151,7 @@ def plan(esp, boot, settings):
         if not existing:
             raise FileNotFoundError("Selected boot entry is absent")
         if len(existing) != 1:
-            raise ValueError("Ambiguous selected boot entry")
+            raise ValueError("Missing or ambiguous selected boot entry")
         path = existing[0]
         info, original = read(path)
         text = original.decode("utf-8")
