@@ -5,8 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
-from helpers import crypttab_config as crypt
 from sync_inventory import assignment
+
+from helpers import crypttab_config as crypt
 
 UUID = "11111111-2222-3333-4444-555555555555"
 SETTINGS = {"archive": {"uuid": UUID}}
