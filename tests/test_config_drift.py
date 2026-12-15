@@ -306,7 +306,7 @@ def test_wireguard_drift_read_only_and_vault_opt_in(tmp_path, monkeypatch):
     monkeypatch.setattr(wireguard_config, "metadata_current", lambda _path: False)
     assert status(vault) == "drift"
     inventory.write_text(inventory.read_text(encoding="utf-8") + "wireguard_enabled = False\n", encoding="utf-8")
-    assert status(vault) == "unknown"
+    assert status(vault) == "not-managed"
 
 
 @pytest.mark.parametrize(("address", "enabled", "active", "expected"), [
@@ -336,5 +336,63 @@ def test_vpn_policy_disabled_and_invalid_interface(tmp_path, monkeypatch):
 
     monkeypatch.setattr(config_drift, "query", unexpected)
     rows = config_drift.audit([inventory])
-    assert {row["setting"]: row["status"] for row in rows}["wireguard_interface"] == "unknown"
+    assert {row["setting"]: row["status"] for row in rows}["wireguard_interface"] == "not-managed"
     assert wireguard_config.vpn_current("--bad/name", "192.168.42.0/24", unexpected) is None
+
+
+def test_selectors_follow_enabled_dependent_checks(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("apparmor_enabled = False\napparmor_profiles = [{'names': ['example']}]\n"
+                         "ufw = {'enabled': False}\nvpn_enabled = True\n", encoding="utf-8")
+    def unexpected(*_args):
+        pytest.fail("disabled or unselected feature queried")
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path)}
+    assert rows["apparmor_profiles"] == rows["apparmor_enabled"] == "not-managed"
+    assert rows["ufw"] == rows["vpn_enabled"] == "not-managed"
+
+
+def test_apparmor_deep_checks_service(monkeypatch):
+    responses = {
+        ("aa-status", "--json"): json.dumps({"profiles": {"example": "enforce"}}),
+        ("systemctl", "show", "--property=LoadState,UnitFileState,ActiveState", "apparmor.service"):
+            "LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n",
+    }
+    monkeypatch.setattr(config_drift, "query", lambda *args: responses[args])
+    assert config_drift.apparmor_current([{"names": ["example"]}], Path("/"), True) is True
+    responses[("aa-status", "--json")] = json.dumps({"profiles": {"example": "complain"}})
+    assert config_drift.apparmor_current([{"names": ["example"]}], Path("/"), True) is False
+
+
+def test_selector_summary_reflects_dependent_result():
+    for status in ("current", "drift", "unknown", "not-managed"):
+        rows = [{"setting": "apparmor_enabled", "status": "unknown"},
+                {"setting": "apparmor_profiles", "status": status}]
+        assert config_drift.context_rows(rows, {"apparmor_enabled": True})[0]["status"] == status
+
+
+def test_nested_duplicate_literal_is_unknown_without_query(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("backup = {'enabled': True, 'backend': 'restic', 'nested': [{'x': 1, 'x': 2}]}\n",
+                         encoding="utf-8")
+    monkeypatch.setattr(config_drift, "query", lambda *_: pytest.fail("Ambiguous settings queried"))
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path)}
+    assert rows["backup"] == "unknown"
+
+
+def test_caddy_disabled_does_not_disable_sablier(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"username = 'tester'\nhomedir = {str(tmp_path)!r}\n"
+                         "caddy_enabled = False\ndocker = {'forgejo': {}}\n"
+                         "docker_sablier = {'enabled': True}\n", encoding="utf-8")
+    monkeypatch.setattr(config_drift.docker_drift, "projects_current", lambda *_args, **_kwargs: None)
+
+    def provider(desired, home, _repository, _query):
+        assert desired == {"enabled": True}
+        assert home == tmp_path
+        return False
+
+    monkeypatch.setattr(config_drift.docker_drift, "provider_current", provider)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester")}
+    assert rows["caddy_enabled"] == "not-managed"
+    assert rows["docker_sablier"] == "drift"

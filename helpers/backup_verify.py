@@ -8,7 +8,7 @@ import signal
 import stat
 import subprocess
 
-from helpers import backup_config, borgmatic_config, storage_drift
+from helpers import backup_config, borgmatic_config, media_drift, storage_drift
 
 MODES = ("access", "integrity", "data")
 RCLONE_PROGRAMS = {"/usr/bin/rclone", "/usr/local/bin/rclone"}
@@ -59,9 +59,23 @@ def base_environment(home):
     return {"HOME": str(home), "PATH": "/usr/bin:/bin", "LC_ALL": "C"}
 
 
-def restic_command(config, home, password, mode, allow_remote, program_check):
+def local_repository_allowed(repository, allow_remote, mountinfo=None):
+    """Require remote consent for nonlocal/ambiguous mounts before accessing the path."""
+    if allow_remote:
+        return True
+    path = Path(repository)
+    if mountinfo is None:
+        mountinfo = Path("/proc/self/mountinfo").read_text(encoding="utf-8")
+    if not media_drift.local_tree_allowed(path, mountinfo):
+        return False
+    return not any(part.is_symlink() for part in reversed((path, *path.parents)))
+
+
+def restic_command(config, home, password, mode, allow_remote, program_check, local_check):
     """Use explicit validated repository arguments and the selected vault password."""
     target, repository, _, _, program, _, _ = backup_config.restic_settings(config, str(home))
+    if target == "local" and not local_check(repository, allow_remote):
+        return None
     environment = base_environment(home)
     environment["RESTIC_PASSWORD"] = borgmatic_config.single_line(password)
     if not program_check("/usr/bin/restic"):
@@ -84,10 +98,10 @@ def restic_command(config, home, password, mode, allow_remote, program_check):
     return args, environment
 
 
-def borg_command(config, home, context, password, mode, program_check, version_query, runtime_home):
+def borg_command(config, home, context, password, mode, program_check, version_query, runtime_home, allow_remote, local_check):
     """Use Borg's installed major-version CLI without repair or key changes."""
     settings = borgmatic_config.settings(config, str(home), context)
-    if not program_check("/usr/bin/borg"):
+    if not local_check(settings["mount"], allow_remote) or not program_check("/usr/bin/borg"):
         return None
     environment = base_environment(runtime_home)
     installed = version_query(["/usr/bin/borg", "--version"], environment)
@@ -107,7 +121,8 @@ def borg_command(config, home, context, password, mode, program_check, version_q
 
 
 def verify(configured, secrets, mode, allow_remote=False, timeout=300, *,
-           username=None, home=None, uid=None, run=execute, program_check=trusted_program, version_query=version):
+           username=None, home=None, uid=None, run=execute, program_check=trusted_program, version_query=version,
+           local_check=local_repository_allowed):
     """Return fixed status labels; a failed check is not automatically proof of corruption."""
     row = {"setting": "backup-" + mode, "status": "unknown"}
     if mode not in MODES or not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 86400:
@@ -122,7 +137,7 @@ def verify(configured, secrets, mode, allow_remote=False, timeout=300, *,
         return row
     uid = os.geteuid() if uid is None else uid
     username = pwd.getpwuid(uid).pw_name if username is None else username
-    home = Path.home() if home is None else home
+    home = Path(pwd.getpwuid(uid).pw_dir) if home is None else home
     credentials = secrets.get("backup_secrets")
     if not isinstance(credentials, dict):
         return row
@@ -131,13 +146,13 @@ def verify(configured, secrets, mode, allow_remote=False, timeout=300, *,
         if backend == "restic":
             if configured.get("username") != username or configured.get("homedir") != str(home):
                 return row
-            command = restic_command(config, home, credentials.get("restic_password"), mode, allow_remote, program_check)
+            command = restic_command(config, home, credentials.get("restic_password"), mode, allow_remote, program_check, local_check)
         elif backend == "borgmatic":
             if uid != 0:
                 return row
             context = {key: configured[key] for key in borgmatic_config.CONTEXT if key in configured}
             command = borg_command(config, configured.get("homedir"), context, credentials.get("borgmatic_passphrase"),
-                                   mode, program_check, version_query, home)
+                                   mode, program_check, version_query, home, allow_remote, local_check)
         else:
             return row
         if command is not None:

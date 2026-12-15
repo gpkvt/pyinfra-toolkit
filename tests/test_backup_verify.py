@@ -28,7 +28,8 @@ def test_restic_verify_modes_do_not_expose_credentials_or_mutate_data(mode, acti
         return 0
     row = backup_verify.verify(config(), {"backup_secrets": {"restic_password": SECRET}}, mode,
                                username="fixture", home=Path("/home/fixture"), uid=1000,
-                               run=run, program_check=lambda path: path == "/usr/bin/restic")
+                               run=run, program_check=lambda path: path == "/usr/bin/restic",
+                               local_check=lambda path, remote: path == "/srv/backup" and not remote)
     assert row == {"setting": "backup-" + mode, "status": "verified"}
 
 
@@ -54,14 +55,16 @@ def test_borg_version_specific_commands(major, expected):
         return 1
     result = backup_verify.verify(selected, {"backup_secrets": {"borgmatic_passphrase": SECRET}}, "data",
                                   timeout=60, uid=0, home=Path("/root"), username="root", run=run,
-                                  program_check=lambda _: True, version_query=lambda *_: "borg " + major)
+                                  program_check=lambda _: True, version_query=lambda *_: "borg " + major,
+                                  local_check=lambda path, remote: path == "/srv/backup" and not remote)
     assert result["status"] == "verification-failed"
     assert SECRET not in repr(result)
 
 
 def test_missing_credentials_and_timeout():
     selected = config()
-    kwargs = {"username": "fixture", "home": Path("/home/fixture"), "uid": 1000, "program_check": lambda _: True}
+    kwargs = {"username": "fixture", "home": Path("/home/fixture"), "uid": 1000, "program_check": lambda _: True,
+              "local_check": lambda path, remote: path == "/srv/backup" and not remote}
     assert backup_verify.verify(selected, {}, "access", **kwargs)["status"] == "unknown"
     vault = {"backup_secrets": {"restic_password": SECRET}}
     assert backup_verify.verify(selected, vault, "access", run=lambda *_: None, **kwargs)["status"] == "timed-out"
@@ -87,3 +90,23 @@ def test_remote_verification_requires_owned_config_and_trusted_program(tmp_path)
     selected["backup"]["install_rclone"] = False
     selected["backup"]["rclone_program"] = "/home/fixture/custom-rclone"
     assert backup_verify.verify(selected, vault, "access", True, **kwargs)["status"] == "unknown"
+
+
+def test_remote_mount_and_symlink_need_explicit_consent(tmp_path):
+    mount = "1 0 8:1 / / rw - ext4 /dev/example rw\n"
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    assert backup_verify.local_repository_allowed(str(repository), False, mount)
+    remote = mount + f"2 1 0:42 / {repository} rw - nfs remote:/backup rw\n"
+    assert not backup_verify.local_repository_allowed(str(repository), False, remote)
+    assert backup_verify.local_repository_allowed(str(repository), True, remote)
+    link = tmp_path / "link"
+    link.symlink_to(repository, target_is_directory=True)
+    assert not backup_verify.local_repository_allowed(str(link), False, mount)
+    selected = config()
+    def forbidden(*_args):
+        pytest.fail("No repository access without remote consent")
+    result = backup_verify.verify(selected, {"backup_secrets": {"restic_password": SECRET}}, "access",
+                                  username="fixture", home=Path("/home/fixture"), uid=1000, run=forbidden,
+                                  program_check=lambda _: True, local_check=lambda _path, _remote: False)
+    assert result["status"] == "unknown"

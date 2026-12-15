@@ -172,7 +172,7 @@ def main(argv=None):
     parser.add_argument('--drift', action='store_true', help='Compare supported literal settings against this local machine')
     parser.add_argument('--health', action='store_true', help='Inspect recorded managed backup and SMART job outcomes, without running jobs')
     parser.add_argument('--verify-backup', choices=backup_verify.MODES, help='Explicitly contact the selected backup repository and verify access, integrity or full data')
-    parser.add_argument('--allow-remote', action='store_true', help='Permit an explicit live Restic rclone/Proton Drive verification')
+    parser.add_argument('--allow-remote', action='store_true', help='Permit explicit remote or ambiguous-mount backup repository access')
     parser.add_argument('--verify-timeout', type=int, default=300, help='Live verification timeout in seconds (1–86400; default: 300)')
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
     parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')

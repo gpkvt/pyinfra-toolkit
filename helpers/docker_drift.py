@@ -162,7 +162,8 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
             template = read_template(repository, f"templates/docker/{name}/docker-compose.yml.j2")
             expected_services = docker_service_config.service_names(template) if template is not None else None
             if template is not None:
-                policy = docker_runtime_drift.expected_policy(name, options, timezone, credentials, home, template)
+                env_template = read_template(repository, "templates/docker/appflowy/.env.j2") if name == "appflowy" else None
+                policy = docker_runtime_drift.expected_policy(name, options, timezone, credentials, home, template, env_template)
                 if policy is not None:
                     runtime[name] = policy
         except (OSError, ValueError, TypeError, KeyError):
@@ -194,7 +195,7 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
     if docker_runtime_drift.container_policies(identities, runtime, query, secrets is not None) is False:
         return False
     # Exact saved artifacts and selected runtime fields are not proof of complete
-    # Compose normalization, command/healthcheck equivalence or upstream image freshness.
+    # Compose normalization or upstream image freshness.
     return None
 
 
