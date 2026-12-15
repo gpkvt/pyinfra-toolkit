@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Extend read-only drift checks to saved default VSCodium extensions, shell imports/plugins, selected application installations and firmware packages.
+
 - Compare saved Caddy and Dehydrated configuration using the deployment route and certificate planners, without container or DNS operations.
 
 - Check saved Mullvad extension sources and managed browser preference blocks without launching the browser.

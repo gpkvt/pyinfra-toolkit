@@ -10,7 +10,7 @@ import shlex
 import stat
 import subprocess
 
-from helpers import caddy_drift
+from helpers import application_drift, caddy_drift
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
 from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences, wireguard_config
@@ -28,15 +28,15 @@ UNSUPPORTED_FIELDS = (
     "ssh_authorized_keys_enabled", "apparmor_enabled",
     "wireguard_enabled", "vpn_enabled",
     "local_network_cidr",
-    "hardware", "limusic", "failure_notifications",
+    "failure_notifications",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
-    "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
     "docker_install", "docker_power_monitor", "docker_power_save", "caddy_enabled",
 )
-FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + UNSUPPORTED_FIELDS
+APPLICATION_FIELDS = ("hardware", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux")
+FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + APPLICATION_FIELDS + UNSUPPORTED_FIELDS
 USER_FIELDS = caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
-               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs"}
+               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux"}
 UNKNOWN = object()
 ABSENT = object()
 
@@ -304,11 +304,11 @@ def systemd_units_current(desired, root, home, same_user):
     return None if unknown or not checked else True
 
 
-def vscodium_current(desired, home):
+def vscodium_current(desired, home, repository=None):
     """Compare saved resources only; never invoke the application during inspection."""
     if not isinstance(desired, dict):
         raise ValueError("Invalid VSCodium settings")
-    unknown = bool(desired.get("extensions"))
+    unknown = False
     settings = desired.get("settings", {})
     if not isinstance(settings, dict):
         raise ValueError("Invalid editor settings")
@@ -320,6 +320,17 @@ def vscodium_current(desired, home):
         if source is None or not check_subset(settings, editor_profiles.parse_jsonc(source)):
             return False
     profiles = {key: desired[key] for key in ("keybindings", "snippets", "profiles", "create_profiles") if key in desired}
+    excluded = application_drift.repository_extensions(repository) if desired.get("extensions") or desired.get("profiles") else None
+    if desired.get("extensions"):
+        current = application_drift.default_extensions_current(desired["extensions"], home, excluded)
+        if current is False:
+            return False
+        unknown |= current is None
+    editor_profiles.normalize(profiles)
+    if isinstance(profiles.get("profiles"), dict) and excluded is not None:
+        profiles["profiles"] = {name: {**entry, "extensions": [identifier for identifier in entry["extensions"] if identifier.lower() not in excluded]}
+                                if isinstance(entry, dict) and isinstance(entry.get("extensions"), list) else entry
+                                for name, entry in profiles["profiles"].items()}
     if any(profiles.values()):
         root = Path(desired.get("profile_user_dir", home / ".config/VSCodium/User"))
         if not root.is_absolute() or ".." in root.parts or not root.is_relative_to(home):
@@ -607,7 +618,7 @@ def compare(field, desired, root, home, username, same_user):
     return extra_current(field, desired, root, home, same_user)
 
 
-def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
+def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
     username = pwd.getpwuid(os.getuid()).pw_name if username is None else username
@@ -620,7 +631,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
             status = "not-declared"
         elif desired is UNKNOWN:
             status = "unknown"
-        elif desired in ([], {}, None, False, "") and not (field == "docker" and isinstance(desired, dict)) and field not in caddy_drift.CERT_FIELDS:
+        elif desired in ([], {}, None, False, "") and not (field == "docker" and isinstance(desired, dict)) and field not in caddy_drift.CERT_FIELDS | {"zshrc_imports", "zplug_plugins"}:
             status = "not-managed"
         elif field in USER_FIELDS and not same_user:
             status = "unknown"
@@ -635,6 +646,18 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
                 elif field in {"mullvad_extensions", "mullvad_browser_prefs"}:
                     current = (mullvad_config.current(field, desired, configured, root, home)
                                if configured.get("mullvad_browser_enabled", True) is True else None)
+                elif field == "vscodium":
+                    current = vscodium_current(desired, home, repository) if configured.get("vscodium_enabled", True) is True else None
+                elif field == "hardware":
+                    current = application_drift.hardware_current(desired, apt_current)
+                elif field == "limusic":
+                    current = application_drift.limusic_current(desired, home)
+                elif field == "proton":
+                    current = application_drift.proton_current(desired, root, apt_current, query)
+                elif field in {"zshrc_imports", "zplug_plugins"}:
+                    current = application_drift.shell_selection_current(field, desired, home) if configured.get("zsh") is True else None
+                elif field in {"zsh", "tmux", "powerline", "powerline_fonts"}:
+                    current = application_drift.shell_current(field, configured, home, username, root, repository, apt_current, query) if desired is True else None
                 elif field == "flatpak_package_remotes":
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
                 elif field in caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS:

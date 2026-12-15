@@ -779,7 +779,7 @@ def configuration_drift():
                  if key in config_files() and _safe_config_path(key).is_file()]
         if not paths:
             raise ManagerError("No local or workstation inventory files available")
-        rows = drift.audit(paths)
+        rows = drift.audit(paths, repository=ROOT)
     except (OSError, ValueError, SyntaxError, ImportError) as exc:
         raise ManagerError("Local configuration drift report unavailable") from exc
     return {"configuration_drift": True, "rows": rows}

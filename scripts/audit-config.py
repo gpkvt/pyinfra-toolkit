@@ -180,7 +180,7 @@ def main(argv=None):
             raise ValueError('No inventory files')
         if args.drift:
             secrets = audit_secrets(args.vault, paths) if args.vault else None
-            rows = audit_drift(paths, secrets=secrets)
+            rows = audit_drift(paths, secrets=secrets, repository=repository_root())
         else:
             rows = audit(inventory_keys(paths), Path('/'), Path.home())
     except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
