@@ -233,11 +233,15 @@ def normalize_rclone(settings):
         kind = entry.get("type")
         if not isinstance(kind, str) or kind not in RCLONE_FIELDS:
             raise ValueError("Unsupported rclone backend")
-        if set(entry) - (RCLONE_FIELDS[kind] | {"type"}):
+        if set(entry) - (RCLONE_FIELDS[kind] | {"type", "create"}):
             raise ValueError("Unsupported or credential-bearing rclone option")
+        if "create" in entry and (kind != "http" or not isinstance(entry["create"], bool)):
+            raise ValueError("Explicit rclone creation is supported only for public HTTP remotes")
+        if entry.get("create") and "url" not in entry:
+            raise ValueError("Public HTTP remote requires a URL")
         if kind == "alias" and "remote" not in entry:
             raise ValueError("Rclone alias requires a remote path")
-        if not all(rclone_option(key, value) for key, value in entry.items() if key != "type"):
+        if not all(rclone_option(key, value) for key, value in entry.items() if key not in {"type", "create"}):
             raise ValueError("Invalid rclone option")
     return settings
 
@@ -276,7 +280,7 @@ def discover_rclone(text):
 
 
 def merge_rclone(original, settings):
-    """Only add/change credential-free aliases and local remotes; verify other backends."""
+    """Create opted-in public HTTP remotes; never redirect existing external remotes."""
     normalize_rclone(settings)
     parser = rclone_sections(original or "")
     updates = {}
@@ -285,11 +289,13 @@ def merge_rclone(original, settings):
         exists = parser.has_section(remote)
         if exists and parser[remote].get("type") != kind:
             raise ValueError("Rclone backend differs; migrate manually")
-        if kind not in {"alias", "local"}:
-            if not exists or any(parser[remote].get(key) != value for key, value in entry.items()):
+        definition = {key: value for key, value in entry.items() if key != "create"}
+        create_http = kind == "http" and entry.get("create", False) and not exists
+        if kind not in {"alias", "local"} and not create_http:
+            if not exists or any(parser[remote].get(key) != value for key, value in definition.items()):
                 raise ValueError("Authenticated or external rclone remote requires manual setup")
             continue
-        for key, value in entry.items():
+        for key, value in definition.items():
             if not exists or parser[remote].get(key) != value:
                 updates[f"{remote}.{key}"] = value
     if not updates:

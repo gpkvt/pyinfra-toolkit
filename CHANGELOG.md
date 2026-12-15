@@ -16,6 +16,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage and synchronize selected plugin enablement for existing paired KDE Connect devices without altering trust or pairing data.
 
+- Allow explicit creation of public HTTPS rclone HTTP remotes without contacting remote storage or redirecting existing remotes.
+
 - Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.
 
 - Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.

@@ -18,6 +18,7 @@ username = "YOUR_USERNAME"  # Primary non-root account used by user-level tasks.
 usergroup = "YOUR_USERNAME"  # Primary group used for ownership of user files.
 supplementary_groups = []  # Add memberships in existing groups; review privileges and never remove unrelated memberships.
 portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SSH, PAM limits, GnuPG, greeter, Fontconfig, GTK 3/4, KDE Connect and non-secret rclone settings.
+# Public HTTP remote example: portable_preferences['rclone'] = {'public': {'type': 'http', 'url': 'https://example.test/public/', 'create': True}}  # Create an absent public read-only HTTPS remote.
 # KDE Connect example: portable_preferences['kdeconnect'] = {'General.name': 'Workstation'}  # Local device name; no pairing data.
 # GTK example: portable_preferences['gtk3'] = {'Settings.gtk-font-name': 'Noto Sans 11'}  # User GTK 3 application font; use gtk4 separately for GTK 4.
 # Audio example: portable_preferences['wireplumber'] = {'linking.pause-playback': True}  # Pause media when its sink disappears.
