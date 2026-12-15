@@ -28,12 +28,11 @@ UNSUPPORTED_FIELDS = (
     "ssh_authorized_keys_enabled", "apparmor_enabled",
     "wireguard_enabled", "vpn_enabled",
     "local_network_cidr",
-    "failure_notifications",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
     "caddy_enabled",
 )
 APPLICATION_FIELDS = ("hardware", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux")
-INFRASTRUCTURE_FIELDS = ("docker_install", "docker_power_monitor", "docker_power_save", "caddy_versions")
+INFRASTRUCTURE_FIELDS = ("docker_install", "docker_power_monitor", "docker_power_save", "caddy_versions", "failure_notifications")
 FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + APPLICATION_FIELDS + INFRASTRUCTURE_FIELDS + UNSUPPORTED_FIELDS
 USER_FIELDS = caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
@@ -659,6 +658,10 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                     current = application_drift.shell_selection_current(field, desired, home) if configured.get("zsh") is True else None
                 elif field in {"zsh", "tmux", "powerline", "powerline_fonts"}:
                     current = application_drift.shell_current(field, configured, home, username, root, repository, apt_current, query) if desired is True else None
+                elif field == "flatpak_remotes":
+                    current = flatpak_config.remotes_current(desired, home, root, query)
+                elif field == "failure_notifications":
+                    current = service_drift.notifications_current(desired, root, repository, None if secrets is None else secrets.get("notification_secrets"))
                 elif field == "flatpak_package_remotes":
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
                 elif field == "docker_install":
@@ -675,9 +678,9 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "docker":
                     current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query)
                 elif field == "storage":
-                    current = storage_drift.storage_current(desired, root, query, apt_current)
+                    current = storage_drift.storage_current(desired, root, query, apt_current, repository)
                 elif field == "backup":
-                    current = storage_drift.backup_current(desired, root, home, username, same_user, query, apt_current)
+                    current = storage_drift.backup_current(desired, root, home, username, same_user, query, apt_current, repository_root=repository, secrets=None if secrets is None else secrets.get("backup_secrets"))
                 elif field == "samba":
                     current = media_drift.samba_current(desired, root)
                 elif field == "mpd":

@@ -1,9 +1,7 @@
 """Configure Borgmatic or Restic, including optional Restic schedules and sample restores."""
 
 import builtins
-from hashlib import sha256
 from io import StringIO
-import json
 from pathlib import Path
 import re
 import shlex
@@ -17,39 +15,8 @@ from pyinfra.operations.util import any_changed
 
 from common import command_output_text
 from helpers.backup_config import (freshness_policy, restic_policy, restic_settings,
+                                   restic_wrapper as render_restic_wrapper,
                                    schedule_units, scheduled_policy)
-
-
-def freshness_case(args, sources, hours):
-    """Build the read-only snapshot metadata check, not a local success marker."""
-    if hours is None:
-        return 'freshness)\n    echo "Configure backup.freshness_max_age_hours first." >&2\n    exit 2\n    ;;\n'
-    script = Path("helpers/restic_freshness.py").read_text(encoding="utf-8")
-    command = shlex.join(["/usr/bin/python3", "-c", script, str(hours), json.dumps(sources), *args])
-    return 'freshness)\n    [ "$#" -eq 1 ] || exit 2\n' + f"    exec {command}\n    ;;\n"
-
-
-def restore_case(command, path_filters, directory, samples):
-    """Generate an isolated, verified restore test; never restore over live data."""
-    if not samples:
-        return 'verify-restore)\n    echo "Configure backup.restore_verify_paths first." >&2\n    exit 2\n    ;;\n'
-    includes = shlex.join([arg for path in samples for arg in ("--include", path)])
-    return (
-        'verify-restore)\n'
-        '    [ "$#" -eq 1 ] || { echo "Use verify-restore without arguments" >&2; exit 2; }\n'
-        f'    temporary=$(mktemp -d -- {shlex.quote(directory + "/restore-XXXXXX")})\n'
-        '    trap \'rm -rf -- "$temporary"\' EXIT\n'
-        '    trap \'exit 1\' HUP INT TERM\n'
-        f'    {command} restore latest --host "$(hostname)" {path_filters} {includes} --verify --target "$temporary"\n'
-        + "".join(
-            f'    restored="$temporary"{shlex.quote(path)}\n'
-            '    [ -f "$restored" ] && [ ! -L "$restored" ] || { echo "Restore sample missing or not a regular file." >&2; exit 1; }\n'
-            '    resolved=$(realpath -e -- "$restored")\n'
-            '    case "$resolved" in "$temporary"/*) ;; *) echo "Unsafe restored path." >&2; exit 1;; esac\n'
-            for path in samples
-        )
-        + '    echo "Selected restore samples verified."\n    ;;\n'
-    )
 
 
 def existing_schedule_file(path):
@@ -109,78 +76,9 @@ def deploy_schedule(plans):
 
 
 def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None):
-    """Build a manual CLI with scoped retention and success-based check intervals."""
-    caches, compression, retention, checks = policy
-    command = shlex.join(args)
-    cache_flag = " --exclude-caches" if caches else ""
-    # Separate timestamps by configured repository, not by the backup source paths.
-    identity = sha256(args[2].encode()).hexdigest()
-    state = shlex.quote(f"{directory}/checks-{identity}")
-    password = shlex.quote(f"{directory}/password")
-    exclusions = shlex.quote(f"{directory}/exclude.txt")
-    source_args = shlex.join(sources)
-    path_filters = shlex.join([arg for source in sources for arg in ("--path", source)])
-    retain = shlex.join(retention)
-    if retention:
-        forget = (
-            '    case "$#" in\n'
-            '        0) ;;\n'
-            '        1) [ "$1" = --dry-run ] || { echo "Use forget [--dry-run]" >&2; exit 2; } ;;\n'
-            '        *) echo "Use forget [--dry-run]" >&2; exit 2 ;;\n'
-            '    esac\n'
-            f'    exec {command} forget --host "$(hostname)" --group-by host,paths {path_filters} {retain} "$@"\n'
-        )
-    else:
-        forget = '    echo "Retention is disabled; no snapshots removed." >&2\n    exit 2\n'
-    return (
-        "#!/bin/sh\nset -eu\numask 077\n"
-        'if [ "$#" -eq 0 ]; then\n'
-        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | freshness | init | snapshots | check | prune | restore ..." >&2\n'
-        "    exit 2\nfi\n"
-        f"if [ ! -r {password} ]; then\n"
-        '    echo "Restic password file missing or unreadable; set secrets.backup_secrets.restic_password and redeploy." >&2\n'
-        "    exit 1\nfi\n"
-        "due() {\n"
-        '    [ "$2" -gt 0 ] || return 1\n'
-        '    [ -f "$1" ] || return 0\n'
-        '    last=$(stat -c %Y -- "$1") || exit 1\n'
-        '    now=$(date +%s) || exit 1\n'
-        '    [ "$last" -gt "$now" ] || [ "$((now - last))" -ge "$2" ]\n'
-        "}\n"
-        'case "$1" in\n'
-        "backup)\n"
-        f"    if [ ! -r {exclusions} ]; then\n"
-        '        echo "Restic exclusion file missing or unreadable; redeploy backup configuration." >&2\n'
-        "        exit 1\n    fi\n"
-        "    shift\n"
-        f'    exec {command} backup --compression {compression}{cache_flag} --exclude-file {exclusions} "$@" -- {source_args}\n'
-        "    ;;\n"
-        "forget)\n"
-        "    shift\n"
-        + forget +
-        "    ;;\n"
-        "maintenance)\n"
-        '    [ "$#" -eq 1 ] || { echo "Use maintenance without arguments" >&2; exit 2; }\n'
-        f"    state={state}\n"
-        '    mkdir -p -- "$state"\n'
-        '    exec 9>"$state/lock"\n'
-        '    flock -n 9 || { echo "Restic maintenance already running or lock unavailable" >&2; exit 1; }\n'
-        f'    if due "$state/data" {checks[1]}; then\n'
-        f"        {command} check --read-data\n"
-        '        touch -- "$state/data" "$state/repository"\n'
-        f'    elif due "$state/repository" {checks[0]}; then\n'
-        f"        {command} check\n"
-        '        touch -- "$state/repository"\n'
-        "    else\n"
-        '        echo "No Restic integrity checks due."\n'
-        "    fi\n"
-        "    ;;\n"
-        + restore_case(command, path_filters, directory, samples) + freshness_case(args, sources, freshness_hours) +
-        "*)\n"
-        f'    exec {command} "$@"\n'
-        "    ;;\n"
-        "esac\n"
-    )
+    """Render the shared wrapper using the deployed freshness helper source."""
+    source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if freshness_hours is not None else None
+    return render_restic_wrapper(args, directory, sources, policy, samples, freshness_hours, source)
 
 
 PROTON_FIELDS = (

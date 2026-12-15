@@ -1,8 +1,9 @@
 """Validate explicit Flatpak user permission overrides and signed remote definitions."""
 
 import configparser
+import os
 import re
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 APP = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2,}")
@@ -177,3 +178,55 @@ def package_origins_current(settings, packages, query):
         if origins != {remote}:
             unknown = True
     return None if unknown else True
+
+
+KEY_QUERY = ("/usr/bin/gpg", "--no-options", "--homedir", "/dev/null", "--batch",
+             "--no-default-keyring", "--no-keyring", "--no-auto-check-trustdb", "--no-autostart",
+             "--trust-model", "always", "--with-colons", "--show-keys")
+
+
+def public_fingerprints(path, query):
+    """Inspect only public fingerprint metadata without creating a keyring."""
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents) or not path.is_file():
+        return None
+    records = query(*KEY_QUERY, str(path)).splitlines()
+    result = set()
+    pending = False
+    for row in records:
+        fields = row.split(":")
+        if fields[0] in {"sec", "ssb"}:
+            return None
+        if fields[0] in {"pub", "sub"}:
+            if pending:
+                return None
+            pending = True
+        elif fields[0] == "fpr":
+            if not pending or len(fields) <= 9 or not re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", fields[9]):
+                return None
+            result.add(fields[9].upper())
+            pending = False
+    return result if result and not pending else None
+
+
+def remotes_current(desired, home, root, query):
+    """Compare declared remote URL, verification policy and per-remote public key fingerprints."""
+    settings = normalize_remotes(desired)
+    actual = remote_rows(query("flatpak", "remotes", "--user", "--columns=name,url,options"))
+    xdg = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    if not xdg.is_absolute() or ".." in xdg.parts or not xdg.is_relative_to(home):
+        return None
+    for name, entry in settings.items():
+        if name not in actual:
+            return False
+        url, options = actual[name]
+        if url.rstrip("/") != entry["url"].rstrip("/") or "no-gpg-verify" in options:
+            return False
+        source = root / entry["gpg_key_file"].lstrip("/")
+        installed = xdg / "flatpak/repo" / (name + ".trustedkeys.gpg")
+        expected = public_fingerprints(source, query)
+        observed = public_fingerprints(installed, query)
+        if expected is not None and observed is not None and expected != observed:
+            return False
+    # Global trust directories, custom key paths and key expiration are not
+    # established by matching the saved per-remote fingerprint sets.
+    return None

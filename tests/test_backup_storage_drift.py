@@ -78,3 +78,28 @@ def test_restic_saved_generated_policy(tmp_path, pyinfra_task_harness):
     assert storage_drift.backup_current(config, tmp_path, home, "tester", True, forbidden, packages) is None
     wrapper.write_text(script.replace("--compression auto", "--compression off"), encoding="utf-8")
     assert storage_drift.backup_current(config, tmp_path, home, "tester", True, forbidden, packages) is False
+
+
+
+def test_restic_wrapper_exact_comparison_and_password(tmp_path, pyinfra_task_harness):
+    home = tmp_path / "home"
+    directory = home / ".config/pyinfra-restic"
+    config = {"enabled": True, "backend": "restic", "repository": "/srv/backup", "sources": ["/srv/music"]}
+    module = pyinfra_task_harness.load("workstation/backup.py", {"backup": {"enabled": False}})
+    args = ["/usr/bin/restic", "--repo", "/srv/backup", "--password-file", str(directory / "password")]
+    password = write(directory, "password", "SYNTHETIC_RESTIC_PASSWORD\n", 0o600)
+    write(directory, "exclude.txt", str(directory) + "\n" + str(home / ".config/rclone") + "\n", 0o600)
+    script = module.restic_wrapper(args, str(directory), config["sources"], backup_config.restic_policy(config))
+    wrapper = write(directory, "run", script, 0o700)
+    def packages(names):
+        assert names == ["restic"]
+        return True
+    def forbidden(*args):
+        raise AssertionError(args)
+    def status(secrets):
+        return storage_drift.backup_current(config, tmp_path, home, "tester", True, forbidden, packages, secrets=secrets)
+    assert status({"restic_password": "SYNTHETIC_RESTIC_PASSWORD"}) is None
+    assert status({"restic_password": "different"}) is False
+    wrapper.write_text(script.replace("umask 077", "umask 000"), encoding="utf-8")
+    assert status(None) is False
+    assert password.read_text(encoding="utf-8") == "SYNTHETIC_RESTIC_PASSWORD\n"

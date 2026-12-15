@@ -10,6 +10,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from helpers import apt_repository, cron_config, syncthing_config, ufw_config, wireguard_config
+from helpers import failure_notifications, systemd_units
 from helpers.storage_drift import regular_bytes
 
 SSH_BASELINE = "# Apply secure defaults to every destination. Keep this block first:\n# OpenSSH uses the first obtained value for each option, so later host\n# entries cannot accidentally weaken these baseline settings.\nHost *\n    HashKnownHosts yes\n    StrictHostKeyChecking accept-new\n    UpdateHostKeys yes\n    PubkeyAuthentication yes\n    IdentitiesOnly yes\n    ForwardAgent no\n    ForwardX11 no\n    PermitLocalCommand no\n    ClearAllForwardings yes\n    ConnectTimeout 15\n    ServerAliveInterval 60\n    ServerAliveCountMax 3\n\n"
@@ -285,3 +286,44 @@ def wireguard_current(desired, root, secrets=None):
         if current is None:
             unknown = True
     return None if unknown or not interfaces else True
+
+def root_file(path, mode):
+    """Check root-owned regular file metadata without opening the file."""
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ValueError("Unsafe notification path")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return (stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_gid == 0
+            and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == mode)
+
+
+def notifications_current(settings, root, repository, secrets):
+    """Check installed notification policy without delivery or credential output."""
+    if not isinstance(settings, dict) or not settings:
+        return None
+    if any(not failure_notifications.channel_name(name) or not isinstance(entry, dict)
+           or set(entry) != {"backend"} or entry["backend"] not in ("ntfy", "webhook")
+           for name, entry in settings.items()):
+        return None
+    config = root / "etc" / failure_notifications.CONFIG
+    script = root / "etc" / failure_notifications.SCRIPT
+    unit = root / "etc/systemd/system" / failure_notifications.UNIT
+    if not all(root_file(path, mode) for path, mode in ((config, 0o600), (script, 0o644), (unit, 0o644))):
+        return False
+    if regular_bytes(unit) != (systemd_units.MARKER + "\n" + failure_notifications.UNIT_CONTENT).encode():
+        return False
+    if repository is not None:
+        source = regular_bytes(repository / "helpers/failure_notifications.py")
+        if source is not None and regular_bytes(script) != source:
+            return False
+    else:
+        source = None
+    if secrets is None:
+        return None
+    expected = failure_notifications.configuration(settings, secrets)
+    actual = failure_notifications.decode_config(regular_bytes(config))
+    if any(actual.get(name) != entry for name, entry in expected.items()):
+        return False
+    return None if source is None else True
