@@ -13,6 +13,9 @@ MKDOCS = ROOT / "mkdocs.yml"
 DEPLOY = ROOT / "deploy.py"
 
 
+INTEGRATION_WORKFLOWS = {"crypttab.yml"}
+
+
 CHECK_COMMANDS = {
     "pytest.yml": "ulimit -n 1024\nmake test",
     "pre-commit.yml": "make lint",
@@ -23,7 +26,7 @@ def test_actions_workflows_run_validation_on_prs_and_main():
     """Checks run on PRs and main without deploying or publishing."""
     found = {path.name for path in WORKFLOWS.glob("*.yml")}
     found.update(path.name for path in WORKFLOWS.glob("*.yaml"))
-    assert found == set(CHECK_COMMANDS) | {"manager-check.yml", "manager-full-validation.yml",
+    assert found == set(CHECK_COMMANDS) | INTEGRATION_WORKFLOWS | {"manager-check.yml", "manager-full-validation.yml",
                                            "fints-integration.yml", "gpg-vault.yml"}
 
     for filename, command in CHECK_COMMANDS.items():
@@ -50,7 +53,7 @@ def test_actions_workflows_run_validation_on_prs_and_main():
 
 def test_only_complexity_is_an_advisory_ci_check():
     """Functional validation cannot be masked by continue-on-error."""
-    for filename in (*CHECK_COMMANDS, "manager-check.yml", "manager-full-validation.yml",
+    for filename in (*CHECK_COMMANDS, *INTEGRATION_WORKFLOWS, "manager-check.yml", "manager-full-validation.yml",
                      "fints-integration.yml", "gpg-vault.yml"):
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
         advisory = [step.get("run") for job in workflow["jobs"].values()
@@ -207,3 +210,20 @@ def test_gpg_vault_workflow_checks_extension_without_publishing():
     assert all(not step.get("continue-on-error", False) for step in steps)
     assert all(step.get("uses", "").startswith(("actions/checkout@", "actions/setup-node@"))
                for step in steps if "uses" in step)
+
+
+def test_workstation_integration_workflows_are_isolated_and_required():
+    """Require explicit, read-only CI test workflows without deployment."""
+    for filename in INTEGRATION_WORKFLOWS:
+        workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
+        triggers = workflow["on"]
+        assert triggers["push"]["branches"] == ["main"]
+        assert triggers["push"]["paths"] == triggers["pull_request"]["paths"]
+        assert "workflow_dispatch" in triggers
+        assert workflow["permissions"] == {"contents": "read"}
+        assert workflow["concurrency"]["cancel-in-progress"] is True
+        for job in workflow["jobs"].values():
+            assert not job.get("continue-on-error", False)
+            assert all(not step.get("continue-on-error", False) for step in job["steps"])
+            assert any("tests/integration_" in step.get("run", "") for step in job["steps"])
+            assert all("make deploy" not in step.get("run", "") for step in job["steps"])

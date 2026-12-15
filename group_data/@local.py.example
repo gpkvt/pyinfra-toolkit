@@ -33,6 +33,8 @@ portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SS
 network_profiles = {}  # Selected persistent NetworkManager profiles by UUID; Wi-Fi secrets belong in the vault.
 
 mounts = {}  # Persistent data mounts under /mnt, /media or /srv; use stable sources and nofail/noauto.
+crypttab = {}  # Existing LUKS data UUID mappings, noauto,nofail; never formats or unlocks devices.
+# crypttab = {"archive": {"uuid": "11111111-2222-3333-4444-555555555555", "keyfile": False}}  # Password-prompt data mapping; keyfile True requires a private vault reference.
 
 systemd_units = {}  # Reviewed custom system/user service, timer, socket and path files; optional lifecycle state.
 

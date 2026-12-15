@@ -18,6 +18,7 @@ AREAS = (
     ('NetworkManager', 'partial', ('network_profiles',), ('/etc/NetworkManager/system-connections/*',)),
     ('systemd units', 'partial', ('cron_jobs', 'systemd_units'), ('/etc/systemd/system/*.service', '/etc/systemd/system/*.timer', '/etc/systemd/system/*.d/*', '~/.config/systemd/user/*')),
     ('Mounts', 'partial', ('mounts',), ('/etc/fstab',)),
+    ('Encrypted volumes', 'partial', ('crypttab',), ('/etc/crypttab',)),
     ('Desktop defaults', 'partial', ('desktop',), ('~/.config/mimeapps.list', '~/.local/share/applications/*.desktop', '~/.config/user-dirs.dirs', '~/.config/autostart/*.desktop', '/etc/xdg/autostart/*.desktop')),
     ('Audio', 'partial', ('mpd', 'portable_preferences.pipewire', 'portable_preferences.wireplumber'), ('~/.config/pipewire/*', '~/.config/wireplumber/*', '/etc/pipewire/*', '/etc/wireplumber/*')),
     ('User groups', 'partial', ('supplementary_groups',), ('/etc/group',)),

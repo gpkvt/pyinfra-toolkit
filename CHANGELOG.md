@@ -82,6 +82,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage explicitly reviewed custom systemd system/user units and drop-ins, with optional lifecycle state and change-triggered daemon reloads.
 
+- Stage reviewed existing non-automatic LUKS data mappings in crypttab without unlocking devices.
+
 - Manage selected persistent data mount records with safe additive fstab synchronization and no mount activation.
 
 - Add opt-in non-secret Git preferences and aliases with preview-first synchronization, retaining the existing credential configuration.
