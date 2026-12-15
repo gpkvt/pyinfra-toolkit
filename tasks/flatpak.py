@@ -103,8 +103,8 @@ def configure_remotes(desired):
     if not desired:
         return
     actual = remote_rows(read_settings("flatpak remotes --user --columns=name,url,options"))
-    missing = remote_additions(actual, desired)
-    for name, entry in sorted(missing.items()):
+    new_remotes = remote_additions(actual, desired)
+    for name, entry in sorted(new_remotes.items()):
         server.shell(name=f"Add signed Flatpak remote {name}", commands=[shlex.join([
             "flatpak", "remote-add", "--user", "--if-not-exists",
             "--gpg-import=" + entry["gpg_key_file"], name, entry["url"],

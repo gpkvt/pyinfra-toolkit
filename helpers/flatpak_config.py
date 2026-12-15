@@ -52,7 +52,10 @@ def normalize(settings):
 def discover(text):
     """Read supported explicit Context entries without importing environment values."""
     parser = configparser.ConfigParser(interpolation=None, strict=True)
-    parser.read_string(text)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        raise ValueError("Invalid Flatpak override file") from None
     result = {}
     if not parser.has_section("Context"):
         return result
@@ -119,7 +122,7 @@ def remote_rows(text):
         fields = line.split(maxsplit=2)
         if len(fields) < 2 or not REMOTE.fullmatch(fields[0]) or fields[0] in result:
             raise ValueError("Unexpected Flatpak remote listing")
-        result[fields[0]] = (fields[1], fields[2].split(",") if len(fields) == 3 else [])
+        result[fields[0]] = (fields[1], [option.strip() for option in fields[2].split(",")] if len(fields) == 3 else [])
     return result
 
 

@@ -95,3 +95,8 @@ def test_import_overrides_and_remote_preserves_inventory(tmp_path, monkeypatch):
     assert assignment(updated, "flatpak_remotes")[0]["example"]["gpg_key_file"] == str(key)
     assert "SYNTHETIC_ABC123" not in updated
     assert not inventory.exists()
+
+def test_invalid_metadata_does_not_expose_values():
+    with pytest.raises(ValueError, match="Invalid Flatpak override file") as error:
+        discover("SYNTHETIC_ABC123\n")
+    assert "SYNTHETIC_ABC123" not in str(error.value)
