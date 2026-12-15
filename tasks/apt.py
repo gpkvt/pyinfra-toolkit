@@ -27,6 +27,7 @@ from pyinfra import host
 from pyinfra.operations import apt, files
 from pyinfra.operations.util import any_changed
 
+from helpers.apt_repository import deb822_text, list_lines, signing_references
 from helpers.apt_state import apt_change_needed
 
 
@@ -93,73 +94,26 @@ def install_signing_key(name, key):
 
 def signing_options(name, repo, operations, installed_keys):
     """Preserve separate keyrings and fingerprint selectors, deduplicating installations."""
+    # Retain the explicit inventory mapping for Manager static evidence;
+    # the shared helper validates all references before any key operation.
     keys = repo.get("keys", [repo["key"]] if "key" in repo else [])
-    selectors = repo.get("signed_by_fingerprints", [])
-    if not isinstance(keys, list) or not keys or not all(isinstance(key, dict) for key in keys):
-        raise ValueError(f"APT repository {name!r} requires key and repository mappings")
-    if not isinstance(selectors, list) or not all(
-        isinstance(value, str) and re.fullmatch(r"[A-Fa-f0-9]{40}!?", value) for value in selectors
-    ):
-        raise ValueError("Invalid APT signing fingerprint selectors")
-    paths = []
+    _, options = signing_references(name, repo)
     for key in keys:
         path = key["path"]
-        if not isinstance(path, str) or not re.fullmatch(
-            r"/(?:etc/apt/keyrings|usr/share/keyrings)/[A-Za-z0-9_.-]+\.(?:gpg|asc|key)", path
-        ):
-            raise ValueError("APT signing keyring path must end in .gpg, .asc, or .key and use an allowed directory")
         if path in installed_keys:
             if installed_keys[path] != key:
                 raise ValueError("Conflicting APT signing key definitions")
         else:
             operations.append(install_signing_key(name, key))
             installed_keys[path] = key
-        paths.append(path)
-    return [f"signed-by={','.join(paths + selectors)}"]
+    return options
 
 
 def deb822_repository(name, repo, signed_by=None):
     """Render a Deb822 source retaining its inline public key."""
-    repository = repo["repository"]
-    armor = repo.get("inline_key")
-    if armor is not None and (not isinstance(armor, str) or not armor.startswith("-----BEGIN PGP PUBLIC KEY BLOCK-----\n") or not armor.rstrip().endswith("-----END PGP PUBLIC KEY BLOCK-----")):
-        raise ValueError("Invalid inline APT signing key")
-    fields = [
-        "Types: " + " ".join(repository.get("types", ["deb"])),
-        "URIs: " + repository["url"],
-        "Suites: " + repository["distribution"],
-        "Components: " + " ".join(repository.get("components", [])),
-    ]
-    if repository.get("architectures"):
-        fields.append("Architectures: " + " ".join(repository["architectures"]))
-    extra = repository.get("options", {})
-    if not isinstance(extra, dict):
-        raise ValueError("APT repository options must be a mapping")
-    for field, value in extra.items():
-        if isinstance(value, list):
-            value = " ".join(value)
-        valid_syntax = (re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", field)
-                        and isinstance(value, str)
-                        and re.fullmatch(r"[A-Za-z0-9_.,:/+@!% =~-]+", value))
-        if not valid_syntax:
-            raise ValueError("Unsafe or invalid APT repository option")
-        reserved = field.lower() in {"types", "uris", "suites", "components", "architectures", "signed-by", "enabled"}
-        unsafe_override = (
-            (field.lower() in {"trusted", "allow-insecure", "allow-weak", "allow-downgrade-to-insecure"}
-             and value.lower() != "no")
-            or (field.lower() in {"check-date", "check-valid-until"} and value.lower() != "yes")
-        )
-        if reserved or unsafe_override:
-            raise ValueError("Unsafe or invalid APT repository option")
-        fields.append(f"{field}: {value}")
-    if armor is not None:
-        fields.append("Signed-By:")
-        fields.extend(" " + (line or ".") for line in armor.rstrip().splitlines())
-    else:
-        fields.append("Signed-By: " + signed_by.replace(",", " "))
     return files.put(
         name=f"Configure {name} inline APT repository",
-        src=StringIO("\n".join(fields) + "\n"),
+        src=StringIO(deb822_text(repo, signed_by)),
         dest=f"/etc/apt/sources.list.d/{name}.sources",
         user="root", group="root", mode="0644",
     )
@@ -208,23 +162,7 @@ def deploy_apt():
         if repository.get("options"):
             apt_repository_operations.append(deb822_repository(name, repo, options[0].partition("=")[2]))
             continue
-        architectures = repository.get("architectures", [])
-        components = repository.get("components", [])
-
-        if architectures:
-            options.append(f"arch={','.join(architectures)}")
-
-        source_lines = []
-        for repo_type in repository.get("types", ["deb"]):
-            source = (
-                f"{repo_type} "
-                f"[{' '.join(options)}] "
-                f"{repository['url']} "
-                f"{repository['distribution']}"
-            )
-            if components:
-                source += " " + " ".join(components)
-            source_lines.append(source)
+        source_lines = list_lines(repository, options)
 
         repository_operation = files.template(
             name=f"Configure {name} APT repository",
