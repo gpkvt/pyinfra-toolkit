@@ -44,6 +44,8 @@ def parser_for_sync():
     parser.add_argument("--user-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
     parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
     parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
+    parser.add_argument("--crypttab-file", metavar="PATH", help="Select reviewed crypttab file")
+    parser.add_argument("--crypttab-name", action="append", default=[], help="Select reviewed LUKS data mapping")
     parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
     parser.add_argument("--bluetooth-device", nargs=2, action="append", default=[], metavar=("ADAPTER", "DEVICE"), help="Select a paired BlueZ device")
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
@@ -83,6 +85,11 @@ def collector_command(name, args, inventory):
             command.append("--sync-overrides")
         for remote, key in args.remote_key:
             command.extend(("--remote-key", remote, key))
+    if name == "mounts":
+        if getattr(args, "crypttab_file", None):
+            command.extend(("--crypttab-file", args.crypttab_file))
+        for mapping in getattr(args, "crypttab_name", []):
+            command.extend(("--crypttab-name", mapping))
     if name == "preferences":
         for family, path in args.preference_file:
             command.extend(("--preference-file", family, path))
