@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Synchronize reviewed persistent TLP policies and charge thresholds without changing power managers.
+
 - Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.
 
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.

@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell", "power",
 )
 
 
@@ -20,7 +20,7 @@ def parser_for_sync():
     """Expose the shared options and explicit selection of reviewed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     add_sync_arguments(parser, default=None)
-    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences and CUPS use workstation data "
+    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS and power use workstation data "
                      "and other collectors use local data.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
@@ -51,6 +51,7 @@ def parser_for_sync():
     parser.add_argument("--syncthing-folder", action="append", default=[], metavar="ID", help="Select a Syncthing folder and its trusted peers")
     parser.add_argument("--desktop-launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
     parser.add_argument("--shell-file", action="append", default=[], metavar="PATH", help="Select reviewed shell definitions")
+    parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
     return parser
 
 
@@ -93,6 +94,7 @@ def collector_command(name, args, inventory):
         ("syncthing", "--folder", args.syncthing_folder),
         ("desktop", "--launcher", args.desktop_launcher),
         ("shell", "--shell-file", args.shell_file),
+        ("power", "--tlp-file", args.tlp_file),
     ):
         if name == collector:
             for value in values:
@@ -115,7 +117,7 @@ def main(argv=None):
         root = repository_root()
         destinations = {}
         for name in selected:
-            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups"} and not args.inventory else "local")
+            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups", "power"} and not args.inventory else "local")
             options = argparse.Namespace(**{**vars(args), "target": target})
             destinations[name] = (options, destination(options, root).absolute())
     except (OSError, ValueError):

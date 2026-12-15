@@ -55,7 +55,7 @@ The inventory collectors read the machine where the command runs. `--target` sel
 | `--dry-run` | Preview only. This is also the default when neither mode is supplied. |
 | `--write` | Write the proposed changes to the destination inventory file. A subsequent deployment is a separate command. |
 | `--target local` | Select `group_data/@local.py`. This is the usual default. |
-| `--target workstation` | Select `group_data/workstation.py`. COSMIC, desktop preferences and CUPS default to this destination. |
+| `--target workstation` | Select `group_data/workstation.py`. COSMIC, desktop preferences, CUPS and power default to this destination. |
 | `--inventory PATH` | Override the destination with an existing regular Python data file. |
 | `--diff` / `--no-diff` | Show grouped, sanitized changes by default or display concise counts. |
 | `--verbose` / `--no-verbose` | Show discovery diagnostics by default or hide routine diagnostic detail. |
@@ -92,6 +92,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-network.py` | Selected persistent NetworkManager settings | Repeat `--profile UUID`; no live activation or secrets. Combined sync uses `--network-profile UUID`. |
 | `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Never activates mounts. |
 | `sync-git.py` | Selected non-secret Git preferences and ordinary aliases | Reads the regular user Git configuration without includes; preserves declared values. |
+| `sync-power.py` | Selected persistent TLP policy | Repeat `--tlp-file PATH` in precedence order; does not switch the configured manager. |
 | `sync-shell.py` | Reviewed Zsh aliases, functions and literal environment values | Repeat `--shell-file PATH`; does not source files or import runtime environment. |
 | `sync-desktop.py` | Portable MIME defaults, XDG directories and selected application launchers | Repeat `--launcher ID.desktop` (combined sync: `--desktop-launcher ID.desktop`); preserves declared preferences and does not enable the desktop task. |
 | `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
