@@ -10,6 +10,8 @@ import tempfile
 
 def inspect(path, payload):
     """Compare privately without changing the target, including permissions."""
+    if path.parent.parent.is_symlink():
+        raise ValueError("Unsafe NetworkManager configuration ancestor")
     parent = path.parent.lstat()
     if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid() or parent.st_mode & 0o022:
         raise ValueError("Unsafe NetworkManager configuration directory")
