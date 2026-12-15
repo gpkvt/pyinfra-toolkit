@@ -30,7 +30,7 @@ AREAS = (
     ('GnuPG', 'partial', ('portable_preferences',), ('~/.gnupg/gpg.conf', '~/.gnupg/gpg-agent.conf')),
     ('Time synchronization', 'partial', ('systemd_settings',), ('/etc/systemd/timesyncd.conf.d/*', '/etc/chrony/conf.d/*')),
     ('Journal', 'partial', ('systemd_settings',), ('/etc/systemd/journald.conf.d/*',)),
-    ('Bootloader', 'unmanaged', (), ('/etc/default/grub', '/etc/kernel/cmdline')),
+    ('Bootloader', 'partial', ('portable_preferences',), ('/etc/default/grub', '/etc/default/grub.d/*.cfg', '/etc/kernel/cmdline')),
     ('Backup', 'partial', ('backup',), ('~/.config/borgmatic/*', '~/.config/restic/*')),
     ('Storage monitoring', 'partial', ('storage',), ('/etc/smartd.conf', '/etc/systemd/system/pyinfra-storage-health-*.timer')),
     ('Security updates and PAM', 'partial', ('apparmor_profiles', 'sudoers_rules', 'ufw', 'usbguard'), ('/etc/apt/apt.conf.d/*', '/etc/security/limits.d/*', '/etc/pam.d/*', '/etc/systemd/coredump.conf.d/*')),
