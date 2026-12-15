@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Add an explicit anonymous public upstream freshness audit for selected applications, Docker images and shell plugins without downloading or installing updates.
+
 - Compare opted-in Docker command, entrypoint and healthcheck configuration against local image defaults; resolve generated AppFlowy environment chains and nested Compose variable operators without executing Compose.
 
 - Check Samba session firewall and AppArmor policy and add explicit local-only recursive Samba upload and MPD ACL inspection.
