@@ -202,7 +202,7 @@ def private_metadata(path, mode):
 
 
 def backup_current(config, root, home, username, same_user, query, packages_current, repository_root=None, secrets=None):
-    """Compare saved local backup policy without executing wrappers or reading credentials."""
+    """Compare saved local backup policy without executing wrappers; compare credentials only with explicit vault access."""
     if not isinstance(config, dict) or config.get("enabled") is not True:
         return None
     backend = config.get("backend", "borgmatic")
