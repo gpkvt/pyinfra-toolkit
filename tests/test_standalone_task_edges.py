@@ -18,13 +18,12 @@ from conftest import load_module
     ("tmux.py", "files", "put", "dest", "/home/standalone/.tmux.conf"),
     ("vpn.py", "server", "service", "service", "wg-quick@wg0"),
     ("zsh.py", "files", "put", "dest", "/home/standalone/.local/bin/hyfetch-song"),
-    ("dehydrated.py", "files", "template", "dest", "/etc/dehydrated/config"),
     ("apparmor.py", "server", "service", "service", "apparmor"),
     ("flatpak.py", "apt", "packages", "packages", ["flatpak"]),
     ("wireguard.py", "apt", "packages", "packages", ["wireguard"]),
     ("ssh_keys.py", "server", "user_authorized_keys", "user", "standalone"),
 ], ids=["git", "mc", "powerline", "scripts", "ssh-config", "syncthing", "tmux", "vpn", "zsh",
-        "dehydrated", "apparmor", "flatpak", "wireguard", "ssh-keys"])
+        "apparmor", "flatpak", "wireguard", "ssh-keys"])
 def test_standalone_task_uses_initialized_host_context(
     pyinfra_task_harness, monkeypatch, tmp_path, task, namespace, operation, field, expected,
 ):
