@@ -5,9 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
+from sync_inventory import assignment
+
 from helpers import kdeconnect_preferences as kde
 from helpers.portable_preferences import normalize, reconcile
-from sync_inventory import assignment
 
 DEVICE = "0123456789abcdef0123456789abcdef"
 CLIPBOARD = "kdeconnect_clipboard"

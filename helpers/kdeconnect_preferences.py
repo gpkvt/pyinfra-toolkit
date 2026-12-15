@@ -31,7 +31,7 @@ def normalize(settings):
                 if rule is bool:
                     valid = isinstance(value, bool)
                 else:
-                    valid = type(value) is int and rule[0] <= value <= rule[1]
+                    valid = isinstance(value, int) and not isinstance(value, bool) and rule[0] <= value <= rule[1]
                 if not valid:
                     raise ValueError("Invalid KDE Connect plugin option value")
     return settings
