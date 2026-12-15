@@ -1,5 +1,6 @@
 """Validate and render selected persistent non-secret workstation and security preferences."""
 
+import configparser
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import re
 import stat
 import sys
 import tempfile
+from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 MARKER = "# Managed by pyinfra-toolkit"
@@ -22,6 +24,7 @@ FILES = {
     "gdm": ("system", "/etc/gdm3/custom.conf", "ini"),
     "sddm": ("system", "/etc/sddm.conf.d/90-pyinfra-toolkit.conf", "ini_dropin"),
     "greetd": ("system", "/etc/greetd/config.toml", "toml"),
+    "rclone": ("user", ".config/rclone/rclone.conf", "rclone"),
     "kdeconnect": ("user", ".config/kdeconnect/config", "ini"),
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
 }
@@ -140,11 +143,123 @@ def normalize_limits(values):
     return values
 
 
+
+# Credential-bearing backends must already exist and match their declared
+# endpoints: changing them could send stored credentials to another server.
+RCLONE_FIELDS = {
+    "alias": {"remote"}, "local": set(),
+    "sftp": {"host", "user", "port"},
+    "webdav": {"url", "vendor", "user"},
+    "http": {"url"}, "s3": {"provider", "region", "endpoint"},
+    "drive": {"scope"}, "crypt": {"remote"},
+}
+
+
+def rclone_option(key, value):
+    """Allow only non-secret, single-line options without credential-bearing URLs."""
+    if not isinstance(value, str) or not value or not value.isprintable() or len(value) > 1024:
+        return False
+    if re.search(r"(?i)(?:password|passwd|passphrase|secret|token|credential|api[_-]?key)\s*=|"
+                 r"-----BEGIN |(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value):
+        return False
+    if key in {"url", "endpoint"}:
+        try:
+            parsed = urlsplit(value)
+            return (parsed.scheme == "https" and bool(parsed.hostname) and not any(
+                (parsed.username, parsed.password, parsed.query, parsed.fragment)))
+        except ValueError:
+            return False
+    if key == "remote":
+        return not any(char in value for char in "\\\r\n") and "://" not in value and "?" not in value and "@" not in value
+    if key == "port":
+        return value.isascii() and value.isdigit() and 1 <= int(value) <= 65535
+    return bool(re.fullmatch(r"[A-Za-z0-9_.:@-]+", value))
+
+
+def normalize_rclone(settings):
+    """Validate selected backend definitions; never allow auth or token keys."""
+    if not isinstance(settings, dict):
+        raise ValueError("Rclone remotes must be a mapping")
+    for remote, entry in settings.items():
+        if not isinstance(remote, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,80}", remote):
+            raise ValueError("Invalid rclone remote name")
+        if remote == "DEFAULT" or not isinstance(entry, dict):
+            raise ValueError("Invalid rclone remote definition")
+        kind = entry.get("type")
+        if not isinstance(kind, str) or kind not in RCLONE_FIELDS:
+            raise ValueError("Unsupported rclone backend")
+        if set(entry) - (RCLONE_FIELDS[kind] | {"type"}):
+            raise ValueError("Unsupported or credential-bearing rclone option")
+        if kind == "alias" and "remote" not in entry:
+            raise ValueError("Rclone alias requires a remote path")
+        if not all(rclone_option(key, value) for key, value in entry.items() if key != "type"):
+            raise ValueError("Invalid rclone option")
+    return settings
+
+
+def rclone_sections(text):
+    """Parse only plaintext INI, rejecting duplicate sections and inherited defaults."""
+    parser = configparser.ConfigParser(interpolation=None, strict=True)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        raise ValueError("Encrypted or unsupported rclone configuration") from None
+    if parser.defaults():
+        raise ValueError("Unsupported rclone defaults")
+    return parser
+
+
+def discover_rclone(text):
+    """Export allowlisted non-secret options only, never raw authenticated config."""
+    parser = rclone_sections(text)
+    found = {}
+    for remote in parser.sections():
+        kind = parser[remote].get("type")
+        if kind not in RCLONE_FIELDS:
+            continue
+        entry = {"type": kind}
+        for key in RCLONE_FIELDS[kind]:
+            value = parser[remote].get(key)
+            if value is not None and rclone_option(key, value):
+                entry[key] = value
+        try:
+            normalize_rclone({remote: entry})
+        except ValueError:
+            continue
+        found[remote] = entry
+    return found
+
+
+def merge_rclone(original, settings):
+    """Only add/change credential-free aliases and local remotes; verify other backends."""
+    normalize_rclone(settings)
+    parser = rclone_sections(original or "")
+    updates = {}
+    for remote, entry in settings.items():
+        kind = entry["type"]
+        exists = parser.has_section(remote)
+        if exists and parser[remote].get("type") != kind:
+            raise ValueError("Rclone backend differs; migrate manually")
+        if kind not in {"alias", "local"}:
+            if not exists or any(parser[remote].get(key) != value for key, value in entry.items()):
+                raise ValueError("Authenticated or external rclone remote requires manual setup")
+            continue
+        for key, value in entry.items():
+            if not exists or parser[remote].get(key) != value:
+                updates[f"{remote}.{key}"] = value
+    if not updates:
+        return original
+    return "\n".join(merge_ini((original or "").splitlines(), updates)).lstrip("\n") + "\n"
+
+
 def normalize(settings):
     """Validate all desired families before any deployment read."""
     if not isinstance(settings, dict) or set(settings) - FILES.keys():
         raise ValueError("Unsupported portable_preferences family")
     for family, options in settings.items():
+        if family == "rclone":
+            normalize_rclone(options)
+            continue
         if family == "pam_limits":
             normalize_limits(options)
             continue
@@ -315,6 +430,8 @@ def typed(raw, rule):
 
 def selected_preferences(family, text):
     """Read selected supported directives, not arbitrary configuration or runtime state."""
+    if family == "rclone":
+        return discover_rclone(text)
     schema = SCHEMAS.get(family, {})
     kind = FILES[family][2]
     lines = text.splitlines()
@@ -410,6 +527,8 @@ def selected_preferences(family, text):
 def desired_text(family, original, options):
     """Merge existing files privately or render a dedicated ownership-marked fragment."""
     kind = FILES[family][2]
+    if kind == "rclone":
+        return merge_rclone(original, options)
     if kind in {"ini", "toml", "gpg"}:
         if original is None and kind != "gpg":
             raise ValueError("Existing application configuration required")
@@ -455,12 +574,12 @@ def reconcile(path, family, options, apply=False):
     if not apply:
         return True
     if parent is None:
-        path.parent.mkdir(mode=0o700 if family.startswith("gpg") else 0o755, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family == "rclone" else 0o755, parents=True, exist_ok=True)
         safe_info(path.parent, directory=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-settings-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
-            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") else 0o644))
+            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family == "rclone" else 0o644))
             if info and os.fstat(handle.fileno()).st_gid != info.st_gid:
                 os.fchown(handle.fileno(), -1, info.st_gid)
             handle.write(updated.encode())
