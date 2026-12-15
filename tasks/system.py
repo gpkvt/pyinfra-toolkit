@@ -155,6 +155,7 @@ from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTEN
 from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
 from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences, target_source as preference_source
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
+from helpers.crypttab_config import normalize as normalize_crypttab, key_paths as crypttab_keys
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
 
@@ -234,6 +235,30 @@ def configure_mounts(settings):
                        replace=updates[target], extended_regex=True, ensure_newline=True, _sudo=True)
 
 
+def configure_crypttab(settings):
+    """Stage selected existing encrypted data volumes without activation."""
+    desired = normalize_crypttab(settings)
+    if not desired:
+        return
+    secrets = getattr(builtins, "secrets", {}).get("crypttab_secrets", {})
+    crypttab_keys(desired, secrets)
+    payload = json.dumps({"settings": desired, "secrets": {name: secrets[name] for name, entry in desired.items() if entry["keyfile"]}})
+    script = Path("helpers/crypttab_config.py").read_text(encoding="utf-8")
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", "/etc/crypttab"])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", "/etc/crypttab"])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect selected LUKS data mappings")
+        return status == "needed"
+
+    if needed():
+        server.shell(name="Stage reviewed LUKS data mappings", commands=[apply], _stdin=payload, _if=needed, _sudo=True)
+
+
+configure_crypttab(host.data.get("crypttab", {}))
 configure_mounts(host.data.get("mounts", {}))
 
 def unit_file_update(path, desired, owner, owner_group):

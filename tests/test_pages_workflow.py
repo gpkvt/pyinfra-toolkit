@@ -13,7 +13,7 @@ MKDOCS = ROOT / "mkdocs.yml"
 DEPLOY = ROOT / "deploy.py"
 
 
-INTEGRATION_WORKFLOWS = {"editor-profiles.yml"}
+INTEGRATION_WORKFLOWS = {"crypttab.yml", "editor-profiles.yml"}
 
 
 CHECK_COMMANDS = {
