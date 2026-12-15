@@ -3,6 +3,7 @@
 import configparser
 import os
 import re
+import stat
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
@@ -187,7 +188,7 @@ KEY_QUERY = ("/usr/bin/gpg", "--no-options", "--homedir", "/dev/null", "--batch"
 
 def public_fingerprints(path, query):
     """Inspect only public fingerprint metadata without creating a keyring."""
-    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents) or not path.is_file():
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents) or not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
         return None
     records = query(*KEY_QUERY, str(path)).splitlines()
     result = set()
@@ -208,13 +209,102 @@ def public_fingerprints(path, query):
     return result if result and not pending else None
 
 
+def safe_key_path(path):
+    """Reject symlinks and special files before inspecting a keyring."""
+    return not path.is_symlink() and not any(parent.is_symlink() for parent in path.parents)
+
+
+def keyring_set(directory, query, global_keys=False):
+    """Collect fingerprints from OSTree's supported key directory layout."""
+    if not safe_key_path(directory):
+        return None
+    if not directory.exists():
+        return set() if global_keys else None
+    if not directory.is_dir():
+        return None
+    keys = set()
+    for index, path in enumerate(sorted(directory.iterdir())):
+        if index >= 128:
+            return None
+        if global_keys and (path.suffix != ".gpg" or path.name == "trustdb.gpg"):
+            continue
+        if not safe_key_path(path):
+            return None
+        if not stat.S_ISREG(path.stat().st_mode):
+            continue
+        fingerprints = public_fingerprints(path, query)
+        if fingerprints is None:
+            return None
+        keys.update(fingerprints)
+    return keys
+
+
+def repo_config(repo):
+    """Read the explicit repository configuration without following links."""
+    path = repo / "config"
+    if not safe_key_path(path) or not path.is_file() or path.stat().st_size > 1024 * 1024:
+        return None
+    parser = configparser.ConfigParser(interpolation=None, strict=True)
+    try:
+        parser.read_string(path.read_text(encoding="utf-8"))
+        if parser.get("core", "parent", fallback="") or parser.getboolean("core", "add-remotes-config-dir", fallback=False):
+            return None
+    except (configparser.Error, ValueError):
+        return None
+    return parser
+
+
+def effective_fingerprints(repo, name, root, home, query):
+    """Apply OSTree's per-remote keyring precedence and additional key paths."""
+    parser = repo_config(repo)
+    section = f'remote "{name}"'
+    if parser is None or not parser.has_section(section):
+        return None
+    if not parser.getboolean(section, "gpg-verify", fallback=True):
+        return set()
+    installed = repo / (name + ".trustedkeys.gpg")
+    if not safe_key_path(installed):
+        return None
+    if installed.exists():
+        keys = public_fingerprints(installed, query)
+    else:
+        # A per-remote ring suppresses OSTree's deprecated global fallback.
+        # An environment override may select a different, unreviewed directory.
+        if os.environ.get("OSTREE_GPG_HOME"):
+            return None
+        keys = keyring_set(root / "usr/share/ostree/trusted.gpg.d", query, global_keys=True)
+    if keys is None:
+        return None
+    for value in re.split("[;,]", parser.get(section, "gpgkeypath", fallback="")):
+        if not value.strip():
+            continue
+        path = Path(value.strip())
+        if not path.is_absolute() or ".." in path.parts:
+            return None
+        if path.is_relative_to(home):
+            target = path
+        elif any(path.is_relative_to(Path(base)) for base in ("/etc/ostree", "/usr/share/ostree", "/etc/flatpak", "/usr/share/flatpak")):
+            target = root / path.relative_to("/")
+        else:
+            return None
+        if not safe_key_path(target):
+            return None
+        extra = keyring_set(target, query) if target.is_dir() else public_fingerprints(target, query)
+        if extra is None:
+            return None
+        keys.update(extra)
+    return keys
+
+
 def remotes_current(desired, home, root, query):
-    """Compare declared remote URL, verification policy and per-remote public key fingerprints."""
+    """Compare selected signed remote definitions and supported effective trust sources."""
     settings = normalize_remotes(desired)
     actual = remote_rows(query("flatpak", "remotes", "--user", "--columns=name,url,options"))
     xdg = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
     if not xdg.is_absolute() or ".." in xdg.parts or not xdg.is_relative_to(home):
         return None
+    unknown = False
+    repo = xdg / "flatpak/repo"
     for name, entry in settings.items():
         if name not in actual:
             return False
@@ -222,11 +312,16 @@ def remotes_current(desired, home, root, query):
         if url.rstrip("/") != entry["url"].rstrip("/") or "no-gpg-verify" in options:
             return False
         source = root / entry["gpg_key_file"].lstrip("/")
-        installed = xdg / "flatpak/repo" / (name + ".trustedkeys.gpg")
         expected = public_fingerprints(source, query)
-        observed = public_fingerprints(installed, query)
-        if expected is not None and observed is not None and expected != observed:
-            return False
-    # Global trust directories, custom key paths and key expiration are not
-    # established by matching the saved per-remote fingerprint sets.
-    return None
+        observed = effective_fingerprints(repo, name, root, home, query)
+        if expected is not None and observed is not None:
+            if expected != observed:
+                return False
+        else:
+            # Even without complete configuration evidence, additional keys
+            # in an installed remote ring are a confirmed trust mismatch.
+            installed = public_fingerprints(repo / (name + ".trustedkeys.gpg"), query)
+            if expected is not None and installed is not None and installed - expected:
+                return False
+            unknown = True
+    return None if unknown else True
