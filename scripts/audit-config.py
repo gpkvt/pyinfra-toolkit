@@ -170,7 +170,10 @@ def main(argv=None):
     parser.add_argument('--drift', action='store_true', help='Compare supported literal settings against this local machine')
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
     parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')
+    parser.add_argument('--deep', action='store_true', help='Opt in to bounded local-only Samba upload and MPD ACL inspection')
     args = parser.parse_args(argv)
+    if args.deep and not args.drift:
+        parser.error('--deep requires --drift')
     if args.vault and not args.drift:
         parser.error('--vault requires --drift')
     paths = args.inventory or [path for name in ('@local.py', 'workstation.py')
@@ -180,7 +183,7 @@ def main(argv=None):
             raise ValueError('No inventory files')
         if args.drift:
             secrets = audit_secrets(args.vault, paths) if args.vault else None
-            rows = audit_drift(paths, secrets=secrets, repository=repository_root())
+            rows = audit_drift(paths, secrets=secrets, repository=repository_root(), deep=args.deep)
         else:
             rows = audit(inventory_keys(paths), Path('/'), Path.home())
     except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):

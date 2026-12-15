@@ -96,3 +96,37 @@ def test_mpd_scan_marker_and_lifecycle(tmp_path):
         return unit != "mpd.socket"
     assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, lifecycle) is False
     assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, None) is None
+
+
+def test_deep_local_mount_policy_refuses_network_and_nested_mounts():
+    mount = "1 0 8:1 / / rw - ext4 /dev/example rw\n"
+    assert media_drift.local_tree_allowed(Path("/srv/music"), mount)
+    assert not media_drift.local_tree_allowed(Path("/srv/music"), mount + "2 1 0:42 / /srv/music rw - nfs remote:/music rw\n")
+    assert not media_drift.local_tree_allowed(Path("/srv/music"), mount + "2 1 8:2 / /srv/music/nested rw - ext4 /dev/other rw\n")
+    assert not media_drift.local_tree_allowed(Path("/"), mount)
+
+
+def test_deep_upload_and_acl_use_read_only_checks():
+    config = {"enabled": True, "allowed_networks": ["192.0.2.0/24"]}
+    def find(*args):
+        assert args[0:3] == ("/usr/bin/find", "/srv/samba/upload", "-xdev")
+        assert "-exec" not in args and "-delete" not in args
+        return "drift"
+    assert media_drift.samba_upload_current(config, find, lambda _: True) is False
+    assert media_drift.samba_upload_current(config, lambda *_: pytest.fail("No traversal"), lambda _: False) is None
+    settings = media_drift.mpd_settings({"music_directory": "/srv/music", "manage_acl": True}, None)
+    def acl(*args):
+        assert args[:3] == ("/usr/bin/python3", "-I", "-c")
+        assert args[-2:] == ("check", "/srv/music")
+        return "current\n"
+    assert media_drift.mpd_acl_current(settings, ROOT, acl, lambda _: True) is True
+
+
+def test_samba_session_firewall_comparison():
+    config = {"enabled": True, "allowed_networks": ["192.0.2.0/24"], "idle_timeout": 60}
+    replies = {("ufw", "show", "added"): "Added user rules (see 'ufw status'):\nufw allow from 192.0.2.0/24 to any port 445 proto tcp\n",
+               ("nft", "-j", "list", "tables"): '{"nftables":[{"table":{"family":"inet","name":"samba_idle"}}]}'}
+    def query(*args):
+        return replies[args]
+    assert media_drift.samba_firewall_current(config, True, query) is True
+    assert media_drift.samba_firewall_current(config, False, query) is False

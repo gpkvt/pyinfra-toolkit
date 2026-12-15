@@ -103,7 +103,8 @@ def test_vault_opt_in_is_private_and_not_used_by_default(tmp_path, monkeypatch, 
         calls.append("unlock")
         return {"rclone_crypt_secrets": {"config_password": "fixture-private-master"}}
 
-    def audit(paths, secrets=None, repository=None):
+    def audit(paths, secrets=None, repository=None, deep=False):
+        calls.append(('deep', deep))
         assert repository is not None
         assert paths == [inventory]
         if secrets is not None:
@@ -114,13 +115,15 @@ def test_vault_opt_in_is_private_and_not_used_by_default(tmp_path, monkeypatch, 
     monkeypatch.setattr(module, "audit_drift", audit)
     args = ["--inventory", str(inventory), "--drift", "--json"]
     assert module.main(args) == 0
-    assert not calls
+    assert calls == [('deep', False)]
     assert json.loads(capsys.readouterr().out)[0]["status"] == "unknown"
     assert module.main([*args, "--vault", str(vault)]) == 0
     result = capsys.readouterr().out
     assert json.loads(result)[0]["status"] == "current"
     assert "fixture-private-master" not in result
-    assert calls == ["unlock"]
+    assert calls == [('deep', False), "unlock", ('deep', False)]
+    assert module.main([*args, "--deep"]) == 0
+    assert calls[-1] == ('deep', True)
     assert vault.read_bytes() == b"fixture-encrypted"
 
 
