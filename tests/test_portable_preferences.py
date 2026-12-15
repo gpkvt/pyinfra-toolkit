@@ -273,3 +273,63 @@ def test_fontconfig_selected_alias_import():
     <match target="font"><test name="family"><string>Other</string></test><edit name="hinting" mode="assign"><bool>true</bool></edit></match>
     </fontconfig>"""
     assert selected_preferences("fontconfig", content) == {"aliases": {"Arial": ["Liberation Sans"]}}
+
+
+def test_mc_preferences_and_skin_preserve_sections(tmp_path):
+    path = tmp_path / "ini"
+    original = "[Midnight-Commander]\nuse_internal_edit=1\n[Panels]\nshow_dot_files=true\nother=synthetic-private-value\n"
+    path.write_text(original, encoding="utf-8")
+    path.chmod(0o600)
+    wanted = {"Midnight-Commander.use_internal_edit": True, "Panels.show_dot_files": False}
+    assert reconcile(path, "mc", wanted)
+    assert path.read_text(encoding="utf-8") == original
+    assert reconcile(path, "mc", wanted, apply=True)
+    updated = path.read_text(encoding="utf-8")
+    assert f"skin={tmp_path}/solarized.ini\n[Panels]" in updated
+    assert "use_internal_edit=1" in updated
+    assert "other=synthetic-private-value" in updated
+    assert selected_preferences("mc", updated) == wanted
+    assert path.stat().st_mode & 0o777 == 0o600
+    before = path.stat().st_mtime_ns
+    assert not reconcile(path, "mc", wanted, apply=True)
+    assert path.stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize("legacy", [None, "skin = /old/solarized.ini\n"])
+def test_mc_first_install_and_legacy_skin(tmp_path, legacy):
+    path = tmp_path / "ini"
+    if legacy is not None:
+        path.write_text(legacy, encoding="utf-8")
+    wanted = {"Panels.show_backups": False}
+    assert reconcile(path, "mc", wanted, apply=True)
+    content = path.read_text(encoding="utf-8")
+    assert f"[Midnight-Commander]\nskin={tmp_path}/solarized.ini" in content
+    assert "/old/" not in content
+    assert selected_preferences("mc", content) == wanted
+    assert not reconcile(path, "mc", wanted, apply=True)
+
+
+@pytest.mark.parametrize("options", [
+    {"Midnight-Commander.skin": "/arbitrary"}, {"Midnight-Commander.confirm_delete": False},
+    {"Midnight-Commander.editor_tab_spacing": 0}, {"Panels.show_dot_files": "true"},
+])
+def test_mc_rejects_unmanaged_or_invalid_preferences(options):
+    with pytest.raises(ValueError):
+        normalize({"mc": options})
+
+
+def test_mc_sync_imports_selected_preferences_not_skin_or_history(tmp_path):
+    module = load_module("scripts/sync-preferences.py", "mc_preference_collector")
+    path = tmp_path / "ini"
+    path.write_text("[Midnight-Commander]\nskin=/home/private/solarized.ini\neditor_tab_spacing=4\n"
+                    "[Panels]\nshow_dot_files=0\n[Dirs]\nother=synthetic-private-value\n", encoding="utf-8")
+    inventory = tmp_path / "inventory.py"
+    source = "portable_preferences = {'mc': {'Midnight-Commander.editor_tab_spacing': 8}}\n"
+    args = SimpleNamespace(preference_file=[("mc", str(path))], verbose=False, diff=True)
+    updated = module.collect(tmp_path, inventory, source, args)
+    assert assignment(updated, "portable_preferences")[0] == {
+        "mc": {"Midnight-Commander.editor_tab_spacing": 8, "Panels.show_dot_files": False},
+    }
+    assert "/home/private" not in updated and "synthetic-private-value" not in updated
+    assert module.collect(tmp_path, inventory, updated, args) == updated
+    assert not inventory.exists()
