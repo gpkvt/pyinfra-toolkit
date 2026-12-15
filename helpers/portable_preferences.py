@@ -697,7 +697,9 @@ def render_font_rule(root, rule):
     match = ET.SubElement(root, "match", {"target": rule["target"]})
     for test in rule["tests"]:
         node = ET.SubElement(match, "test", {"name": test["name"], "compare": test["compare"]})
-        ET.SubElement(node, "double" if test["name"] in FONT_NUMERIC_TESTS else "string").text = str(test["value"])
+        numeric = test["name"] in FONT_NUMERIC_TESTS
+        value = float(test["value"]) if numeric else test["value"]
+        ET.SubElement(node, "double" if numeric else "string").text = str(value)
     render_font_edits(match, rule["edits"])
 
 
@@ -712,10 +714,9 @@ def read_font_rule(match):
         name, raw = child.get("name"), child[0].text
         if child.tag == "test" and not edits and set(child.attrib) == {"name", "compare"}:
             if name in FONT_NUMERIC_TESTS and child[0].tag == "double":
-                try:
-                    value = float(raw)
-                except ValueError:
+                if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw):
                     return None
+                value = float(raw)
             elif name in FONT_TEXT_TESTS and child[0].tag == "string":
                 value = raw
             else:
