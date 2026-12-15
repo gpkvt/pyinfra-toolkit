@@ -32,6 +32,7 @@
   "helpers/network_profiles.py": "helper",
   "helpers/portable_preferences.py": "helper",
   "helpers/rclone_config.py": "helper",
+  "helpers/rclone_crypt.py": "helper",
   "helpers/restic_freshness.py": "helper",
   "helpers/restic_password.py": "helper",
   "helpers/shell_preferences.py": "helper",
