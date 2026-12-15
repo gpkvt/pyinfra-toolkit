@@ -225,14 +225,15 @@ configure_mounts(host.data.get("mounts", {}))
 
 def unit_file_update(path, desired, owner, owner_group):
     """Inspect one regular file and refuse unintended ownership or configuration takeover."""
-    metadata = host.get_fact(File, path=path, _sudo=True)
+    privileges = {"_sudo": True, **({"_sudo_user": owner} if owner != "root" else {})}
+    metadata = host.get_fact(File, path=path, **privileges)
     if metadata is None:
         current = None
         mode = "0644"
     else:
         if not isinstance(metadata, dict) or metadata.get("user") != owner:
             raise ValueError("Managed systemd file must be regular and have the expected owner")
-        contents = host.get_fact(FileContents, path=path, _sudo=True)
+        contents = host.get_fact(FileContents, path=path, **privileges)
         if not isinstance(contents, list):
             raise ValueError("Cannot read existing systemd unit file")
         current = "\n".join(contents) + "\n"
@@ -283,7 +284,7 @@ def configure_systemd_units(settings):
             unit_results[unit] = [
                 files.put(name=f"Manage {scope} systemd unit file {PurePosixPath(path).name}",
                           src=StringIO(content), dest=path, user=account, group=group, mode=mode,
-                          _sudo=True)
+                          _sudo=True, **({"_sudo_user": account} if scope == "user" else {}))
                 for path, content, group, mode in changes
             ]
         changed = [item for results in unit_results.values() for item in results]

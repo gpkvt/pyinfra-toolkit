@@ -53,9 +53,9 @@ def normalize(settings):
             raise ValueError("Data mounts require unique options and nofail or noauto")
         if not source_valid(source, kind, options) or SECRET.search(source):
             raise ValueError("Unsupported mount source")
-        if not isinstance(dump, int) or isinstance(dump, bool) or dump not in {0, 1} or (
-            not isinstance(passno, int) or isinstance(passno, bool) or passno not in {0, 2}
-        ):
+        valid_dump = isinstance(dump, int) and not isinstance(dump, bool) and dump in {0, 1}
+        valid_pass = isinstance(passno, int) and not isinstance(passno, bool) and passno in {0, 2}
+        if not (valid_dump and valid_pass):
             raise ValueError("Invalid data-mount dump or fsck pass")
         normalized[target] = {"source": source, "fstype": kind, "options": options, "dump": dump, "passno": passno}
     return normalized
