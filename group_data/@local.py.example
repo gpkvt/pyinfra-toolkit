@@ -147,6 +147,8 @@ apt_sources = {}  # Third-party APT repositories; sync-apt.py --sync-sources can
 #     },
 #
 # }
+git_settings = {}  # Optional non-secret Git settings and ordinary command aliases (e.g. user.name, alias.st).
+
 flatpak_packages = []  # Flatpak application IDs installed for the configured user from Flathub when possible.
 # sysctl = {}  # Kernel sysctl settings, e.g. {
 #     "net.ipv4.ip_forward": 1

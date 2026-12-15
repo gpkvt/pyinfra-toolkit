@@ -15,7 +15,7 @@ Operations:
 
 1. Install Git using APT.
 2. Deploy the Git configuration file from `files/git/gitconfig`
-   to `~/.gitconfig`.
+   to `~/.gitconfig`, appending optional validated git_settings.
 3. If Git credentials are configured, render the credentials
    template from `templates/git/git-credentials.j2` to
    `~/.git-credentials`.
@@ -38,6 +38,8 @@ Notes:
   dynamic secret values.
 """
 import shlex
+from io import StringIO
+from pathlib import Path
 
 from pyinfra import host
 from pyinfra.facts.files import File, FileContents
@@ -45,10 +47,18 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 
 from common import initialize
+from scripts.git_preferences import render, validate
 
 if not hasattr(__import__('builtins'), 'homedir'):
     initialize(host)
 
+
+git_settings = host.data.get("git_settings", {})
+validate(git_settings)
+git_source = "files/git/gitconfig"
+if git_settings:
+    baseline = (Path(__file__).resolve().parents[1] / git_source).read_text(encoding="utf-8")
+    git_source = StringIO(render(baseline, git_settings))
 
 # Install git
 apt.packages(
@@ -59,7 +69,7 @@ apt.packages(
 # Create gitconfig
 files.put(
     name="Create gitconfig",
-    src="files/git/gitconfig",
+    src=git_source,
     dest=f"{homedir}/.gitconfig", # pylint: disable=undefined-variable
     mode="640",
     _sudo=False,

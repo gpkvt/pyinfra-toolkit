@@ -40,7 +40,7 @@ AREAS = (
     ('Fonts', 'partial', ('powerline_fonts',), ('~/.config/fontconfig/*', '/etc/fonts/local.conf')),
     ('Rclone', 'partial', ('backup',), ('~/.config/rclone/rclone.conf',)),
     ('KDE Connect', 'unmanaged', (), ('~/.config/kdeconnect/*',)),
-    ('Git', 'partial', (), ('~/.gitconfig', '~/.config/git/config')),
+    ('Git', 'partial', ('git_settings',), ('~/.gitconfig', '~/.config/git/config')),
     ('Firewall', 'managed', ('ufw',), ('/etc/ufw/user.rules',)),
     ('USBGuard', 'managed', ('usbguard',), ('/etc/usbguard/rules.conf',)),
 )

@@ -623,6 +623,7 @@ The following features combine host data with encrypted secrets:
 
 - WireGuard requires `wireguard_config` plus matching `secrets.wireguard` entries.
 - Caddy's Dehydrated DNS-01 certificate workflow requires `secrets.dehydrated.hetzner_api_token` when Docker and `caddy_config` enable the Caddy task.
+- Optional `git_settings` is a mapping of Git keys to strings, for example `{"user.name": "Example User", "alias.st": "status --short"}`. Supported scalar preferences cover user identity, default branch, pull/push behavior, fetch pruning, selected core/diff/merge/rebase options, rerere, commit verbosity and color. Ordinary aliases are restricted to recognized Git commands; shell aliases, credential settings and includes are excluded. The existing repository Git configuration remains the baseline and selected preferences are appended to override its defaults. The task still manages the complete `~/.gitconfig`; manually maintained settings not represented by the baseline or inventory are not preserved. Preview safe additions with `python3 scripts/sync-git.py` before deploying. It reads only the regular `~/.gitconfig`, without resolving includes; repeated keys are skipped.
 - Git credentials are deployed only when `secrets.git_credentials` is present.
 - SSH key generation can use `secrets.ssh` passphrases.
 - Huginn requires `secrets.docker.huginn` for PostgreSQL, application session, seed login and invitation code credentials.
