@@ -6,8 +6,6 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
-- Align desktop feature and command references with implemented display restoration, profile resources and Bluetooth discovery.
-
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
 
 - Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
@@ -35,6 +33,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Manage selected VSCodium keybindings, snippets and resources of existing named profiles with additive synchronization.
 
 - Manage explicitly reviewed COSMIC saved output groups and additional compositor preferences, with hardware matching and no live display changes.
+
+- Align desktop feature and command references with implemented display restoration, profile resources and Bluetooth discovery.
 
 - Manage credential-free rclone aliases/local remotes and verify selected non-secret existing remote definitions without changing credentials or endpoints.
 
