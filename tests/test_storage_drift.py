@@ -167,3 +167,42 @@ def test_rclone_detects_missing_dependency(tmp_path):
     path.chmod(0o600)
     desired = {"remotes": {"archive": {"remote": "backing:data"}}}
     assert storage_drift.rclone_current(desired, tmp_path) is False
+
+
+def test_borgmatic_invariant_policy_does_not_expose_credentials():
+    """Only compare selected invariant public fields in a credential-bearing file."""
+    content = b"exclude_patterns:\n  - /home/*/.cache\nexclude_caches: true\ncompression: zstd\nencryption_passphrase: fixture-private-password\n"
+    actual = storage_drift.borgmatic_static_policy(content)
+    assert actual == {"exclude_patterns": ["", "- /home/*/.cache"],
+                      "exclude_caches": ["true"], "compression": ["zstd"]}
+    assert "fixture-private-password" not in repr(actual)
+    assert storage_drift.borgmatic_static_policy(content + b"compression: other\n") is None
+
+
+def test_borgmatic_metadata_and_opt_in_policy(tmp_path, monkeypatch):
+    """Use synthetic files; default audit must not read the credential-bearing config."""
+    import stat  # pylint: disable=import-outside-toplevel
+    from types import SimpleNamespace  # pylint: disable=import-outside-toplevel
+    path = tmp_path / "etc/borgmatic/config.yaml"
+    path.parent.mkdir(parents=True)
+    public = b"exclude_patterns:\n  - /home/*/.cache\nexclude_caches: true\ncompression: zstd\n"
+    path.write_bytes(public + b"encryption_passphrase: fixture-private-password\n")
+    repository = tmp_path / "repository"
+    template = repository / "templates/workstation/borgmatic.yml.j2"
+    template.parent.mkdir(parents=True)
+    template.write_bytes(public + b"encryption_passphrase: different-fixture\n")
+    original_stat = Path.lstat
+    def lstat(candidate):
+        if candidate == path:
+            return SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_gid=0, st_nlink=1)
+        return original_stat(candidate)
+    monkeypatch.setattr(Path, "lstat", lstat)
+    original_read = storage_drift.regular_bytes
+    def forbidden(candidate):
+        pytest.fail(f"Default audit unexpectedly read {candidate.name}")
+    monkeypatch.setattr(storage_drift, "regular_bytes", forbidden)
+    assert storage_drift.borgmatic_current(tmp_path, repository) is None
+    monkeypatch.setattr(storage_drift, "regular_bytes", original_read)
+    assert storage_drift.borgmatic_current(tmp_path, repository, True) is None
+    path.write_bytes(public.replace(b"zstd", b"none") + b"encryption_passphrase: fixture-private-password\n")
+    assert storage_drift.borgmatic_current(tmp_path, repository, True) is False
