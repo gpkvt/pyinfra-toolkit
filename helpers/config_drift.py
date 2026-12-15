@@ -12,7 +12,7 @@ import subprocess
 
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences, service_drift
-from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
+from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences, wireguard_config
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
@@ -20,12 +20,12 @@ FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatp
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
           "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot",
-          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config", "docker")
+          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config", "docker", "wireguard_interface")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
     "ssh_authorized_keys_enabled", "apparmor_enabled",
-    "wireguard_interface", "wireguard_enabled", "vpn_enabled",
+    "wireguard_enabled", "vpn_enabled",
     "local_network_cidr", "mpd", "samba", "backup", "storage",
     "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
@@ -637,6 +637,9 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
                 elif field == "docker":
                     current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query)
+                elif field == "wireguard_interface":
+                    current = (wireguard_config.vpn_current(desired, configured.get("local_network_cidr"), query)
+                               if root == Path("/") and configured.get("vpn_enabled", True) is True else None)
                 elif field == "wireguard_config":
                     current = (service_drift.wireguard_current(desired, root, None if secrets is None else secrets.get("wireguard"))
                                if configured.get("wireguard_enabled", True) is True else None)

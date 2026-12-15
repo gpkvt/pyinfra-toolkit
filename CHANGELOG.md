@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Audit WireGuard VPN boot enablement and conditional running state without activating the tunnel.
+
 - Detect confirmed drift in managed Docker project ownership, saved unit policy and Sablier labels without changing container lifecycle or reading private Compose environments.
 
 - Check saved WireGuard interface configuration and file metadata, with opt-in vault verification of private and peer settings, without activating VPN tunnels.

@@ -307,3 +307,34 @@ def test_wireguard_drift_read_only_and_vault_opt_in(tmp_path, monkeypatch):
     assert status(vault) == "drift"
     inventory.write_text(inventory.read_text(encoding="utf-8") + "wireguard_enabled = False\n", encoding="utf-8")
     assert status(vault) == "unknown"
+
+
+@pytest.mark.parametrize(("address", "enabled", "active", "expected"), [
+    ("192.168.42.25", "disabled", "inactive", True),
+    ("192.168.42.25", "disabled", "active", True),
+    ("198.51.100.10", "disabled", "inactive", False),
+    ("198.51.100.10", "disabled", "active", True),
+    ("192.168.42.25", "enabled", "active", False),
+    ("198.51.100.10", "disabled", "activating", None),
+])
+def test_vpn_runtime_policy(address, enabled, active, expected):
+    responses = {
+        ("ip", "-j", "-4", "addr", "show", "scope", "global"):
+            json.dumps([{"addr_info": [{"family": "inet", "local": address}]}]),
+        ("systemctl", "show", "--property=LoadState,UnitFileState,ActiveState", "wg-quick@home.service"):
+            f"LoadState=loaded\nUnitFileState={enabled}\nActiveState={active}\n",
+    }
+    assert wireguard_config.vpn_current("home", "192.168.42.0/24", lambda *args: responses[args]) is expected
+
+
+def test_vpn_policy_disabled_and_invalid_interface(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("wireguard_interface = 'home'\nlocal_network_cidr = '192.168.42.0/24'\nvpn_enabled = False\n", encoding="utf-8")
+
+    def unexpected(*_args):
+        pytest.fail("No runtime query expected")
+
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    rows = config_drift.audit([inventory])
+    assert {row["setting"]: row["status"] for row in rows}["wireguard_interface"] == "unknown"
+    assert wireguard_config.vpn_current("--bad/name", "192.168.42.0/24", unexpected) is None

@@ -1,5 +1,7 @@
 """Shared WireGuard validation and read-only saved-configuration comparison."""
 
+import ipaddress
+import json
 import re
 import stat
 
@@ -103,3 +105,47 @@ def metadata_current(path):
     """Match the deployment's private root-owned mode, without exposing file contents."""
     info = path.stat()
     return info.st_uid == 0 and info.st_gid == 0 and stat.S_IMODE(info.st_mode) == 0o640
+
+
+def on_local_network(addresses, cidr):
+    """Match the deployment's IPv4 membership decision without probing a network."""
+    network = ipaddress.ip_network(cidr)
+    return any(
+        address in network
+        for address in map(ipaddress.ip_address, addresses)
+        if not address.is_loopback and not address.is_link_local and not address.is_unspecified
+    )
+
+
+def vpn_current(interface, cidr, query):
+    """Compare boot enablement and, outside the local network, active service state."""
+    if not isinstance(interface, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", interface) or interface in {".", ".."}:
+        return None
+    if not isinstance(cidr, str) or not cidr:
+        return None
+    addresses = json.loads(query("ip", "-j", "-4", "addr", "show", "scope", "global"))
+    if not isinstance(addresses, list):
+        return None
+    local = on_local_network(
+        [address["local"] for device in addresses for address in device["addr_info"]
+         if address["family"] == "inet"], cidr
+    )
+    properties = dict(line.split("=", 1) for line in query(
+        "systemctl", "show", "--property=LoadState,UnitFileState,ActiveState",
+        f"wg-quick@{interface}.service"
+    ).splitlines() if "=" in line)
+    if properties.get("LoadState") != "loaded":
+        return None
+    enabled = properties.get("UnitFileState")
+    if enabled in {"enabled", "enabled-runtime"}:
+        return False
+    if enabled != "disabled":
+        return None
+    if local:
+        return True
+    active = properties.get("ActiveState")
+    if active == "active":
+        return True
+    if active in {"inactive", "failed"}:
+        return False
+    return None
