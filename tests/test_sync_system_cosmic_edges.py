@@ -222,3 +222,32 @@ def test_cosmic_literal_edit_preserves_unrelated_statements():
     updated = module["update_local_config"](source, {"appearance": {"mode": "dark"}})
     assert updated.endswith("if False:\n    raise RuntimeError()\n")
     assert sync_inventory.assignment(updated, "cosmic")[0] == {"appearance": {"mode": "dark"}}
+
+
+def test_apt_periodic_cli_preview_write_and_forwarding(checkout, monkeypatch, tmp_path, capsys):
+    etc = tmp_path / "empty-etc"
+    etc.mkdir()
+    def read(*command):
+        assert command == ("apt-config", "shell", "UPDATE", "APT::Periodic::Update-Package-Lists",
+                           "UPGRADE", "APT::Periodic::Unattended-Upgrade")
+        return "UPDATE='2'\nUPGRADE='7'\n"
+    monkeypatch.setattr(sync_inventory, "read_command", read)
+    args = ("--inventory", checkout, "--etc", etc, "--sync-apt-periodic")
+    before = checkout.read_bytes()
+    run_cli("sync-system.py", monkeypatch, *args)
+    assert checkout.read_bytes() == before
+    preview = capsys.readouterr().out
+    assert "update_package_lists_interval" in preview and "unattended_upgrade_interval" in preview
+    run_cli("sync-system.py", monkeypatch, *args, "--write")
+    assert sync_inventory.assignment(checkout.read_text(encoding="utf-8"), "maintenance")[0] == {
+        "enabled": False, "unattended_upgrades": False, "update_package_lists_interval": 2,
+        "unattended_upgrade_interval": 7,
+    }
+    assert sync_inventory.assignment(checkout.read_text(encoding="utf-8"), "cosmic")[0] == {"enabled": False}
+    before = checkout.stat().st_mtime_ns
+    run_cli("sync-system.py", monkeypatch, *args, "--write")
+    assert checkout.stat().st_mtime_ns == before
+    module = runpy.run_path(str(ROOT / "scripts/sync-all.py"))
+    options = module["parser_for_sync"]().parse_args(["--target", "local", "--sync-apt-periodic"])
+    assert "--sync-apt-periodic" in module["collector_command"]("system", options, checkout)
+    assert "--sync-apt-periodic" not in module["collector_command"]("apt", options, checkout)

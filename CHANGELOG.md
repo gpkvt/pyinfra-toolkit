@@ -50,6 +50,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage opt-in journald, timesyncd, sleep and core-dump policy drop-ins with selected-file inventory synchronization.
 
+- Configure APT periodic refresh and unattended-upgrade intervals and import selected effective scheduling values without enabling upgrades or changing automatic reboot policy.
+
 - Manage additive supplementary group memberships for an existing account and add a preview-first synchronization collector.
 
 - Add a read-only local configuration coverage audit with privacy-safe metadata markers and optional JSON output.
