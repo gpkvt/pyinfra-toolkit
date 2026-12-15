@@ -15,6 +15,7 @@ Persistent data:
 from pyinfra import host
 from pyinfra.operations import files
 
+from helpers.docker_service_config import nocodb_options
 from tasks.docker import deploy_docker_service
 
 nocodb = host.data.get("docker", {}).get("nocodb", {})
@@ -37,7 +38,5 @@ deploy_docker_service(
     compose_services=["nocodb"],
     username=username,
     usergroup=usergroup,
-    image=nocodb.get("image", "nocodb/nocodb:latest"),
-    port=nocodb.get("port", 8019),
-    domain=nocodb.get("domain", "https://nocodb.21x9.org"),
+    **nocodb_options(nocodb),
 )

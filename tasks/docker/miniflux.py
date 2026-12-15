@@ -102,6 +102,7 @@ Notes:
 import re
 
 from pyinfra import host
+from helpers.docker_service_config import miniflux_options, private_environment
 from tasks.docker import deploy_docker_service
 
 miniflux = host.data.get("docker", {}).get("miniflux", {})
@@ -129,11 +130,6 @@ deploy_docker_service(
     compose_services=["miniflux","db"],
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),
-    private_env={
-        "POSTGRES_PASSWORD": miniflux_secrets.get("postgres_password", ""),
-        "ADMIN_PASSWORD": miniflux_secrets.get("admin_password", ""),
-    },
-    postgres_version=postgres_version,
-    admin_username=miniflux_secrets.get("admin_username", ""),
-    port=miniflux.get("port", 8080),
+    private_env=private_environment("miniflux", miniflux, miniflux_secrets),
+    **miniflux_options(miniflux, credentials=miniflux_secrets),
 )

@@ -127,7 +127,6 @@ Notes:
     - Registry image digests are checked before pulling updates.
 """
 
-import re
 import shlex
 from io import StringIO
 
@@ -137,6 +136,7 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
 from helpers.docker_config import sablier_policy
+from helpers.docker_service_config import env_text
 from common import (
     command_output_text, compose_configuration_matches, compose_container_images_match,
     deployment_uid, docker_images_need_pull,
@@ -188,32 +188,13 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
 
     private_env_file = None
     if private_env is not None:
-        if not isinstance(private_env, dict):
-            raise ValueError(f"Private environment for {service!r} must be a dictionary")
-        env_lines = []
-        for key, value in sorted(private_env.items()):
-            if (
-                not isinstance(key, str)
-                or not re.fullmatch(r"[A-Z][A-Z0-9_]*", key)
-                or key.startswith("COMPOSE_")
-            ):
-                raise ValueError(f"Invalid private environment variable name: {key!r}")
-            if (
-                not isinstance(value, str)
-                or any(character in value for character in ("\n", "\r", "\x00", "'", "\\"))
-            ):
-                raise ValueError(
-                    f"Private environment value for {key} must be a single-line string "
-                    "without quotes or backslashes"
-                )
-            env_lines.append(f"{key}='{value}'")
-
-        if env_lines:
+        content = env_text(service, private_env)
+        if content:
             # Single-quoted values in Compose env files are literal.
             # Upload the secret file so credentials never appear in template diffs.
             private_env_file = files.put(
                 name=f"Configure private {service} environment",
-                src=StringIO("\n".join(env_lines) + "\n"),
+                src=StringIO(content),
                 dest=f"{homedir}/.docker/{service}/.env",
                 user=username,
                 group=usergroup,

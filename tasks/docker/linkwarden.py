@@ -26,6 +26,7 @@ import re
 from pyinfra import host
 from pyinfra.operations import files
 
+from helpers.docker_service_config import linkwarden_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 linkwarden = host.data.get("docker", {}).get("linkwarden", {})
@@ -65,12 +66,6 @@ deploy_docker_service(
     compose_services=["postgres","meilisearch","linkwarden"],
     username=username,
     usergroup=usergroup,
-    image=linkwarden.get("image", "ghcr.io/linkwarden/linkwarden:latest"),
-    port=linkwarden.get("port", 8021),
-    domain=linkwarden.get("domain", "linkwarden.21x9.org"),
-    private_env={
-        "POSTGRES_PASSWORD": linkwarden_secrets.get("postgres_password", ""),
-        "NEXTAUTH_SECRET": linkwarden_secrets.get("nextauth_secret", ""),
-        "MEILI_MASTER_KEY": linkwarden_secrets.get("meili_master_key", ""),
-    },
+    private_env=private_environment("linkwarden", linkwarden, linkwarden_secrets),
+    **linkwarden_options(linkwarden),
 )
