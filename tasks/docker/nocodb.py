@@ -15,7 +15,7 @@ Persistent data:
 from pyinfra import host
 from pyinfra.operations import files
 
-from helpers.docker_service_config import compose_options
+from helpers.docker_service_config import nocodb_options
 from tasks.docker import deploy_docker_service
 
 nocodb = host.data.get("docker", {}).get("nocodb", {})
@@ -38,5 +38,5 @@ deploy_docker_service(
     compose_services=["nocodb"],
     username=username,
     usergroup=usergroup,
-    **compose_options("nocodb", nocodb),
+    **nocodb_options(nocodb),
 )

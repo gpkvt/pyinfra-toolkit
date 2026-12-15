@@ -102,7 +102,7 @@ Notes:
 import re
 
 from pyinfra import host
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import miniflux_options, private_environment
 from tasks.docker import deploy_docker_service
 
 miniflux = host.data.get("docker", {}).get("miniflux", {})
@@ -131,5 +131,5 @@ deploy_docker_service(
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),
     private_env=private_environment("miniflux", miniflux, miniflux_secrets),
-    **compose_options("miniflux", miniflux, credentials=miniflux_secrets),
+    **miniflux_options(miniflux, credentials=miniflux_secrets),
 )

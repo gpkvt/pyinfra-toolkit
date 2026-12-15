@@ -24,7 +24,7 @@ Security:
 
 from pyinfra import host
 
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import vaultwarden_options, private_environment
 from tasks.docker import deploy_docker_service
 
 vaultwarden = host.data.get("docker", {}).get("vaultwarden", {})
@@ -40,5 +40,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("vaultwarden", vaultwarden, vaultwarden_secrets),
-    **compose_options("vaultwarden", vaultwarden),
+    **vaultwarden_options(vaultwarden),
 )

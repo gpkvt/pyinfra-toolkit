@@ -19,7 +19,7 @@ Security:
 from pyinfra import host
 from pyinfra.operations import files
 
-from helpers.docker_service_config import compose_options
+from helpers.docker_service_config import portainer_options
 from tasks.docker import deploy_docker_service
 
 portainer = host.data.get("docker", {}).get("portainer", {})
@@ -41,5 +41,5 @@ deploy_docker_service(
     compose_services=["portainer"],
     username=username,
     usergroup=usergroup,
-    **compose_options("portainer", portainer),
+    **portainer_options(portainer),
 )

@@ -11,7 +11,7 @@ import builtins
 
 from pyinfra import host
 from pyinfra.operations import files
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import paperless_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 paperless = host.data.get("docker", {}).get("paperless", {})
@@ -55,5 +55,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("paperless", paperless, paperless_secrets),
-    **compose_options("paperless", paperless, timezone=host.data.get("timezone", "UTC")),
+    **paperless_options(paperless, timezone=host.data.get("timezone", "UTC")),
 )

@@ -3,7 +3,7 @@
 
 from pyinfra import host
 
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import snipe_it_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 snipe = host.data.get("docker", {}).get("snipe-it", {})
@@ -38,5 +38,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("snipe-it", snipe, snipe_secrets),
-    **compose_options("snipe-it", snipe, timezone=host.data.get("timezone", "UTC")),
+    **snipe_it_options(snipe, timezone=host.data.get("timezone", "UTC")),
 )

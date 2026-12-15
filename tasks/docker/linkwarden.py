@@ -26,7 +26,7 @@ import re
 from pyinfra import host
 from pyinfra.operations import files
 
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import linkwarden_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 linkwarden = host.data.get("docker", {}).get("linkwarden", {})
@@ -67,5 +67,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("linkwarden", linkwarden, linkwarden_secrets),
-    **compose_options("linkwarden", linkwarden),
+    **linkwarden_options(linkwarden),
 )

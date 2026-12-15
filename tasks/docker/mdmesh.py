@@ -15,7 +15,7 @@ from pyinfra.facts.server import Command
 from pyinfra.facts.files import Directory
 from pyinfra.operations import files, server
 
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import mdmesh_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 from common import command_output_text
 
@@ -156,7 +156,7 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
         username=username,
         usergroup=usergroup,
         private_env=private_environment("mdmesh", mdmesh, mdmesh_secrets, version),
-        **compose_options("mdmesh", mdmesh, version=version),
+        **mdmesh_options(mdmesh, version=version),
     )
 
     # Seed only a genuinely fresh database. Existing installations are never reset,

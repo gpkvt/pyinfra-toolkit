@@ -20,7 +20,7 @@ setup wizard rather than through the legacy WG_HOST environment variable.
 from pyinfra import host
 from pyinfra.operations import files
 
-from helpers.docker_service_config import compose_options
+from helpers.docker_service_config import wg_easy_options
 from tasks.docker import deploy_docker_service
 
 wg_easy = host.data.get("docker", {}).get("wg-easy", {})
@@ -43,5 +43,5 @@ deploy_docker_service(
     compose_services=["wg-easy"],
     username=username,
     usergroup=usergroup,
-    **compose_options("wg-easy", wg_easy),
+    **wg_easy_options(wg_easy),
 )
