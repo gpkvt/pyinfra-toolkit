@@ -40,14 +40,10 @@ Operations:
 Restart Mullvad Browser after deployment for changes to take effect.
 """
 
-import hashlib
 import json
-import math
 from io import StringIO
 from pathlib import Path
-import re
 import shlex
-from urllib.parse import urlsplit
 
 from pyinfra import host, logger
 from pyinfra.operations import files, server
@@ -55,6 +51,7 @@ from pyinfra.operations.util import any_changed
 
 from common import command_output, initialize
 from helpers.browser_resources import normalize as normalize_resources
+from helpers.mullvad_config import extension_entries, render_preferences
 
 if not hasattr(__import__('builtins'), 'homedir'):
     initialize(host)
@@ -106,45 +103,7 @@ files.directory(
 # Validate configuration before querying the host or scheduling downloads.
 # Collect metadata locally, then inspect all installed XPIs in a single fact
 # query rather than issuing two separate remote checks per extension.
-extension_specs = []
-for name, extension in extensions.items():
-    if not isinstance(extension, dict):
-        raise ValueError(f"Invalid Mullvad extension configuration: {name}")
-    extension_id = extension.get("id")
-    url = extension.get("url")
-    if (
-        not isinstance(extension_id, str)
-        or not re.fullmatch(
-            r"(?:[A-Za-z0-9._@+-]+|\{[0-9A-Fa-f-]{36}\})",
-            extension_id,
-        )
-    ):
-        raise ValueError(f"Invalid Mullvad extension ID: {extension_id!r}")
-
-    try:
-        parsed_url = urlsplit(url) if isinstance(url, str) else None
-        valid_url = (
-            parsed_url is not None
-            and parsed_url.scheme == "https"
-            and bool(parsed_url.hostname)
-            and not parsed_url.username
-            and not parsed_url.password
-        )
-    except ValueError:
-        valid_url = False
-
-    if not valid_url:
-        raise ValueError(f"Invalid Mullvad extension URL for {name!r}")
-
-    if any(existing_id == extension_id for _, existing_id, *_ in extension_specs):
-        raise ValueError(f"Duplicate Mullvad extension ID: {extension_id!r}")
-
-    extension_path = f"{extensions_dir}/{extension_id}.xpi"
-    source_marker = f"{extension_path}.source-sha256"
-    source_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()
-    extension_specs.append(
-        (name, extension_id, url, extension_path, source_marker, source_hash)
-    )
+extension_specs = extension_entries(extensions, extensions_dir)
 
 # Use a single-line command and unambiguous output tokens. Avoid printf
 # escaping through connector shell wrappers.
@@ -275,20 +234,7 @@ prefs = host.data.get("mullvad_browser_prefs")
 if prefs is None:
     preference_source = "files/mullvad-user.js"
 else:
-    if not isinstance(prefs, dict):
-        raise ValueError("mullvad_browser_prefs must be a dictionary")
-    managed_prefs = {"extensions.installDistroAddons": True, **prefs}
-    lines = ["// Managed Mullvad Browser user.js (pyinfra)"]
-    for key, value in sorted(managed_prefs.items()):
-        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", key):
-            raise ValueError(f"Invalid Mullvad Browser preference name: {key!r}")
-        if (
-            not isinstance(value, (str, int, float, bool))
-            or isinstance(value, float) and not math.isfinite(value)
-        ):
-            raise ValueError(f"Unsupported Mullvad Browser preference value: {key!r}")
-        lines.append(f"user_pref({json.dumps(key)}, {json.dumps(value)});")
-    preference_source = StringIO("\n".join(lines) + "\n")
+    preference_source = StringIO(render_preferences(prefs))
 
 files.put(
     name="Manage Mullvad Browser preferences",

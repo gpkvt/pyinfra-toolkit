@@ -11,7 +11,7 @@ import stat
 import subprocess
 
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
-from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, network_profiles, portable_preferences, service_drift
+from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
 from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences, wireguard_config
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
@@ -20,14 +20,14 @@ FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatp
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
           "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot",
-          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config", "docker", "wireguard_interface", "samba", "mpd", "backup", "storage")
+          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config", "docker", "wireguard_interface", "samba", "mpd", "backup", "storage", "mullvad_extensions", "mullvad_browser_prefs")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
     "ssh_authorized_keys_enabled", "apparmor_enabled",
     "wireguard_enabled", "vpn_enabled",
     "local_network_cidr",
-    "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
+    "hardware", "limusic", "failure_notifications",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
     "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
     "docker_install", "docker_power_monitor", "docker_hostname_ip", "docker_caddy_defaults",
@@ -37,7 +37,7 @@ UNSUPPORTED_FIELDS = (
 FIELDS += UNSUPPORTED_FIELDS
 USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
-               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker"}
+               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs"}
 UNKNOWN = object()
 ABSENT = object()
 
@@ -633,6 +633,9 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
                     current = None
                 elif field == "ssh_authorized_keys" and configured.get("ssh_authorized_keys_enabled", True) is not True:
                     current = None
+                elif field in {"mullvad_extensions", "mullvad_browser_prefs"}:
+                    current = (mullvad_config.current(field, desired, configured, root, home)
+                               if configured.get("mullvad_browser_enabled", True) is True else None)
                 elif field == "flatpak_package_remotes":
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
                 elif field == "docker":
