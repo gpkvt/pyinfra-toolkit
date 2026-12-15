@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
-from helpers.tmux_preferences import discover, render
 from sync_inventory import assignment
+from helpers.tmux_preferences import discover, render
 
 
 SETTINGS = {"mouse": False, "base-index": 0, "pane-base-index": 2, "pane-border-status": "bottom",
