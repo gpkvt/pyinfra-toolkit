@@ -113,6 +113,8 @@ def changes(lines, desired):
             if SECRET.search(original):
                 raise ValueError("Existing mount record may contain sensitive data")
             comment = original.partition("#")[2]
+            if "\\" in comment or "&" in comment:
+                raise ValueError("Existing mount comment needs manual review before replacement")
             suffix = " #" + comment if comment else ""
         result[target] = (
             f'{entry["source"]}\t{target}\t{entry["fstype"]}\t'

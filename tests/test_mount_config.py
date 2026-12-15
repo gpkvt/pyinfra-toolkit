@@ -16,7 +16,7 @@ DEFAULTS.update({"keyboard": {}, "sysctl": {}, "udev": {}, "usbguard": {}, "supp
 
 def test_changes_only_selected_mounts():
     assert changes(["UUID=root / ext4 defaults 0 1"], DESIRED) == {"/mnt/archive": LINE}
-    assert changes([LINE], DESIRED) == {}
+    assert not changes([LINE], DESIRED)
     assert changes(["UUID=example /mnt/archive ext4 nofail 0 2 # retained"], DESIRED) == {
         "/mnt/archive": LINE + " # retained",
     }
@@ -34,7 +34,7 @@ def test_duplicate_and_unsupported_records():
         changes([LINE, LINE], DESIRED)
     assert discover([LINE, "UUID=root / ext4 defaults 0 1",
                      "UUID=other /mnt/unsafe ext4 defaults 0 2", "host:/share /mnt/net nfs credentials=hidden,nofail 0 0"]) == normalize(DESIRED)
-    assert discover([LINE, LINE]) == {}
+    assert not discover([LINE, LINE])
 
 
 @pytest.mark.parametrize("target,entry", [
