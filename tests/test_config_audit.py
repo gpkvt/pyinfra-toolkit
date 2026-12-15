@@ -56,3 +56,35 @@ def test_inventory_symlink_refused(tmp_path):
     link.symlink_to(source)
     with pytest.raises(ValueError):
         module.inventory_keys([link])
+
+
+def test_audit_reports_only_explicit_preference_families(tmp_path):
+    module = load_audit()
+    inventory = tmp_path / 'inventory.py'
+    inventory.write_text("portable_preferences = {'gtk3': {'private': 'synthetic-private-value'}}\n"
+                         "portable_preferences['gpg_agent'] = {'default-cache-ttl': 5}\n"
+                         "systemd_settings = {'journald': {'Storage': 'persistent'}}\n"
+                         "peripherals = {'scanning': False}\n"
+                         "backup = {'enabled': False}\n"
+                         "mullvad_resources = {}\n", encoding='utf-8')
+    keys = module.inventory_keys([inventory])
+    rows = {row['area']: row['declared'] for row in module.audit(keys, tmp_path, tmp_path)}
+    assert rows['GTK appearance'] and rows['GnuPG'] and rows['Journal']
+    assert rows['Scanning'] and rows['Backup'] and rows['Mullvad Browser']
+    for area in ('Bluetooth', 'Bootloader', 'Audio', 'KDE Connect', 'Rclone', 'Login manager',
+                 'Time synchronization', 'Power', 'Security updates and PAM', 'Printing'):
+        assert rows[area] is False
+    assert 'synthetic-private-value' not in repr(keys)
+
+
+def test_empty_and_computed_families_are_not_claimed(tmp_path):
+    module = load_audit()
+    inventory = tmp_path / 'inventory.py'
+    inventory.write_text("portable_preferences = {}\nsystemd_settings = get_settings()\n", encoding='utf-8')
+    rows = {row['area']: row['declared'] for row in module.audit(module.inventory_keys([inventory]), tmp_path, tmp_path)}
+    assert rows['GTK appearance'] is False
+    assert rows['Journal'] is None and rows['Time synchronization'] is None
+    inventory.write_text("portable_preferences = {**unknown, 'gtk4': {}}\n", encoding='utf-8')
+    rows = {row['area']: row['declared'] for row in module.audit(module.inventory_keys([inventory]), tmp_path, tmp_path)}
+    assert rows['GTK appearance'] is True
+    assert rows['Bluetooth'] is None

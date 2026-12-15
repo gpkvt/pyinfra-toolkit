@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Report explicit preference and daemon families in configuration coverage audits instead of treating every sibling as declared; distinguish computed families from absent ones.
+
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
 
 - Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
