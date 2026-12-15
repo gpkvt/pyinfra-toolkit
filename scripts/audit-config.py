@@ -169,7 +169,7 @@ def main(argv=None):
     parser.add_argument('--inventory', action='append', type=Path, help='Inventory file to inspect; repeat for applicable groups')
     parser.add_argument('--drift', action='store_true', help='Compare supported literal settings against this local machine')
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
-    parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup and notification drift checks')
+    parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')
     args = parser.parse_args(argv)
     if args.vault and not args.drift:
         parser.error('--vault requires --drift')

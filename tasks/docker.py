@@ -127,7 +127,6 @@ Notes:
     - Registry image digests are checked before pulling updates.
 """
 
-import re
 import shlex
 from io import StringIO
 

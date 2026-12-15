@@ -151,3 +151,25 @@ def render_compose(template, variables):
         return SandboxedEnvironment(undefined=StrictUndefined, keep_trailing_newline=True).from_string(template).render(**variables)
     except TemplateError:
         raise ValueError("Cannot safely render Docker Compose template") from None
+
+
+def service_names(template):
+    """Read the statically declared service names, excluding other top-level mappings."""
+    names = []
+    services = False
+    for line in template.splitlines():
+        if line == "services:":
+            services = True
+            continue
+        if not services or not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            if line.startswith("{%"):
+                raise ValueError("Dynamic Compose service declarations are unsupported")
+            break
+        match = re.fullmatch(r"  ([A-Za-z0-9_-]+):\s*", line)
+        if match:
+            names.append(match[1])
+    if not names or len(names) != len(set(names)):
+        raise ValueError("Invalid Compose service declarations")
+    return names

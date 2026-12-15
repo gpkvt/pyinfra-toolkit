@@ -155,18 +155,26 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
                                      or not all(isinstance(item, str) and item for item in selected)):
             raise ValueError("Invalid Docker Sablier service selection")
         credentials = None if secrets is None else secrets.get(name, {})
-        if service_artifacts_current(name, options, home, repository, timezone, credentials, enabled, group, selected) is False:
-            return False
-        policies[name] = enabled, group, selected
+        try:
+            if service_artifacts_current(name, options, home, repository, timezone, credentials, enabled, group, selected) is False:
+                return False
+            template = read_template(repository, f"templates/docker/{name}/docker-compose.yml.j2")
+            expected_services = docker_service_config.service_names(template) if template is not None else None
+        except (OSError, ValueError, TypeError, KeyError):
+            expected_services = None
+        policies[name] = enabled, group, selected, expected_services
     if not policies:
         return None
     containers = container_rows(query)
     identities = {}
-    for name, (enabled, group, selected) in policies.items():
+    for name, (enabled, group, selected, expected_services) in policies.items():
         rows = containers.get(str(home / ".docker" / name), [])
         if not rows:
             return False
-        if enabled and selected is not None and not set(selected) <= {service for service, _, _, _ in rows}:
+        observed_services = {service for service, _, _, _ in rows}
+        if expected_services is not None and set(expected_services) != observed_services:
+            return False
+        if enabled and selected is not None and not set(selected) <= observed_services:
             return False
         for service, label, actual_group, identity in rows:
             if identity in identities:
@@ -364,7 +372,7 @@ def service_artifacts_current(name, options, home, repository, timezone, credent
             return False
     if enabled:
         if selected is None:
-            selected = re.findall(r"^  ([a-zA-Z0-9_-]+):\s*$", template, flags=re.MULTILINE)
+            selected = docker_service_config.service_names(template)
         source = read_template(repository, "templates/docker/sablier-override.yml.j2")
         if not source or not selected:
             unknown = True
@@ -377,7 +385,7 @@ def service_artifacts_current(name, options, home, repository, timezone, credent
     if name not in docker_service_config.PRIVATE_SERVICES:
         return None if unknown else True
     env = directory / ".env"
-    if name not in {"homepage", "vaultwarden"} and not file_metadata(env, 0o600):
+    if (name not in {"homepage", "vaultwarden"} or env.exists() or env.is_symlink()) and not file_metadata(env, 0o600):
         return False
     if credentials is None:
         return None  # No private file contents are opened without explicit vault data.
