@@ -123,7 +123,7 @@ SCHEMAS = {
     "fontconfig": {
         "antialias": bool, "hinting": bool, "autohint": bool, "embeddedbitmap": bool,
         "lcdfilter": {"lcdnone", "lcddefault", "lcdlight", "lcdlegacy"},
-        "aliases": "font-aliases",
+        "aliases": "font-aliases", "rules": "font-rules",
         "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
         "rgba": {"none", "rgb", "bgr", "vrgb", "vbgr"},
         "sans-serif": "fonts", "serif": "fonts", "monospace": "fonts",
@@ -171,6 +171,8 @@ def valid(value, rule):
     if rule == "font-aliases":
         return (isinstance(value, dict) and all(valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
                                               and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items()))
+    if rule == "font-rules":
+        return isinstance(value, list) and bool(value) and all(valid_font_rule(item) for item in value)
     return False
 
 
@@ -649,15 +651,96 @@ def merge_gpg(lines, desired):
             if replacements.get(index, line) is not None] + additions
 
 
+FONT_EDITS = {"antialias", "hinting", "autohint", "embeddedbitmap", "lcdfilter", "hintstyle", "rgba"}
+FONT_NUMERIC_TESTS = {"size", "pixelsize", "dpi"}
+FONT_TEXT_TESTS = {"family", "style", "lang"}
+FONT_ORDER_COMPARISONS = {"eq", "not_eq", "less", "less_eq", "more", "more_eq"}
+
+
+def valid_font_test(test):
+    """Allow explicit scalar predicates, not arbitrary Fontconfig expressions."""
+    if not isinstance(test, dict) or set(test) != {"name", "compare", "value"}:
+        return False
+    name, compare, value = test["name"], test["compare"], test["value"]
+    if not isinstance(name, str) or not isinstance(compare, str):
+        return False
+    if name in FONT_NUMERIC_TESTS:
+        return (compare in FONT_ORDER_COMPARISONS and isinstance(value, (int, float))
+                and not isinstance(value, bool) and 0 < value <= 10000)
+    if name not in FONT_TEXT_TESTS or compare not in {"eq", "not_eq", "contains", "not_contains"}:
+        return False
+    if name == "lang":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", value))
+    return valid(value, "font-name")
+
+
+def valid_font_rule(rule):
+    """Validate a nonempty ordered match with allowlisted rendering assignments."""
+    if not isinstance(rule, dict) or set(rule) != {"target", "tests", "edits"}:
+        return False
+    target, tests, edits = rule["target"], rule["tests"], rule["edits"]
+    return (target in ("pattern", "font") and isinstance(tests, list) and bool(tests)
+            and all(valid_font_test(test) for test in tests)
+            and isinstance(edits, dict) and bool(edits) and set(edits) <= FONT_EDITS
+            and all(valid(value, SCHEMAS["fontconfig"][key]) for key, value in edits.items()))
+
+
+def render_font_edits(match, edits):
+    """Append typed assignments in deterministic order."""
+    for key, value in sorted(edits.items()):
+        edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
+        ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
+
+
+def render_font_rule(root, rule):
+    """Keep rule and predicate order; append after the default assignments."""
+    match = ET.SubElement(root, "match", {"target": rule["target"]})
+    for test in rule["tests"]:
+        node = ET.SubElement(match, "test", {"name": test["name"], "compare": test["compare"]})
+        ET.SubElement(node, "double" if test["name"] in FONT_NUMERIC_TESTS else "string").text = str(test["value"])
+    render_font_edits(match, rule["edits"])
+
+
+def read_font_rule(match):
+    """Import a complete supported rule, or skip it without changing its meaning."""
+    if set(match.attrib) != {"target"} or match.get("target") not in {"pattern", "font"}:
+        return None
+    tests, edits = [], {}
+    for child in match:
+        if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
+            return None
+        name, raw = child.get("name"), child[0].text
+        if child.tag == "test" and not edits and set(child.attrib) == {"name", "compare"}:
+            if name in FONT_NUMERIC_TESTS and child[0].tag == "double":
+                try:
+                    value = float(raw)
+                except ValueError:
+                    return None
+            elif name in FONT_TEXT_TESTS and child[0].tag == "string":
+                value = raw
+            else:
+                return None
+            tests.append({"name": name, "compare": child.get("compare"), "value": value})
+        elif (child.tag == "edit" and set(child.attrib) == {"name", "mode"}
+              and child.get("mode") == "assign" and name in FONT_EDITS and name not in edits):
+            schema = SCHEMAS["fontconfig"][name]
+            if child[0].tag != ("bool" if schema is bool else "const"):
+                return None
+            if schema is bool and raw not in {"true", "false"}:
+                return None
+            edits[name] = raw == "true" if schema is bool else raw
+        else:
+            return None
+    rule = {"target": match.get("target"), "tests": tests, "edits": edits}
+    return rule if valid_font_rule(rule) else None
+
+
 def render_fonts(options):
     """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
     root = ET.Element("fontconfig")
-    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace", "aliases"}}
+    attributes = {key: value for key, value in options.items() if key in FONT_EDITS}
     if attributes:
-        match = ET.SubElement(root, "match", {"target": "font"})
-        for key, value in sorted(attributes.items()):
-            edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
-            ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
+        render_font_edits(ET.SubElement(root, "match", {"target": "font"}), attributes)
     aliases = {name: options[name] for name in ("sans-serif", "serif", "monospace") if name in options}
     aliases.update(sorted(options.get("aliases", {}).items()))
     for name, fonts in aliases.items():
@@ -666,6 +749,8 @@ def render_fonts(options):
         preferred = ET.SubElement(alias, "prefer")
         for font in fonts:
             ET.SubElement(preferred, "family").text = font
+    for rule in options.get("rules", []):
+        render_font_rule(root, rule)
     ET.indent(root, space="  ")
     return '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<!-- Managed by pyinfra-toolkit -->\n' + ET.tostring(root, encoding="unicode") + "\n"
 
@@ -793,11 +878,16 @@ def selected_preferences(family, text):
             raise ValueError("Invalid Fontconfig XML") from None
         result = {}
         for match in root.findall("match"):
+            if any(child.tag == "test" for child in match):
+                rule = read_font_rule(match)
+                if rule is not None:
+                    result.setdefault("rules", []).append(rule)
+                continue
             if match.attrib != {"target": "font"} or any(child.tag != "edit" for child in match):
                 continue
             for edit in match:
                 key = edit.get("name")
-                if key in schema and edit.get("mode") == "assign" and len(edit) == 1:
+                if key in FONT_EDITS and edit.get("mode") == "assign" and len(edit) == 1:
                     raw[key] = edit[0].text or ""
         for alias in root.findall("alias"):
             if alias.attrib or [child.tag for child in alias] != ["family", "prefer"]:

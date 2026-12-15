@@ -288,7 +288,7 @@ The optional `portable_preferences` mapping manages selected typed settings in t
 | sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland/x11-user), General.Numlock (on/off/none), General.InputMethod (empty/qtvirtualkeyboard/ibus/compose), Theme.Current, Theme.CursorTheme, Theme.CursorSize (0–256), Theme.Font, Theme.EnableAvatars, X11.EnableHiDPI, Wayland.EnableHiDPI |
 | greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
 | kdeconnect_plugins | ~/.config/kdeconnect/DEVICE_ID/config | Existing paired device ID to reviewed plugin IDs and boolean enablement; see [KDE Connect preferences](configuration.md#kde-connect-preferences). |
-| fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting, autohint, embeddedbitmap (bool), hintstyle, rgba, lcdfilter, sans-serif/serif/monospace (ordered preferred font family lists), aliases (named font to ordered preferred font families) |
+| fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting, autohint, embeddedbitmap (bool), hintstyle, rgba, lcdfilter, sans-serif/serif/monospace (ordered preferred font family lists), aliases (named font to ordered preferred font families), rules (ordered conditional rendering assignments) |
 | gtk3, gtk4 | ~/.config/gtk-3.0/settings.ini, ~/.config/gtk-4.0/settings.ini | Settings.gtk-theme-name, gtk-icon-theme-name, gtk-font-name, gtk-cursor-theme-name, gtk-cursor-theme-size, gtk-enable-animations, gtk-cursor-blink, gtk-overlay-scrolling; gtk3 additionally supports gtk-application-prefer-dark-theme (all keys use the Settings. prefix). |
 
 ```python
@@ -310,8 +310,26 @@ Additional audio settings: PipeWire `clock.power-of-two-quantum`, `settings.chec
 
 SDDM greeter settings require the selected theme, font, cursor theme and input method to already be installed. The main `/etc/sddm.conf` may override the drop-in. `x11-user` requires compatible SDDM/Xorg. No autologin, authentication, session scripts or service restarts are managed. See [SDDM configuration](https://manpages.debian.org/trixie/sddm/sddm.conf.5.en.html).
 
-For explicit Fontconfig substitutions, set `fontconfig` to `{"aliases": {"Arial": ["Liberation Sans", "DejaVu Sans"]}, "lcdfilter": "lcddefault"}`. This adds simple preferred-family aliases, not arbitrary conditional XML rules. Generic families use the existing dedicated keys. Font names are reviewed simple printable ASCII labels; install fonts separately. The LCD filter accepts lcdnone/lcddefault/lcdlight/lcdlegacy. The collector recognizes simple unqualified aliases; other rules and external includes remain manual.
+For explicit Fontconfig substitutions, set `fontconfig` to `{"aliases": {"Arial": ["Liberation Sans", "DejaVu Sans"]}, "lcdfilter": "lcddefault"}`. This adds simple preferred-family aliases. Generic families use the existing dedicated keys. Font names are reviewed simple printable ASCII labels; install fonts separately. The LCD filter accepts lcdnone/lcddefault/lcdlight/lcdlegacy. The collector recognizes simple unqualified aliases and the supported conditional rules below; arbitrary expressions and external includes remain manual.
+
+Conditional rendering uses an ordered `rules` list. Each rule has a `target` (`font` for the matched font or `pattern` for the request), a nonempty `tests` list and an `edits` mapping. Tests require `name`, `compare` and `value`: family/style use simple font labels, lang uses a language tag, and size/pixelsize/dpi use positive numbers up to 10000. Text comparisons are eq, not_eq, contains and not_contains; numeric comparisons are eq, not_eq, less, less_eq, more and more_eq. Edits support antialias, hinting, autohint, embeddedbitmap, hintstyle, rgba and lcdfilter with the same types as unconditional options. Rules are applied in their listed order within the selected target, after unconditional settings and aliases in the managed file. No arbitrary XML, includes, scan targets or expression-based edits are accepted.
+
+```python
+portable_preferences = {
+    "fontconfig": {
+        "rules": [
+            {
+                "target": "font",
+                "tests": [{"name": "family", "compare": "eq", "value": "Noto Sans"}],
+                "edits": {"hinting": False},
+            },
+        ],
+    },
+}
+```
+
+Only complete rules with the supported explicit attributes and scalar XML element types are imported; partially understood rules are skipped, not simplified. Existing inventory rules take precedence. Review rule ordering and effective font selection using Fontconfig's own utilities. See the [Fontconfig user guide](https://www.freedesktop.org/software/fontconfig/fontconfig-user.html).
 
 SSH settings are deliberately restricted to selected directives; ensure the main sshd configuration includes the drop-in directory, validate with `sshd -t`, inspect effective settings with `sshd -T`, and retain a working administrative session before manually reloading. Earlier SSH directives may take precedence. PAM limits apply to new sessions only and do not alter the authentication stack. GnuPG false flags remove only the corresponding selected directive. Existing Bluetooth, GDM and greetd settings use a preserving line merge; ambiguous duplicate selected sections/options are refused. WirePlumber saved runtime settings may override static configuration.
 
-Preview explicit imports with `python3 scripts/sync-preferences.py --preference-file bluetooth /etc/bluetooth/main.conf` (repeat FAMILY PATH for other files, also supported by sync-all). Audio imports support simple scalar/list settings from a reviewed fragment; complex nested expressions are not imported. Fontconfig imports recognize simple unconditional assignments and preferred aliases. No application profile contents outside the selected files are discovered automatically. Existing inventory values take precedence.
+Preview explicit imports with `python3 scripts/sync-preferences.py --preference-file bluetooth /etc/bluetooth/main.conf` (repeat FAMILY PATH for other files, also supported by sync-all). Audio imports support simple scalar/list settings from a reviewed fragment; complex nested expressions are not imported. Fontconfig imports recognize simple unconditional assignments, preferred aliases and the supported explicit conditional rules. No application profile contents outside the selected files are discovered automatically. Existing inventory values take precedence.
