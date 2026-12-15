@@ -869,6 +869,18 @@ Run `python3 scripts/sync-power.py --tlp-file /etc/tlp.conf` to preview supporte
 
 Use `portable_preferences["kdeconnect"]` to manage the local device name and explicit discovery addresses in the existing user's KDE Connect configuration. Example: `{"General.name": "Workstation", "General.customDevices": "192.0.2.10, 192.0.2.11"}`. Addresses are a Qt INI string list separated by comma and space, using simple hostnames or IP literals. Pairing, trusted-device records, certificates, private keys, provider security settings and plugin data are never copied. Set up pairing normally in KDE Connect. Close KDE Connect before modifying the configuration and restart it manually afterwards. Use `python3 scripts/sync-preferences.py --preference-file kdeconnect ~/.config/kdeconnect/config` for preview-first discovery. Existing inventory values take precedence.
 
+### Paired Bluetooth device preferences
+
+Use `portable_preferences["bluetooth_devices"]` to select existing paired devices by their uppercase adapter and device Bluetooth addresses, independently of transient hci numbering. For example:
+
+```python
+portable_preferences["bluetooth_devices"] = {
+    "AA:BB:CC:DD:EE:01": {"AA:BB:CC:DD:EE:02": {"Alias": "Work keyboard", "Trusted": False}},
+}
+```
+
+Only `Alias` (reviewed portable name) and `Trusted` (explicit boolean) are supported. Enabling trust grants BlueZ's trusted-device privileges; review carefully. This uses the running BlueZ system D-Bus service and refuses absent, ambiguous or unpaired devices. No daemon is started, no discovery scan or connection is initiated, and no pairing keys are read. The device must be paired manually first. Preview discovery with `python3 scripts/sync-preferences.py --bluetooth-device AA:BB:CC:DD:EE:01 AA:BB:CC:DD:EE:02`; the same selection is forwarded by sync-all. Close other device-management tools while deploying.
+
 ### Non-secret rclone remote definitions
 
 Use `portable_preferences["rclone"]` for explicitly selected non-secret rclone remotes in the configured user's standard `~/.config/rclone/rclone.conf`. It can create or update credential-free alias and local definitions, for example `{"archive": {"type": "alias", "remote": "/mnt/archive"}}`. For existing SFTP, WebDAV, HTTP, S3, Drive and crypt remotes, supported non-secret fields are checked without changing authenticated endpoints or credentials. Create these remotes normally with rclone first; missing/mismatched definitions fail safely. The existing Proton Drive backup seeding remains separate. Encrypted configuration files and unsupported backends require manual management. No remote is deleted, and the task does not run rclone or access remote data. New configuration files use private permissions.
