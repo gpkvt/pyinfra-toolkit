@@ -16,6 +16,10 @@ name: Rclone crypt integration
       - .github/workflows/rclone-crypt.yml
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -33,12 +37,14 @@ jobs:
       - name: Fetch and verify isolated upstream test binary
         run: |
           cd "$RUNNER_TEMP"
+          url=https://github.com/rclone/rclone/releases/download/v1.76.1
           curl --fail --location --silent --show-error \
-            https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-linux-amd64.zip \
-            -o rclone.zip
-          echo '76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31  rclone.zip' | sha256sum --check
+            "$url/rclone-v1.76.1-linux-amd64.zip" -o rclone.zip
+          hash=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+          echo "$hash  rclone.zip" | sha256sum --check
           unzip -q rclone.zip
       - name: Verify actual encryption, preservation and idempotency
         env:
-          PYINFRA_TEST_RCLONE: ${{ runner.temp }}/rclone-v1.76.1-linux-amd64/rclone
+          PYINFRA_TEST_RCLONE: >-
+            ${{ runner.temp }}/rclone-v1.76.1-linux-amd64/rclone
         run: uv run pytest -q tests/integration_rclone_crypt.py
