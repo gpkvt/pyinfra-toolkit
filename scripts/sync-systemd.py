@@ -56,11 +56,11 @@ def collect(root, inventory, source, args):
     return replace_value(source, "systemd_settings", updated)
 
 
-def options(parser):
+def add_options(parser):
     """Require explicit review of administrator files before importing settings."""
     parser.add_argument("--systemd-config-file", action="append", type=Path, default=[], metavar="PATH",
                         help="Select a journald, timesyncd, sleep or coredump configuration file (repeatable)")
 
 
 if __name__ == "__main__":
-    run_sync(collect, options=options)
+    run_sync(collect, options=add_options)

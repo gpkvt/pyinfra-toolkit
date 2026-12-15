@@ -172,12 +172,12 @@ configure_supplementary_groups(host.data.get("supplementary_groups", []))
 def configure_systemd_settings(settings):
     """Install isolated drop-ins and restart only already-running affected daemons."""
     normalized = normalize_systemd_settings(settings)
-    for family, options in sorted(normalized.items()):
-        if not options:
+    for family, settings_values in sorted(normalized.items()):
+        if not settings_values:
             continue
-        result = files.put(
+        dropin_result = files.put(
             name=f"Configure systemd {family} settings",
-            src=StringIO(render_systemd_settings(family, options)),
+            src=StringIO(render_systemd_settings(family, settings_values)),
             dest=f"/etc/systemd/{family}.conf.d/90-pyinfra-toolkit.conf",
             user="root", group="root", mode="0644", _sudo=True,
         )
@@ -185,7 +185,7 @@ def configure_systemd_settings(settings):
             systemd.service(
                 name=f"Apply changed systemd {family} settings to running daemon",
                 service=f"systemd-{family}.service",
-                running=None, restarted=True, _if=result.did_change, _sudo=True,
+                running=None, restarted=True, _if=dropin_result.did_change, _sudo=True,
             )
 
 

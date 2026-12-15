@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
-from scripts.systemd_settings import normalize, render, parse_selected
 from sync_inventory import assignment
+from scripts.systemd_settings import normalize, render, parse_selected
 
 
 SYSTEM_DEFAULTS = dict.fromkeys(("hostname", "timezone", "locale", "editor", "visual_editor"))

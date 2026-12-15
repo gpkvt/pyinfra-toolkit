@@ -37,7 +37,7 @@ def normalize(settings):
         for key, value in options.items():
             if isinstance(value, bool):
                 value = "yes" if value else "no"
-            elif type(value) is int:
+            elif isinstance(value, int):
                 value = str(value)
             if not isinstance(value, str) or not re.fullmatch(allowed[key], value):
                 raise ValueError("Invalid systemd_settings value")
