@@ -55,3 +55,26 @@ def test_shared_backup_unit_policy():
     units = backup_config.schedule_units("tester", "/home/tester/.config/pyinfra-restic", "backup", "daily", False)
     assert "OnCalendar=daily\nPersistent=false" in units["pyinfra-restic-tester-backup.timer"]
     assert "User=tester\nUMask=0077" in units["pyinfra-restic-tester-backup.service"]
+
+
+def test_restic_saved_generated_policy(tmp_path, pyinfra_task_harness):
+    home = tmp_path / "home"
+    directory = home / ".config/pyinfra-restic"
+    config = {"enabled": True, "backend": "restic", "repository": "/srv/backup",
+              "sources": ["/srv/music"], "exclude": ["*.tmp"], "schedule": {"backup": "daily"}}
+    module = pyinfra_task_harness.load("workstation/backup.py", {"backup": {"enabled": False}})
+    args = ["/usr/bin/restic", "--repo", "/srv/backup", "--password-file", str(directory / "password")]
+    write(directory, "password", "SYNTHETIC_SECRET\n", 0o600)
+    write(directory, "exclude.txt", "\n".join(["*.tmp", str(directory), str(home / ".config/rclone")]) + "\n", 0o600)
+    script = module.restic_wrapper(args, str(directory), config["sources"], backup_config.restic_policy(config))
+    wrapper = write(directory, "run", script, 0o700)
+    for name, value in backup_config.schedule_units("tester", str(directory), "backup", "daily", False).items():
+        write(tmp_path, "etc/systemd/system/" + name, value)
+    def packages(names):
+        assert names == ["restic"]
+        return True
+    def forbidden(*args):
+        raise AssertionError(args)
+    assert storage_drift.backup_current(config, tmp_path, home, "tester", True, forbidden, packages) is None
+    wrapper.write_text(script.replace("--compression auto", "--compression off"), encoding="utf-8")
+    assert storage_drift.backup_current(config, tmp_path, home, "tester", True, forbidden, packages) is False
