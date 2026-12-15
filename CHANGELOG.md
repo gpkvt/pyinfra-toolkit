@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage selected persistent NetworkManager profile properties and new Ethernet/WPA Wi-Fi profiles with private vault-backed keyfile seeding and no explicit connection activation.
+
 - Manage signed user Flatpak remotes and selected explicit sandbox overrides with reviewed additive synchronization.
 
 - Add opt-in TLP charge thresholds and power policies, smartd monitoring, and periodic unattended APT upgrades without automatic reboot.

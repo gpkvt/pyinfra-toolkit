@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network",
 )
 
 
@@ -43,6 +43,7 @@ def parser_for_sync():
     parser.add_argument("--user-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
     parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
     parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
+    parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
     return parser
 
 
@@ -74,6 +75,7 @@ def collector_command(name, args, inventory):
         ("systemd", "--systemd-config-file", args.systemd_config_file),
         ("systemd", "--system-unit-file", args.system_unit_file),
         ("systemd", "--user-unit-file", args.user_unit_file),
+        ("network", "--profile", args.network_profile),
     ):
         if name == collector:
             for value in values:

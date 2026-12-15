@@ -36,6 +36,9 @@ Configuration:
         Dictionary of udev rules.
         Keys are rule filenames, values are rule contents.
 
+    network_profiles:
+        Selected persistent Ethernet/Wi-Fi profiles and DNS settings via NetworkManager.
+
     mounts:
         Persistent non-system data mount records, without mounting or unmounting.
 
@@ -133,15 +136,18 @@ Target:
     Debian / Ubuntu
 """
 
+import builtins
 import re
 import shlex
 from io import StringIO
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from pyinfra import host
 from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
+from common import command_output_text
+from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
@@ -305,6 +311,69 @@ def configure_systemd_units(settings):
 
 
 configure_systemd_units(host.data.get("systemd_units", {}))
+
+def read_network_profile(command):
+    """Require successful non-secret nmcli output, including an explicit empty listing."""
+    output = command_output_text(host.get_fact(Command, command=command + " && printf '\\nPYINFRA_NM_OK\\n'", _sudo=True))
+    if not output.rstrip().endswith("PYINFRA_NM_OK"):
+        raise ValueError("Cannot read NetworkManager profiles")
+    return output.rstrip().removesuffix("PYINFRA_NM_OK").rstrip("\n")
+
+
+def new_network_profile(identity, entry):
+    """Plan a private keyfile seed followed by a profile load, never connection up."""
+    password = None
+    if entry["kind"] == "wifi":
+        private = getattr(builtins, "secrets", {}).get("network_secrets", {})
+        record = private.get(identity, {}) if isinstance(private, dict) else {}
+        password = record.get("psk") if isinstance(record, dict) else None
+    payload = create_keyfile(identity, entry, password)
+    profile_path = f"/etc/NetworkManager/system-connections/pyinfra-{identity}.nmconnection"
+    script = Path("helpers/network_profile_seed.py").read_text(encoding="utf-8")
+    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", profile_path])
+    success, output = host.run_shell_command(status_command, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+    status = output.stdout.strip() if success else "invalid"
+    if status not in {"needed", "current"}:
+        raise ValueError("Cannot safely seed NetworkManager profile; review existing file privately")
+    return profile_path, payload, script, status
+
+
+def configure_network_profiles(settings):
+    """Manage persistent profiles by UUID, preserving unrelated settings and live interfaces."""
+    desired = normalize_network_profiles(settings)
+    if not desired:
+        return
+    existing = profile_rows(read_network_profile(PROFILES_QUERY))
+    plans = []
+    for identity, entry in sorted(desired.items()):
+        if identity not in existing:
+            if not entry.get("create") or any(name == entry["name"] for _, name in existing.values()):
+                raise ValueError("Network profile missing or name conflicts; explicit reviewed creation required")
+            plans.append((identity, "create", new_network_profile(identity, entry)))
+            continue
+        if existing[identity] != (entry["kind"], entry["name"]):
+            raise ValueError("Network profile UUID identity conflicts; review manually")
+        wanted = entry["settings"]
+        if wanted:
+            actual = parse_properties(read_network_profile(profile_query(identity, tuple(sorted(wanted)))), wanted)
+            modifications = [part for key, value in sorted(wanted.items()) if actual[key] != value for part in (key, value)]
+            if modifications:
+                plans.append((identity, "modify", modifications))
+    for identity, action, details in plans:
+        if action == "modify":
+            server.shell(name=f"Update persistent NetworkManager profile {identity}",
+                         commands=[shlex.join(["nmcli", "connection", "modify", "uuid", identity, *details])], _sudo=True)
+            continue
+        profile_path, payload, script, status = details
+        if status == "needed":
+            server.shell(name=f"Create private NetworkManager profile {identity}",
+                         commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply", profile_path])],
+                         _stdin=payload, _sudo=True)
+        server.shell(name=f"Load new NetworkManager profile {identity}",
+                     commands=[shlex.join(["nmcli", "connection", "load", profile_path])], _sudo=True)
+
+
+configure_network_profiles(host.data.get("network_profiles", {}))
 
 # Load configuration
 hostname = host.data.get("hostname")
