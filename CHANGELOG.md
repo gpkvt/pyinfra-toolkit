@@ -54,6 +54,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [14.12.2026]
 
+- Manage opt-in MPD music library ACLs with safe traversal and inheritance; rescan on initial setup, music path changes, missing database or repaired access, retaining successful scan state across deployments.
+
 - Exclude generated Python cache directories and bytecode from script deployment and command links, preventing UTF-8 decoding failures with `--diff` while preserving existing destination files.
 
 - Add independent MPD server and terminal-client roles, a loopback-default systemd listener, ALSA playback, and managed configuration that preserves existing MPD configuration and state.
