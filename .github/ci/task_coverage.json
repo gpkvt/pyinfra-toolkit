@@ -16,6 +16,7 @@
   "helpers/apt_repository.py": "helper",
   "helpers/apt_state.py": "helper",
   "helpers/backup_config.py": "helper",
+  "helpers/backup_verify.py": "helper",
   "helpers/borgmatic_config.py": "helper",
   "helpers/browser_resources.py": "helper",
   "helpers/caddy_config.py": "helper",

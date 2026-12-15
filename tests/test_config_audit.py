@@ -137,3 +137,29 @@ def test_systemd_boot_coverage_marker(tmp_path):
     rows = {row["area"]: row for row in module.audit(module.inventory_keys([inventory]), tmp_path, tmp_path)}
     assert rows["Bootloader"]["declared"] is True
     assert rows["Bootloader"]["markers"] == "present"
+
+
+def test_live_backup_verification_requires_explicit_mode_and_vault(tmp_path, monkeypatch, capsys):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("backup = {'enabled': True}\n")
+    vault = tmp_path / "secrets.gpg"
+    def unlock(path, paths):
+        assert path == vault and paths == [inventory]
+        return {"backup_secrets": {"restic_password": "synthetic-live-check-fixture"}}
+    def verify(configured, secrets, mode, allow_remote, timeout):
+        assert configured["backup"]["enabled"] is True
+        assert mode == "integrity" and allow_remote and timeout == 90
+        assert secrets["backup_secrets"]["restic_password"] == "synthetic-live-check-fixture"
+        return {"setting": "backup-integrity", "status": "verification-failed"}
+    monkeypatch.setattr(module, "audit_secrets", unlock)
+    monkeypatch.setattr(module.backup_verify, "verify", verify)
+    args = ["--inventory", str(inventory), "--verify-backup", "integrity", "--json"]
+    with pytest.raises(SystemExit) as error:
+        module.main(args)
+    assert error.value.code == 2
+    capsys.readouterr()
+    assert module.main([*args, "--vault", str(vault), "--allow-remote", "--verify-timeout", "90"]) == 2
+    output = capsys.readouterr().out
+    assert json.loads(output) == [{"setting": "backup-integrity", "status": "verification-failed"}]
+    assert "synthetic-live-check-fixture" not in output
