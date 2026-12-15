@@ -46,8 +46,8 @@ unshare --mount --propagation private bash -eEuo pipefail -c '
         else
             expected="$PYINFRA_FIXTURE_BOOT_PARTITION"
         fi
-        actual=$(findmnt -rn -o MAJ:MIN --mountpoint "$target")
-        wanted=$(lsblk -dn -o MAJ:MIN "$expected")
+        actual=$(findmnt -rn -o MAJ:MIN --mountpoint "$target" | tr -d "[:space:]")
+        wanted=$(lsblk -dn -o MAJ:MIN "$expected" | tr -d "[:space:]")
         if [ -z "$actual" ] || [ "$actual" != "$wanted" ]; then
             echo "Unexpected mount identity for $target: $actual (expected $wanted)" >&2
             exit 1
