@@ -373,6 +373,7 @@ def creation_dependencies():
 
 
 CREATION_DRIVER = '''
+import json
 import subprocess
 import sys
 import time
@@ -396,9 +397,13 @@ try:
             raise RuntimeError("Editor exited before window creation")
         result = subprocess.run([wmctrl, "-l"], capture_output=True, text=True, check=True)
         windows = [line.split()[0] for line in result.stdout.splitlines() if line.strip()]
-        # Allow initial state to settle before requesting an ordinary window close.
-        if windows and (Path(root) / "User/globalStorage/storage.json").is_file():
-            time.sleep(3)
+        # Verify the application has persisted the selected profile before closing.
+        try:
+            registry = json.loads((Path(root) / "User/globalStorage/storage.json").read_text(encoding="utf-8"))
+            saved = any(item.get("name") == name for item in registry.get("userDataProfiles", []))
+        except (OSError, ValueError, TypeError, AttributeError):
+            saved = False
+        if windows and saved:
             for window in windows:
                 subprocess.run([wmctrl, "-ic", window], check=True, capture_output=True)
             if app.wait(timeout=30):
