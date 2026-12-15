@@ -34,7 +34,14 @@ def current(field, configured, home, unknown):
     data = {key: configured[key] for key in CONTEXT if key in configured}
     if any(value is unknown for value in data.values()) or data.get("caddy_enabled", True) is not True:
         return None
-    _, _, sites, cert_hosts, owners = docker_config.resolve_docker_config(data)
+    if any(not isinstance(data.get(key, {}), dict) for key in ("docker", "hostnames", "caddy_config", "docker_caddy_defaults", "docker_sablier")):
+        return None
+    if any(not isinstance(options, dict) for options in data.get("docker", {}).values()):
+        return None
+    try:
+        _, _, sites, cert_hosts, owners = docker_config.resolve_docker_config(data)
+    except (AttributeError, TypeError, ValueError):
+        return None
     path = home / ".docker/caddy"
     actual = storage_drift.regular_bytes(path / "config-files/Caddyfile")
     # Without desired routes, deployment only acts if the container exists.
@@ -56,10 +63,11 @@ def current(field, configured, home, unknown):
         return None  # Issuance, credentials and certificate contents remain unverified.
     docker = data.get("docker", {})
     options = {**data.get("docker_sablier", {}), "homepage_services": docker.get("homepage", {}).get("services", [])}
-    routes = caddy_config.build_sablier_caddy_config(sites, docker, options, owners=owners)
-    if not routes:
-        routes = {"http://127.0.0.1:80": {"respond": '"Not configured" 404'}}
-    expected = normalized_lines("\n".join(directive_lines(routes)))
+    try:
+        routes = caddy_config.build_sablier_caddy_config(sites, docker, options, owners=owners)
+        expected = normalized_lines("\n".join(directive_lines(routes))) if routes else ['http://127.0.0.1:80 {', 'respond "Not configured" 404', '}']
+    except (AttributeError, TypeError, ValueError):
+        return None
     if normalized_lines(actual.decode("utf-8")) != expected:
         return False
     marker = storage_drift.regular_bytes(path / "config/.pyinfra-caddyfile.sha256")
