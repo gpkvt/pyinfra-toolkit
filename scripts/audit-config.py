@@ -34,7 +34,7 @@ AREAS = (
     ('Backup', 'partial', ('backup',), ('~/.config/borgmatic/*', '~/.config/restic/*')),
     ('Storage monitoring', 'partial', ('storage',), ('/etc/smartd.conf',)),
     ('Security updates and PAM', 'partial', ('apparmor_profiles', 'sudoers_rules', 'ufw', 'usbguard'), ('/etc/apt/apt.conf.d/*', '/etc/security/limits.d/*', '/etc/pam.d/*', '/etc/systemd/coredump.conf.d/*')),
-    ('Power', 'partial', ('power',), ('/etc/tlp.d/*', '/etc/systemd/sleep.conf.d/*')),
+    ('Power', 'partial', ('power', 'systemd_settings'), ('/etc/tlp.d/*', '/etc/systemd/sleep.conf.d/*', '/etc/systemd/logind.conf.d/*', '/etc/systemd/logind.conf')),
     ('VSCodium', 'partial', ('vscodium',), ('~/.config/VSCodium/User/keybindings.json', '~/.config/VSCodium/User/snippets/*', '~/.config/VSCodium/User/profiles/*')),
     ('Mullvad Browser', 'partial', ('mullvad_browser_prefs', 'mullvad_extensions'), ('~/.mullvad/mullvadbrowser/profiles.ini',)),
     ('Shell', 'partial', ('zsh', 'zshrc_imports', 'shell_preferences'), ('~/.zshrc', '~/.bashrc', '~/.profile')),

@@ -6,6 +6,7 @@ BOOL = r"(?:yes|no|true|false|on|off|0|1)"
 SIZE = r"(?:[0-9]+[KMGTPE]?|infinity)"
 DURATION = r"(?:[0-9]+(?:ms|s|min|h|d|w|month|y)?(?: [0-9]+(?:ms|s|min|h|d|w|month|y))*|infinity)"
 HOSTS = r"(?:[A-Za-z0-9][A-Za-z0-9.:-]*(?: [A-Za-z0-9][A-Za-z0-9.:-]*)*)?"
+LOGIND_ACTION = r"(?:ignore|poweroff|reboot|halt|kexec|suspend|hibernate|hybrid-sleep|suspend-then-hibernate|lock)"
 SETTINGS = {
     "journald": ("Journal", {
         "Storage": r"(?:volatile|persistent|auto|none)", "Compress": BOOL,
@@ -20,6 +21,13 @@ SETTINGS = {
     "coredump": ("Coredump", {
         "Storage": r"(?:none|external|journal)", "Compress": BOOL,
         "ProcessSizeMax": SIZE, "ExternalSizeMax": SIZE, "JournalSizeMax": SIZE,
+    }),
+    "logind": ("Login", {
+        "HandlePowerKey": LOGIND_ACTION, "HandleSuspendKey": LOGIND_ACTION,
+        "HandleHibernateKey": LOGIND_ACTION, "HandleRebootKey": LOGIND_ACTION,
+        "HandleLidSwitch": LOGIND_ACTION, "HandleLidSwitchExternalPower": LOGIND_ACTION,
+        "HandleLidSwitchDocked": LOGIND_ACTION, "IdleAction": LOGIND_ACTION,
+        "IdleActionSec": DURATION,
     }),
 }
 
