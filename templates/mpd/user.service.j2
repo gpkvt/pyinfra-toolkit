@@ -1,0 +1,16 @@
+# Managed by pyinfra-toolkit.
+[Unit]
+Description=Pyinfra MPD desktop music player
+Wants=pipewire.socket
+After=pipewire.socket
+
+[Service]
+Type=notify
+Environment=XDG_RUNTIME_DIR=%t
+ExecStart=/usr/bin/mpd --systemd "%h/.config/pyinfra-mpd/mpd.conf"
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

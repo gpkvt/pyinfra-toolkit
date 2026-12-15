@@ -1,0 +1,16 @@
+# Managed by pyinfra-toolkit.
+music_directory "{{ music_directory }}"
+playlist_directory "{{ state_directory }}/playlists"
+db_file "{{ state_directory }}/tag_cache"
+state_file "{{ state_directory }}/state"
+sticker_file "{{ state_directory }}/sticker.sql"
+log_file "syslog"
+bind_to_address "{{ bind_address }}"
+port "{{ port }}"
+zeroconf_enabled "no"
+auto_update "yes"
+audio_output {
+    type "pipewire"
+    name "PipeWire"
+    mixer_type "software"
+}

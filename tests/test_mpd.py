@@ -124,6 +124,7 @@ def test_mpd_restart_only_for_changes_or_listener_drift(pyinfra_task_harness, ch
     ({"music_directory": "/", "manage_acl": True}, "music_directory"),
     ({"music_directory": "/srv/../music", "manage_acl": True}, "music_directory"),
     ({"manage_acl": "yes"}, "manage_acl"),
+    ({"mode": "unknown"}, "mode"),
     ({"bind_address": "0.0.0.0"}, "bind_address"),
     ({"bind_address": "::"}, "bind_address"),
     ({"bind_address": "ff02::1"}, "bind_address"),
@@ -246,3 +247,167 @@ def test_mpd_scan_marker_written_only_after_success(pyinfra_task_harness, monkey
         assert not marker.exists()
     else:
         assert marker.read_text(encoding="utf-8").strip() == task.hashlib.sha256(b"/srv/music").hexdigest()
+
+
+def desktop_harness(harness, *, preflight_error=None):
+    """Provide explicit read-only responses for desktop-session discovery."""
+    harness.enable_strict_facts()
+    harness.explicit_facts["Command", "id -u tester"] = "1000"
+    harness.explicit_facts["Command", "id -g tester"] = "1001"
+    reads = []
+
+    def inspect(command, **kwargs):
+        assert kwargs["_sudo"] is True
+        reads.append(command)
+        if preflight_error and preflight_error in command:
+            return False, SimpleNamespace(stdout="", stderr="synthetic refusal")
+        if ("test \"$HOME\" = \"$1\"" in command or "An independent user MPD" in command
+                or "Refusing to stop unmanaged system MPD" in command or "for path do" in command):
+            return True, SimpleNamespace(stdout="", stderr="")
+        raise AssertionError(f"Unexpected command: {command}")
+
+    harness.host.run_shell_command = inspect
+    config = {"username": "tester", "homedir": "/home/tester", "mpd": {
+        "server": {"enabled": True, "mode": "user", "manage_acl": True},
+        "client": {"enabled": True},
+    }}
+    return config, reads
+
+
+def test_desktop_mpd_uses_user_pipewire_and_preserves_system_state(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    config, reads = desktop_harness(harness)
+    task = harness.load("mpd.py", config)
+    assert len(reads) == 4
+    templates = operations(harness, "files", "template")
+    config_op = next(item for item in templates if item["src"].endswith("user-mpd.conf.j2"))
+    unit = next(item for item in templates if item["src"].endswith("user.service.j2"))
+    rendered = render_template(config_op)
+    assert 'type "pipewire"' in rendered
+    assert 'music_directory "/home/tester/Music"' in rendered
+    assert 'db_file "/home/tester/.local/state/pyinfra-mpd/tag_cache"' in rendered
+    assert 'bind_to_address "127.0.0.1"' in rendered
+    assert 'user "mpd"' not in rendered and 'type "alsa"' not in rendered
+    assert 'ExecStart=/usr/bin/mpd --systemd "%h/.config/pyinfra-mpd/mpd.conf"' in render_template(unit)
+    assert config_op["_sudo_user"] == unit["_sudo_user"] == "tester"
+    guards = [item for item in templates if item["src"].endswith("desktop-guard.conf.j2")]
+    assert len(guards) == 2
+    assert all(f"ConditionPathExists=!{task.USER_MODE_MARKER}" in render_template(item) for item in guards)
+    package = operations(harness, "apt", "packages")[0]
+    assert all(harness.calls.index(("files", "template", item)) <
+               harness.calls.index(("apt", "packages", package)) for item in guards)
+    services = operations(harness, "systemd", "service")
+    assert [item["service"] for item in services] == ["mpd.socket", "mpd.service"]
+    assert all(not item["running"] and not item["enabled"] for item in services)
+    shells = operations(harness, "server", "shell")
+    user_shells = [item for item in shells if "systemctl --user" in item["commands"][0]]
+    assert all("setpriv --reuid=1000 --regid=1001 --init-groups --reset-env --no-new-privs env XDG_RUNTIME_DIR=/run/user/1000" in item["commands"][0]
+               for item in user_shells)
+    scan = next(item for item in shells if item["name"] == "Rescan desktop MPD music library")
+    assert "setpriv --reuid=1000 --regid=1001" in scan["commands"][0]
+    assert "rescan --wait" in scan["commands"][0]
+    assert not any("library-acl.py" in str(item) for item in harness.calls)
+    assert not any(item.get("dest") == "/etc/pyinfra-mpd.conf" for item in templates)
+
+
+@pytest.mark.parametrize("error", ["test \"$HOME\" = \"$1\"", "An independent user MPD",
+                                   "Refusing to stop unmanaged system MPD", "for path do"])
+def test_desktop_mpd_refuses_unavailable_or_unmanaged_session(pyinfra_task_harness, error):
+    harness = pyinfra_task_harness
+    config, _ = desktop_harness(harness, preflight_error=error)
+    with pytest.raises(ValueError, match="synthetic refusal"):
+        harness.load("mpd.py", config)
+    assert not harness.calls
+
+
+@pytest.mark.parametrize("changed, active, enabled, pending", [
+    (False, "active", "enabled", "current"),
+    (True, "active", "enabled", "needed"),
+    (False, "inactive", "disabled", "needed"),
+])
+def test_desktop_mpd_runtime_conditions(pyinfra_task_harness, changed, active, enabled, pending):
+    harness = pyinfra_task_harness
+    config, _ = desktop_harness(harness)
+    harness.load("mpd.py", config)
+    for _, _, kwargs, result in harness.operation_results:
+        result.changed = changed and kwargs.get("src") == "templates/mpd/user-mpd.conf.j2"
+
+    def inspect(command, **kwargs):
+        assert kwargs["_sudo"]
+        if "NeedDaemonReload" in command:
+            value = "no"
+        elif "FragmentPath" in command:
+            value = "/home/tester/.config/systemd/user/pyinfra-mpd.service"
+        elif "service.config.sha256" in command:
+            value = "needed" if changed else "current"
+        elif "UnitFileState" in command:
+            value = enabled
+        elif "ActiveState" in command:
+            value = active
+        elif "tag_cache" in command and "library.scan" in command:
+            value = pending
+        else:
+            raise AssertionError(f"Unexpected command: {command}")
+        return True, SimpleNamespace(stdout=value, stderr="")
+
+    harness.host.run_shell_command = inspect
+    shells = {item["name"]: item for item in operations(harness, "server", "shell")}
+    assert not shells["Reload MPD system activation guards"]["_if"]()
+    assert not shells["Reload desktop MPD user unit"]["_if"]()
+    assert shells["Enable desktop MPD"]["_if"]() == (enabled != "enabled")
+    assert shells["Restart desktop MPD after changes"]["_if"]() is changed
+    assert shells["Start desktop MPD"]["_if"]() == (active != "active")
+    assert shells["Rescan desktop MPD music library"]["_if"]() == (pending == "needed")
+
+
+def test_system_mode_refuses_unfinished_desktop_rollback(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+
+    def inspect(command, **kwargs):
+        assert "/etc/pyinfra-mpd-user-mode" in command
+        assert kwargs["_sudo"]
+        return False, SimpleNamespace(stdout="", stderr="marker exists")
+
+    harness.host.run_shell_command = inspect
+    with pytest.raises(ValueError, match="Desktop MPD is configured"):
+        harness.load("mpd.py", {"mpd": {"server": {"enabled": True}}})
+    assert not harness.calls
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_desktop_activation_records_only_success(pyinfra_task_harness, monkeypatch, tmp_path, exit_code):
+    """Exercise the actual generated user-side shell with an isolated fake systemctl."""
+    harness = pyinfra_task_harness
+    task = harness.load("mpd.py", {"mpd": {}})
+    # Use the caller identity in the isolated test instead of real privilege changes.
+    monkeypatch.setattr(task, "user_command", lambda _uid, _gid, *args: task.shlex.join(args))
+    config = tmp_path / "mpd.conf"
+    unit = tmp_path / "pyinfra-mpd.service"
+    config.write_text("config", encoding="utf-8")
+    unit.write_text("unit", encoding="utf-8")
+    marker = tmp_path / "service.config.sha256"
+    marker.write_text("old", encoding="utf-8")
+    systemctl = tmp_path / "systemctl"
+    systemctl.write_text(f"#!/bin/sh\nexit {exit_code}\n", encoding="utf-8")
+    systemctl.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + ":/usr/bin:/bin")
+    task.schedule_user_restart("1000", "1000", str(tmp_path), str(config), str(unit))
+    shell = operations(harness, "server", "shell")[0]
+    result = subprocess.run(["sh", "-c", shell["commands"][0]], check=False)
+    assert result.returncode == exit_code
+    if exit_code:
+        assert marker.read_text(encoding="utf-8") == "old"
+    else:
+        expected = subprocess.check_output(["sha256sum", "--", str(config), str(unit)], text=True)
+        assert marker.read_text(encoding="utf-8") == expected
+
+
+@pytest.mark.parametrize("version_output, expected", [
+    ("Output plugins:\n  alsa pulse pipewire\nEncoder plugins:\n  lame\n", 0),
+    ("Decoder plugins:\n  pipewire\nOutput plugins:\n  alsa pulse\n", 1),
+])
+def test_desktop_mpd_plugin_check_rejects_missing_output(pyinfra_task_harness, version_output, expected):
+    task = pyinfra_task_harness.load("mpd.py", {"mpd": {}})
+    pipeline = task.PIPEWIRE_PLUGIN_CHECK.split("|", 1)[1]
+    result = subprocess.run(["sh", "-c", pipeline], input=version_output, text=True, check=False)
+    assert result.returncode == expected

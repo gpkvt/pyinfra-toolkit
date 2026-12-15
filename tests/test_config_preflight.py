@@ -217,6 +217,7 @@ def test_current_and_custom_keys_are_not_rejected():
     ({"server": []}, "mpd.server: expected dictionary"),
     ({"client": {"enabled": "true"}}, "mpd.client.enabled: expected bool"),
     ({"server": {"manage_acl": "yes"}}, "mpd.server.manage_acl: expected bool"),
+    ({"server": {"mode": "pulse"}}, "mpd.server.mode: expected system or user"),
 ])
 def test_invalid_mpd_mapping_is_rejected(config, message):
     target = SimpleNamespace(name="node", data={"mpd": config})
