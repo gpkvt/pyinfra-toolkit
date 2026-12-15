@@ -17,6 +17,7 @@ FILES = {
     "pipewire": ("user", ".config/pipewire/pipewire.conf.d/90-pyinfra-toolkit.conf", "spa"),
     "wireplumber": ("user", ".config/wireplumber/wireplumber.conf.d/90-pyinfra-toolkit.conf", "spa"),
     "bluetooth": ("system", "/etc/bluetooth/main.conf", "ini"),
+    "grub": ("system", "/etc/default/grub.d/90-pyinfra-toolkit.cfg", "grub"),
     "sshd": ("system", "/etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf", "ssh"),
     "pam_limits": ("system", "/etc/security/limits.d/90-pyinfra-toolkit.conf", "limits"),
     "gpg": ("user", ".gnupg/gpg.conf", "gpg"),
@@ -252,11 +253,63 @@ def merge_rclone(original, settings):
     return "\n".join(merge_ini((original or "").splitlines(), updates)).lstrip("\n") + "\n"
 
 
+GRUB_ARGUMENTS = {"quiet", "splash"}
+GRUB_SELECTION = "# Reviewed GRUB settings: "
+
+
+def normalize_grub(options):
+    """Allow only limited presentation policies, never arbitrary shell or boot arguments."""
+    if not isinstance(options, dict) or set(options) - {"timeout", "timeout_style", "kernel_arguments"}:
+        raise ValueError("Unsupported GRUB preference")
+    if "timeout" in options and not integer(options["timeout"], 1, 120):
+        raise ValueError("GRUB timeout must be between 1 and 120 seconds")
+    if "timeout_style" in options and options["timeout_style"] not in ("menu", "countdown"):
+        raise ValueError("GRUB menu must remain accessible")
+    arguments = options.get("kernel_arguments", [])
+    if not isinstance(arguments, list) or not all(isinstance(item, str) and item in GRUB_ARGUMENTS for item in arguments):
+        raise ValueError("Only quiet and splash kernel arguments are supported")
+    if len(set(arguments)) != len(arguments):
+        raise ValueError("Duplicate GRUB kernel argument")
+    return options
+
+
+def render_grub(options):
+    """Stage an owned shell fragment with fixed syntax and reviewed values."""
+    normalize_grub(options)
+    lines = [MARKER, GRUB_SELECTION + json.dumps(options, sort_keys=True, separators=(",", ":"))]
+    if "timeout" in options:
+        lines.append(f"GRUB_TIMEOUT={options['timeout']}")
+    if "timeout_style" in options:
+        lines.append(f"GRUB_TIMEOUT_STYLE={options['timeout_style']}")
+    for argument in options.get("kernel_arguments", []):
+        lines.extend((
+            'case " ${GRUB_CMDLINE_LINUX:-} ${GRUB_CMDLINE_LINUX_DEFAULT:-} " in',
+            f'    *" {argument} "*) ;;',
+            '    *) GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT:+$GRUB_CMDLINE_LINUX_DEFAULT }' + argument + '" ;;',
+            "esac",
+        ))
+    return "\n".join(lines) + "\n"
+
+
+def discover_grub(source):
+    """Import only an exact toolkit-generated fragment; never execute shell configuration."""
+    lines = source.splitlines()
+    if len(lines) < 2 or lines[0] != MARKER or not lines[1].startswith(GRUB_SELECTION):
+        raise ValueError("Only reviewed toolkit GRUB fragments can be imported")
+    options = json.loads(lines[1][len(GRUB_SELECTION):])
+    if render_grub(options) != source:
+        raise ValueError("GRUB fragment differs from reviewed settings")
+    return options
+
+
 def normalize(settings):
     """Validate all desired families before any deployment read."""
     if not isinstance(settings, dict) or set(settings) - FILES.keys():
         raise ValueError("Unsupported portable_preferences family")
     for family, options in settings.items():
+        if family == "grub":
+            normalize_grub(options)
+            continue
         if family == "rclone":
             normalize_rclone(options)
             continue
@@ -397,6 +450,8 @@ def render(family, options):
     """Render a dedicated managed file; never render arbitrary program directives."""
     normalize({family: options})
     kind = FILES[family][2]
+    if kind == "grub":
+        return render_grub(options)
     if kind == "spa":
         return MARKER + "\n" + SECTIONS[family] + " = {\n" + "".join(
             f"    {key} = {literal(value)}\n" for key, value in sorted(options.items())
@@ -430,6 +485,8 @@ def typed(raw, rule):
 
 def selected_preferences(family, text):
     """Read selected supported directives, not arbitrary configuration or runtime state."""
+    if family == "grub":
+        return discover_grub(text)
     if family == "rclone":
         return discover_rclone(text)
     schema = SCHEMAS.get(family, {})
@@ -566,6 +623,8 @@ def reconcile(path, family, options, apply=False):
         if parent.is_symlink():
             raise ValueError("Unsafe configuration ancestor")
     parent = safe_info(path.parent, directory=True)
+    if family == "grub" and (parent is None or safe_info(path.parent.parent / "grub") is None):
+        raise ValueError("Existing GRUB configuration and drop-in directory required")
     info = safe_info(path)
     original = path.read_bytes() if info else None
     updated = desired_text(family, original.decode("utf-8") if original is not None else None, options)
