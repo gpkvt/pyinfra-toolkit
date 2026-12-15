@@ -326,7 +326,7 @@ def safe_local_tree(path):
     """Inspect only an explicitly selected local, nonsymlinked directory."""
     if not local_tree_allowed(path, Path("/proc/self/mountinfo").read_text(encoding="utf-8")):
         return False
-    return not any(part.is_symlink() for part in (path, *path.parents)) and path.is_dir()
+    return not any(part.is_symlink() for part in reversed((path, *path.parents))) and path.is_dir()
 
 
 def samba_upload_current(config, query, allowed=safe_local_tree):

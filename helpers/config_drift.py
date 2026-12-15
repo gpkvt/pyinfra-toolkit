@@ -642,15 +642,16 @@ def samba_audit_current(desired, root, repository, deep=False):
         states.append(dict(line.split("=", 1) for line in query(
             "systemctl", "show", "--property=UnitFileState,ActiveState", "--", name
         ).splitlines() if "=" in line))
-    lifecycle = media_drift.samba_lifecycle_current(marker, states[0], states[1])
-    if lifecycle is False:
-        return False
     # Avoid mistaking a concurrent on-demand start/stop for a broken firewall.
     if marker != (root / "run/samba-started").exists():
         return None
+    lifecycle = media_drift.samba_lifecycle_current(marker, states[0], states[1])
+    if lifecycle is False:
+        return False
     if (marker and states[0].get("ActiveState") == "active") or (
             not marker and states[0].get("ActiveState") == "inactive"):
-        if media_drift.samba_firewall_current(desired, marker, query) is False:
+        firewall = media_drift.samba_firewall_current(desired, marker, query)
+        if marker == (root / "run/samba-started").exists() and firewall is False:
             return False
     return None
 
