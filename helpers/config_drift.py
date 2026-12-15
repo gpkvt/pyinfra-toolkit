@@ -140,6 +140,13 @@ def preferences_current(desired, root, home, same_user):
             continue
         target = home / path if scope == "user" else root / path.lstrip("/")
         try:
+            if family == "bluetooth_devices":
+                if root != Path("/"):
+                    unknown = True
+                    continue
+                if portable_preferences.reconcile_bluetooth_devices(options):
+                    return False
+                continue
             if target.is_symlink():
                 raise ValueError("Symlinked preference file")
             if family == "kdeconnect_plugins":

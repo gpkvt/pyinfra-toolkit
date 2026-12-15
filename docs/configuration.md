@@ -898,6 +898,18 @@ Use `portable_preferences["kdeconnect"]` to manage the local device name and exp
 
 Optional `portable_preferences["kdeconnect_plugins"]` manages explicit enable/disable flags for existing paired devices by their saved device ID, for example `{"0123456789abcdef0123456789abcdef": {"kdeconnect_battery": True, "kdeconnect_clipboard": False}}`. Supported plugin IDs: kdeconnect_battery, kdeconnect_ping, kdeconnect_findmyphone, kdeconnect_notifications, kdeconnect_mpriscontrol and kdeconnect_clipboard. Use only plugins supported by the installed version and review information sharing (particularly clipboard and notifications). The toolkit requires a matching existing trusted-device registry entry and configuration directory, creates or merges only that device’s config file, and never modifies pairing, certificates, keys, or the registry. Stop KDE Connect before deployment and restart manually. Preview an explicitly selected saved file with `python3 scripts/sync-preferences.py --preference-file kdeconnect_plugins ~/.config/kdeconnect/DEVICE_ID/config`; sync-all forwards the same flag. Existing declarations take precedence. Unsupported plugin-specific settings (commands, remote input and file-access rules) remain manual.
 
+### Paired Bluetooth device preferences
+
+Use `portable_preferences["bluetooth_devices"]` to select existing paired devices by their uppercase adapter and device Bluetooth addresses, independently of transient hci numbering. For example:
+
+```python
+portable_preferences["bluetooth_devices"] = {
+    "AA:BB:CC:DD:EE:01": {"AA:BB:CC:DD:EE:02": {"Alias": "Work keyboard", "Trusted": False}},
+}
+```
+
+Only `Alias` (reviewed portable name) and `Trusted` (explicit boolean) are supported. Enabling trust grants BlueZ's trusted-device privileges; review carefully. This uses the running BlueZ system D-Bus service and refuses absent, ambiguous or unpaired devices. No daemon is started, no discovery scan or connection is initiated, and no pairing keys are read. The device must be paired manually first. Preview discovery with `python3 scripts/sync-preferences.py --bluetooth-device AA:BB:CC:DD:EE:01 AA:BB:CC:DD:EE:02`; the same selection is forwarded by sync-all. Close other device-management tools while deploying.
+
 ### Non-secret rclone remote definitions
 
 Use `portable_preferences["rclone"]` for explicitly selected non-secret rclone remotes in the configured user's standard `~/.config/rclone/rclone.conf`. It can create or update credential-free alias and local definitions, for example `{"archive": {"type": "alias", "remote": "/mnt/archive"}}`. For public read-only HTTPS sources, opt in to creating an absent HTTP remote with `{"public": {"type": "http", "url": "https://example.test/public/", "create": True}}`. This flag is inventory-only, is never discovered automatically, and cannot redirect an existing remote. For existing SFTP, WebDAV, HTTP, S3, Drive and crypt remotes, supported non-secret fields are checked without changing authenticated endpoints or credentials. Except for explicitly opted-in public HTTP creation, create external remotes normally with rclone first; missing/mismatched definitions fail safely. The existing Proton Drive backup seeding remains separate. Encrypted configuration files and unsupported backends require manual management. No remote is deleted, and the task does not run rclone or access remote data. New configuration files use private permissions.

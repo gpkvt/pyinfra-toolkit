@@ -22,6 +22,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage and import additive extension selections for existing named VSCodium profiles without invoking the editor during discovery or dry-run.
 
+- Manage and discover explicitly selected paired BlueZ device aliases and trust flags using the running D-Bus service without accessing pairing keys.
+
 - Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.
 
 - Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.
