@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Import portable MIME defaults and XDG directories from the desktop user."""
+"""Import portable MIME defaults, XDG directories and reviewed custom launchers."""
 
 import os
 from pathlib import Path
 
-from sync_common import report_discovery
+from sync_common import contains_secret, report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
-from helpers.desktop_preferences import discover_directories, discover_mime, validate
+from helpers.desktop_preferences import discover_directories, discover_mime, validate, launcher_id, parse_launcher, read_launcher, validate_launchers
 
 
 def read_preferences(path):
@@ -48,12 +48,30 @@ def collect(root, inventory, source, args):
         report_discovery(args, f"Desktop {key}: {len(additions)} additions; existing declarations retained.")
         if additions:
             updated[key] = {**existing, **additions}
+    existing_launchers = validate_launchers(current.get("launchers", {}))
+    selected = getattr(args, "launcher", [])
+    if selected:
+        additions = {}
+        for identity in selected:
+            launcher_id(identity)
+            _, content = read_launcher(Path.home() / ".local/share/applications" / identity)
+            if content is None:
+                raise ValueError("Selected desktop launcher does not exist")
+            entry = parse_launcher(content.decode("utf-8"))
+            if contains_secret(entry):
+                raise ValueError("Selected launcher contains a potentially sensitive value; review privately")
+            if identity not in existing_launchers:
+                additions[identity] = entry
+        report_discovery(args, f"Desktop launchers: {len(additions)} additions; existing declarations retained.")
+        if additions:
+            updated["launchers"] = {**existing_launchers, **additions}
     return replace_value(source, "desktop", updated) if updated != current else source
 
 
 def collector_options(parser):
     """Use the workstation role by default."""
     parser.set_defaults(target="workstation")
+    parser.add_argument("--launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
 
 
 if __name__ == "__main__":
