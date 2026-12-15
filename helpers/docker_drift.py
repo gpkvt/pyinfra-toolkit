@@ -1,12 +1,13 @@
 """Read-only evidence for managed Compose projects, never reconcile or wake containers."""
 
+import hmac
 import json
 import os
 from pathlib import Path
 import re
 import stat
 
-from helpers import docker_config
+from helpers import docker_config, docker_service_config
 from helpers.storage_drift import regular_bytes, unit_state_current
 
 
@@ -123,7 +124,7 @@ def project_policy(name, options, sablier, unit, home):
     return True, enabled, group
 
 
-def projects_current(desired, sablier, home, query):
+def projects_current(desired, sablier, home, query, repository=None, timezone="UTC", secrets=None):
     """Detect verified ownership/configuration drift; matching partial evidence stays unknown."""
     if not isinstance(desired, dict) or not isinstance(sablier, dict):
         raise ValueError("Invalid Docker mapping")
@@ -153,6 +154,9 @@ def projects_current(desired, sablier, home, query):
         if selected is not None and (not isinstance(selected, (list, tuple)) or not selected
                                      or not all(isinstance(item, str) and item for item in selected)):
             raise ValueError("Invalid Docker Sablier service selection")
+        credentials = None if secrets is None else secrets.get(name, {})
+        if service_artifacts_current(name, options, home, repository, timezone, credentials, enabled, group, selected) is False:
+            return False
         policies[name] = enabled, group, selected
     if not policies:
         return None
@@ -332,3 +336,77 @@ def power_policy_current(configured, root, repository, query):
     if lifecycle is False:
         return False
     return None if unknown or lifecycle is None else True
+
+
+def read_template(repository, relative):
+    """Read only fixed trusted repository templates; no target or remote includes."""
+    if repository is None:
+        return None
+    raw = regular_bytes(repository / relative)
+    return raw.decode("utf-8") if raw is not None else None
+
+
+def service_artifacts_current(name, options, home, repository, timezone, credentials, enabled, group, selected):
+    """Compare exact generated Compose and selected private dotenv without executing Compose."""
+    if repository is None:
+        return None
+    directory = home / ".docker" / name
+    template = read_template(repository, f"templates/docker/{name}/docker-compose.yml.j2")
+    if template is None:
+        return None
+    variables = docker_service_config.compose_options(name, options, timezone, credentials)
+    unknown = variables is None
+    if variables is not None:
+        rendered = docker_service_config.render_compose(template, {**variables, "homedir": str(home)})
+        if rendered is None:
+            unknown = True
+        elif regular_bytes(directory / "docker-compose.yml") != rendered.encode():
+            return False
+    if enabled:
+        if selected is None:
+            selected = re.findall(r"^  ([a-zA-Z0-9_-]+):\s*$", template, flags=re.MULTILINE)
+        source = read_template(repository, "templates/docker/sablier-override.yml.j2")
+        if not source or not selected:
+            unknown = True
+        else:
+            rendered = docker_service_config.render_compose(source, {"sablier_services": sorted(selected), "sablier_group": group})
+            if rendered is None:
+                unknown = True
+            elif regular_bytes(directory / "docker-compose.sablier.yml") != rendered.encode():
+                return False
+    if name not in docker_service_config.PRIVATE_SERVICES:
+        return None if unknown else True
+    env = directory / ".env"
+    if name not in {"homepage", "vaultwarden"} and not file_metadata(env, 0o600):
+        return False
+    if credentials is None:
+        return None  # No private file contents are opened without explicit vault data.
+    version = options.get("version")
+    if name == "mdmesh" and (version is None or version == "latest"):
+        # The release is resolved only by deployment; saved evidence cannot prove latest.
+        raw = regular_bytes(env)
+        matches = re.findall(rb"^CURRENT_VERSION='(\d+\.\d+\.\d+)'$", raw or b"", flags=re.MULTILINE)
+        if len(matches) != 1:
+            return None
+        version = matches[0].decode("ascii")
+        unknown = True
+    if name == "appflowy":
+        source = read_template(repository, "templates/docker/appflowy/.env.j2")
+        if source is None:
+            return None
+        expected = docker_service_config.appflowy_env(source, options, credentials)
+    else:
+        values = docker_service_config.private_environment(name, options, credentials, version)
+        if values is None:
+            return None
+        expected = docker_service_config.env_text(name, values)
+    if not expected:
+        if env.exists() or env.is_symlink():
+            return False
+    else:
+        if not file_metadata(env, 0o600):
+            return False
+        actual = regular_bytes(env)
+        if actual is None or not hmac.compare_digest(actual, expected.encode()):
+            return False
+    return None if unknown else True

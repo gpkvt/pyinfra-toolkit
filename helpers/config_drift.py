@@ -726,7 +726,9 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                             and configured["docker"] and docker_drift.provider_current(desired, home, repository, query) is False):
                         current = False
                 elif field == "docker":
-                    current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query)
+                    current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query,
+                                                            repository=repository, timezone=configured.get("timezone", "UTC"),
+                                                            secrets=None if secrets is None else secrets.get("docker", {}))
                 elif field == "storage":
                     current = storage_drift.storage_current(desired, root, query, apt_current, repository)
                 elif field == "backup":
