@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
+
 - Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.
 
 - Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.
