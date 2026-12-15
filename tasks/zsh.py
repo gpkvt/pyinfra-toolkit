@@ -41,9 +41,10 @@ Notes:
 - The core APT task manages Zsh, playerctl and zplug idempotently; the helper displays only a playing LiMusic MPRIS session and exits silently otherwise.
 """
 
-from helpers.shell_preferences import render
 from pyinfra import host
 from pyinfra.operations import files, server
+
+from helpers.shell_preferences import render
 
 if not hasattr(__import__('builtins'), 'homedir'):
     from common import initialize

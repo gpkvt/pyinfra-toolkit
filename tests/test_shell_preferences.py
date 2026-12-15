@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
-from helpers.shell_preferences import discover, render
 from sync_inventory import assignment
+from helpers.shell_preferences import discover, render
 
 
 def test_literal_alias_and_function():
