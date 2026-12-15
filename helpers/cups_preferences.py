@@ -56,8 +56,15 @@ def normalize(settings):
 
 def read_command(*args):
     """Use a local CUPS connection, no input, and keep potentially sensitive output private."""
-    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=30,
-                          stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}).stdout
+    try:
+        return subprocess.run(args, check=True, capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}).stdout
+    except subprocess.CalledProcessError as error:
+        # CUPS 2.4 returns IPP_NOT_FOUND for an empty local queue listing.
+        if (args == ("lpstat", "-h", "localhost", "-v") and error.returncode == 1
+                and error.stderr.strip() == "lpstat: No destinations added." and not error.stdout.strip()):
+            return ""
+        raise
 
 
 def queue_rows(output):

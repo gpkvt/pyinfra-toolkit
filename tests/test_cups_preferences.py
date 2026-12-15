@@ -1,5 +1,6 @@
 """Test CUPS planning and discovery without connecting to real printers."""
 
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -86,3 +87,67 @@ def test_sync_cups_preserves_declared_settings_and_excludes_private_values(tmp_p
     assert not inventory.exists()
     with pytest.raises(ValueError, match="missing or not"):
         module.collect(tmp_path, inventory, source, SimpleNamespace(queue=["other"], user_options=False))
+
+
+def test_first_install_defers_cups_checks_until_execution(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    state = {"ready": False, "queues": False, "user": False}
+    queries = []
+
+    def read(command, **kwargs):
+        assert state["ready"], "CUPS queried before installation/start"
+        assert not kwargs["print_input"] and not kwargs["print_output"]
+        mode = "queues" if command.endswith("status queues /home/tester/.cups/lpoptions") else "user"
+        assert command.endswith(f"status {mode} /home/tester/.cups/lpoptions")
+        assert kwargs["_sudo"] and kwargs.get("_sudo_user") == ("tester" if mode == "user" else None)
+        queries.append(mode)
+        return True, SimpleNamespace(stdout="current" if state[mode] else "needed")
+
+    harness.host.run_shell_command = read
+    config = {"enabled": True, "printing": True,
+              "cups": {"queues": {"office": "ipps://printer.example/ipp/print"}, "default": "office"}}
+    harness.load("workstation/peripherals.py", {"username": "tester", "homedir": "/home/tester",
+                                               "peripherals": config})
+    assert not queries and not harness.fact_requests
+    shell = [kw for ns, op, kw in harness.calls if (ns, op) == ("server", "shell")]
+    assert len(shell) == 2
+    operations = [(ns, op) for ns, op, _ in harness.calls]
+    assert operations.index(("apt", "packages")) < operations.index(("server", "service")) < operations.index(("server", "shell"))
+    state["ready"] = True
+    assert shell[0]["_if"]()
+    state["queues"] = True
+    assert shell[1]["_if"]()
+    state["user"] = True
+    assert not any(kw["_if"]() for kw in shell)
+
+
+def test_cups_execution_status_failure_is_not_noop(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    config = {"enabled": True, "printing": True, "cups": {"queues": {"office": "ipp://printer.example/ipp/print"}}}
+    harness.load("workstation/peripherals.py", {"username": "tester", "homedir": "/home/tester",
+                                               "peripherals": config})
+    harness.host.run_shell_command = lambda *_args, **_kwargs: (False, SimpleNamespace(stdout="invalid"))
+    condition = next(kw["_if"] for ns, op, kw in harness.calls if (ns, op) == ("server", "shell"))
+    with pytest.raises(ValueError, match="Cannot safely inspect"):
+        condition()
+
+
+@pytest.mark.parametrize("stderr,stdout,command,empty", [
+    ("lpstat: No destinations added.\n", "", ("lpstat", "-h", "localhost", "-v"), True),
+    ("lpstat: Scheduler is not running.\n", "", ("lpstat", "-h", "localhost", "-v"), False),
+    ("lpstat: Forbidden\n", "", ("lpstat", "-h", "localhost", "-v"), False),
+    ("lpstat: No destinations added.\n", "unexpected", ("lpstat", "-h", "localhost", "-v"), False),
+    ("lpstat: No destinations added.\n", "", ("lpadmin", "-p", "office"), False),
+])
+def test_empty_queue_listing_is_distinct_from_command_failure(monkeypatch, stderr, stdout, command, empty):
+    def run(args, **kwargs):
+        assert args == command and kwargs["check"] and kwargs["env"]["LC_ALL"] == "C"
+        raise subprocess.CalledProcessError(1, args, output=stdout, stderr=stderr)
+    monkeypatch.setattr(cups_preferences.subprocess, "run", run)
+    if empty:
+        assert cups_preferences.read_command(*command) == ""
+    else:
+        with pytest.raises(subprocess.CalledProcessError):
+            cups_preferences.read_command(*command)

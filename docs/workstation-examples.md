@@ -84,7 +84,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Printers and scanners"
 
-    Printing enables CUPS. Select scanning independently.
+    Printing enables CUPS, then checks and applies selected queues and user defaults in the same deployment. Dry runs conservatively list potential preference changes. Select scanning independently.
 
     ```python
     peripherals = {"enabled": True, "printing": True, "scanning": False}
