@@ -817,6 +817,26 @@ peripherals = {
 
 Supported options: `media`, `sides`, `print-color-mode`, `print-quality`, `orientation-requested`, and `number-up`, with portable values validated before deployment. Use `scripts/sync-cups.py --queue office --user-options` to preview additive discovery (default workstation inventory). It imports only explicitly selected endpoints and supported user defaults, never credentials, PPDs, job state or arbitrary printer settings. For `sync-all.py`, use `--printer-queue` and `--printer-user-options`. Do not assume every discovered IPP queue uses IPP Everywhere; review compatibility before importing.
 
+### SANE scanner preferences
+
+With `peripherals.enabled` and `peripherals.scanning` enabled, optional `peripherals.scanner` adds reviewed client hosts and backend names and sets an explicit connection timeout. Example:
+
+```python
+peripherals = {
+    "enabled": True,  # Enable peripheral support.
+    "scanning": True,  # Install local scanner support.
+    "scanner": {
+        "hosts": ["scanner.example"],  # SANE network servers; plain IPv4 or hostname.
+        "backends": ["net", "airscan"],  # Add enabled client backends.
+        "connect_timeout": 10,  # Optional SANE net connection timeout (1–120 seconds).
+    },
+}
+```
+
+Supported backend names: net, airscan, escl, pixma, epson2, epsonds and hpaio. Airscan installs the distribution package; other hardware-specific driver packages must already be available. Network settings enable net automatically. Existing unrelated entries and comments are preserved; absent selections do not remove hosts or disable backends. No scanner server, firewall rule, credentials or scan jobs are configured. SANE network traffic may be unencrypted; use trusted networks only.
+
+Preview reviewed settings with `python3 scripts/sync-scanners.py --scanner-net-file /etc/sane.d/net.conf --scanner-backend-file /etc/sane.d/dll.conf` and optionally `--discover-scanners` to explicitly probe devices using scanimage -L as the desktop user. The probe may contact configured network scanners, but saves no transient device identifiers or raw output. All flags work with sync-all; default inventory is workstation. See [sane-net](https://www.sane-project.org/man/sane-net.5.html).
+
 ### Custom desktop launchers
 
 With `desktop.enabled: True`, optional `desktop.launchers` maps reviewed filenames ending in `.desktop` to complete application entry definitions under the configured user's `~/.local/share/applications/`. Standard paths are used; custom XDG_DATA_HOME is not managed.
@@ -911,7 +931,9 @@ Use `portable_preferences["gtk3"]` and `portable_preferences["gtk4"]` for select
 
 Use `portable_preferences["kdeconnect"]` to manage the local device name and explicit discovery addresses in the existing user's KDE Connect configuration. Example: `{"General.name": "Workstation", "General.customDevices": "192.0.2.10, 192.0.2.11"}`. Addresses are a Qt INI string list separated by comma and space, using simple hostnames or IP literals. Pairing, trusted-device records, certificates, private keys, provider security settings and plugin data are never copied. Set up pairing normally in KDE Connect. Close KDE Connect before modifying the configuration and restart it manually afterwards. Use `python3 scripts/sync-preferences.py --preference-file kdeconnect ~/.config/kdeconnect/config` for preview-first discovery. Existing inventory values take precedence.
 
-Optional `portable_preferences["kdeconnect_plugins"]` manages explicit enable/disable flags for existing paired devices by their saved device ID, for example `{"0123456789abcdef0123456789abcdef": {"kdeconnect_battery": True, "kdeconnect_clipboard": False}}`. Supported plugin IDs: kdeconnect_battery, kdeconnect_ping, kdeconnect_findmyphone, kdeconnect_notifications, kdeconnect_mpriscontrol and kdeconnect_clipboard. Use only plugins supported by the installed version and review information sharing (particularly clipboard and notifications). The toolkit requires a matching existing trusted-device registry entry and configuration directory, creates or merges only that device’s config file, and never modifies pairing, certificates, keys, or the registry. Stop KDE Connect before deployment and restart manually. Preview an explicitly selected saved file with `python3 scripts/sync-preferences.py --preference-file kdeconnect_plugins ~/.config/kdeconnect/DEVICE_ID/config`; sync-all forwards the same flag. Existing declarations take precedence. Unsupported plugin-specific settings (commands, remote input and file-access rules) remain manual.
+Optional `portable_preferences["kdeconnect_plugins"]` manages explicit enable/disable flags for existing paired devices by their saved device ID, for example `{"0123456789abcdef0123456789abcdef": {"kdeconnect_battery": True, "kdeconnect_clipboard": False}}`. Supported plugin IDs: kdeconnect_battery, kdeconnect_ping, kdeconnect_findmyphone, kdeconnect_notifications, kdeconnect_mpriscontrol and kdeconnect_clipboard. Use only plugins supported by the installed version and review information sharing (particularly clipboard and notifications). The toolkit requires a matching existing trusted-device registry entry and configuration directory, creates or merges only that device’s config file, and never modifies pairing, certificates, keys, or the registry. Stop KDE Connect before deployment and restart manually. Preview an explicitly selected saved file with `python3 scripts/sync-preferences.py --preference-file kdeconnect_plugins ~/.config/kdeconnect/DEVICE_ID/config`; sync-all forwards the same flag. Existing declarations take precedence. Commands, remote input and file-access rules remain manual.
+
+Optional `portable_preferences["kdeconnect_plugin_settings"]` maps an existing paired device ID to plugin IDs and selected typed settings in `~/.config/kdeconnect/DEVICE_ID/PLUGIN/config`. Supported QSettings `[General]` options are `kdeconnect_clipboard`: `autoShare`, `sendPassword` (booleans), `maxClipboardFileSizeMB` (integer 0–1000000); and `kdeconnect_sendnotifications`: `generalPersistent`, `generalIncludeBody`, `generalSynchronizeIcons` (booleans), `generalUrgency` (0–2). Use only options supported by your installed KDE Connect version. These are explicit privacy controls; enabling password or notification body sharing can disclose sensitive data. Omitted values remain untouched. Existing paired device and trusted registry entries are required, and no devices are contacted. Stop KDE Connect before deployment or discovery. Preview individual files with `python3 scripts/sync-preferences.py --preference-file kdeconnect_plugin_settings ~/.config/kdeconnect/DEVICE_ID/kdeconnect_clipboard/config` (repeat per plugin, also through sync-all). Selected settings are imported without certificates, private keys or unrelated plugin data; qualified or duplicate directives require manual review.
 
 ### Paired Bluetooth device preferences
 

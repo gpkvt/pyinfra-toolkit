@@ -13,7 +13,7 @@ MKDOCS = ROOT / "mkdocs.yml"
 DEPLOY = ROOT / "deploy.py"
 
 
-INTEGRATION_WORKFLOWS = {"rclone-crypt.yml"}
+INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml"}
 
 
 CHECK_COMMANDS = {
