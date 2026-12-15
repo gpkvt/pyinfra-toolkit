@@ -92,7 +92,7 @@ The tracked `group_data/workstation.py.example` defines independent top-level fe
 | `backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration; optional Restic timers are explicitly configured. |
 | `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. Optional `tlp_settings` configures reviewed power policies and charge thresholds. |
 | `hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
-| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy. |
+| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy; `health_checks` configures selected timed checks. |
 | `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
 | `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
 | `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; optional `unattended_upgrades: True` enables periodic upgrades without requesting automatic reboot. `update_package_lists_interval` and `unattended_upgrade_interval` set the respective intervals (default `1` day). |
@@ -735,6 +735,27 @@ caddy_config = {}  # Manual non-Docker routes.
 Set `hostname`, `caddy` or `dehydrated` to `False` independently; set `sablier: {"enabled": False}` for always-running services. Use `docker_caddy_defaults` for shared directives, and `caddy_replace: True` with a custom Caddy dictionary for full replacement. Firefly III supports `fints_domain`, `fints_port` and corresponding `fints_hostname`, `fints_caddy`, `fints_dehydrated` overrides. Its opt-in `fints_bank_sync` setting is `"off"` (default), `"booked"` (preview provisional entries) or `"effective"` (import provisional entries); both enabled modes use the reported provisional net amount directly as the final balance, as supplied by ING; see [Firefly III in Docker services](docker.md) for bank snapshot and ledger behavior. AdGuard Home uses `web_port`; WG-Easy uses `ui_port`. Certificate discovery respects the existing zone allowlist and blacklist.
 
 **Migration:** copy existing Docker domains and published ports into their service entries; move custom Caddy directives into the corresponding `caddy` dictionaries, then remove duplicate Docker domains from manual `hostnames` and `caddy_config`. Keep unrelated entries. Back up your ignored inventory and review a dry run before deployment. Existing persistent container data and certificate files are not deleted.
+
+### Storage health monitoring
+
+In the existing `storage` dictionary, use `health_checks` to configure periodic SMART/NVMe health checks independently of the distribution's smartd configuration. Select whole disks using stable identifiers from `/dev/disk/by-id/` (not partitions).
+
+```python
+storage = {
+    "enabled": True,  # Install storage monitoring tools.
+    "smartd": False,  # Leave existing smartd service state unchanged.
+    "health_checks": {
+        "archive": {  # Stable name for this monitored drive.
+            "device": "/dev/disk/by-id/ata-EXAMPLE",  # Replace with the reviewed whole-disk identifier.
+            "type": "auto",  # auto, ata, sat, scsi or nvme.
+            "interval_minutes": 60,  # Check every 5–10080 minutes; default 60.
+            "failure_unit": "storage-alert.service",  # Optional existing systemd notification service.
+        },
+    },
+}
+```
+
+Each check has its own root-owned service and timer; only timers start during deployment (first check after five minutes). The read-only smartctl health query can wake sleeping disks; no self-tests, firmware changes, formatting or repair are performed. The checker distinguishes a confirmed healthy verdict, reported drive trouble, and an unavailable or inconclusive result. Both failure kinds cause a failed unit and optional OnFailure notification. The journal contains generic status, not raw SMART output. A health verdict is not a full diagnostic or prediction of all failures. Review overlapping smartd polling if both are enabled. The external notification service must already exist and be configured separately; omission reports failures through systemd/journal only. Set a previously configured name to False to disable its managed timer before removing the declaration or disabling storage. Omission leaves existing timers unchanged. No unmanaged smartd files are modified.
 
 ### Scheduled Restic jobs and restore verification
 

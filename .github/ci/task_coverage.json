@@ -33,6 +33,7 @@
   "helpers/restic_freshness.py": "helper",
   "helpers/restic_password.py": "helper",
   "helpers/shell_preferences.py": "helper",
+  "helpers/storage_health.py": "helper",
   "helpers/syncthing_config.py": "helper",
   "helpers/systemd_settings.py": "helper",
   "helpers/systemd_units.py": "helper",

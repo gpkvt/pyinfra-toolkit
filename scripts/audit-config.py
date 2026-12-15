@@ -32,7 +32,7 @@ AREAS = (
     ('Journal', 'partial', ('systemd_settings',), ('/etc/systemd/journald.conf.d/*',)),
     ('Bootloader', 'unmanaged', (), ('/etc/default/grub', '/etc/kernel/cmdline')),
     ('Backup', 'partial', ('backup',), ('~/.config/borgmatic/*', '~/.config/restic/*')),
-    ('Storage monitoring', 'partial', ('storage',), ('/etc/smartd.conf',)),
+    ('Storage monitoring', 'partial', ('storage',), ('/etc/smartd.conf', '/etc/systemd/system/pyinfra-storage-health-*.timer')),
     ('Security updates and PAM', 'partial', ('apparmor_profiles', 'sudoers_rules', 'ufw', 'usbguard'), ('/etc/apt/apt.conf.d/*', '/etc/security/limits.d/*', '/etc/pam.d/*', '/etc/systemd/coredump.conf.d/*')),
     ('Power', 'partial', ('power', 'systemd_settings'), ('/etc/tlp.d/*', '/etc/systemd/sleep.conf.d/*', '/etc/systemd/logind.conf.d/*', '/etc/systemd/logind.conf')),
     ('VSCodium', 'partial', ('vscodium',), ('~/.config/VSCodium/User/keybindings.json', '~/.config/VSCodium/User/snippets/*', '~/.config/VSCodium/User/profiles/*')),

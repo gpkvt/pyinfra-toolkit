@@ -20,6 +20,7 @@ hardware = {  # Firmware tooling and optional CPU microcode.
 storage = {  # Storage inspection utilities.
     "enabled": False,  # Installs SMART and NVMe command-line monitoring tools.
     "smartd": False,  # Enable smartd with the distribution or administrator disk monitoring policy.
+    "health_checks": {},  # Optional named SMART/NVMe checks of stable whole-disk /dev/disk/by-id paths.
 }
 
 peripherals = {  # Printer and scanner support.
