@@ -92,3 +92,12 @@ def test_kde_plugin_sync_is_additive(tmp_path):
     assert "SYNTHETIC_ABC123" not in updated
     assert module.collect(tmp_path, inventory, updated, args) == updated
     assert not inventory.exists()
+
+
+@pytest.mark.parametrize("text", ["[Plugins][$i]\nkdeconnect_pingEnabled=false\n",
+                                  "[Plugins]\nkdeconnect_pingEnabled[$i]=false\n"])
+def test_kde_qualified_plugin_directives_require_review(text):
+    with pytest.raises(ValueError, match="Qualified"):
+        discover_kde_plugins(text)
+    with pytest.raises(ValueError, match="Qualified"):
+        desired_text("kdeconnect_device", text, {"kdeconnect_ping": True})
