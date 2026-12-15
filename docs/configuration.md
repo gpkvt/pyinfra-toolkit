@@ -786,7 +786,7 @@ Only explicit user overrides are compared and applied, not the application manif
 
 ### CUPS printing preferences
 
-When `peripherals.enabled` and `peripherals.printing` are true, optional `peripherals.cups` manages selected IPP Everywhere queues and explicit user defaults. Enable the base printing service first if CUPS is not already running. New queues use driverless IPP Everywhere and are enabled for printing; an existing queue with a different endpoint is refused, never redirected. Neither existing queues nor jobs are removed. Options are applied as the configured user using `lpoptions`, not system-wide. Example:
+When `peripherals.enabled` and `peripherals.printing` are true, optional `peripherals.cups` manages selected IPP Everywhere queues and explicit user defaults. CUPS installation and service startup precede queue checks in the same deployment. Dry runs list potential queue/user changes without querying a possibly absent service; execution checks current state before each mutation and skips unchanged preferences. New queues use driverless IPP Everywhere and are enabled for printing; an existing queue with a different endpoint is refused, never redirected. Neither existing queues nor jobs are removed. Options are applied as the configured user using `lpoptions`, not system-wide. Example:
 
 ```python
 peripherals = {
