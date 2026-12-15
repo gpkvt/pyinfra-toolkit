@@ -152,7 +152,7 @@ The workstation role supplies shared data through inventory group membership, no
 | `peripherals.enabled` | `tasks/workstation/peripherals.py` | Printer and scanner packages are separately controlled by `printing` and `scanning`; printing enables CUPS. |
 | `desktop.enabled` | `tasks/workstation/desktop.py` | Installs common desktop integration packages; optional `packages` replaces the defaults. |
 | `maintenance.enabled` | `tasks/workstation/maintenance.py` | Installs maintenance utilities only; no unattended upgrades or scheduled reboots. |
-| `cosmic.enabled` | `tasks/workstation/cosmic/deploy.py` | Applies independently enabled appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file synchronization. Display/output settings are not managed. |
+| `cosmic.enabled` | `tasks/workstation/cosmic/deploy.py` | Applies independently enabled appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file synchronization. Selected saved display layouts and optional first-install hardware-matched seeding are supported. |
 | `limusic.enabled` | `tasks/workstation/limusic.py` | Installs the latest stable x86-64 AppImage after SHA-256 verification and creates a desktop launcher. |
 
 The tracked workstation example and the host-specific backup example disable all workstation features by default. Keep backup settings in `group_data/@local.py`. Audit and explicitly enable each feature before applying a deployment.

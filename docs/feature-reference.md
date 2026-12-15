@@ -69,7 +69,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | Caddy/Dehydrated — tasks/caddy.py, tasks/dehydrated.py | Docker, caddy_config and caddy_enabled (default true). | Docker Caddy reverse proxy and DNS-01 certificate support. Hetzner API token required for that DNS challenge. |
 | AppArmor — tasks/apparmor.py | apparmor_profiles is truthy and apparmor_enabled (default true). | Loads/enforces configured profiles. |
 | Mullvad extensions — tasks/mullvad_extensions.py | mullvad_extensions or mullvad_browser_prefs is truthy and mullvad_browser_enabled (default true). | Installs configured extensions and reconciles managed browser/about:config preferences in user.js. |
-| VSCodium settings and extensions — tasks/vscodium.py | vscodium is truthy and vscodium_enabled (default true). | Installs missing extension IDs and merges configured user settings. |
+| VSCodium settings and extensions — tasks/vscodium.py | vscodium is truthy and vscodium_enabled (default true). | Installs missing extension IDs and merges configured user settings, keybindings, snippets and selected existing named profiles. |
 | Proton — tasks/proton.py | proton is truthy. | Selects Proton applications and installation sources. Drive CLI follows the latest stable release by default; optional drive_cli_version pins a release. |
 
 ## Workstation role features
@@ -88,7 +88,7 @@ Workstation tasks require the matching top-level feature dictionary with enabled
 | Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages, mime_defaults, user_dirs, launchers, autostart | Installs integration packages and manages selected freedesktop preferences, application launchers and autostart entries. |
 | Maintenance | tasks/workstation/maintenance.py | maintenance.enabled, unattended_upgrades, update_package_lists_interval, unattended_upgrade_interval | Installs interactive maintenance tools; optional configurable periodic APT upgrades without automatic reboot. |
 | LiMusic | tasks/workstation/limusic.py | limusic.enabled | Installs latest stable x86-64 AppImage, verifies SHA-256 and creates icon/desktop launcher. |
-| COSMIC desktop | tasks/workstation/cosmic/deploy.py | cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Display/output layout is not managed. |
+| COSMIC desktop | tasks/workstation/cosmic/deploy.py | cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Selected saved display layouts and opt-in hardware-matched initial state are managed. |
 
 ### COSMIC subfeatures
 
