@@ -60,7 +60,7 @@ def parse_entry(record):
     return normalize({record[0]: {"uuid": record[1][5:], "options": record[3].split(",")}})[record[0]]
 
 
-def discover(text, names):
+def discover(text, names, probe=None):
     """Import selected reviewed entries, never keyfile paths or key material."""
     records = fields(text)
     result = {}
@@ -68,6 +68,8 @@ def discover(text, names):
         if name not in records:
             raise ValueError("Selected crypttab mapping is absent")
         result[name] = parse_entry(records[name])
+        if probe is not None:
+            check_nodes(probe(result[name]["uuid"]), name, True)
     return normalize(result)
 
 
@@ -128,11 +130,50 @@ def device_nodes(uuid):
     source = "/dev/disk/by-uuid/" + uuid
     if query("cryptsetup", "luksUUID", source).strip().lower() != uuid:
         raise ValueError("Selected device is not the expected existing LUKS volume")
-    data = json.loads(query("lsblk", "--json", "--paths", "--output", "PATH,TYPE,MOUNTPOINTS", source))
+    return discover_nodes(uuid)
+
+
+def discover_nodes(uuid):
+    """Read the real LUKS identity and all descendants from lsblk's explicit tree."""
+    source = "/dev/disk/by-uuid/" + uuid
+    data = json.loads(query("lsblk", "--json", "--tree", "--paths", "--output", "PATH,TYPE,FSTYPE,UUID,MOUNTPOINTS", source))
     nodes = data["blockdevices"]
-    if not isinstance(nodes, list) or len(nodes) != 1:
-        raise ValueError("Ambiguous LUKS block hierarchy")
+    if (not isinstance(nodes, list) or len(nodes) != 1 or nodes[0].get("fstype") != "crypto_LUKS"
+            or str(nodes[0].get("uuid", "")).lower() != uuid):
+        raise ValueError("Cannot verify selected LUKS block hierarchy")
     return nodes
+
+
+def block_identity(source):
+    """Resolve block aliases without reading their content."""
+    prefixes = {"UUID=": "by-uuid", "LABEL=": "by-label", "PARTUUID=": "by-partuuid", "PARTLABEL=": "by-partlabel"}
+    for prefix, directory in prefixes.items():
+        if source.startswith(prefix):
+            value = source[len(prefix):]
+            if not value or "/" in value or value in {".", ".."}:
+                raise ValueError("Unsupported crypttab device identifier")
+            source = f"/dev/disk/{directory}/{value}"
+            break
+    if not source.startswith("/dev/"):
+        return None
+    try:
+        info = Path(source).stat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISBLK(info.st_mode):
+        raise ValueError("Crypttab source is not a block device")
+    return info.st_rdev
+
+
+def same_mapping(path, name):
+    """Handle lsblk output using either mapper aliases or kernel dm paths."""
+    expected = "/dev/mapper/" + name
+    if path == expected:
+        return True
+    if not isinstance(path, str):
+        return False
+    identity = block_identity(path)
+    return identity is not None and identity == block_identity(expected)
 
 
 def check_nodes(nodes, name, existing):
@@ -144,12 +185,12 @@ def check_nodes(nodes, name, existing):
         for mount in mounts:
             if mount is not None and (not isinstance(mount, str) or not mount.startswith(("/mnt/", "/media/", "/srv/"))):
                 raise ValueError("Refusing boot, system or swap-backed encrypted volume")
-        if node.get("type") == "crypt" and (not existing or node.get("path") != "/dev/mapper/" + name):
+        if node.get("type") == "crypt" and (not existing or not same_mapping(node.get("path"), name)):
             raise ValueError("Existing active LUKS mapping requires manual review")
         check_nodes(node.get("children", []), name, existing)
 
 
-def plan(text, settings, keys, probe=device_nodes, key_check=validate_keyfile):
+def plan(text, settings, keys, probe=device_nodes, key_check=validate_keyfile, identity=block_identity):
     """Validate every requested mapping before adding anything; never replace an existing record."""
     records = fields(text)
     additions = []
@@ -161,16 +202,21 @@ def plan(text, settings, keys, probe=device_nodes, key_check=validate_keyfile):
             if (len(record) != 4 or record[1].lower() != "uuid=" + uuid
                     or record[2] != key or set(record[3].split(",")) != set(entry["options"])):
                 raise ValueError("Refusing to alter an existing crypttab mapping; review manually")
+        nodes = probe(uuid)
+        check_nodes(nodes, name, record is not None)
+        selected_identity = identity("/dev/disk/by-uuid/" + uuid)
         for other, value in records.items():
-            if other != name and value[1].lower() in {"uuid=" + uuid, "/dev/disk/by-uuid/" + uuid}:
+            if other == name:
+                continue
+            if (value[1].lower() in {"uuid=" + uuid, "/dev/disk/by-uuid/" + uuid}
+                    or selected_identity is not None and identity(value[1]) == selected_identity):
                 raise ValueError("LUKS source already has a different crypttab mapping")
-        check_nodes(probe(uuid), name, record is not None)
         if record is None:
             additions.append(f'{name}\tUUID={uuid}\t{key}\t{",".join(entry["options"])}\n')
     return text + ("\n" if additions and text and not text.endswith("\n") else "") + "".join(additions)
 
 
-def reconcile(path, settings, secrets, apply=False, probe=device_nodes, key_check=validate_keyfile):
+def reconcile(path, settings, secrets, apply=False, probe=device_nodes, key_check=validate_keyfile, identity=block_identity):
     """Read-only plan or guarded atomic update of crypttab; never open/close devices."""
     settings = normalize(settings)
     if not settings:
@@ -179,7 +225,7 @@ def reconcile(path, settings, secrets, apply=False, probe=device_nodes, key_chec
     safe_info(path.parent, directory=True)
     info = safe_info(path, missing=True)
     original = path.read_bytes() if info else b""
-    updated = plan(original.decode("utf-8"), settings, keys, probe, key_check).encode("utf-8")
+    updated = plan(original.decode("utf-8"), settings, keys, probe, key_check, identity).encode("utf-8")
     if original == updated:
         return False
     if apply:
