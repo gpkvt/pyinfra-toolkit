@@ -163,3 +163,7 @@ The audit reports toolkit capability, presence of inventory declarations and fil
 ### Local configuration drift
 
 `python3 scripts/audit-config.py --drift --json` compares selected literal local/workstation inventory declarations against actual persistent configuration. It never deploys, executes inventory Python, reads the vault or prints desired/actual values. Report statuses are `current`, `drift`, `unknown`, `not-declared` and `not-managed`. Duplicate or computed declarations and unavailable checks report unknown; user settings require the configured username and home to match the current account. The checks cover hostname, timezone, APT and Flatpak package presence, supplementary groups, explicit Flatpak overrides, Git, desktop MIME/user directories, data mounts, selected NetworkManager properties and portable preferences. Flatpak remote trust remains unknown if the URL matches; the public key cannot be confirmed by this report. This is not a full deployment simulation, does not verify active service state, and does not resolve inventory inheritance. Use the same report from Pyinfra Manager Diagnostics → Check local configuration drift.
+
+### CUPS printing preferences
+
+Run `python3 scripts/sync-cups.py --queue office --user-options` to review selected local IPP endpoints and explicit user defaults; append `--write` only after review. The default destination is workstation inventory. `sync-all.py` supports repeatable `--printer-queue NAME` and `--printer-user-options`.

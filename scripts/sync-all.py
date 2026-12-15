@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups",
 )
 
 
@@ -20,7 +20,7 @@ def parser_for_sync():
     """Expose the shared options and explicit selection of reviewed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     add_sync_arguments(parser, default=None)
-    parser.epilog = ("Without --target or --inventory, COSMIC and desktop preferences use workstation data "
+    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences and CUPS use workstation data "
                      "and other collectors use local data.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
@@ -45,6 +45,8 @@ def parser_for_sync():
     parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
     parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
+    parser.add_argument("--printer-queue", action="append", default=[], help="Select a reviewed IPP Everywhere queue")
+    parser.add_argument("--printer-user-options", action="store_true", help="Import explicit user print defaults")
     return parser
 
 
@@ -67,6 +69,8 @@ def collector_command(name, args, inventory):
     if name == "preferences":
         for family, path in args.preference_file:
             command.extend(("--preference-file", family, path))
+    if name == "cups" and args.printer_user_options:
+        command.append("--user-options")
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")
@@ -80,6 +84,7 @@ def collector_command(name, args, inventory):
         ("systemd", "--system-unit-file", args.system_unit_file),
         ("systemd", "--user-unit-file", args.user_unit_file),
         ("network", "--profile", args.network_profile),
+        ("cups", "--queue", args.printer_queue),
     ):
         if name == collector:
             for value in values:
@@ -102,7 +107,7 @@ def main(argv=None):
         root = repository_root()
         destinations = {}
         for name in selected:
-            target = args.target or ("workstation" if name in {"cosmic", "desktop"} and not args.inventory else "local")
+            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups"} and not args.inventory else "local")
             options = argparse.Namespace(**{**vars(args), "target": target})
             destinations[name] = (options, destination(options, root).absolute())
     except (OSError, ValueError):

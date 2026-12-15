@@ -25,6 +25,7 @@ storage = {  # Storage inspection utilities.
 peripherals = {  # Printer and scanner support.
     "enabled": False,  # Enables the optional printer/scanner package group.
     "printing": False,  # Installs printer support and enables CUPS when True.
+    "cups": {},  # Optional named IPP Everywhere queues and explicit per-user printing defaults.
     "scanning": False,  # Installs scanner support packages when True.
 }
 
