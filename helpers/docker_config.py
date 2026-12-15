@@ -129,7 +129,7 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
 
 def managed_service_names():
     """Names of configured application projects (excluding infrastructure)."""
-    return frozenset(_HTTP_PORTS)
+    return frozenset(_HTTP_PORTS) | {"homeassistant"}
 
 
 def sablier_policy(service, service_options, global_options):

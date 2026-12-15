@@ -2,11 +2,12 @@
 
 import json
 import os
+from pathlib import Path
 import re
 import stat
 
 from helpers import docker_config
-from helpers.storage_drift import regular_bytes
+from helpers.storage_drift import regular_bytes, unit_state_current
 
 
 # This identifies the same generated service shape as tasks/docker_cleanup.py.
@@ -18,6 +19,7 @@ LIST_FORMAT = "\t".join((
     '{{json (.Label "sablier.enable")}}',
     '{{json (.Label "sablier.group")}}',
     '{{json .State}}',
+    '{{json .ID}}',
 ))
 
 
@@ -71,19 +73,21 @@ def file_metadata(path, mode):
 
 def container_rows(query):
     """Inspect only selected public label/state columns on the standard local Docker socket."""
-    output = query("docker", "--host=unix:///var/run/docker.sock", "ps", "--all", "--filter",
+    output = query("docker", "--host=unix:///var/run/docker.sock", "ps", "--all", "--no-trunc", "--filter",
                    "label=com.docker.compose.project.working_dir", "--format", LIST_FORMAT)
     result = {}
     for line in output.splitlines():
         if not line.strip():
             continue
         row = [json.loads(value) for value in line.split("\t")]
-        if len(row) != 5 or not all(isinstance(value, str) for value in row):
+        if len(row) != 6 or not all(isinstance(value, str) for value in row):
             raise ValueError("Invalid local Docker response")
-        directory, service, enabled, group, state = row
+        directory, service, enabled, group, state, identity = row
+        if not re.fullmatch(r"[0-9a-f]{64}", identity):
+            raise ValueError("Invalid local container identity")
         if not directory or not service or state not in {"created", "running", "paused", "restarting", "removing", "exited", "dead"}:
             raise ValueError("Incomplete local Docker response")
-        result.setdefault(directory, []).append((service, enabled, group))
+        result.setdefault(directory, []).append((service, enabled, group, identity))
     return result
 
 
@@ -153,17 +157,177 @@ def projects_current(desired, sablier, home, query):
     if not policies:
         return None
     containers = container_rows(query)
+    identities = {}
     for name, (enabled, group, selected) in policies.items():
         rows = containers.get(str(home / ".docker" / name), [])
         if not rows:
             return False
-        if enabled and selected is not None and not set(selected) <= {service for service, _, _ in rows}:
+        if enabled and selected is not None and not set(selected) <= {service for service, _, _, _ in rows}:
             return False
-        for service, label, actual_group in rows:
+        for service, label, actual_group, identity in rows:
+            if identity in identities:
+                raise ValueError("Duplicate local container identity")
+            identities[identity] = (name, service)
             if enabled and (selected is None or service in selected) and (label != "true" or actual_group != group):
                 return False
             if (not enabled or selected is not None and service not in selected) and label == "true":
                 return False
-    # Presence and labels do not establish equivalence of generated Compose,
+    if images_current(identities, desired, query) is False:
+        return False
+    # Presence, image IDs and labels do not establish equivalence of generated Compose,
     # image content, mounts, ports or secret-backed environment.
     return None
+
+
+# Explicit image settings passed through by these deployment tasks. Defaults
+# and dynamically resolved image versions are intentionally not inferred here.
+IMAGE_OPTIONS = {
+    "adguard_home": {"adguard-home": "image"},
+    "forgejo": {"forgejo": "image"},
+    "grav": {"grav": "image"},
+    "homepage": {"homepage": "image"},
+    "homeassistant": {"homeassistant": "image"},
+    "huginn": {"web": "image", "threaded": "image", "db": "postgres_image"},
+    "linkwarden": {"linkwarden": "image"},
+    "nocodb": {"nocodb": "image"},
+    "paperless": {"webserver": "image"},
+    "portainer": {"portainer": "image"},
+    "snipe-it": {"app": "image"},
+    "tasmoadmin": {"tasmoadmin": "image"},
+    "vaultwarden": {"vaultwarden": "image"},
+    "wallabag": {"wallabag": "image"},
+    "wg-easy": {"wg-easy": "image"},
+    "firefly-iii": {"app": "image", "fints": "fints_image"},
+}
+DOCKER = ("docker", "--host=unix:///var/run/docker.sock")
+IMAGE_FORMAT = "\t".join(("{{json .Id}}", "{{json .Config.Image}}", "{{json .Image}}"))
+
+
+def image_reference(value):
+    """Normalize Docker Hub aliases and implicit latest without accepting CLI options."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]*", value):
+        raise ValueError("Invalid image reference")
+    first = value.split("/", 1)[0]
+    if "/" not in value:
+        value = "docker.io/library/" + value
+    elif "." not in first and ":" not in first and first != "localhost":
+        value = "docker.io/" + value
+    value = value.removeprefix("index.docker.io/")
+    if "/" in value and value.split("/", 1)[0] in {"docker.io", "registry-1.docker.io"}:
+        value = "docker.io/" + value.split("/", 1)[1]
+        if value.count("/") == 1:
+            value = "docker.io/library/" + value.split("/", 1)[1]
+    if "@" not in value and ":" not in value.rsplit("/", 1)[-1]:
+        value += ":latest"
+    return value
+
+
+def images_current(identities, desired, query):
+    """Inspect only image references/IDs; compare the local image, never pull or start."""
+    if not identities:
+        return None
+    raw = query(*DOCKER, "inspect", "--type", "container", "--format", IMAGE_FORMAT, "--", *sorted(identities))
+    references = {}
+    seen = set()
+    for line in raw.splitlines():
+        identity, reference, image_id = (json.loads(value) for value in line.split("\t"))
+        if identity not in identities or identity in seen or not isinstance(image_id, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
+            raise ValueError("Unexpected local image evidence")
+        seen.add(identity)
+        normalized = image_reference(reference)
+        project, service = identities[identity]
+        key = IMAGE_OPTIONS.get(project, {}).get(service)
+        if key and key in desired[project] and normalized != image_reference(desired[project][key]):
+            return False
+        references.setdefault(reference, set()).add(image_id)
+    if seen != set(identities):
+        return None
+    ordered = sorted(references)
+    current = query(*DOCKER, "image", "inspect", "--format", "{{.Id}}", "--", *ordered).splitlines()
+    if len(current) != len(ordered) or any(not re.fullmatch(r"sha256:[0-9a-f]{64}", value) for value in current):
+        return None
+    return all(references[reference] == {image_id} for reference, image_id in zip(ordered, current, strict=True))
+
+
+def simple_template(repository, relative, values):
+    """Read a fixed literal template; substitute only known single-line variables."""
+    if repository is None:
+        return None
+    raw = regular_bytes(repository / relative)
+    if raw is None:
+        return None
+    text = raw.decode("utf-8")
+    if any(not isinstance(value, str) or not value.strip() or not value.isprintable() for value in values.values()):
+        raise ValueError("Invalid infrastructure template value")
+    for key, value in values.items():
+        text = text.replace("{{ " + key + " }}", value)
+    if "{{" in text or "{%" in text or "{#" in text:
+        return None
+    return text
+
+
+def provider_current(options, home, repository, query):
+    """Compare saved Sablier provider/session policy and the local infrastructure container."""
+    if not isinstance(options, dict) or options.get("enabled", False) is not True:
+        return None
+    strategy = options.get("provider_strategy", "pause")
+    version = options.get("version", "latest")
+    duration = options.get("default_duration", "15m")
+    if strategy not in ("stop", "pause") or not isinstance(version, str) or not version.strip() or not isinstance(duration, str):
+        return None
+    project = home / ".docker/sablier"
+    for filename, template, values in (
+        ("sablier.yaml", "templates/sablier/sablier.yaml.j2", {"provider_strategy": strategy, "default_duration": duration}),
+        ("docker-compose.yml", "templates/docker/sablier/docker-compose.yml.j2", {"sablier_version": version.strip(), "homedir": str(home)}),
+    ):
+        path = project / filename
+        if not file_metadata(path, 0o640):
+            return False
+        expected = simple_template(repository, template, values)
+        if expected is not None and regular_bytes(path).decode("utf-8").splitlines() != expected.splitlines():
+            return False
+    rows = query(*DOCKER, "ps", "--all", "--filter", "label=com.docker.compose.project.working_dir=" + str(project),
+                 "--filter", "label=com.docker.compose.service=sablier", "--format", "{{.State}}").splitlines()
+    if not rows:
+        return False
+    if len(rows) != 1 or rows[0] not in {"running", "paused", "created", "exited", "dead", "restarting", "removing"}:
+        return None
+    if rows[0] in {"created", "exited", "dead"}:
+        return False
+    # Provider infrastructure must run, unlike the on-demand application containers.
+    return None  # Local image freshness and all Caddy/application policies remain partial.
+
+
+def power_policy_current(configured, root, repository, query):
+    """Check battery policy files and explicit monitor lifecycle, never execute a power event."""
+    if not isinstance(configured.get("docker"), dict) or not configured["docker"]:
+        return None
+    if configured.get("docker_power_monitor", True) is not True:
+        return None
+    names = configured.get("docker_power_save", [])
+    if not isinstance(names, list) or not all(isinstance(name, str) and len(name) <= 255 and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name) for name in names) or len(names) != len(set(names)):
+        return None
+    sablier = configured.get("docker_sablier", {})
+    if not isinstance(sablier, dict) or not isinstance(sablier.get("enabled", False), bool):
+        return None
+    raw = regular_bytes(root / "etc/docker/battery-containers.conf")
+    expected = ["BATTERY_CONTAINERS=(", *names, ")"]
+    if raw is None or [line.strip() for line in raw.decode("utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")] != expected:
+        return False
+    unknown = repository is None
+    for name, relative in (
+        ("docker-power-manager", "usr/local/sbin/docker-power-manager"),
+        ("docker-power-monitor", "usr/local/sbin/docker-power-monitor"),
+        ("docker-power-monitor.service", "etc/systemd/system/docker-power-monitor.service"),
+    ):
+        actual = regular_bytes(root / relative)
+        if actual is None:
+            return False
+        desired = regular_bytes(repository / "files/docker-battery-saver" / name) if repository is not None else None
+        if desired is not None and actual != desired:
+            return False
+        unknown |= desired is None
+    lifecycle = unit_state_current("docker-power-monitor.service", not sablier.get("enabled", False), query) if root == Path("/") else None
+    if lifecycle is False:
+        return False
+    return None if unknown or lifecycle is None else True

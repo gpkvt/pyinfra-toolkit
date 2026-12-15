@@ -6,6 +6,10 @@ import pytest
 
 from helpers import config_drift, docker_drift
 
+CID = "a" * 64
+IMAGE = "sha256:" + "b" * 64
+OTHER_IMAGE = "sha256:" + "c" * 64
+
 
 def project(home, name="forgejo", enabled=True):
     """Create the same ownership signature and file modes as deployment."""
@@ -36,9 +40,15 @@ def test_docker_lifecycle_is_not_changed(tmp_path, monkeypatch, state):
     inventory.write_text(f"username = 'tester'\nhomedir = {str(tmp_path)!r}\n"
                          "docker = {'forgejo': {}}\ndocker_sablier = {'enabled': True}\n", encoding="utf-8")
     def read(*args):
-        assert args == ("docker", "--host=unix:///var/run/docker.sock", "ps", "--all", "--filter",
-                        "label=com.docker.compose.project.working_dir", "--format", docker_drift.LIST_FORMAT)
-        return "\t".join(map(json.dumps, (str(directory), "forgejo", "true", "forgejo", state)))
+        responses = {
+            (*docker_drift.DOCKER, "ps", "--all", "--no-trunc", "--filter",
+             "label=com.docker.compose.project.working_dir", "--format", docker_drift.LIST_FORMAT):
+                "\t".join(map(json.dumps, (str(directory), "forgejo", "true", "forgejo", state, CID))),
+            (*docker_drift.DOCKER, "inspect", "--type", "container", "--format", docker_drift.IMAGE_FORMAT, "--", CID):
+                "\t".join(map(json.dumps, (CID, "forgejo:17", IMAGE))),
+            (*docker_drift.DOCKER, "image", "inspect", "--format", "{{.Id}}", "--", "forgejo:17"): IMAGE,
+        }
+        return responses[args]
     monkeypatch.setattr(config_drift, "query", read)
     compose = directory / "docker-compose.yml"
     original = compose.read_bytes(), compose.stat().st_mtime_ns
@@ -53,7 +63,7 @@ def test_docker_label_drift(tmp_path, label, group):
     directory = project(tmp_path)
     def read(*args):
         assert args[0:4] == ("docker", "--host=unix:///var/run/docker.sock", "ps", "--all")
-        return "\t".join(map(json.dumps, (str(directory), "forgejo", label, group, "paused")))
+        return "\t".join(map(json.dumps, (str(directory), "forgejo", label, group, "paused", CID)))
     assert docker_drift.projects_current({"forgejo": {}}, {"enabled": True}, tmp_path, read) is False
 
 
@@ -84,3 +94,40 @@ def test_docker_no_owned_containers_is_drift(tmp_path):
         assert args[0:4] == ("docker", "--host=unix:///var/run/docker.sock", "ps", "--all")
         return ""
     assert docker_drift.projects_current({"forgejo": {}}, {}, tmp_path, read) is False
+
+
+def test_image_evidence_detects_local_image_drift():
+    responses = {
+        (*docker_drift.DOCKER, "inspect", "--type", "container", "--format", docker_drift.IMAGE_FORMAT, "--", CID):
+            "\t".join(map(json.dumps, (CID, "forgejo:17", IMAGE))),
+        (*docker_drift.DOCKER, "image", "inspect", "--format", "{{.Id}}", "--", "forgejo:17"): IMAGE,
+    }
+    query = lambda *args: responses[args]
+    desired = {"forgejo": {"image": "docker.io/library/forgejo:17"}}
+    assert docker_drift.images_current({CID: ("forgejo", "forgejo")}, desired, query) is True
+    responses[(*docker_drift.DOCKER, "image", "inspect", "--format", "{{.Id}}", "--", "forgejo:17")] = OTHER_IMAGE
+    assert docker_drift.images_current({CID: ("forgejo", "forgejo")}, desired, query) is False
+    desired["forgejo"]["image"] = "forgejo:18"
+    assert docker_drift.images_current({CID: ("forgejo", "forgejo")}, desired, query) is False
+
+
+def test_sablier_provider_saved_config(tmp_path):
+    from pathlib import Path  # pylint: disable=import-outside-toplevel
+    repository = Path(__file__).resolve().parents[1]
+    project = tmp_path / ".docker/sablier"
+    project.mkdir(parents=True)
+    for name, template, variables in (
+        ("sablier.yaml", "templates/sablier/sablier.yaml.j2", {"provider_strategy": "pause", "default_duration": "15m"}),
+        ("docker-compose.yml", "templates/docker/sablier/docker-compose.yml.j2", {"sablier_version": "latest", "homedir": str(tmp_path)}),
+    ):
+        target = project / name
+        target.write_text(docker_drift.simple_template(repository, template, variables), encoding="utf-8")
+        target.chmod(0o640)
+    def read(*args):
+        assert args == (*docker_drift.DOCKER, "ps", "--all", "--filter",
+                        "label=com.docker.compose.project.working_dir=" + str(project),
+                        "--filter", "label=com.docker.compose.service=sablier", "--format", "{{.State}}")
+        return "running\n"
+    assert docker_drift.provider_current({"enabled": True}, tmp_path, repository, read) is None
+    assert docker_drift.provider_current({"enabled": True, "provider_strategy": "stop"}, tmp_path, repository, read) is False
+    assert docker_drift.provider_current({"enabled": False}, tmp_path, repository, read) is None

@@ -248,3 +248,10 @@ def build_dehydrated_certificates(  # pylint: disable=R0912,R0914,R0915,R1702
         if certificate_names:
             certificates.append(certificate_names)
     return certificates
+
+
+RELEASE_SOURCES = {
+    "version": ("caddyserver/caddy", r"(?m)^FROM caddy:(\d+\.\d+\.\d+)-builder"),
+    "sablier_plugin": ("sablierapp/sablier-caddy-plugin", r"sablier-caddy-plugin@(v?\d+\.\d+\.\d+)(?:\s|$)"),
+    "dehydrated": ("dehydrated-io/dehydrated", r"dehydrated/v(\d+\.\d+\.\d+)/dehydrated"),
+}
