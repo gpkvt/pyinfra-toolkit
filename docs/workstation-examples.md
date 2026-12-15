@@ -10,7 +10,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Local Restic repository"
 
-    Provision the repository password through [encrypted backup credentials](secrets.md#supported-top-level-keys). Use a repository path outside the source tree and ensure the account can write there. Deployment prepares configuration. Initialize new repositories and run backups explicitly. See [Restic usage and Proton Drive configuration](configuration.md#restic-backup-to-proton-drive).
+    Provision the repository password through [encrypted backup credentials](secrets.md#supported-top-level-keys). Use a repository path outside the source tree and ensure the account can write there. Deployment prepares configuration. Initialize new repositories and test backups explicitly before enabling any schedule. See [Restic usage and Proton Drive configuration](configuration.md#restic-backup-to-proton-drive).
 
     ```python
     backup = {
@@ -25,6 +25,17 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
         "keep_weekly": 4,
     }
     ```
+
+??? example "Scheduled Restic backup and sample restore"
+
+    After testing the repository and backup command, merge these options into your existing Restic backup configuration. Replace the sample path with a real small file under your sources.
+
+    ```python
+    backup["schedule"] = {"backup": "daily", "maintenance": "weekly", "verify-restore": "monthly"}
+    backup["restore_verify_paths"] = ["/home/deploy/Documents/sample.txt"]
+    ```
+
+    Timers use the configured account and preserve backups; no pruning is scheduled. See [scheduled Restic jobs](configuration.md#scheduled-restic-jobs-and-restore-verification).
 
 ??? example "Borgmatic backend"
 
@@ -44,6 +55,17 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
     power = {"enabled": True, "manager": "power-profiles-daemon"}
     ```
 
+??? example "TLP battery thresholds and power policy"
+
+    With TLP selected, set `tlp_settings` to a mapping of supported options. Both start and stop thresholds must be supplied for each battery (BAT0 or BAT1), with integers from 0 to 100 and start below stop. Hardware and driver support vary; check with `tlp-stat -b`. Supported additional options are CPU_ENERGY_PERF_POLICY_ON_AC/BAT (performance, balance_performance, default, balance_power, power), CPU_BOOST_ON_AC/BAT (0 or 1), and WIFI_PWR_ON_AC/BAT (on or off). A dedicated drop-in is installed; later settings, including /etc/tlp.conf, may override it. No restart is forced; settings take effect the next time TLP applies its policy. Empty settings leave the drop-in untouched.
+
+    ```python
+    power = {"enabled": True, "manager": "tlp", "tlp_settings": {
+        "START_CHARGE_THRESH_BAT0": 40, "STOP_CHARGE_THRESH_BAT0": 80,
+        "CPU_ENERGY_PERF_POLICY_ON_BAT": "balance_power",
+    }}
+    ```
+
 ??? example "Firmware and CPU microcode"
 
     Select intel or amd only for matching hardware. Use None to install firmware tools without selecting a microcode package.
@@ -54,7 +76,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Storage inspection"
 
-    Install smartmontools and nvme-cli for manual diagnostics.
+    Install smartmontools and nvme-cli for manual diagnostics. Set `smartd: True` to start and enable the distribution's smartmontools service for supported SATA/SAS/NVMe drives. Existing smartd configuration controls polling and notifications; this does not rewrite it or configure external alert delivery. Monitoring can wake disks. Omission or false leaves existing service state alone.
 
     ```python
     storage = {"enabled": True}
@@ -76,9 +98,24 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
     desktop = {"enabled": True, "packages": ["xdg-utils", "xdg-user-dirs"]}
     ```
 
+??? example "Default applications and XDG directories"
+
+    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers, see [custom desktop launchers](configuration.md#custom-desktop-launchers).
+
+    ```python
+    desktop = {
+        "enabled": True,
+        "mime_defaults": {"text/plain": ["org.gnome.TextEditor.desktop"]},
+        "user_dirs": {"DOWNLOAD": "Downloads", "DOCUMENTS": "Documents"},
+        "launchers": {  # Optional custom application launcher definitions.
+            "example-editor.desktop": {"Name": "Example editor", "Exec": "editor %F", "Terminal": "false"},
+        },
+    }
+    ```
+
 ??? example "System maintenance"
 
-    Install maintenance utilities for interactive use.
+    Install maintenance utilities for interactive use. Set `unattended_upgrades: True` to install unattended-upgrades and enable daily periodic package-list refresh and upgrades through APT configuration. The distribution and administrator origin policy determines eligible packages (not necessarily security-only on customized systems); review it with `apt-config dump`. The managed drop-in disables automatic reboot, subject to later overrides. Existing APT timers must be enabled for scheduled execution. Omission or false leaves the existing configuration alone; remove the managed drop-in manually to revert. No upgrade command is invoked by this option during deployment.
 
     ```python
     maintenance = {"enabled": True}
@@ -104,7 +141,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Window management"
 
-    Merge window_management into the existing cosmic dictionary.
+    Merge window_management into the existing cosmic dictionary. See [saved display layouts and extended settings](configuration.md#cosmic-saved-display-layouts).
 
     ```python
     cosmic = {

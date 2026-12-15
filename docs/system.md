@@ -23,7 +23,32 @@ See the [collapsible core task samples](system-examples.md#core-tasks) for host 
 | `keyboard` | dictionary | `{}` | XKB keyboard settings; empty disables management. |
 | `sysctl` | dictionary | `{}` | Kernel parameters; empty disables management. |
 | `udev` | dictionary | `{}` | Rule filename to rule-content mapping. |
+| `systemd_settings` | dictionary | `{}` | Opt-in systemd daemon configuration drop-ins. |
+| `supplementary_groups` | list of strings | `[]` | Add memberships in existing supplementary groups without removing other memberships. |
 | `usbguard` | dictionary | Disabled unless enabled | USB device authorization policy. |
+
+## Systemd daemon settings
+
+The optional `systemd_settings` mapping manages dedicated `/etc/systemd/<family>.conf.d/90-pyinfra-toolkit.conf` drop-ins. It preserves other files and does not start stopped daemons. Changed journald or timesyncd drop-ins restart an already-running corresponding daemon; sleep and core-dump policies apply on subsequent use. Later drop-ins can override the managed settings. The relevant systemd facilities must be installed. Omitting a previously configured family does not remove its file.
+
+```python
+systemd_settings = {
+    "journald": {"Storage": "persistent", "SystemMaxUse": "1G", "MaxRetentionSec": "30d"},
+    "timesyncd": {"NTP": "time.example.org", "FallbackNTP": ""},
+    "sleep": {"AllowSuspend": True},
+    "coredump": {"Storage": "none", "ProcessSizeMax": 0},
+}
+```
+
+Supported options: journald `Storage`, `Compress`, `SystemMaxUse`, `RuntimeMaxUse`, `MaxRetentionSec`; timesyncd `NTP`, `FallbackNTP` (space-separated names/addresses or empty to reset); sleep `AllowSuspend`, `AllowHibernation`, `AllowSuspendThenHibernate`, `AllowHybridSleep`, `HibernateDelaySec`; coredump `Storage`, `Compress`, `ProcessSizeMax`, `ExternalSizeMax`, `JournalSizeMax`. Boolean options accept booleans or systemd boolean strings; supported sizes and durations use simple systemd suffixes. Review log retention and core-dump policy before deployment.
+
+Use `python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` to preview supported settings from an explicitly selected administrator file. Repeat the flag for additional files; conflicting values and continuation lines require manual review. Unrecognized options are not imported, existing inventory values are preserved, and no files are written without `--write`. With no selected files, the collector only reports candidate counts. `sync-all.py` forwards the same flag. This does not manage custom service or timer units.
+
+## Supplementary groups
+
+Set `supplementary_groups = ["audio", "video"]` to add the configured existing `username` to those existing groups. The task never creates accounts or groups, changes primary membership, or removes unrelated memberships. Missing accounts/groups fail during preparation; groups created later in a deployment must already exist or be deployed separately first. Log out and back in to refresh session permissions. Review privileged groups such as `sudo` or `docker` carefully.
+
+Run `python3 scripts/sync-users.py` as the desktop user to preview supplementary memberships (excluding the primary group). `--write` imports additions into the selected inventory without deploying. The inventory username must match the local user; ambiguous declarations are refused or preserved. `sync-all.py` also invokes this collector.
 
 ## Hostname and timezone
 
@@ -187,3 +212,91 @@ python3 scripts/sync-usbguard.py --write
 ```
 
 The first command previews the changes. The second updates only `usbguard` in `group_data/@local.py`; run the utility from the repository checkout. It reads active rules using `sudo usbguard list-rules`, strips transient numeric IDs (with or without a colon), and retains the complete rule contents and order. Unsupported output lines abort the entire import, reporting line numbers without exposing device identifiers. The daemon must be running; command failures or empty rule lists abort without writing. Review the active policy carefully: runtime-only rules may be made persistent by a subsequent deployment. Temporary device authorizations that are not rules are not imported. The daemon configuration file supplies `ImplicitPolicyTarget` and `PresentDevicePolicy`; the script uses `sudo cat` only if that file is unreadable. It never starts/restarts USBGuard and retains the inventory's existing `enabled` flag (defaults to false if missing). Use `--inventory` or `--daemon-config` to override paths. Review the inventory before deployment, especially rules for input devices. Unchanged inventory is not rewritten.
+
+## Persistent data mounts
+
+The optional `mounts` mapping manages selected records in the existing regular `/etc/fstab`. Keys must be normalized paths below `/mnt`, `/media` or `/srv`. Sources use stable UUID/PARTUUID/LABEL/PARTLABEL identifiers, `/dev/disk/by-*`, NFS exports, or absolute bind sources. Each entry requires `nofail` or `noauto` (defaults are `defaults,nofail`). Inline credentials, boot/root/swap entries and duplicate mountpoints are excluded. Existing source and filesystem-type changes require manual migration. No mounted filesystem is activated, unmounted or formatted; omitted entries remain unchanged. The mountpoint directory is ensured, and existing permissions are not managed. Review source availability and mount options before reboot or manual activation.
+
+```python
+mounts = {
+    "/mnt/archive": {
+        "source": "UUID=replace-with-real-filesystem-uuid",
+        "fstype": "ext4",
+        "options": ["defaults", "nofail"],
+        "passno": 2,
+    },
+}
+```
+
+Preview supported records with `python3 scripts/sync-mounts.py` (or use `--fstab-file PATH` for a reviewed alternate file). Existing inventory declarations are preserved. The collector does not import system mounts or records outside the supported subset.
+
+## Custom systemd units
+
+`systemd_units` optionally manages reviewed service, timer, socket and path unit files and their drop-ins, under `/etc/systemd/system` or the configured user's `~/.config/systemd/user`. Define a mapping by scope and unit name. `content` is the complete unit file, `dropins` maps filenames ending in `.conf` to file contents. Files are marked as managed; a conflicting existing unmarked file is refused, while an identical reviewed file can be adopted. Omitted files are never removed. Reloads occur only after a changed file; `enabled`, `running` and `restart_on_change` are optional booleans, so unspecified service state is preserved. User lifecycle management requires a running user manager. File-only user configuration can be installed before login. Review unit semantics with systemd-analyze verify and ensure dependencies exist before deployment. Inline Environment and SetCredential directives, detected credentials and continuation lines are refused; keep secrets in separately protected files or supported vault consumers. No automatic import of arbitrary executable or transient state occurs.
+
+```python
+systemd_units = {
+    "system": {
+        "example.service": {
+            "content": "[Service]\\nType=oneshot\\nExecStart=/usr/bin/true\\n",
+        },
+        "example.timer": {
+            "content": "[Timer]\\nOnCalendar=daily\\n[Install]\\nWantedBy=timers.target\\n",
+            "enabled": True,
+            "running": True,
+        },
+    },
+}
+```
+
+Preview selected regular files with `python3 scripts/sync-systemd.py --system-unit-file /etc/systemd/system/example.service --system-unit-file /etc/systemd/system/example.timer` or use `--user-unit-file` for user units. The same flags are forwarded by sync-all. Imports preserve existing desired definitions and do not infer enabled or running state.
+
+## NetworkManager profiles
+
+Set `network_profiles` to a mapping keyed by canonical profile UUID. Each entry requires `name` (the connection ID) and `kind` (`ethernet` or `wifi`). The task queries and modifies only the selected persistent settings of an existing matching profile, preserving all other properties and credentials. It does not invoke connection up/down or restart NetworkManager. Changes can take effect on a later activation. NetworkManager and nmcli must already be installed and accessible on the target. An absent profile is refused unless `create: True` is explicitly supplied; a duplicate connection name also blocks creation. New profiles are loaded from root-owned 0600 keyfiles, with autoconnect disabled unless explicitly enabled. Set `ssid` and `security` (`wpa-psk` or `sae`) for new Wi-Fi profiles, with the passphrase in encrypted `network_secrets.<uuid>.psk`. Existing credentials are not rotated. New profiles require portable printable ASCII names and SSIDs; complex names/security modes need manual provisioning. Never store PSKs in host data.
+
+Supported persistent settings: `connection.autoconnect` (bool), `connection.autoconnect-priority` (integer), IPv4/IPv6 `method`, `dns` (IP list), `dns-search` (domain list), `ignore-auto-dns` (bool), `addresses` (CIDR list) and `gateway` (IP or empty string). Review changes that may affect future network access.
+
+```python
+network_profiles = {
+    "12345678-1234-4234-8234-123456789abc": {
+        "name": "Wired example", "kind": "ethernet",
+        "settings": {"ipv4.dns": ["192.0.2.53"], "ipv4.ignore-auto-dns": True},
+    },
+}
+```
+
+List profiles locally with `nmcli -f NAME,UUID,TYPE connection show`, then preview `python3 scripts/sync-network.py --profile UUID` (repeatable); sync-all forwards `--network-profile UUID`. Only selected Ethernet/Wi-Fi persistent settings are imported, never credentials, SSIDs for creation, live leases, active routes, or automatically enabling creation. Existing declarations win. On hosts without NetworkManager skip this collector. See [NetworkManager keyfile documentation](https://networkmanager.dev/docs/api/latest/nm-settings-keyfile.html).
+
+## Portable audio, security and desktop preferences
+
+The optional `portable_preferences` mapping manages selected typed settings in the following families. Existing unrelated configuration is preserved. Dedicated toolkit fragments are not overwritten unless marked as managed; existing file contents are compared privately, with no raw configuration diff. User files are edited as the configured user. These options require the relevant software already installed and use standard Debian/Ubuntu paths. No service is restarted, no Bluetooth device is paired, no GPG keys are imported, and no display manager is enabled. Review changes and apply by restarting the affected application/service manually when safe. Omission leaves existing managed files untouched.
+
+| Family | Destination | Supported options |
+| --- | --- | --- |
+| pipewire | ~/.config/pipewire/pipewire.conf.d/90-pyinfra-toolkit.conf | default.clock.rate, default.clock.allowed-rates (integer list), default.clock.quantum, default.clock.min-quantum, default.clock.max-quantum |
+| wireplumber | ~/.config/wireplumber/wireplumber.conf.d/90-pyinfra-toolkit.conf | Boolean bluetooth.autoswitch-to-headset-profile, device.restore-profile, device.restore-routes, linking.allow-moving-streams, linking.follow-default-target, stream.restore-props, stream.restore-target (WirePlumber 0.5+) |
+| bluetooth | /etc/bluetooth/main.conf | General.ControllerMode (dual/bredr/le), General.DiscoverableTimeout, General.PairableTimeout, General.FastConnectable, Policy.AutoEnable |
+| sshd | /etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf | PermitRootLogin (no/prohibit-password/forced-commands-only), PasswordAuthentication/KbdInteractiveAuthentication/PermitEmptyPasswords/X11Forwarding (no), PubkeyAuthentication (yes), AllowTcpForwarding (no/local/remote/yes), MaxAuthTries, LoginGraceTime, ClientAliveInterval, ClientAliveCountMax, Port |
+| pam_limits | /etc/security/limits.d/90-pyinfra-toolkit.conf | Domain (user, @group, or *) to resource (nofile, nproc, memlock, core, fsize, stack, as) to soft/hard nonnegative integers |
+| gpg | ~/.gnupg/gpg.conf | keyid-format (long/0xlong), default-key (public fingerprint), no-emit-version, no-comments, with-fingerprint (booleans) |
+| gpg_agent | ~/.gnupg/gpg-agent.conf | default-cache-ttl, max-cache-ttl, default-cache-ttl-ssh, max-cache-ttl-ssh (seconds), enable-ssh-support |
+| gdm | /etc/gdm3/custom.conf | daemon.WaylandEnable (bool) |
+| sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland), Theme.Current (installed theme name) |
+| greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
+| fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting (bool), hintstyle, rgba, sans-serif/serif/monospace (ordered preferred font family lists) |
+
+```python
+portable_preferences = {
+    "pipewire": {"default.clock.rate": 48000, "default.clock.allowed-rates": [44100, 48000]},
+    "wireplumber": {"bluetooth.autoswitch-to-headset-profile": False},
+    "bluetooth": {"Policy.AutoEnable": False},
+    "pam_limits": {"@audio": {"nofile": {"soft": 4096, "hard": 8192}}},
+    "gpg_agent": {"default-cache-ttl": 600},
+    "fontconfig": {"hinting": True, "hintstyle": "hintslight", "monospace": ["DejaVu Sans Mono"]},
+}
+```
+
+SSH settings are deliberately restricted to selected directives; ensure the main sshd configuration includes the drop-in directory, validate with `sshd -t`, inspect effective settings with `sshd -T`, and retain a working administrative session before manually reloading. Earlier SSH directives may take precedence. PAM limits apply to new sessions only and do not alter the authentication stack. GnuPG false flags remove only the corresponding selected directive. Existing Bluetooth, GDM and greetd settings use a preserving line merge; ambiguous duplicate selected sections/options are refused. WirePlumber saved runtime settings may override static configuration.
+
+Preview explicit imports with `python3 scripts/sync-preferences.py --preference-file bluetooth /etc/bluetooth/main.conf` (repeat FAMILY PATH for other files, also supported by sync-all). Audio imports support simple scalar/list settings from a reviewed fragment; complex nested expressions are not imported. Fontconfig imports recognize simple unconditional assignments and preferred aliases. No application profile contents outside the selected files are discovered automatically. Existing inventory values take precedence.

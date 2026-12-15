@@ -35,9 +35,9 @@ The configuration preflight runs first on every full or partial deploy.py run, i
 | tasks/apt.py | APT repositories, signing keys, package indexes, upgrades and packages. | apt_sources, apt_packages. |
 | tasks/hosts.py | Managed /etc/hosts entries. | hostnames maps IP addresses to lists of names. |
 | tasks/sudo.py | Custom sudoers drop-in, validation and permissions. | sudoers_rules; validated with visudo. |
-| tasks/system.py | Hostname, timezone, locale, editor environment, keyboard, sysctl, udev and USBGuard. | See [System configuration](system.md). |
+| tasks/system.py | Hostname, timezone, locale, editor environment, keyboard, sysctl, udev, supplementary groups, selected systemd daemon settings, custom unit files, NetworkManager profiles, portable audio/security/desktop preferences and persistent data mounts and USBGuard. | See [System configuration](system.md). |
 | tasks/ssh_keys.py | SSH key generation when absent and authorized-key reconciliation. | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, secrets.ssh; existing private keys are not overwritten. |
-| tasks/git.py | Git installation/configuration and credential integration. | Git host data and secrets.git_credentials. |
+| tasks/git.py | Git installation and optional non-secret preferences/configuration and credential integration. | Git host data and secrets.git_credentials. |
 | tasks/fonts.py | Font packages and optional Powerline-patched fonts. | powerline_fonts. |
 | tasks/scripts.py | User scripts and command links, including gpg-vault. | username, usergroup; see [Secrets](secrets.md). |
 | tasks/mc.py | Midnight Commander installation and user configuration. | username, usergroup. |
@@ -50,13 +50,13 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 
 | Feature / module | Gate | Defaults and behavior |
 | --- | --- | --- |
-| Flatpak — tasks/flatpak.py | Flatpak executable detected by common.initialize(check_flatpak=True). | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs. |
+| Flatpak — tasks/flatpak.py | Flatpak executable detected by common.initialize(check_flatpak=True). | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
 | Cron — tasks/cron.py | cron_jobs is non-empty. | Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
 | SSH client — tasks/ssh_config.py | ssh_config is truthy. | Renders the configured user's SSH client configuration and hardened baseline. |
 | WireGuard — tasks/wireguard.py | wireguard_config, secrets.wireguard, and wireguard_enabled (default true). | Installs WireGuard and writes interface configuration; does not start the interface. |
 | Automatic VPN — tasks/vpn.py | local_network_cidr and wireguard_interface, plus vpn_enabled (default true). | Starts wg-quick during deployment when no global IPv4 address is in the local CIDR; disables boot enablement. IPv6 is not considered. |
 | MPD — tasks/mpd.py | mpd.server.enabled or mpd.client.enabled (both default false). | Manages MPD with an explicit listener and system ALSA or user PipeWire playback, and/or installs mpc and ncmpcpp. See [MPD](configuration.md#music-player-daemon-mpd). |
-| Syncthing — tasks/syncthing.py | syncthing is truthy and syncthing.enabled (default true). | Installs/enables the configured user's service. GUI binds to loopback by default; sharing is configured in Syncthing. |
+| Syncthing — tasks/syncthing.py | syncthing is truthy and syncthing.enabled (default true). | Installs/enables the configured user's service. GUI binds to loopback by default; optional selected devices and additive folder sharing. |
 | Zsh — tasks/zsh.py | zsh is truthy. | Deploys Zsh configuration, imports/plugins and the LiMusic-aware HyFetch helper. |
 | tmux — tasks/tmux.py | tmux is truthy. | Deploys tmux configuration. |
 | Powerline — tasks/powerline.py | powerline is truthy. | Deploys Powerline prompt configuration. |
@@ -80,13 +80,13 @@ Workstation tasks require the matching top-level feature dictionary with enabled
 
 | Feature | Module | Configuration | Effect / limitations |
 | --- | --- | --- | --- |
-| Backup tools | tasks/workstation/backup.py | backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories, inventory-managed exclusions, cache filtering, compression, retention and manual integrity maintenance. No automatic backup execution. |
-| Power management | tasks/workstation/power.py | power.enabled, manager | Selects tlp or power-profiles-daemon and removes the conflicting manager. |
+| Backup tools | tasks/workstation/backup.py | backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories, inventory-managed exclusions, cache filtering, compression, retention, integrity maintenance, optional scheduled jobs and verified sample restores. |
+| Power management | tasks/workstation/power.py | power.enabled, manager, tlp_settings | Selects tlp or power-profiles-daemon and removes the conflicting manager. |
 | Firmware/microcode | tasks/workstation/hardware.py | hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
-| Storage inspection | tasks/workstation/storage.py | storage.enabled | Installs SMART/NVMe tools; no polling or alerting is configured. |
+| Storage inspection | tasks/workstation/storage.py | storage.enabled, smartd | Installs SMART/NVMe tools; optional existing smartd policy. |
 | Printers/scanners | tasks/workstation/peripherals.py | peripherals.enabled, printing, scanning | Installs selected packages; CUPS is enabled when printing is selected. |
-| Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages | Installs default or supplied integration packages. |
-| Maintenance | tasks/workstation/maintenance.py | maintenance.enabled | Installs interactive maintenance tools; no unattended upgrades or reboot schedule. |
+| Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages, mime_defaults, user_dirs, launchers | Installs integration packages and manages selected freedesktop preferences and custom application launchers. |
+| Maintenance | tasks/workstation/maintenance.py | maintenance.enabled, unattended_upgrades | Installs interactive maintenance tools; optional periodic APT upgrades without automatic reboot. |
 | LiMusic | tasks/workstation/limusic.py | limusic.enabled | Installs latest stable x86-64 AppImage, verifies SHA-256 and creates icon/desktop launcher. |
 | COSMIC desktop | tasks/workstation/cosmic/deploy.py | cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Display/output layout is not managed. |
 
@@ -193,7 +193,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/docker_sablier.py | Sablier deployment. |
 | tasks/flatpak.py | User-scoped Flatpak management. |
 | tasks/fonts.py | Fonts. |
-| tasks/git.py | Git configuration. |
+| tasks/git.py | Git configuration and optional non-secret preferences. |
 | helpers/homepage_config.py | Homepage configuration helpers. |
 | helpers/docker_config.py | Resolve Docker endpoint hostnames, Caddy routes and certificate discovery. |
 | tasks/hosts.py | /etc/hosts entries. |
@@ -225,7 +225,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/workstation/cosmic/shortcuts.py | COSMIC shortcuts. |
 | tasks/workstation/cosmic/window_management.py | COSMIC window-management preferences. |
 | tasks/workstation/cosmic/workspaces.py | COSMIC workspace layout. |
-| tasks/workstation/desktop.py | Desktop integration packages. |
+| tasks/workstation/desktop.py | Desktop integration packages and selected freedesktop preferences. |
 | tasks/workstation/hardware.py | Firmware tools and CPU microcode. |
 | tasks/workstation/limusic.py | LiMusic AppImage and launcher. |
 | tasks/workstation/maintenance.py | Interactive maintenance tools. |
@@ -251,7 +251,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |
 | samba | On-demand LAN/VPN shares and idle timeout. | [Samba](samba.md) |
 | mpd | Independent server and client installation; server mode (system ALSA or user PipeWire), music path, optional system ACL management, bind address and port. | [MPD](configuration.md#music-player-daemon-mpd) |
-| syncthing | User-level Syncthing and GUI address. | [Syncthing](configuration.md#syncthing) |
+| syncthing | User-level Syncthing, GUI address, devices and folders. | [Syncthing](configuration.md#syncthing) |
 | ufw | Firewall defaults and rules. | [Firewall](configuration.md#firewall) |
 | docker_install, docker_power_monitor, docker, docker_power_save | Docker installation, services and battery-aware containers. | [Docker](docker.md) |
 | docker_sablier | On-demand container sessions and provider strategy. | [Docker/Sablier](docker.md#optional-lifecycle-integrations) |

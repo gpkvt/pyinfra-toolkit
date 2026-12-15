@@ -26,6 +26,7 @@ from pyinfra.api import FactBase
 from pyinfra.operations import server
 
 from common import command_output
+from helpers.editor_profiles import normalize as normalize_profiles
 
 class VSCodiumExtensions(FactBase):
     """
@@ -53,6 +54,32 @@ class VSCodiumExtensions(FactBase):
 
         return installed
 
+def configure_profiles(profile_config, account, user_home, directory=None):
+    """Privately compare selected named/default profile resources and apply only drift."""
+    normalize_profiles(profile_config)
+    if not any(profile_config.values()):
+        return
+    target = directory or (f"{user_home}/.config/VSCodium/User" if user_home else None)
+    if not isinstance(target, str) or not Path(target).is_absolute() or ".." in Path(target).parts:
+        raise ValueError("VSCodium profile resources require an absolute user directory")
+    script = (Path(__file__).resolve().parents[1] / "helpers/editor_profiles.py").read_text(encoding="utf-8")
+    payload = json.dumps(profile_config, allow_nan=False)
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", target])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", target])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, _sudo_user=account,
+                                                 print_input=False, print_output=False)
+        result_status = output.stdout.strip() if success else "invalid"
+        if result_status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect VSCodium profile resources")
+        return result_status == "needed"
+
+    if needed():
+        server.shell(name="Manage selected VSCodium profile resources", commands=[apply], _stdin=payload,
+                     _sudo=True, _sudo_user=account, _if=needed)
+
+
 # Load configuration
 vscodium_config = host.data.get("vscodium", {})
 
@@ -73,6 +100,9 @@ if vscodium_config:
         raise ValueError(
             f"Invalid VSCodium username: {username}"
         )
+
+    profile_settings = {key: vscodium_config[key] for key in ("keybindings", "snippets", "profiles") if key in vscodium_config}
+    configure_profiles(profile_settings, username, host.data.get("homedir"), vscodium_config.get("profile_user_dir"))
 
     extension_list = vscodium_config.get("extensions", [])
 

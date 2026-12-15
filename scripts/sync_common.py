@@ -11,6 +11,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Direct script execution places scripts/, not the checkout, on sys.path.
+# Shared deployment helpers live in helpers/ to avoid collision with tasks/scripts.py.
+if "__file__" in globals():
+    _checkout = str(Path(__file__).resolve().parents[1])
+    if _checkout not in sys.path:
+        sys.path.insert(0, _checkout)
+
 
 def repository_root():
     """Find a checkout from the current directory or installed script."""
@@ -178,10 +185,10 @@ def repository_extension_ids(root):
 
 # Only explicit configuration families are inspected; unrelated inventory is never printed.
 SYNC_FIELDS = frozenset({
-    "apt_packages", "apt_sources", "flatpak_packages", "hostname", "timezone", "locale",
+    "apt_packages", "apt_sources", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "hostname", "timezone", "locale",
     "editor", "visual_editor", "keyboard", "sysctl", "hostnames", "udev",
-    "cron_jobs", "ssh_config", "cosmic", "usbguard", "ufw",
-    "vscodium", "mullvad_extensions", "mullvad_browser_prefs",
+    "cron_jobs", "ssh_config", "cosmic", "usbguard", "ufw", "supplementary_groups", "systemd_settings", "systemd_units", "desktop", "git_settings", "mounts", "network_profiles", "portable_preferences", "peripherals", "syncthing",
+    "vscodium", "mullvad_extensions", "mullvad_browser_prefs", "mullvad_resources", "shell_preferences", "power",
 })
 def safe_label(key):
     """Render literal keys while escaping terminal controls and credential values."""

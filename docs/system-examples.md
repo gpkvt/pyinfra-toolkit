@@ -153,7 +153,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "Syncthing"
 
-    The service runs for the configured user. Set up devices and folder sharing in Syncthing.
+    The service runs for the configured user. Optional device and folder mappings are documented in [Syncthing configuration](configuration.md#syncthing).
 
     ```python
     syncthing = {"enabled": True, "gui_address": "127.0.0.1:8384"}
