@@ -14,6 +14,7 @@ Persistent data:
 from pyinfra import host
 from pyinfra.operations import files
 
+from helpers.docker_service_config import compose_options
 from tasks.docker import deploy_docker_service
 
 tasmoadmin = host.data.get("docker", {}).get("tasmoadmin", {})
@@ -35,6 +36,5 @@ deploy_docker_service(
     compose_services=["tasmoadmin"],
     username=username,
     usergroup=usergroup,
-    image=tasmoadmin.get("image", "ghcr.io/tasmoadmin/tasmoadmin:latest"),
-    port=tasmoadmin.get("port", 8016),
+    **compose_options("tasmoadmin", tasmoadmin),
 )

@@ -15,6 +15,7 @@ import builtins
 from pyinfra import host
 from pyinfra.operations import files
 
+from helpers.docker_service_config import compose_options, private_environment
 from tasks.docker import deploy_docker_service
 
 timetagger = host.data.get("docker", {}).get("timetagger", {})
@@ -60,8 +61,7 @@ deploy_docker_service(
     compose_services=["timetagger"],
     username=username,
     usergroup=usergroup,
-    port=timetagger.get("port", 8080),
-    rfp_compatibility=rfp_compatibility,
     restart_if=patch_file,
-    private_env={"TIMETAGGER_CREDENTIALS": credentials},
+    private_env=private_environment("timetagger", timetagger, timetagger_secrets),
+    **compose_options("timetagger", timetagger),
 )

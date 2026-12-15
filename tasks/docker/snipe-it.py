@@ -3,6 +3,7 @@
 
 from pyinfra import host
 
+from helpers.docker_service_config import compose_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 snipe = host.data.get("docker", {}).get("snipe-it", {})
@@ -36,13 +37,6 @@ deploy_docker_service(
     compose_services=["db","app"],
     username=username,
     usergroup=usergroup,
-    image=snipe.get("image", "snipe/snipe-it:latest"),
-    port=snipe.get("port", 8025),
-    domain=snipe.get("domain", "snipeit.21x9.org"),
-    timezone=host.data.get("timezone", "UTC"),
-    private_env={
-        "DATABASE_PASSWORD": snipe_secrets["database_password"],
-        "MYSQL_ROOT_PASSWORD": snipe_secrets["mysql_root_password"],
-        "APP_KEY": snipe_secrets["app_key"],
-    },
+    private_env=private_environment("snipe-it", snipe, snipe_secrets),
+    **compose_options("snipe-it", snipe, timezone=host.data.get("timezone", "UTC")),
 )

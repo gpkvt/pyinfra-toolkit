@@ -20,6 +20,7 @@ image pulls or service restarts.
 
 from pyinfra import host
 
+from helpers.docker_service_config import compose_options
 from tasks.docker import deploy_docker_service
 
 wallabag = host.data.get("docker", {}).get("wallabag", {})
@@ -33,7 +34,5 @@ deploy_docker_service(
     compose_services=["wallabag"],
     username=username,
     usergroup=usergroup,
-    image=wallabag.get("image", "wallabag/wallabag:latest"),
-    port=wallabag.get("port", 8017),
-    domain=wallabag.get("domain", "https://wallabag.21x9.org"),
+    **compose_options("wallabag", wallabag),
 )

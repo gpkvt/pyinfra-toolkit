@@ -11,6 +11,7 @@ import builtins
 
 from pyinfra import host
 from pyinfra.operations import files
+from helpers.docker_service_config import compose_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 paperless = host.data.get("docker", {}).get("paperless", {})
@@ -53,14 +54,6 @@ deploy_docker_service(
     compose_services=["broker","db","gotenberg","tika","webserver"],
     username=username,
     usergroup=usergroup,
-    image=paperless.get("image", "ghcr.io/paperless-ngx/paperless-ngx:latest"),
-    port=paperless.get("port", 8022),
-    domain=paperless.get("domain", "paperless.21x9.org"),
-    uid=uid,
-    gid=gid,
-    timezone=host.data.get("timezone", "UTC"),
-    private_env={
-        "POSTGRES_PASSWORD": paperless_secrets["postgres_password"],
-        "PAPERLESS_SECRET_KEY": paperless_secrets["secret_key"],
-    },
+    private_env=private_environment("paperless", paperless, paperless_secrets),
+    **compose_options("paperless", paperless, timezone=host.data.get("timezone", "UTC")),
 )
