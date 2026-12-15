@@ -305,7 +305,7 @@ def literal(value):
     return str(value)
 
 
-def ini_positions(lines, desired):
+def ini_positions(lines, desired, *, preserve_value_whitespace=False):
     """Index relevant INI sections and options, rejecting duplicate relevant entries."""
     sections = {}
     entries = {}
@@ -326,13 +326,14 @@ def ini_positions(lines, desired):
         if separator and identity in desired:
             if identity in entries:
                 raise ValueError("Duplicate selected configuration option")
-            entries[identity] = (index, raw.strip())
+            value = raw.lstrip(" \t") if preserve_value_whitespace else raw.strip()
+            entries[identity] = (index, value)
     return sections, entries
 
 
-def merge_ini(lines, desired):
+def merge_ini(lines, desired, *, preserve_value_whitespace=False):
     """Preserve unrelated entries and comments; add absent selected sections."""
-    sections, entries = ini_positions(lines, desired)
+    sections, entries = ini_positions(lines, desired, preserve_value_whitespace=preserve_value_whitespace)
     replacements = {}
     additions = {}
     for key, value in sorted(desired.items()):
@@ -449,6 +450,9 @@ def typed(raw, rule):
 
 def typed_gtk(raw, rule):
     """Use GLib key-file boolean syntax, including numeric equivalents."""
+    if rule == "gtk-label":
+        return raw.replace(r"\s", " ")
+    raw = raw.rstrip(" \t")
     if rule is bool:
         if raw not in {"true", "false", "1", "0"}:
             raise ValueError("Unsupported GTK boolean")
@@ -467,7 +471,7 @@ def selected_preferences(family, text):
     lines = text.splitlines()
     raw = {}
     if kind in {"ini", "ini_dropin", "toml"}:
-        _, entries = ini_positions(lines, schema)
+        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in GTK_FAMILIES)
         raw = {key: value for key, (_, value) in entries.items()}
     elif kind == "gpg":
         entries = gpg_entries(lines, schema)
@@ -564,7 +568,7 @@ def merge_gtk(family, original, options):
     changes = {key: value for key, value in options.items() if current.get(key) != value}
     if not changes:
         return original
-    updated = "\n".join(merge_ini(previous, changes)) + "\n"
+    updated = "\n".join(merge_ini(previous, changes, preserve_value_whitespace=True)) + "\n"
     return updated if original is not None else updated.lstrip("\n")
 
 
