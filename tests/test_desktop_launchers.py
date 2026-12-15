@@ -1,5 +1,10 @@
 """Exercise custom launcher management without touching the actual desktop."""
 
+import json
+from pathlib import Path
+import subprocess
+import sys
+
 import pytest
 
 from helpers.desktop_preferences import launcher_text, parse_launcher, reconcile_launchers, validate_launchers
@@ -137,3 +142,18 @@ def test_managed_autostart_mask_can_be_replaced(tmp_path):
     assert reconcile_launchers(directory, {"example.desktop": ENTRY}, apply=True, autostart=True)
     assert parse_launcher(path.read_text(encoding="utf-8"), autostart=True) == {"Type": "Application", **ENTRY}
     assert path.stat().st_mode & 0o777 == 0o640
+
+
+def test_autostart_protocol_never_executes_entry(tmp_path):
+    directory = tmp_path / ".config/autostart"
+    marker = tmp_path / "must-not-execute"
+    payload = json.dumps({"example.desktop": {"Name": "Example", "Exec": f"touch {marker}"}})
+    script = Path(__file__).resolve().parents[1] / "helpers/desktop_preferences.py"
+    for mode, expected in (("status", "needed"), ("apply", "needed"), ("status", "current"), ("apply", "current")):
+        result = subprocess.run([sys.executable, str(script), mode, str(directory), "autostart"],
+                                input=payload, text=True, capture_output=True, check=True)
+        assert result.stdout.strip() == expected
+        assert not result.stderr and not marker.exists()
+        if mode == "status" and expected == "needed":
+            assert not directory.exists()
+    assert (directory / "example.desktop").is_file()
