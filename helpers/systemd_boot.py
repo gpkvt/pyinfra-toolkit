@@ -148,6 +148,8 @@ def plan(esp, boot, settings):
     for filename, options in settings.get("entries", {}).items():
         candidates = [root / "loader/entries" / filename for root in dict.fromkeys((esp, boot))]
         existing = [path for path in candidates if path.exists() or path.is_symlink()]
+        if not existing:
+            raise FileNotFoundError("Selected boot entry is absent")
         if len(existing) != 1:
             raise ValueError("Missing or ambiguous selected boot entry")
         path = existing[0]

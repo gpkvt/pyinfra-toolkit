@@ -110,8 +110,25 @@ def parse(raw):
     return {name: dict(parser[name]) for name in parser.sections()}
 
 
-def additions(current, desired, secrets, program, apply):
-    """Verify all selected definitions and credentials; only append missing sections."""
+def definition_matches(actual, desired):
+    """Compare selected non-secret crypt options using the deployment defaults."""
+    defaults = {"filename_encryption": "standard", "directory_name_encryption": "true"}
+    no_data = actual.get("no_data_encryption", "false")
+    return (isinstance(no_data, str) and no_data.lower() in {"false", "0"}
+            and all(actual.get(key, defaults.get(key)) == value for key, value in desired.items()))
+
+
+def passwords_match(actual, desired):
+    """Compare selected obscured credentials privately without rotating them."""
+    for key in ("password", "password2"):
+        stored, expected = actual.get(key, ""), desired.get(key, "")
+        if not isinstance(stored, str) or (stored and not matches(stored, expected)) or (not stored and expected):
+            return False
+    return True
+
+
+def validate_dependencies(current, desired):
+    """Verify selected alias/crypt chains without contacting any backing remote."""
     available = {**current, **{n: v for n, v in desired.items() if n not in current}}
     for name in desired:
         seen = {name}
@@ -125,20 +142,20 @@ def additions(current, desired, secrets, program, apply):
             if entry.get("type") not in {"alias", "crypt"}:
                 break
             target = entry.get("remote", "")
+
+
+def additions(current, desired, secrets, program, apply):
+    """Verify all selected definitions and credentials; only append missing sections."""
+    validate_dependencies(current, desired)
     missing = []
     for name, entry in desired.items():
         password = secrets[name]
         if name in current:
             old = current[name]
-            if old.get("no_data_encryption", "false").lower() not in {"false", "0"}:
-                raise ValueError("Existing crypt remote does not encrypt data")
-            defaults = {"filename_encryption": "standard", "directory_name_encryption": "true"}
-            if any(old.get(k, defaults.get(k)) != v for k, v in entry.items()):
+            if not definition_matches(old, entry):
                 raise ValueError("Existing crypt definition differs; manual migration required")
-            for key in ("password", "password2"):
-                actual, expected = old.get(key, ""), password.get(key, "")
-                if (actual and not matches(actual, expected)) or (not actual and expected):
-                    raise ValueError("Existing crypt credentials differ; manual migration required")
+            if not passwords_match(old, password):
+                raise ValueError("Existing crypt credentials differ; manual migration required")
             continue
         if apply:
             entry = {**entry, **{k: obscure(program, v) for k, v in password.items() if v}}

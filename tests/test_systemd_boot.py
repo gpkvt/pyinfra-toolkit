@@ -103,3 +103,13 @@ def test_boot_paths_require_visible_mounts(tmp_path, monkeypatch):
         boot.boot_paths()
     monkeypatch.setattr(Path, "is_mount", lambda path: path in {esp, xboot})
     assert boot.boot_paths() == (esp, xboot)
+
+
+def test_missing_entry_refused_without_writing_loader(tmp_path):
+    esp, xboot, loader, entry = layout(tmp_path)
+    entry.unlink()
+    before = loader.read_bytes()
+    with pytest.raises(FileNotFoundError):
+        boot.reconcile({"loader": {"timeout": 5}, "entries": {entry.name: {"title": "Linux"}}},
+                       apply=True, probe=lambda: (esp, xboot))
+    assert loader.read_bytes() == before

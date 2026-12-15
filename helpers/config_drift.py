@@ -1,6 +1,7 @@
 """Read-only local drift checks; report fixed categories, never configuration values."""
 
 import ast
+import json
 import os
 from pathlib import Path
 import pwd
@@ -11,19 +12,19 @@ import subprocess
 
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
 from helpers import flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences
-from helpers import scanner_preferences, shell_preferences, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
+from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
           "network_profiles", "portable_preferences", "systemd_settings",
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
-          "peripherals", "cosmic", "usbguard")
+          "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
     "apt_sources", "flatpak_package_remotes", "cron_jobs", "ssh_config",
-    "ssh_keys", "ssh_authorized_keys", "apparmor_profiles", "apparmor_enabled",
+    "ssh_authorized_keys", "apparmor_enabled",
     "wireguard_config", "wireguard_interface", "wireguard_enabled", "vpn_enabled",
     "local_network_cidr", "mpd", "samba", "syncthing", "ufw", "backup", "storage",
     "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
@@ -31,12 +32,11 @@ UNSUPPORTED_FIELDS = (
     "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
     "docker", "docker_install", "docker_power_monitor", "docker_hostname_ip", "docker_caddy_defaults",
     "docker_sablier", "docker_power_save", "caddy_enabled", "caddy_config", "dehydrated_auto_domains",
-    "dehydrated_zones", "dehydrated_blacklist", "dehydrated_wildcards", "crypttab", "systemd_boot",
-    "rclone_crypt",
+    "dehydrated_zones", "dehydrated_blacklist", "dehydrated_wildcards",
 )
 FIELDS += UNSUPPORTED_FIELDS
 USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
-               "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic"}
+               "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys"}
 UNKNOWN = object()
 ABSENT = object()
 
@@ -375,10 +375,64 @@ def peripherals_current(desired, home, same_user, root):
     return None if unknown or not checked else True
 
 
+def ssh_keys_current(desired, home):
+    """Check managed keypair presence and mode without opening private key files."""
+    if not isinstance(desired, list):
+        raise ValueError("Invalid SSH key selection")
+    seen = set()
+    for entry in desired:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid SSH key selection")
+        name = entry.get("name")
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9._-]+", name)
+                or name in {".", ".."} or name in seen or entry.get("type", "ed25519") not in {"ed25519", "rsa"}):
+            raise ValueError("Invalid SSH key selection")
+        seen.add(name)
+        for suffix, mode in (("", 0o600), (".pub", 0o644)):
+            path = home / ".ssh" / (name + suffix)
+            if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+                raise ValueError("Unsafe SSH key path")
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                return False
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("Unsafe SSH key file")
+            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != mode:
+                return False
+    # Existing keys are preserved by deployment. This does not read key
+    # contents or verify private/public correspondence, algorithm or passphrase.
+    return True if seen else None
+
+
+def apparmor_current(desired, root):
+    """Compare selected active enforcement state, not the contents of policy files."""
+    if not isinstance(desired, list):
+        raise ValueError("Invalid AppArmor selection")
+    names = set()
+    for entry in desired:
+        if not isinstance(entry, dict) or not isinstance(entry.get("names"), list) or not all(
+                isinstance(name, str) and name for name in entry["names"]):
+            raise ValueError("Invalid AppArmor profile")
+        names.update(entry["names"])
+    if root != Path("/") or not names:
+        return None
+    profiles = json.loads(query("aa-status", "--json"))["profiles"]
+    if not isinstance(profiles, dict):
+        raise ValueError("Invalid AppArmor response")
+    return all(profiles.get(name) == "enforce" for name in names)
+
+
 def extra_current(field, desired, root, home, same_user):
     """Compare reviewed persistent file and preference families with deployment semantics."""
     if field in {"power", "maintenance", "cosmic", "usbguard"} and not isinstance(desired, dict):
         raise ValueError("Invalid persistent configuration mapping")
+    if field == "systemd_boot":
+        return storage_drift.boot_current(desired, root)
+    if field == "ssh_keys":
+        return ssh_keys_current(desired, home)
+    if field == "apparmor_profiles":
+        return apparmor_current(desired, root)
     if field == "locale":
         if not isinstance(desired, str):
             raise ValueError("Invalid locale")
@@ -541,7 +595,7 @@ def compare(field, desired, root, home, username, same_user):
     return extra_current(field, desired, root, home, same_user)
 
 
-def audit(paths, root=Path("/"), home=None, username=None):
+def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
     username = pwd.getpwuid(os.getuid()).pw_name if username is None else username
@@ -564,6 +618,10 @@ def audit(paths, root=Path("/"), home=None, username=None):
                     current = None
                 elif field in {"shell_preferences", "tmux_settings", "vscodium", "mullvad_resources"} and configured.get({"shell_preferences": "zsh", "tmux_settings": "tmux", "vscodium": "vscodium_enabled", "mullvad_resources": "mullvad_browser_enabled"}[field]) is False:
                     current = None
+                elif field == "crypttab":
+                    current = storage_drift.crypttab_current(desired, root, None if secrets is None else secrets.get("crypttab_secrets", {}))
+                elif field == "rclone_crypt":
+                    current = storage_drift.rclone_current(desired, home, None if secrets is None else secrets.get("rclone_crypt_secrets", {}))
                 else:
                     current = compare(field, desired, root, home, username, same_user)
                 status = "current" if current is True else "drift" if current is False else "unknown"

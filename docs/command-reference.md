@@ -181,6 +181,40 @@ The desktop drift check also compares explicitly selected user autostart entries
 
 Additional coverage: locale, editor variables, keyboard defaults, persistent sysctl and udev files, selected systemd units/drop-ins and explicit lifecycle where the local manager is reachable, Zsh fragment and tmux options, saved VSCodium resources, Mullvad distribution bookmark/search policies at the default path, TLP and APT periodic policy files, selected CUPS queues/options, SANE client settings, /etc/hosts and the managed sudoers file, saved COSMIC output groups, and USBGuard rules/policies. These checks do not reload configuration or verify effective precedence. Unchecked sibling features yield unknown where applicable; default VSCodium extension installation, nonstandard browser policy paths, live desktop components, service-specific backup/storage/runtime state, credentials, encrypted configuration without vault access, and other listed unsupported task inputs remain unknown rather than being silently omitted or declared current. See the fixed field list in helpers/config_drift.py. No configuration values appear in output.
 
+Storage drift checks compare saved crypttab mapping names, UUIDs, reviewed options and keyfile references, and the selected private rclone configuration's presence, encryption mode and visible crypt definitions. They do not unlock disks, read keyfile contents, contact remote storage or rotate passwords. By default, matching encrypted rclone files and matching keyfile-backed crypttab entries remain unknown because credentials are unavailable. To explicitly verify credentials, use `python3 scripts/audit-config.py --drift --vault secrets.json.gpg` (GPG may prompt to unlock it). The vault is resolved for the configured local host and read into memory only; no decrypted values are printed or stored. Encrypted rclone inspection uses the fixed system `/usr/bin/rclone` binary, not an inventory-supplied command. An unavailable executable, inaccessible keyfile, unsupported encryption header, ambiguous file or missing credential is unknown. The Manager and ordinary CLI use the same vault-free check by default. The SSH key check inspects only selected pair presence, ownership and permission modes; it never reads private keys. AppArmor checks selected enforcement state when the local status query is available.
+
+The systemd-boot drift check uses read-only bootctl discovery and the same validated file planner as deployment. It reports selected loader menu policy and entry-title differences, but never changes firmware variables, installs the loader, or examines kernel arguments as desired state. An absent selected entry on an otherwise verified mount is drift; ambiguous, inaccessible or unmounted partitions are unknown.
+
+### Local drift coverage matrix
+
+The table describes selected persistent configuration, not a complete simulation of a deployment. Missing/inaccessible tools or ambiguous declarations produce **unknown**; matching supported fields do not establish the health of unmanaged application data. A confirmed mismatch takes precedence over an unknown sibling check. The report never executes inventory Python.
+
+| Settings | Compared state | Limitations |
+| --- | --- | --- |
+| `hostname`, `timezone`, `apt_packages`, `supplementary_groups` | Read-only local hostname, time zone, installed packages and memberships | Does not simulate APT upgrades |
+| `flatpak_packages`, `flatpak_overrides`, `flatpak_remotes` | User packages, selected overrides and remote definitions | Signing-key trust remains unknown |
+| `git_settings`, `desktop`, `portable_preferences` | Selected Git, MIME, directories, launchers, autostart and supported portable preferences | No effective precedence or live desktop verification |
+| `mounts`, `network_profiles` | Saved fstab and NetworkManager properties | No mount activation, live leases or credentials |
+| `systemd_settings`, `systemd_units` | Managed drop-ins, unit content and explicitly selected lifecycle | Manager permissions or ambiguous runtime state may make lifecycle unknown |
+| `locale`, `editor`, `visual_editor`, `keyboard`, `sysctl`, `udev`, `hostnames`, `sudoers_rules` | Selected persistent assignments and managed files | No runtime sysctl or precedence check |
+| `shell_preferences`, `tmux_settings`, `vscodium`, `mullvad_resources` | Saved selected shell, editor and browser resources | Default-profile extension installation and custom browser policy paths may be unknown |
+| `power`, `maintenance`, `peripherals`, `cosmic`, `usbguard` | Selected TLP, unattended upgrades, CUPS, SANE, COSMIC outputs and USBGuard configuration | Unchecked sibling features remain unknown |
+| `crypttab`, `rclone_crypt`, `systemd_boot` | Saved crypttab, rclone encryption and definitions, installed systemd-boot menu/entry settings | No live disk activation, backing storage access or firmware changes; secret checks require explicit vault access |
+| `apparmor_profiles`, `ssh_keys` | Selected enforcement state and keypair file metadata | No policy-content, private-key or keypair cryptographic verification |
+
+The remaining recognized task inputs below are explicitly reported as unknown when declared (or not-managed for empty/disabled selections). They are not a claim that the corresponding deployment feature is unsupported.
+
+| Settings | Why not compared |
+| --- | --- |
+| `apt_sources`, `flatpak_package_remotes` | Repository trust, signing sources and package origin need additional verification |
+| `cron_jobs`, `ssh_config`, `ssh_authorized_keys`, `ufw` | Selected schedule, exact SSH policy/key set and firewall rule semantics need dedicated comparisons |
+| `syncthing`, `mpd`, `samba`, `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
+| `wireguard_config`, `wireguard_interface`, `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Network identity, credentials or runtime policy must not be inferred |
+| `mullvad_extensions`, `mullvad_browser_prefs`, `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
+| `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |
+| `docker`, `docker_install`, `docker_power_monitor`, `docker_hostname_ip`, `docker_caddy_defaults`, `docker_sablier`, `docker_power_save`, `caddy_enabled`, `caddy_config` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
+| `dehydrated_auto_domains`, `dehydrated_zones`, `dehydrated_blacklist`, `dehydrated_wildcards` | Historical configuration inputs; not managed by the retired deployment task |
+
 ### CUPS printing preferences
 
 Run `python3 scripts/sync-cups.py --queue office --user-options` to review selected local IPP endpoints and explicit user defaults; append `--write` only after review. The default destination is workstation inventory. `sync-all.py` supports repeatable `--printer-queue NAME` and `--printer-user-options`.
