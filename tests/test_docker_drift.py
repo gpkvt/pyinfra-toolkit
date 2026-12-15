@@ -1,0 +1,86 @@
+"""Read-only Docker ownership and lifecycle evidence on isolated fixtures."""
+
+import json
+
+import pytest
+
+from helpers import config_drift, docker_drift
+
+
+def project(home, name="forgejo", enabled=True):
+    """Create the same ownership signature and file modes as deployment."""
+    unit = home / ".config/systemd/user" / (name + ".service")
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    directory = home / ".docker" / name
+    directory.mkdir(parents=True, exist_ok=True)
+    prefix = "/usr/bin/docker compose -f docker-compose.yml"
+    if enabled:
+        prefix += " -f docker-compose.sablier.yml"
+        override = directory / "docker-compose.sablier.yml"
+        override.write_text("fixture", encoding="utf-8")
+        override.chmod(0o640)
+    unit.write_text(f"[Service]\nWorkingDirectory={directory}\nType=oneshot\nRemainAfterExit=yes\n"
+                    f"ExecStart={prefix} up {'--no-start' if enabled else '-d'}\nExecStop={prefix} down\n",
+                    encoding="utf-8")
+    unit.chmod(0o644)
+    compose = directory / "docker-compose.yml"
+    compose.write_text("SYNTHETIC_PRIVATE_COMPOSE", encoding="utf-8")
+    compose.chmod(0o640)
+    return directory
+
+
+@pytest.mark.parametrize("state", ["running", "paused", "exited", "created"])
+def test_docker_lifecycle_is_not_changed(tmp_path, monkeypatch, state):
+    directory = project(tmp_path)
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"username = 'tester'\nhomedir = {str(tmp_path)!r}\n"
+                         "docker = {'forgejo': {}}\ndocker_sablier = {'enabled': True}\n", encoding="utf-8")
+    def read(*args):
+        assert args == ("docker", "--host=unix:///var/run/docker.sock", "ps", "--all", "--filter",
+                        "label=com.docker.compose.project.working_dir", "--format", docker_drift.LIST_FORMAT)
+        return "\t".join(map(json.dumps, (str(directory), "forgejo", "true", "forgejo", state)))
+    monkeypatch.setattr(config_drift, "query", read)
+    compose = directory / "docker-compose.yml"
+    original = compose.read_bytes(), compose.stat().st_mtime_ns
+    rows = config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester")
+    assert {row["setting"]: row["status"] for row in rows}["docker"] == "unknown"
+    assert "SYNTHETIC_PRIVATE_COMPOSE" not in json.dumps(rows)
+    assert (compose.read_bytes(), compose.stat().st_mtime_ns) == original
+
+
+@pytest.mark.parametrize("label,group", [("", ""), ("true", "other")])
+def test_docker_label_drift(tmp_path, label, group):
+    directory = project(tmp_path)
+    def read(*args):
+        assert args[0:4] == ("docker", "--host=unix:///var/run/docker.sock", "ps", "--all")
+        return "\t".join(map(json.dumps, (str(directory), "forgejo", label, group, "paused")))
+    assert docker_drift.projects_current({"forgejo": {}}, {"enabled": True}, tmp_path, read) is False
+
+
+def test_docker_absent_and_foreign_units(tmp_path):
+    def unexpected(*_args):
+        pytest.fail("No daemon access needed for ownership evidence")
+    assert docker_drift.projects_current({"forgejo": {}}, {}, tmp_path, unexpected) is False
+    unit = tmp_path / ".config/systemd/user/forgejo.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("[Service]\nExecStart=/bin/true\n", encoding="utf-8")
+    assert docker_drift.projects_current({"forgejo": {}}, {}, tmp_path, unexpected) is None
+    assert docker_drift.projects_current({}, {}, tmp_path, unexpected) is None
+
+
+def test_docker_stale_generated_unit_and_data_preserved(tmp_path):
+    directory = project(tmp_path, enabled=False)
+    def unexpected(*_args):
+        pytest.fail("Stale generated unit can be detected without Docker")
+    data = directory / "data"
+    data.mkdir()
+    assert docker_drift.projects_current({}, {}, tmp_path, unexpected) is False
+    assert data.is_dir()
+
+
+def test_docker_no_owned_containers_is_drift(tmp_path):
+    project(tmp_path, enabled=False)
+    def read(*args):
+        assert args[0:4] == ("docker", "--host=unix:///var/run/docker.sock", "ps", "--all")
+        return ""
+    assert docker_drift.projects_current({"forgejo": {}}, {}, tmp_path, read) is False

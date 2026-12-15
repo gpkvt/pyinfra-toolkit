@@ -136,6 +136,7 @@ from pyinfra.api import deploy
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
+from helpers.docker_config import sablier_policy
 from common import (
     command_output_text, compose_configuration_matches, compose_container_images_match,
     deployment_uid, docker_images_need_pull,
@@ -256,16 +257,7 @@ def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
 
     sablier_options = host.data.get("docker_sablier", {})
     service_options = host.data.get("docker", {}).get(service, {})
-    service_sablier = service_options.get("sablier", {})
-    sablier_enabled = (
-        bool(sablier_options.get("enabled", False))
-        and service_sablier.get("enabled", True)
-        and service not in {"homeassistant", "mdmesh"}
-    )
-    sablier_group = service_sablier.get("group", service)
-    stop_dependencies = service_sablier.get(
-        "stop_dependencies", sablier_options.get("stop_dependencies", True)
-    )
+    sablier_enabled, sablier_group, stop_dependencies = sablier_policy(service, service_options, sablier_options)
     if app_services is None:
         app_services = service_options.get("app_services", [service])
 

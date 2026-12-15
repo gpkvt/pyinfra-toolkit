@@ -11,7 +11,7 @@ import stat
 import subprocess
 
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
-from helpers import flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences, service_drift
+from helpers import docker_drift, flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences, service_drift
 from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
@@ -20,7 +20,7 @@ FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatp
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
           "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot",
-          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config")
+          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config", "docker")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
@@ -30,14 +30,14 @@ UNSUPPORTED_FIELDS = (
     "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
     "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
-    "docker", "docker_install", "docker_power_monitor", "docker_hostname_ip", "docker_caddy_defaults",
+    "docker_install", "docker_power_monitor", "docker_hostname_ip", "docker_caddy_defaults",
     "docker_sablier", "docker_power_save", "caddy_enabled", "caddy_config", "dehydrated_auto_domains",
     "dehydrated_zones", "dehydrated_blacklist", "dehydrated_wildcards",
 )
 FIELDS += UNSUPPORTED_FIELDS
 USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
-               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes"}
+               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker"}
 UNKNOWN = object()
 ABSENT = object()
 
@@ -621,7 +621,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
             status = "not-declared"
         elif desired is UNKNOWN:
             status = "unknown"
-        elif desired in ([], {}, None, False, ""):
+        elif desired in ([], {}, None, False, "") and not (field == "docker" and isinstance(desired, dict)):
             status = "not-managed"
         elif field in USER_FIELDS and not same_user:
             status = "unknown"
@@ -635,6 +635,8 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
                     current = None
                 elif field == "flatpak_package_remotes":
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
+                elif field == "docker":
+                    current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query)
                 elif field == "wireguard_config":
                     current = (service_drift.wireguard_current(desired, root, None if secrets is None else secrets.get("wireguard"))
                                if configured.get("wireguard_enabled", True) is True else None)
