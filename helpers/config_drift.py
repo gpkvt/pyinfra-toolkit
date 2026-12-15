@@ -20,12 +20,12 @@ FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatp
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
           "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot",
-          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes")
+          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources", "flatpak_package_remotes", "wireguard_config")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
     "ssh_authorized_keys_enabled", "apparmor_enabled",
-    "wireguard_config", "wireguard_interface", "wireguard_enabled", "vpn_enabled",
+    "wireguard_interface", "wireguard_enabled", "vpn_enabled",
     "local_network_cidr", "mpd", "samba", "backup", "storage",
     "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
@@ -635,6 +635,9 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
                     current = None
                 elif field == "flatpak_package_remotes":
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
+                elif field == "wireguard_config":
+                    current = (service_drift.wireguard_current(desired, root, None if secrets is None else secrets.get("wireguard"))
+                               if configured.get("wireguard_enabled", True) is True else None)
                 elif field == "crypttab":
                     current = storage_drift.crypttab_current(desired, root, None if secrets is None else secrets.get("crypttab_secrets", {}))
                 elif field == "rclone_crypt":

@@ -40,10 +40,9 @@ Notes:
   start or enable the corresponding VPN services.
 """
 
-import re
-
 from pyinfra.operations import apt, files
 from pyinfra import host
+from helpers.wireguard_config import validated_interfaces
 
 if not hasattr(__import__('builtins'), 'homedir'):
     from common import initialize
@@ -52,50 +51,14 @@ if not hasattr(__import__('builtins'), 'homedir'):
 wireguard_secrets = secrets.get("wireguard", {})  # pylint: disable=undefined-variable
 wireguard_config = host.data.get("wireguard_config", {})
 
-if not isinstance(wireguard_config, dict):
-    raise ValueError("wireguard_config must be a mapping")
-if not isinstance(wireguard_secrets, dict):
-    raise ValueError("secrets.wireguard must be a mapping")
-
-validated_interfaces = []
-for interface, config in wireguard_config.items():
-    if (
-        not isinstance(interface, str)
-        or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", interface)
-        or interface in {".", ".."}
-    ):
-        raise ValueError(
-            f"Invalid WireGuard interface name: {interface!r}; "
-            "names must be 1-15 characters and contain only letters, digits, '.', '_' or '-'"
-        )
-    if not isinstance(config, dict) or not isinstance(config.get("interface"), dict):
-        raise ValueError(
-            f"WireGuard interface {interface!r} requires an 'interface' mapping"
-        )
-
-    interface_secrets = wireguard_secrets.get(interface)
-    if not isinstance(interface_secrets, dict):
-        raise ValueError(
-            f"Missing WireGuard secrets for interface {interface!r}"
-        )
-    if not isinstance(interface_secrets.get("privatekey"), str) or not interface_secrets["privatekey"]:
-        raise ValueError(
-            f"WireGuard interface {interface!r} requires a privatekey secret"
-        )
-    peers = interface_secrets.get("peers")
-    if not isinstance(peers, list) or any(not isinstance(peer, dict) for peer in peers):
-        raise ValueError(
-            f"WireGuard interface {interface!r} requires peers to be a list of mappings"
-        )
-
-    validated_interfaces.append((interface, config, interface_secrets))
+interfaces = validated_interfaces(wireguard_config, wireguard_secrets)
 
 apt.packages(
     name="Install wireguard",
     packages=[ "wireguard" ],
 )
 
-for key, vpn, interface_secrets in validated_interfaces:
+for key, vpn, interface_secrets in interfaces:
     files.template(
         name=f"Configure wireguard for {key}",
         src="templates/wireguard.conf.j2",

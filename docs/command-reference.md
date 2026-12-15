@@ -183,6 +183,8 @@ Additional coverage: locale, editor variables, keyboard defaults, persistent sys
 
 Storage drift checks compare saved crypttab mapping names, UUIDs, reviewed options and keyfile references, and the selected private rclone configuration's presence, encryption mode and visible crypt definitions. They do not unlock disks, read keyfile contents, contact remote storage or rotate passwords. By default, matching encrypted rclone files and matching keyfile-backed crypttab entries remain unknown because credentials are unavailable. To explicitly verify credentials, use `python3 scripts/audit-config.py --drift --vault secrets.json.gpg` (GPG may prompt to unlock it). The vault is resolved for the configured local host and read into memory only; no decrypted values are printed or stored. Encrypted rclone inspection uses the fixed system `/usr/bin/rclone` binary, not an inventory-supplied command. An unavailable executable, inaccessible keyfile, unsupported encryption header, ambiguous file or missing credential is unknown. The Manager and ordinary CLI use the same vault-free check by default. The SSH key check inspects only selected pair presence, ownership and permission modes; it never reads private keys. AppArmor checks selected enforcement state when the local status query is available.
 
+The WireGuard drift check reads only selected regular configuration files under `/etc/wireguard/`. It compares ordered saved public directives and expected root ownership and mode; matching public configuration alone remains unknown until private and peer values can be verified with explicit `--vault`. The values remain in memory and never appear in the report. It does not activate interfaces, execute hooks or verify runtime VPN policy.
+
 The systemd-boot drift check uses read-only bootctl discovery and the same validated file planner as deployment. It reports selected loader menu policy and entry-title differences, but never changes firmware variables, installs the loader, or examines kernel arguments as desired state. An absent selected entry on an otherwise verified mount is drift; ambiguous, inaccessible or unmounted partitions are unknown.
 
 ### Local drift coverage matrix
@@ -205,13 +207,14 @@ The table describes selected persistent configuration, not a complete simulation
 | `ufw` | Active firewall, default policies, selected rule identities/comments and managed application profile contents | No privilege escalation; inaccessible or unsupported output remains unknown |
 | `syncthing` | Saved GUI address and selected sharing via the existing loopback GET-only planner | No remote peers contacted, service start or REST writes |
 | `apt_sources` | Generated source definitions and local embedded/imported public keys | Downloaded signing-key identity remains unknown; no network or APT update |
+| `wireguard_config` | Selected saved interface directives and root-owned file metadata; private key and ordered peer directives with explicit `--vault` | Without vault access matching public settings remain unknown. Inaccessible or ambiguous files are unknown; no hooks, tunnel activation or network contact. |
 
 The remaining recognized task inputs below are explicitly reported as unknown when declared (or not-managed for empty/disabled selections). They are not a claim that the corresponding deployment feature is unsupported.
 
 | Settings | Why not compared |
 | --- | --- |
 | `mpd`, `samba`, `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
-| `wireguard_config`, `wireguard_interface`, `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Network identity, credentials or runtime policy must not be inferred |
+| `wireguard_interface`, `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Runtime VPN policy must not be inferred |
 | `mullvad_extensions`, `mullvad_browser_prefs`, `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
 | `ssh_authorized_keys_enabled`, `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |
 | `docker`, `docker_install`, `docker_power_monitor`, `docker_hostname_ip`, `docker_caddy_defaults`, `docker_sablier`, `docker_power_save`, `caddy_enabled`, `caddy_config` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
