@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 MARKER = "# Managed by pyinfra-toolkit"
-SCRIPT = "/etc/pyinfra-toolkit/storage-health.py"
+SCRIPT = "/etc/pyinfra-storage-health.py"
 PREFIX = "pyinfra-storage-health-"
 TYPES = {"auto", "ata", "sat", "scsi", "nvme"}
 
