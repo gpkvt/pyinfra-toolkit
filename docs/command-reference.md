@@ -202,16 +202,20 @@ The table describes selected persistent configuration, not a complete simulation
 | `crypttab`, `rclone_crypt`, `systemd_boot` | Saved crypttab, rclone encryption and definitions, installed systemd-boot menu/entry settings | No live disk activation, backing storage access or firmware changes; secret checks require explicit vault access |
 | `apparmor_profiles`, `ssh_keys` | Selected enforcement state and keypair file metadata | No policy-content, private-key or keypair cryptographic verification |
 
+| `cron_jobs`, `ssh_config`, `ssh_authorized_keys` | Named cron schedules/commands, ordered managed SSH configuration and inline public keys for the local account | Other accounts, file-based keys and inaccessible crontabs remain unknown; no jobs or SSH commands execute |
+| `ufw` | Active firewall, default policies, selected rule identities/comments and managed application profile contents | No privilege escalation; inaccessible or unsupported output remains unknown |
+| `syncthing` | Saved GUI address and selected sharing via the existing loopback GET-only planner | No remote peers contacted, service start or REST writes |
+| `apt_sources` | Generated source definitions and local embedded/imported public keys | Downloaded signing-key identity remains unknown; no network or APT update |
+
 The remaining recognized task inputs below are explicitly reported as unknown when declared (or not-managed for empty/disabled selections). They are not a claim that the corresponding deployment feature is unsupported.
 
 | Settings | Why not compared |
 | --- | --- |
-| `apt_sources`, `flatpak_package_remotes` | Repository trust, signing sources and package origin need additional verification |
-| `cron_jobs`, `ssh_config`, `ssh_authorized_keys`, `ufw` | Selected schedule, exact SSH policy/key set and firewall rule semantics need dedicated comparisons |
-| `syncthing`, `mpd`, `samba`, `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
+| `flatpak_package_remotes` | Package origin needs additional verification |
+| `mpd`, `samba`, `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
 | `wireguard_config`, `wireguard_interface`, `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Network identity, credentials or runtime policy must not be inferred |
 | `mullvad_extensions`, `mullvad_browser_prefs`, `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
-| `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |
+| `ssh_authorized_keys_enabled`, `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |
 | `docker`, `docker_install`, `docker_power_monitor`, `docker_hostname_ip`, `docker_caddy_defaults`, `docker_sablier`, `docker_power_save`, `caddy_enabled`, `caddy_config` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
 | `dehydrated_auto_domains`, `dehydrated_zones`, `dehydrated_blacklist`, `dehydrated_wildcards` | Historical configuration inputs; not managed by the retired deployment task |
 

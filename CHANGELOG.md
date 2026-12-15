@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Extend read-only local drift checks to selected cron, SSH, UFW, Syncthing and APT source configuration, sharing deployment validation and rendering.
+
 - Compare saved encrypted-storage and systemd-boot configuration, optional explicitly unlocked vault credentials, SSH key metadata and AppArmor enforcement in the local drift report; include its complete trusted helper bundle in Pyinfra Manager.
 
 - Add opt-in VSCodium named profile creation through a private graphical session and application-owned registry.

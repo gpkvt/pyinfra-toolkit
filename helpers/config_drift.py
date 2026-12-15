@@ -11,7 +11,7 @@ import stat
 import subprocess
 
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
-from helpers import flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences
+from helpers import flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences, service_drift
 from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
@@ -19,14 +19,14 @@ FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatp
           "network_profiles", "portable_preferences", "systemd_settings",
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
-          "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot")
+          "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot",
+          "cron_jobs", "ssh_config", "ssh_authorized_keys", "ufw", "syncthing", "apt_sources")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
-    "apt_sources", "flatpak_package_remotes", "cron_jobs", "ssh_config",
-    "ssh_authorized_keys", "apparmor_enabled",
+    "flatpak_package_remotes", "ssh_authorized_keys_enabled", "apparmor_enabled",
     "wireguard_config", "wireguard_interface", "wireguard_enabled", "vpn_enabled",
-    "local_network_cidr", "mpd", "samba", "syncthing", "ufw", "backup", "storage",
+    "local_network_cidr", "mpd", "samba", "backup", "storage",
     "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
     "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
@@ -36,7 +36,8 @@ UNSUPPORTED_FIELDS = (
 )
 FIELDS += UNSUPPORTED_FIELDS
 USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
-               "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys"}
+               "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
+               "ssh_config", "ssh_authorized_keys", "syncthing"}
 UNKNOWN = object()
 ABSENT = object()
 
@@ -541,6 +542,18 @@ def extra_current(field, desired, root, home, same_user):
 
 def compare(field, desired, root, home, username, same_user):
     """Check one supported declaration; unknown or unsupported data is never called current."""
+    if field == "cron_jobs":
+        return service_drift.cron_current(desired, root, username, same_user)
+    if field == "ssh_config":
+        return service_drift.ssh_current(desired, home)
+    if field == "ssh_authorized_keys":
+        return service_drift.authorized_keys_current(desired, home, username)
+    if field == "ufw":
+        return service_drift.ufw_current(desired, root, query)
+    if field == "syncthing":
+        return service_drift.syncthing_current(desired, root, home)
+    if field == "apt_sources":
+        return service_drift.apt_sources_current(desired, root)
     if field == "hostname":
         return isinstance(desired, str) and query("hostnamectl", "--static").strip() == desired
     if field == "timezone":
@@ -617,6 +630,8 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None):
                 if field == "mullvad_resources" and configured.get("mullvad_browser_dir") not in (None, "/usr/lib/mullvad-browser/distribution"):
                     current = None
                 elif field in {"shell_preferences", "tmux_settings", "vscodium", "mullvad_resources"} and configured.get({"shell_preferences": "zsh", "tmux_settings": "tmux", "vscodium": "vscodium_enabled", "mullvad_resources": "mullvad_browser_enabled"}[field]) is False:
+                    current = None
+                elif field == "ssh_authorized_keys" and configured.get("ssh_authorized_keys_enabled", True) is not True:
                     current = None
                 elif field == "crypttab":
                     current = storage_drift.crypttab_current(desired, root, None if secrets is None else secrets.get("crypttab_secrets", {}))
