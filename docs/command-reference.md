@@ -80,7 +80,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-all.py` | Runs the collectors below | Repeat `--only NAME` or `--skip NAME`. Use the script name without `sync-` or `.py`. Forwards `--sync-sources`, `--exclude-unverified`, `--rule-file`, `--include-command` and `--sysctl-file` to the relevant collectors. |
 | `sync-apt.py` | Installed APT packages and optionally repository definitions | `--sync-sources`, `--exclude-unverified`, repeatable `--baseline PATH`, `--exclude PATTERN`, `--exclude-file PATH`, `--key-url KEYRING=HTTPS_URL`. |
 | `sync-flatpak.py` | User-installed Flatpak applications | Shared options.; `--sync-overrides` and repeatable `--remote-key NAME PUBLIC_KEY` import reviewed overrides/remotes. |
-| `sync-system.py` | Persistent OS settings | `--etc DIR`, repeatable `--sysctl-file PATH`. |
+| `sync-system.py` | Persistent OS settings | `--etc DIR`, repeatable `--sysctl-file PATH`, `--sync-apt-periodic` (also forwarded by sync-all). |
 | `sync-hosts.py` | Unmanaged address and hostname mappings | `--hosts-file PATH` (defaults to `/etc/hosts`). |
 | `sync-udev.py` | Selected administrator rules | `--rules-dir DIR`, `--dpkg-info DIR`, repeatable `--rule-file PATH`. |
 | `sync-cron.py` | Current user's scheduled jobs | Repeatable `--include-command PATH` to approve executable paths for import. |
@@ -150,6 +150,10 @@ make docs-web
 ```
 
 Both builds write to `site/`. Use the offline build to open `site/index.html` directly and the web build for HTTP hosting. See [Development](development.md) for the full check suite.
+
+### APT periodic scheduling import
+
+`python3 scripts/sync-system.py --target workstation --sync-apt-periodic` previews the two effective scheduling intervals from `apt-config shell`, not package update timestamps or current timer state. Use `--write` to import absent `maintenance` interval values into the inventory that declares `maintenance`. If no declaration exists, the collector creates a disabled configuration; it never enables unattended upgrades, changes the live system, imports automatic reboot settings or modifies the APT origin policy. `sync-all.py --sync-apt-periodic` forwards the option to its system collector; select the appropriate inventory explicitly when maintenance is declared outside local data.
 
 ### Systemd daemon settings import
 
