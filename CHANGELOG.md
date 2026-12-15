@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Expand local read-only configuration drift checks and explicitly report unsupported declared task inputs as unknown.
+
 - Manage reviewed SANE scanner client settings and preview portable discovery.
 
 - Check CUPS queue and user preference drift at execution time, after printing packages and the service are available, allowing fresh-install provisioning.

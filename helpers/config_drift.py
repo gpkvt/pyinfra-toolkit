@@ -9,12 +9,34 @@ import shlex
 import stat
 import subprocess
 
-from helpers import desktop_preferences, flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences, systemd_settings
+from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
+from helpers import flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences
+from helpers import scanner_preferences, shell_preferences, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
-          "network_profiles", "portable_preferences", "systemd_settings")
-USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop"}
+          "network_profiles", "portable_preferences", "systemd_settings",
+          "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
+          "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
+          "peripherals", "cosmic", "usbguard")
+# These known task inputs must never disappear silently from a drift report.
+# Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
+UNSUPPORTED_FIELDS = (
+    "apt_sources", "flatpak_package_remotes", "cron_jobs", "ssh_config",
+    "ssh_keys", "ssh_authorized_keys", "apparmor_profiles", "apparmor_enabled",
+    "wireguard_config", "wireguard_interface", "wireguard_enabled", "vpn_enabled",
+    "local_network_cidr", "mpd", "samba", "syncthing", "ufw", "backup", "storage",
+    "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
+    "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
+    "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
+    "docker", "docker_install", "docker_power_monitor", "docker_hostname_ip", "docker_caddy_defaults",
+    "docker_sablier", "docker_power_save", "caddy_enabled", "caddy_config", "dehydrated_auto_domains",
+    "dehydrated_zones", "dehydrated_blacklist", "dehydrated_wildcards", "crypttab", "systemd_boot",
+    "rclone_crypt",
+)
+FIELDS += UNSUPPORTED_FIELDS
+USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
+               "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic"}
 UNKNOWN = object()
 ABSENT = object()
 
@@ -188,6 +210,281 @@ def systemd_settings_current(desired, root):
     return None if unknown or not checked else True
 
 
+def regular_text(path, missing=False):
+    """Read only regular nonsymlinked files; preserve bytes and line endings."""
+    if any(parent.is_symlink() for parent in path.parents) or path.is_symlink():
+        raise ValueError("Unsafe configuration path")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if missing:
+            return None
+        raise
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Nonregular configuration")
+    return path.read_text(encoding="utf-8")
+
+
+def matches_text(path, desired):
+    """Missing managed content is drift; invalid or inaccessible content is unknown."""
+    return regular_text(path, missing=True) == desired
+
+
+def literal_assignments(path):
+    """Parse literal configuration assignments without executing shell syntax."""
+    result = {}
+    content = regular_text(path, missing=True)
+    for line in (content or "").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", ";")):
+            continue
+        key, separator, raw = stripped.partition("=")
+        key = key.strip()
+        if not separator or key in result:
+            raise ValueError("Ambiguous persistent assignment")
+        raw = raw.strip()
+        if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ('"', "'"):
+            raw = raw[1:-1]
+        result[key] = raw
+    return result
+
+
+def unit_lifecycle_current(scope, unit, entry, root):
+    """Report unknown for manager states that cannot be compared reliably."""
+    if root != Path("/"):
+        return None
+    try:
+        args = ["systemctl", "--user"] if scope == "user" else ["systemctl"]
+        raw = query(*args, "show", "--property=LoadState,UnitFileState,ActiveState", "--", unit)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    state = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line)
+    if state.get("LoadState") != "loaded":
+        return None
+    unknown = False
+    for key, prop, positive, negative in (
+        ("enabled", "UnitFileState", "enabled", {"disabled"}),
+        ("running", "ActiveState", "active", {"inactive", "failed"}),
+    ):
+        if key not in entry:
+            continue
+        value = state.get(prop)
+        if value not in negative | {positive}:
+            unknown = True
+        elif (value == positive) != entry[key]:
+            return False
+    return None if unknown else True
+
+
+def systemd_units_current(desired, root, home, same_user):
+    """Reuse unit reconciliation and avoid mistaking inaccessible state for current."""
+    normalized = systemd_units.normalize(desired)
+    unknown = False
+    checked = False
+    for scope, units in normalized.items():
+        if scope == "user" and not same_user:
+            unknown = True
+            continue
+        base = home / ".config/systemd/user" if scope == "user" else root / "etc/systemd/system"
+        for unit, entry in units.items():
+            for relative, wanted in systemd_units.desired_files(unit, entry).items():
+                checked = True
+                try:
+                    current = regular_text(base / relative, missing=True)
+                    if systemd_units.reconcile(current, wanted) is not None:
+                        return False
+                except (OSError, ValueError):
+                    unknown = True
+            if "enabled" in entry or "running" in entry:
+                current = unit_lifecycle_current(scope, unit, entry, root)
+                if current is False:
+                    return False
+                unknown |= current is None
+                checked |= current is not None
+    return None if unknown or not checked else True
+
+
+def vscodium_current(desired, home):
+    """Compare saved resources only; never invoke the application during inspection."""
+    if not isinstance(desired, dict):
+        raise ValueError("Invalid VSCodium settings")
+    unknown = bool(desired.get("extensions"))
+    settings = desired.get("settings", {})
+    if not isinstance(settings, dict):
+        raise ValueError("Invalid editor settings")
+    if settings:
+        path = Path(desired.get("settings_path", home / ".config/VSCodium/User/settings.json"))
+        if not path.is_absolute() or ".." in path.parts or not path.is_relative_to(home):
+            return None
+        source = regular_text(path, missing=True)
+        if source is None or not check_subset(settings, editor_profiles.parse_jsonc(source)):
+            return False
+    profiles = {key: desired[key] for key in ("keybindings", "snippets", "profiles", "create_profiles") if key in desired}
+    if any(profiles.values()):
+        root = Path(desired.get("profile_user_dir", home / ".config/VSCodium/User"))
+        if not root.is_absolute() or ".." in root.parts or not root.is_relative_to(home):
+            return None
+        if editor_profiles.reconcile(root, profiles):
+            return False
+    if set(desired) - {"settings", "settings_path", "extensions", "keybindings", "snippets", "profiles",
+                       "profile_user_dir", "create_profiles"}:
+        unknown = True
+    return None if unknown else True
+
+
+def peripherals_current(desired, home, same_user, root):
+    """Check selected printer queues and per-user options without installing or probing scanners."""
+    if not isinstance(desired, dict) or not isinstance(desired.get("enabled", False), bool):
+        raise ValueError("Invalid peripherals configuration")
+    if not desired.get("enabled", False):
+        return None
+    unknown = bool(desired.get("scanning") or desired.get("printing") and not desired.get("cups"))
+    checked = False
+    if desired.get("scanning") and desired.get("scanner"):
+        settings = scanner_preferences.normalize(desired["scanner"])
+        backends = list(settings.get("backends", []))
+        net = bool(settings.get("hosts")) or "connect_timeout" in settings
+        if net and "net" not in backends:
+            backends.append("net")
+        if backends:
+            original = regular_text(root / "etc/sane.d/dll.conf", missing=True) or ""
+            if scanner_preferences.append_lines(original, backends) != original:
+                return False
+        if net:
+            original = regular_text(root / "etc/sane.d/net.conf", missing=True) or ""
+            if scanner_preferences.merge_net(original, settings) != original:
+                return False
+        checked = bool(backends)
+        unknown = not checked or bool(desired.get("printing") and not desired.get("cups"))
+    if desired.get("printing") and desired.get("cups"):
+        settings = cups_preferences.normalize(desired["cups"])
+        if settings["queues"]:
+            if root != Path("/"):
+                unknown = True
+            else:
+                checked = True
+                if cups_preferences.reconcile(settings, "queues", home / ".cups/lpoptions", run=query):
+                    return False
+        if settings["options"] or settings["default"] is not None:
+            if not same_user:
+                unknown = True
+            else:
+                checked = True
+                if cups_preferences.reconcile(settings, "user", home / ".cups/lpoptions"):
+                    return False
+    return None if unknown or not checked else True
+
+
+def extra_current(field, desired, root, home, same_user):
+    """Compare reviewed persistent file and preference families with deployment semantics."""
+    if field in {"power", "maintenance", "cosmic", "usbguard"} and not isinstance(desired, dict):
+        raise ValueError("Invalid persistent configuration mapping")
+    if field == "locale":
+        if not isinstance(desired, str):
+            raise ValueError("Invalid locale")
+        return literal_assignments(root / "etc/default/locale").get("LANG") == desired
+    if field in {"editor", "visual_editor"}:
+        if not isinstance(desired, str):
+            raise ValueError("Invalid editor")
+        name = "EDITOR" if field == "editor" else "VISUAL"
+        return literal_assignments(root / "etc/environment").get(name) == desired
+    if field == "keyboard":
+        if not isinstance(desired, dict) or set(desired) - {"layout", "model", "variant", "options"}:
+            raise ValueError("Invalid keyboard")
+        settings = {"XKBMODEL": desired.get("model", "pc105"), "XKBLAYOUT": desired.get("layout", "us"),
+                    "XKBVARIANT": desired.get("variant", ""), "XKBOPTIONS": desired.get("options", ""),
+                    "BACKSPACE": "guess"}
+        return check_subset(settings, literal_assignments(root / "etc/default/keyboard"))
+    if field == "sysctl":
+        if not isinstance(desired, dict):
+            raise ValueError("Invalid sysctl")
+        actual = literal_assignments(root / "etc/sysctl.d/99-local.conf")
+        for key, value in desired.items():
+            values = value if isinstance(value, list) else [value]
+            if not values or not all(isinstance(item, (str, int)) and not isinstance(item, bool) for item in values):
+                raise ValueError("Invalid sysctl value")
+            if actual.get(key, "").split() != " ".join(map(str, values)).split():
+                return False
+        return True
+    if field == "udev":
+        if not isinstance(desired, dict):
+            raise ValueError("Invalid udev rules")
+        for filename, content in desired.items():
+            if not isinstance(filename, str) or not re.fullmatch(r"[0-9]{2}-[a-zA-Z0-9_.-]+\.rules", filename) or not isinstance(content, str):
+                raise ValueError("Invalid udev rule")
+            if not matches_text(root / "etc/udev/rules.d" / filename, content.rstrip() + "\n"):
+                return False
+        return True
+    if field == "hostnames":
+        if not isinstance(desired, dict):
+            raise ValueError("Invalid host mappings")
+        actual = {}
+        for line in read_lines(root / "etc/hosts"):
+            fields = line.split("#", 1)[0].split()
+            if len(fields) >= 2:
+                actual.setdefault(fields[0], set()).update(fields[1:])
+        for address, names in desired.items():
+            if not isinstance(address, str) or not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+                raise ValueError("Invalid host mapping")
+            if names and not set(names) <= actual.get(address, set()) or not names and address in actual:
+                return False
+        return True
+    if field == "sudoers_rules":
+        if not isinstance(desired, list) or not all(isinstance(rule, str) and rule.strip() and "\n" not in rule and "\r" not in rule for rule in desired):
+            raise ValueError("Invalid sudoers rules")
+        return matches_text(root / "etc/sudoers.d/99-local", "# Managed by pyinfra - do not edit manually\n" + "\n".join(rule.strip() for rule in desired) + "\n")
+    if field == "systemd_units":
+        return systemd_units_current(desired, root, home, same_user)
+    if field == "shell_preferences":
+        source = regular_text(home / ".zshrc", missing=True)
+        return source is not None and shell_preferences.render(desired).strip() in source
+    if field == "tmux_settings":
+        if not matches_text(home / ".config/tmux/90-pyinfra-toolkit.conf", tmux_preferences.render(desired)):
+            return False
+        return "source-file ~/.config/tmux/90-pyinfra-toolkit.conf" in (regular_text(home / ".tmux.conf", missing=True) or "").splitlines()
+    if field == "vscodium":
+        return vscodium_current(desired, home)
+    if field == "mullvad_resources":
+        path = root / "usr/lib/mullvad-browser/distribution/policies.json"
+        # Custom policy paths are accounted for separately by audit().
+        return not browser_resources.reconcile(path, desired)
+    if field == "power":
+        if not desired.get("enabled", False) or desired.get("manager", "power-profiles-daemon") != "tlp":
+            return None
+        policy = tlp_preferences.tlp_policy(desired.get("tlp_settings", {}))
+        return matches_text(root / "etc/tlp.d/90-pyinfra-toolkit.conf", policy) if policy else None
+    if field == "maintenance":
+        if not desired.get("enabled", False) or not desired.get("unattended_upgrades", False):
+            return None
+        return matches_text(root / "etc/apt/apt.conf.d/99-pyinfra-unattended-upgrades", apt_periodic.render(desired))
+    if field == "peripherals":
+        return peripherals_current(desired, home, same_user, root)
+    if field == "cosmic":
+        if not desired.get("enabled", False) or not desired.get("display_layouts"):
+            return None
+        path = home / ".local/state/cosmic-comp/outputs.ron"
+        source = regular_text(path, missing=True)
+        if source is None or cosmic_outputs.merge(source, desired["display_layouts"]) != source:
+            return False
+        # Other COSMIC components are not inferred from output-state files.
+        return None if any(isinstance(v, dict) and v.get("enabled") for k, v in desired.items()
+                           if k not in {"display_layouts", "display_seed_edids"}) or desired.get("config_files") else True
+    if field == "usbguard":
+        if not desired.get("enabled", False):
+            return None
+        rules = desired.get("rules")
+        if not isinstance(rules, list) or not rules or not all(isinstance(rule, str) for rule in rules):
+            raise ValueError("Invalid USBGuard rules")
+        if not matches_text(root / "etc/usbguard/rules.conf", "\n".join(rules) + "\n"):
+            return False
+        config = literal_assignments(root / "etc/usbguard/usbguard-daemon.conf")
+        return check_subset({"RuleFile": "/etc/usbguard/rules.conf", "ImplicitPolicyTarget": desired.get("implicit_policy", "block"),
+                             "PresentDevicePolicy": desired.get("present_device_policy", "apply-policy"),
+                             "PresentControllerPolicy": "keep", "InsertedDevicePolicy": "apply-policy",
+                             "IPCAllowedUsers": "root"}, config)
+    return None
+
+
 def compare(field, desired, root, home, username, same_user):
     """Check one supported declaration; unknown or unsupported data is never called current."""
     if field == "hostname":
@@ -241,7 +538,7 @@ def compare(field, desired, root, home, username, same_user):
         return preferences_current(desired, root, home, same_user)
     if field == "systemd_settings":
         return systemd_settings_current(desired, root)
-    raise ValueError("Unsupported drift field")
+    return extra_current(field, desired, root, home, same_user)
 
 
 def audit(paths, root=Path("/"), home=None, username=None):
@@ -263,7 +560,12 @@ def audit(paths, root=Path("/"), home=None, username=None):
             status = "unknown"
         else:
             try:
-                current = compare(field, desired, root, home, username, same_user)
+                if field == "mullvad_resources" and configured.get("mullvad_browser_dir") not in (None, "/usr/lib/mullvad-browser/distribution"):
+                    current = None
+                elif field in {"shell_preferences", "tmux_settings", "vscodium", "mullvad_resources"} and configured.get({"shell_preferences": "zsh", "tmux_settings": "tmux", "vscodium": "vscodium_enabled", "mullvad_resources": "mullvad_browser_enabled"}[field]) is False:
+                    current = None
+                else:
+                    current = compare(field, desired, root, home, username, same_user)
                 status = "current" if current is True else "drift" if current is False else "unknown"
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
                 status = "unknown"
