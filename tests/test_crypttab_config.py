@@ -80,8 +80,9 @@ def test_vault_key_reference_only():
         crypt.key_paths(desired, {"archive": {"keyfile": "/tmp/SYNTHETIC_ABC123"}})
 
 
-def test_sync_preserves_inventory_and_refuses_keyfiles(tmp_path):
+def test_sync_preserves_inventory_and_refuses_keyfiles(tmp_path, monkeypatch):
     module = load_module("scripts/sync-mounts.py", "test_crypttab_sync")
+    monkeypatch.setattr(module, "discover_nodes", probe)
     fstab = tmp_path / "fstab"
     fstab.write_text("", encoding="utf-8")
     path = tmp_path / "crypttab"
@@ -101,7 +102,31 @@ def test_read_only_probe_commands(monkeypatch):
     def read(*args):
         if args == ("cryptsetup", "luksUUID", "/dev/disk/by-uuid/" + UUID):
             return UUID + "\n"
-        assert args == ("lsblk", "--json", "--paths", "--output", "PATH,TYPE,MOUNTPOINTS", "/dev/disk/by-uuid/" + UUID)
-        return '{"blockdevices":[{"type":"part","mountpoints":[null]}]}'
+        assert args == ("lsblk", "--json", "--tree", "--paths", "--output", "PATH,TYPE,FSTYPE,UUID,MOUNTPOINTS", "/dev/disk/by-uuid/" + UUID)
+        return '{"blockdevices":[{"type":"part","mountpoints":[null],"fstype":"crypto_LUKS","uuid":"' + UUID + '"}]}'
     monkeypatch.setattr(crypt, "query", read)
-    assert crypt.device_nodes(UUID) == [{"type": "part", "mountpoints": [None]}]
+    assert crypt.device_nodes(UUID) == [{"type": "part", "mountpoints": [None], "fstype": "crypto_LUKS", "uuid": UUID}]
+
+
+def test_descendant_system_mount_refused(tmp_path):
+    path = tmp_path / "crypttab"
+    def active(_):
+        return [{"type": "part", "mountpoints": [None], "children": [
+            {"type": "crypt", "path": "/dev/mapper/archive", "mountpoints": ["/"]}]}]
+    with pytest.raises(ValueError):
+        crypt.reconcile(path, SETTINGS, {}, apply=True, probe=active, key_check=no_key)
+    with pytest.raises(ValueError):
+        crypt.discover(LINE, ["archive"], probe=active)
+    assert not path.exists()
+
+
+def test_alias_mapping_conflict(tmp_path):
+    path = tmp_path / "crypttab"
+    original = "other /dev/synthetic none luks\n"
+    path.write_text(original)
+    def identity(source):
+        assert source in {"/dev/synthetic", "/dev/disk/by-uuid/" + UUID}
+        return 42
+    with pytest.raises(ValueError, match="different crypttab mapping"):
+        crypt.reconcile(path, SETTINGS, {}, apply=True, probe=probe, key_check=no_key, identity=identity)
+    assert path.read_text() == original
