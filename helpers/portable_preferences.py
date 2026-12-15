@@ -27,9 +27,24 @@ FILES = {
     "rclone": ("user", ".config/rclone/rclone.conf", "rclone"),
     "kdeconnect": ("user", ".config/kdeconnect/config", "ini"),
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
+    "gtk3": ("user", ".config/gtk-3.0/settings.ini", "ini"),
+    "gtk4": ("user", ".config/gtk-4.0/settings.ini", "ini"),
 }
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
+GTK_FAMILIES = {"gtk3", "gtk4"}
+GTK_OPTIONS = {
+    "Settings.gtk-theme-name": "gtk-label",
+    "Settings.gtk-icon-theme-name": "gtk-label",
+    "Settings.gtk-font-name": "gtk-label",
+    "Settings.gtk-cursor-theme-name": "gtk-label",
+    "Settings.gtk-cursor-theme-size": (0, 256),
+    "Settings.gtk-enable-animations": bool,
+    "Settings.gtk-cursor-blink": bool,
+    "Settings.gtk-overlay-scrolling": bool,
+}
 SCHEMAS = {
+    "gtk3": {**GTK_OPTIONS, "Settings.gtk-application-prefer-dark-theme": bool},
+    "gtk4": dict(GTK_OPTIONS),
     "pipewire": {
         "default.clock.rate": (8000, 384000),
         "default.clock.allowed-rates": "rates",
@@ -113,6 +128,10 @@ def valid(value, rule):
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
     if rule == "name":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+    if rule == "gtk-label":
+        return (isinstance(value, str) and value == value.strip() and
+                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}", value)) and
+                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
     if rule == "device-name":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
     if rule == "device-addresses":
@@ -293,7 +312,7 @@ def ini_positions(lines, desired):
     section = None
     wanted_sections = {key.split(".", 1)[0] for key in desired}
     for index, line in enumerate(lines):
-        match = re.fullmatch(r"\s*\[([A-Za-z0-9_-]+)\]\s*", line)
+        match = re.fullmatch(r"\s*\[([^\[\]\r\n]+)\]\s*", line)
         if match:
             section = match[1]
             if section in wanted_sections and section in sections:
@@ -428,6 +447,15 @@ def typed(raw, rule):
     return raw
 
 
+def typed_gtk(raw, rule):
+    """Use GLib key-file boolean syntax, including numeric equivalents."""
+    if rule is bool:
+        if raw not in {"true", "false", "1", "0"}:
+            raise ValueError("Unsupported GTK boolean")
+        return raw in {"true", "1"}
+    return typed(raw, rule)
+
+
 def selected_preferences(family, text):
     """Read selected supported directives, not arbitrary configuration or runtime state."""
     if family == "rclone":
@@ -516,7 +544,7 @@ def selected_preferences(family, text):
     result = {}
     for key, value in raw.items():
         try:
-            parsed = typed(value, schema[key])
+            parsed = typed_gtk(value, schema[key]) if family in GTK_FAMILIES else typed(value, schema[key])
         except ValueError:
             continue
         if valid(parsed, schema[key]):
@@ -524,11 +552,27 @@ def selected_preferences(family, text):
     return result
 
 
+def merge_gtk(family, original, options):
+    """Create or merge settings.ini without rewriting equivalent values."""
+    normalize({family: options})
+    if not options:
+        return original
+    previous = (original or "").splitlines()
+    current = selected_preferences(family, original or "")
+    changes = {key: value for key, value in options.items() if current.get(key) != value}
+    if not changes:
+        return original
+    updated = "\n".join(merge_ini(previous, changes)) + "\n"
+    return updated if original is not None else updated.lstrip("\n")
+
+
 def desired_text(family, original, options):
     """Merge existing files privately or render a dedicated ownership-marked fragment."""
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
+    if family in GTK_FAMILIES:
+        return merge_gtk(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
         if original is None and kind != "gpg":
             raise ValueError("Existing application configuration required")

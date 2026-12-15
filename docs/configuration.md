@@ -867,6 +867,8 @@ Run `python3 scripts/sync-power.py --tlp-file /etc/tlp.conf` to preview supporte
 
 ### KDE Connect preferences
 
+Use `portable_preferences["gtk3"]` and `portable_preferences["gtk4"]` for selected application appearance and interaction settings in the standard user settings.ini files. See [portable preferences](system.md#portable-preferences) for supported fields. Preview with `python3 scripts/sync-preferences.py --preference-file gtk3 ~/.config/gtk-3.0/settings.ini` (use gtk4 and the matching file for GTK 4); existing inventory values take precedence. No live desktop settings or CSS are changed.
+
 Use `portable_preferences["kdeconnect"]` to manage the local device name and explicit discovery addresses in the existing user's KDE Connect configuration. Example: `{"General.name": "Workstation", "General.customDevices": "192.0.2.10, 192.0.2.11"}`. Addresses are a Qt INI string list separated by comma and space, using simple hostnames or IP literals. Pairing, trusted-device records, certificates, private keys, provider security settings and plugin data are never copied. Set up pairing normally in KDE Connect. Close KDE Connect before modifying the configuration and restart it manually afterwards. Use `python3 scripts/sync-preferences.py --preference-file kdeconnect ~/.config/kdeconnect/config` for preview-first discovery. Existing inventory values take precedence.
 
 ### Non-secret rclone remote definitions
