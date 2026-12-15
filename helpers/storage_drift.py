@@ -229,6 +229,8 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
     if regular_bytes(directory / "exclude.txt") != ("\n".join(patterns) + "\n").encode():
         return False
     raw = regular_bytes(directory / "run")
+    if raw is None:
+        return False
     args = ["/usr/bin/restic", "--repo", repository, "--password-file", str(directory / "password")]
     if target != "local":
         args.extend(["-o", f"rclone.program={program}"])
