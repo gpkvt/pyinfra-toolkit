@@ -1,0 +1,136 @@
+"""Validate explicit Flatpak user permission overrides and signed remote definitions."""
+
+import configparser
+import re
+from pathlib import PurePosixPath
+from urllib.parse import urlsplit
+
+APP = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2,}")
+REMOTE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+PERMISSIONS = {
+    "shared": ("share", "unshare", {"network", "ipc"}),
+    "sockets": ("socket", "nosocket", {"x11", "wayland", "fallback-x11", "pulseaudio", "system-bus", "session-bus", "ssh-auth", "pcsc", "cups", "gpg-agent"}),
+    "devices": ("device", "nodevice", {"dri", "all", "kvm", "shm"}),
+}
+FILESYSTEM = re.compile(r"(?:host|host-os|host-etc|home|xdg-(?:desktop|documents|download|music|pictures|public-share|templates|videos|config|cache|data|run)(?:/[A-Za-z0-9_.+ -]+)*|~(?:/[A-Za-z0-9_.+ -]+)+)(?::(?:ro|create|rw))?")
+
+
+def fs_base(value):
+    """Treat filesystem access modes as one permission identity."""
+    return re.sub(r":(?:ro|rw|create)$", "", value)
+
+
+def supported(group, value, enabled):
+    """Recognize portable permissions; arbitrary environment and D-Bus rules are excluded."""
+    if not isinstance(value, str) or not isinstance(enabled, bool):
+        return False
+    if group == "filesystems":
+        return bool(FILESYSTEM.fullmatch(value)) and ".." not in fs_base(value).split("/") and (enabled or value == fs_base(value))
+    return group in PERMISSIONS and value in PERMISSIONS[group][2]
+
+
+def normalize(settings):
+    """Reject ambiguous or unsupported permissions before scheduling any commands."""
+    if not isinstance(settings, dict):
+        raise ValueError("flatpak_overrides must be a mapping")
+    result = {}
+    for app, groups in settings.items():
+        if not isinstance(app, str) or not APP.fullmatch(app) or not isinstance(groups, dict):
+            raise ValueError("Invalid Flatpak application override")
+        result[app] = {}
+        for group, values in groups.items():
+            if group not in {*PERMISSIONS, "filesystems"} or not isinstance(values, dict):
+                raise ValueError("Invalid Flatpak permission group")
+            if not all(supported(group, value, enabled) for value, enabled in values.items()):
+                raise ValueError("Invalid Flatpak permission value")
+            if group == "filesystems" and len({fs_base(value) for value in values}) != len(values):
+                raise ValueError("Conflicting Flatpak filesystem access modes")
+            result[app][group] = {value.removesuffix(":rw") if group == "filesystems" else value: enabled for value, enabled in values.items()}
+    return result
+
+
+def discover(text):
+    """Read supported explicit Context entries without importing environment values."""
+    parser = configparser.ConfigParser(interpolation=None, strict=True)
+    parser.read_string(text)
+    result = {}
+    if not parser.has_section("Context"):
+        return result
+    for group in (*PERMISSIONS, "filesystems"):
+        values = {}
+        identities = set()
+        for item in parser.get("Context", group, fallback="").split(";"):
+            enabled = not item.startswith("!")
+            value = item.removeprefix("!")
+            if not supported(group, value, enabled):
+                continue
+            if group == "filesystems":
+                value = value.removesuffix(":rw")
+            identity = fs_base(value) if group == "filesystems" else value
+            if identity in identities:
+                raise ValueError("Ambiguous Flatpak override")
+            identities.add(identity)
+            values[value] = enabled
+        if values:
+            result[group] = values
+    return result
+
+
+def flags(actual, desired):
+    """Return CLI flags only for explicit permissions that differ."""
+    args = []
+    for group, values in sorted(desired.items()):
+        for value, enabled in sorted(values.items()):
+            if actual.get(group, {}).get(value) is enabled:
+                continue
+            positive, negative = ("filesystem", "nofilesystem") if group == "filesystems" else PERMISSIONS[group][:2]
+            args.append(f"--{positive if enabled else negative}={value}")
+    return args
+
+
+def normalize_remotes(settings):
+    """Require HTTPS endpoints and a separately supplied public GPG key on the target."""
+    if not isinstance(settings, dict):
+        raise ValueError("flatpak_remotes must be a mapping")
+    for name, entry in settings.items():
+        if not isinstance(name, str) or not REMOTE.fullmatch(name) or not isinstance(entry, dict):
+            raise ValueError("Invalid Flatpak remote name or definition")
+        if set(entry) != {"url", "gpg_key_file"}:
+            raise ValueError("Flatpak remote requires URL and public GPG key file")
+        url, key = entry["url"], entry["gpg_key_file"]
+        if not isinstance(url, str) or not re.fullmatch(r"https://[A-Za-z0-9.:-]+/[A-Za-z0-9_./~+-]*", url):
+            raise ValueError("Flatpak remote requires a plain HTTPS repository URL")
+        parsed = urlsplit(url)
+        if not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Invalid Flatpak remote URL")
+        if not isinstance(key, str) or not re.fullmatch(r"/[A-Za-z0-9_./+ -]+", key):
+            raise ValueError("Flatpak remote requires an absolute public key file")
+        if ".." in PurePosixPath(key).parts:
+            raise ValueError("Invalid Flatpak public key path")
+    return settings
+
+
+def remote_rows(text):
+    """Parse noninteractive remote listing; fail on ambiguous records."""
+    result = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split(maxsplit=2)
+        if len(fields) < 2 or not REMOTE.fullmatch(fields[0]) or fields[0] in result:
+            raise ValueError("Unexpected Flatpak remote listing")
+        result[fields[0]] = (fields[1], fields[2].split(",") if len(fields) == 3 else [])
+    return result
+
+
+def remote_additions(current, desired):
+    """Never silently change remote identity or adopt unsigned remotes."""
+    missing = {}
+    for name, entry in normalize_remotes(desired).items():
+        if name not in current:
+            missing[name] = entry
+            continue
+        url, options = current[name]
+        if url.rstrip("/") != entry["url"].rstrip("/") or "no-gpg-verify" in options:
+            raise ValueError("Existing Flatpak remote URL or verification policy conflicts; review manually")
+    return missing

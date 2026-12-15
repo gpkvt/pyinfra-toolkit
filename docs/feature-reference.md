@@ -50,7 +50,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 
 | Feature / module | Gate | Defaults and behavior |
 | --- | --- | --- |
-| Flatpak — tasks/flatpak.py | Flatpak executable detected by common.initialize(check_flatpak=True). | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs. |
+| Flatpak — tasks/flatpak.py | Flatpak executable detected by common.initialize(check_flatpak=True). | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
 | Cron — tasks/cron.py | cron_jobs is non-empty. | Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
 | SSH client — tasks/ssh_config.py | ssh_config is truthy. | Renders the configured user's SSH client configuration and hardened baseline. |
 | WireGuard — tasks/wireguard.py | wireguard_config, secrets.wireguard, and wireguard_enabled (default true). | Installs WireGuard and writes interface configuration; does not start the interface. |
