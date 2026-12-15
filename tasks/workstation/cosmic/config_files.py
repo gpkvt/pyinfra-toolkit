@@ -13,18 +13,20 @@ import shlex
 from pyinfra import host
 from pyinfra.operations import files, server
 
-from helpers.cosmic_outputs import reviewed
+from helpers.cosmic_outputs import reviewed, validate_seed
 
-def configure_displays(layouts, home_directory, account):
+def configure_displays(layouts, home_directory, account, fingerprints=None):
     """Read saved display state privately and apply only selected matching layouts."""
     reviewed(layouts)
+    if fingerprints is not None:
+        validate_seed(layouts, fingerprints)
     if not layouts:
         return
     if not PurePosixPath(home_directory).is_absolute() or ".." in PurePosixPath(home_directory).parts:
         raise ValueError("COSMIC display management requires an absolute home")
     filename = str(PurePosixPath(home_directory) / ".local/state/cosmic-comp/outputs.ron")
     script = Path("helpers/cosmic_outputs.py").read_text(encoding="utf-8")
-    payload = json.dumps(layouts)
+    payload = json.dumps(layouts if fingerprints is None else {"entries": layouts, "fingerprints": fingerprints})
     check = shlex.join(["/usr/bin/python3", "-c", script, "status", filename])
     apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", filename])
 
@@ -52,7 +54,7 @@ if cosmic.get("enabled", False):
     user = host.data.get("username", "root")
     group = host.data.get("usergroup", "root")
 
-    configure_displays(cosmic.get("display_layouts", []), home, user)
+    configure_displays(cosmic.get("display_layouts", []), home, user, cosmic.get("display_seed_edids"))
 
     for component, entry in entries.items():
         if not isinstance(entry, dict):

@@ -18,6 +18,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Allow explicit creation of public HTTPS rclone HTTP remotes without contacting remote storage or redirecting existing remotes.
 
+- Allow opt-in first-install COSMIC display state seeding only for an explicitly reviewed layout with matching connected DRM monitor fingerprints and resolutions.
+
 - Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.
 
 - Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.
