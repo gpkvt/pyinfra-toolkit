@@ -137,3 +137,43 @@ def remote_additions(current, desired):
         if url.rstrip("/") != entry["url"].rstrip("/") or "no-gpg-verify" in options:
             raise ValueError("Existing Flatpak remote URL or verification policy conflicts; review manually")
     return missing
+
+
+def normalize_package_remotes(settings):
+    """Validate explicit package origin selections without resolving any remotes."""
+    if not isinstance(settings, dict) or not all(
+        isinstance(app, str) and APP.fullmatch(app)
+        and isinstance(remote, str) and REMOTE.fullmatch(remote)
+        for app, remote in settings.items()
+    ):
+        raise ValueError("Invalid flatpak_package_remotes mapping")
+    return settings
+
+
+def package_origins_current(settings, packages, query):
+    """Compare only selected installed refs; ambiguous origins stay unknown."""
+    settings = normalize_package_remotes(settings)
+    if not isinstance(packages, list) or not all(isinstance(app, str) for app in packages):
+        raise ValueError("Invalid Flatpak package selection")
+    desired = {app: remote for app, remote in settings.items() if app in packages}
+    if not desired:
+        return None
+    actual = {}
+    for line in query("flatpak", "list", "--user", "--columns=application,origin").splitlines():
+        if not line.strip():
+            continue
+        fields = line.split()
+        if len(fields) not in (1, 2) or not APP.fullmatch(fields[0]):
+            raise ValueError("Unexpected Flatpak origin listing")
+        origin = fields[1] if len(fields) == 2 else "-"
+        if origin != "-" and not REMOTE.fullmatch(origin):
+            raise ValueError("Unexpected Flatpak origin")
+        actual.setdefault(fields[0], set()).add(origin)
+    unknown = False
+    for app, remote in desired.items():
+        origins = actual.get(app, set())
+        if not origins or ("-" not in origins and remote not in origins):
+            return False
+        if origins != {remote}:
+            unknown = True
+    return None if unknown else True

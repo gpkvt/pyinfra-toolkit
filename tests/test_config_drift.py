@@ -218,3 +218,65 @@ def test_hosts_and_sudoers_drift(tmp_path):
     assert compare("sudoers_rules", rules, tmp_path, tmp_path, False) is False
     sudoers.write_text("# Managed by pyinfra - do not edit manually\n%wheel ALL=(ALL) ALL\n")
     assert compare("sudoers_rules", rules, tmp_path, tmp_path, False) is True
+
+
+@pytest.mark.parametrize("listing,expected", [
+    ("org.example.App\ttrusted\norg.example.App\ttrusted\n", "current"),
+    ("org.example.App\tother\n", "drift"),
+    ("", "drift"),
+    ("org.example.App\ttrusted\norg.example.App\tother\n", "unknown"),
+    ("org.example.App\t-\n", "unknown"),
+    ("unexpected response with too many columns\n", "unknown"),
+])
+def test_flatpak_origin_drift(tmp_path, monkeypatch, listing, expected):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(
+        f"username = 'tester'\nhomedir = {str(tmp_path)!r}\n"
+        "flatpak_packages = ['org.example.App']\n"
+        "flatpak_package_remotes = {'org.example.App': 'trusted', 'org.example.Unselected': 'other'}\n",
+        encoding="utf-8",
+    )
+    replies = {
+        ("flatpak", "list", "--user", "--columns=application"): "org.example.App\n",
+        ("flatpak", "list", "--user", "--columns=application,origin"): listing,
+    }
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    rows = config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester")
+    assert {row["setting"]: row["status"] for row in rows}["flatpak_package_remotes"] == expected
+    assert "org.example.App" not in json.dumps(rows)
+    assert "trusted" not in json.dumps(rows)
+
+
+def test_flatpak_origin_requires_local_user_and_literal_selection(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(
+        f"username = 'tester'\nhomedir = {str(tmp_path)!r}\n"
+        "flatpak_packages = get_packages()\n"
+        "flatpak_package_remotes = {'org.example.App': 'trusted'}\n",
+        encoding="utf-8",
+    )
+    def unexpected(*_args):
+        pytest.fail("Unresolved selection or another user must not be queried")
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    for username in ("tester", "other"):
+        rows = config_drift.audit([inventory], root=tmp_path, home=tmp_path, username=username)
+        assert {row["setting"]: row["status"] for row in rows}["flatpak_package_remotes"] == "unknown"
+
+
+def test_flatpak_origin_read_failure(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(
+        f"username = 'tester'\nhomedir = {str(tmp_path)!r}\n"
+        "flatpak_packages = ['org.example.App']\n"
+        "flatpak_package_remotes = {'org.example.App': 'trusted'}\n",
+        encoding="utf-8",
+    )
+    def read(*args):
+        if args == ("flatpak", "list", "--user", "--columns=application,origin"):
+            raise OSError("SYNTHETIC_PRIVATE_ERROR")
+        assert args == ("flatpak", "list", "--user", "--columns=application")
+        return "org.example.App\n"
+    monkeypatch.setattr(config_drift, "query", read)
+    rows = config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester")
+    assert {row["setting"]: row["status"] for row in rows}["flatpak_package_remotes"] == "unknown"
+    assert "SYNTHETIC_PRIVATE_ERROR" not in json.dumps(rows)
