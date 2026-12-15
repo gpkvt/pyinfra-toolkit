@@ -45,3 +45,38 @@ def test_new_remote_private(tmp_path):
 def test_invalid_urls(url):
     with pytest.raises(ValueError):
         normalize({"rclone": {"test": {"type": "webdav", "url": url}}})
+
+
+def test_public_http_creation_is_explicit_and_idempotent(tmp_path):
+    path = tmp_path / "rclone.conf"
+    wanted = {"public": {"type": "http", "url": "https://example.test/public/", "create": True}}
+    assert reconcile(path, "rclone", wanted)
+    assert not path.exists()
+    assert reconcile(path, "rclone", wanted, apply=True)
+    assert discover_rclone(path.read_text(encoding="utf-8")) == {
+        "public": {"type": "http", "url": "https://example.test/public/"}
+    }
+    assert path.stat().st_mode & 0o777 == 0o600
+    before = path.stat().st_mtime_ns
+    assert not reconcile(path, "rclone", wanted, apply=True)
+    assert path.stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize("entry", [
+    {"type": "http", "url": "https://example.test"},
+    {"type": "http", "url": "https://example.test", "create": False},
+    {"type": "http", "create": True},
+    {"type": "http", "url": "https://example.test", "create": "true"},
+    {"type": "sftp", "host": "example.test", "create": True},
+    {"type": "http", "url": "https://user:pass@example.test", "create": True},
+])
+def test_unapproved_http_creation_refused(entry):
+    with pytest.raises(ValueError):
+        merge_rclone(None, {"public": entry})
+
+
+def test_existing_http_remote_never_redirected():
+    original = "[public]\ntype=http\nurl=https://example.test\n"
+    assert merge_rclone(original, {"public": {"type": "http", "url": "https://example.test", "create": True}}) == original
+    with pytest.raises(ValueError):
+        merge_rclone(original, {"public": {"type": "http", "url": "https://other.test", "create": True}})

@@ -3,6 +3,7 @@
 import builtins
 from hashlib import sha256
 from io import StringIO
+import json
 from pathlib import Path, PurePosixPath
 import re
 import shlex
@@ -105,7 +106,7 @@ def restic_policy(config):
 def scheduled_policy(config, sources, directory):
     """Validate opt-in timers and explicit sample files before any target discovery."""
     schedule = config.get("schedule", {})
-    if not isinstance(schedule, dict) or set(schedule) - {"backup", "maintenance", "verify-restore"}:
+    if not isinstance(schedule, dict) or set(schedule) - {"backup", "maintenance", "verify-restore", "freshness"}:
         raise ValueError("Invalid Restic schedule")
     for value in schedule.values():
         if value is False:
@@ -129,6 +130,29 @@ def scheduled_policy(config, sources, directory):
     if schedule.get("verify-restore") and not samples:
         raise ValueError("Restore verification schedule requires sample paths")
     return schedule, persistent, samples
+
+
+def freshness_policy(config, schedule):
+    """Validate opt-in freshness and existing failure-handler unit selection."""
+    hours = config.get("freshness_max_age_hours")
+    if hours is not None and (not isinstance(hours, int) or isinstance(hours, bool) or not 1 <= hours <= 8760):
+        raise ValueError("backup.freshness_max_age_hours must be 1–8760")
+    if schedule.get("freshness") and hours is None:
+        raise ValueError("Freshness schedule requires backup.freshness_max_age_hours")
+    unit = config.get("failure_unit")
+    if unit is not None and (not isinstance(unit, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,180}\.service", unit)
+                             or unit.startswith("pyinfra-restic-") or "@." in unit):
+        raise ValueError("backup.failure_unit must name an existing non-Restic service")
+    return hours, unit
+
+
+def freshness_case(args, sources, hours):
+    """Build the read-only snapshot metadata check, not a local success marker."""
+    if hours is None:
+        return 'freshness)\n    echo "Configure backup.freshness_max_age_hours first." >&2\n    exit 2\n    ;;\n'
+    script = Path("helpers/restic_freshness.py").read_text(encoding="utf-8")
+    command = shlex.join(["/usr/bin/python3", "-c", script, str(hours), json.dumps(sources), *args])
+    return 'freshness)\n    [ "$#" -eq 1 ] || exit 2\n' + f"    exec {command}\n    ;;\n"
 
 
 def restore_case(command, path_filters, directory, samples):
@@ -159,12 +183,12 @@ def unit_argument(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$") + '"'
 
 
-def schedule_units(owner, directory, action, calendar, persistent):
+def schedule_units(owner, directory, action, calendar, persistent, failure_unit=None):
     """Render a timer and its unprivileged service with a shared scheduled-job lock."""
     prefix = f"pyinfra-restic-{owner}-{action}"
     service = (
         "# Managed by pyinfra-toolkit\n[Unit]\nDescription=Scheduled Restic " + action + "\n"
-        "[Service]\nType=oneshot\nUser=" + owner + "\nUMask=0077\n"
+        + (f"OnFailure={failure_unit}\n" if failure_unit else "") + "[Service]\nType=oneshot\nUser=" + owner + "\nUMask=0077\n"
         "ExecStart=/usr/bin/flock -w 3600 " + unit_argument(directory + "/schedule.lock") + " "
         + unit_argument(directory + "/run") + " " + action + "\n"
     )
@@ -189,7 +213,7 @@ def existing_schedule_file(path):
     return True
 
 
-def prepare_schedule(owner, directory, schedule, persistent):
+def prepare_schedule(owner, directory, schedule, persistent, failure_unit=None):
     """Check all unit paths before any writes and preserve omitted timers."""
     if not schedule:
         return {}
@@ -202,7 +226,7 @@ def prepare_schedule(owner, directory, schedule, persistent):
             if existing_schedule_file("/etc/systemd/system/" + timer):
                 plans[timer] = None
             continue
-        units = schedule_units(owner, directory, action, calendar, persistent)
+        units = schedule_units(owner, directory, action, calendar, persistent, failure_unit)
         for unit in units:
             existing_schedule_file("/etc/systemd/system/" + unit)
         plans[timer] = units
@@ -232,7 +256,7 @@ def deploy_schedule(plans):
                             _if=results[timer][-1].did_change, _sudo=True)
 
 
-def restic_wrapper(args, directory, sources, policy, samples=()):
+def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None):
     """Build a manual CLI with scoped retention and success-based check intervals."""
     caches, compression, retention, checks = policy
     command = shlex.join(args)
@@ -259,7 +283,7 @@ def restic_wrapper(args, directory, sources, policy, samples=()):
     return (
         "#!/bin/sh\nset -eu\numask 077\n"
         'if [ "$#" -eq 0 ]; then\n'
-        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | init | snapshots | check | prune | restore ..." >&2\n'
+        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | freshness | init | snapshots | check | prune | restore ..." >&2\n'
         "    exit 2\nfi\n"
         f"if [ ! -r {password} ]; then\n"
         '    echo "Restic password file missing or unreadable; set secrets.backup_secrets.restic_password and redeploy." >&2\n'
@@ -299,7 +323,7 @@ def restic_wrapper(args, directory, sources, policy, samples=()):
         '        echo "No Restic integrity checks due."\n'
         "    fi\n"
         "    ;;\n"
-        + restore_case(command, path_filters, directory, samples) +
+        + restore_case(command, path_filters, directory, samples) + freshness_case(args, sources, freshness_hours) +
         "*)\n"
         f'    exec {command} "$@"\n'
         "    ;;\n"
@@ -461,7 +485,8 @@ def deploy_restic(config):
         raise ValueError("Restic requires username and usergroup")
     directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
     schedule, persistent, samples = scheduled_policy(config, sources, directory)
-    plans = prepare_schedule(owner, directory, schedule, persistent)
+    freshness_hours, failure_unit = freshness_policy(config, schedule)
+    plans = prepare_schedule(owner, directory, schedule, persistent, failure_unit)
     password = f"{directory}/password"
     exclusion_file = f"{directory}/exclude.txt"
     deploy_restic_password(password_payload, password, owner, group)
@@ -482,7 +507,7 @@ def deploy_restic(config):
     args = ["/usr/bin/restic", "--repo", repository, "--password-file", password]
     if target != "local":
         args.extend(["-o", f"rclone.program={program}"])
-    script = restic_wrapper(args, directory, sources, policy, samples)
+    script = restic_wrapper(args, directory, sources, policy, samples, freshness_hours)
     if remote_config:
         config_path = deploy_protondrive(remote_config, home, owner, group)
         script = script.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(config_path)}\n", 1)
@@ -498,8 +523,9 @@ if backup_config.get("enabled", False):
     if backend == "restic":
         deploy_restic(backup_config)
     elif backend == "borgmatic":
-        if backup_config.get("schedule") or backup_config.get("restore_verify_paths"):
-            raise ValueError("Backup schedule and sample restore verification require Restic")
+        if (backup_config.get("schedule") or backup_config.get("restore_verify_paths")
+                or "freshness_max_age_hours" in backup_config or "failure_unit" in backup_config):
+            raise ValueError("Backup scheduling, notifications, freshness and sample restore verification require Restic")
         apt.packages(
             name="Install workstation backup tools",
             packages=["restic", "borgbackup", "rsync", "borgmatic"],

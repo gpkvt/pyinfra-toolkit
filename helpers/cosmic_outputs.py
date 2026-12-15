@@ -1,5 +1,6 @@
 """Reconcile reviewed COSMIC output groups without replacing unrelated layouts."""
 
+import hashlib
 import json
 import math
 import os
@@ -272,9 +273,93 @@ def compositor_running():
     return False
 
 
-def reconcile(path, entries, apply=False):
+def validate_seed(entries, fingerprints):
+    """Require one reviewed layout and an exact connector-to-EDID digest mapping."""
+    layouts = reviewed(entries)
+    if not isinstance(fingerprints, dict) or len(layouts) != 1:
+        raise ValueError("Initial COSMIC state requires exactly one reviewed layout")
+    connectors = {item[0] for item in next(iter(layouts))}
+    if set(fingerprints) != connectors or not all(
+        isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value)
+        for value in fingerprints.values()
+    ):
+        raise ValueError("Initial COSMIC state requires reviewed EDID fingerprints")
+    return layouts
+
+
+def connected_displays(root=Path("/sys/class/drm")):
+    """Read connected DRM connector identities and advertised resolutions."""
+    connected = {}
+    if not root.is_dir():
+        raise ValueError("DRM hardware information unavailable")
+    for connector in sorted(root.glob("card*-*")):
+        status = connector / "status"
+        if not status.exists():
+            continue
+        state = status.read_text(encoding="ascii").strip()
+        if state == "disconnected":
+            continue
+        if state != "connected":
+            raise ValueError("Unknown DRM connector status")
+        name = connector.name.split("-", 1)[1]
+        edid = (connector / "edid").read_bytes()
+        if name in connected or len(edid) < 128 or len(edid) % 128 or edid[:8] != bytes.fromhex("00ffffffffffff00"):
+            raise ValueError("Ambiguous or unavailable DRM monitor identity")
+        modes = set((connector / "modes").read_text(encoding="ascii").splitlines())
+        connected[name] = (hashlib.sha256(edid).hexdigest(), modes)
+    return connected
+
+
+def seed_layout(entries, fingerprints):
+    """Render only an explicitly reviewed layout for matching connected hardware."""
+    layouts = validate_seed(entries, fingerprints)
+    hardware = connected_displays()
+    if {name: data[0] for name, data in hardware.items()} != fingerprints:
+        raise ValueError("Connected monitor fingerprints differ from reviewed layout")
+    names, (settings, _) = next(iter(layouts.items()))
+    for name, config in zip(names, settings):
+        width, height = config["mode"][0]
+        if f"{width}x{height}" not in hardware[name[0]][1]:
+            raise ValueError("Reviewed resolution is not advertised by connected monitor")
+    entry = entries[0]
+    return f"(config: {{\n{entry['outputs']}: {entry['settings']},\n}},)\n".encode("utf-8")
+
+
+def create_seed(path, entries, fingerprints, apply):
+    """Seed an absent state file without overwriting a concurrently created file."""
+    content = seed_layout(entries, fingerprints)
+    if not apply:
+        return True
+    if compositor_running():
+        raise ValueError("Log out of COSMIC before creating display state")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if any(parent.is_symlink() for parent in path.parents):
+        raise ValueError("Unsafe COSMIC state path")
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-outputs-", delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            os.fchmod(handle.fileno(), 0o600)
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+            if compositor_running() or seed_layout(entries, fingerprints) != content:
+                raise ValueError("COSMIC hardware or session changed during deployment")
+            os.link(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return True
+
+
+def reconcile(path, entries, apply=False, fingerprints=None):
     """Compare privately; require a stopped compositor before writing its state."""
-    info, original = safe_read(path)
+    if fingerprints is not None:
+        validate_seed(entries, fingerprints)
+    try:
+        info, original = safe_read(path)
+    except FileNotFoundError:
+        if fingerprints is None:
+            raise
+        return create_seed(path, entries, fingerprints, apply)
     updated = merge(original.decode("utf-8"), entries).encode("utf-8")
     if updated == original:
         return False
@@ -306,7 +391,14 @@ def main():
         mode, filename = sys.argv[1:]
         if mode not in {"status", "apply"}:
             raise ValueError("Invalid mode")
-        changed = reconcile(Path(filename), json.load(sys.stdin), apply=mode == "apply")
+        payload = json.load(sys.stdin)
+        if isinstance(payload, dict):
+            if set(payload) != {"entries", "fingerprints"}:
+                raise ValueError("Invalid COSMIC seed request")
+            changed = reconcile(Path(filename), payload["entries"], apply=mode == "apply",
+                                fingerprints=payload["fingerprints"])
+        else:
+            changed = reconcile(Path(filename), payload, apply=mode == "apply")
         print("needed" if changed else "current")
     except (OSError, ValueError, TypeError, KeyError, IndexError):
         print("COSMIC display management failed; review saved hardware layout and log out before deployment.", file=sys.stderr)
