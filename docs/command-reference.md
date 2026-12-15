@@ -191,6 +191,20 @@ Optional `python3 scripts/audit-config.py --drift --deep --json` enables recursi
 
 Optional `python3 scripts/audit-config.py --health --json` reports retained outcomes of selected scheduled Restic and SMART jobs separately from configuration drift. It compares the saved managed service definition before reading systemd status, refuses overrides or pending daemon reloads, and never starts a job, contacts a repository or reads disk health directly. Successful results are historical, not proof of present integrity; unavailable evidence (including an unrun job or an unavailable SMART measurement) is unknown. Use the existing explicit backup freshness and restore verification actions to validate live repository contents.
 
+
+### Explicit public upstream freshness
+
+Run this separately from local configuration drift. It performs anonymous, bounded metadata requests for selected Limusic, Proton Drive, Caddy build-input and managed rclone releases. It compares pinned releases only through the ordinary configuration audit; pinned values are not upgrade requests.
+
+```bash
+python3 scripts/audit-freshness.py --json
+python3 scripts/audit-freshness.py --public-image docker.io/library/postgres:16 --public-plugin tmux-plugins/tmux-yank
+```
+
+Image and plugin names must be explicitly reviewed and supplied as public references. Unselected inventory repositories are never queried. The report checks only references on configured projects with recognized generated units and local containers; it compares platform-specific remote manifest configuration digests to immutable local image IDs using optional `/usr/bin/skopeo` (anonymous, TLS-verified metadata inspection). Skopeo uses the local registry mapping configuration. No image layers are pulled, no containers are started, and custom/private registries are unsupported. For plugins, only plain selected GitHub declarations at standard Zplug/TPM paths are supported; the local origin and default-branch HEAD are read from ordinary Git metadata, without invoking Git or sourcing shell configuration. Custom plugin paths, pinned/detached branches, shallow/packed ambiguity, and unsupported sources remain unknown. The report does not inspect working-tree modifications.
+
+Results are `current`, `different`, `pinned`, or `unknown`; different does not prove that the local revision is older. No release assets, package updates, plugins or fonts are installed. Rclone uses only the root-owned managed binary's version subcommand; no backup or remote-storage operation. Network access is explicit in this command and never occurs during the ordinary drift audit. Rate limiting, unavailable tools and unsupported metadata remain unknown.
+
 ### Local drift coverage matrix
 
 The table describes selected persistent configuration, not a complete simulation of a deployment. Missing/inaccessible tools or ambiguous declarations produce **unknown**; matching supported fields do not establish the health of unmanaged application data. A confirmed mismatch takes precedence over an unknown sibling check. The report never executes inventory Python.
