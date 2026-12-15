@@ -141,6 +141,10 @@ make docs-web
 
 Both builds write to `site/`. Use the offline build to open `site/index.html` directly and the web build for HTTP hosting. See [Development](development.md) for the full check suite.
 
+### Supplementary group import
+
+`python3 scripts/sync-users.py` previews additive memberships for the current desktop user; use `--write` only after reviewing group privileges. The configured username must match the local account. This collector is also included in `sync-all.py`. See [supplementary groups](system.md#supplementary-groups).
+
 ## Audit local configuration coverage
 
 Run `python3 scripts/audit-config.py` as the desktop user to identify areas where configuration might exist without dedicated toolkit support. Use `--inventory PATH` repeatedly to select applicable inventory files, or `--json` for machine-readable output. By default, the audit reads existing local and workstation inventory files without executing them.

@@ -36,6 +36,10 @@ Configuration:
         Dictionary of udev rules.
         Keys are rule filenames, values are rule contents.
 
+    supplementary_groups:
+        Add these existing supplementary groups to the configured existing user.
+        Never remove memberships or create accounts. Empty list disables management.
+
     usbguard:
         USBGuard configuration for controlling USB device access.
 
@@ -121,11 +125,45 @@ Target:
 """
 
 import re
+import shlex
 from io import StringIO
 from pyinfra import host
-from pyinfra.facts.server import Locales, Timezone
+from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
+
+def configure_supplementary_groups(groups):
+    """Add requested memberships to an existing account without removing others."""
+    if not isinstance(groups, list) or not all(
+        isinstance(group, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*\$?", group)
+        for group in groups
+    ):
+        raise ValueError("supplementary_groups must contain valid group names")
+    if not groups:
+        return
+    username = host.data.get("username")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*\$?", username):
+        raise ValueError("A valid existing username is required for supplementary_groups")
+    memberships = host.get_fact(Command, command=f"id -Gn -- {shlex.quote(username)}", _sudo=False)
+    if not isinstance(memberships, str) or not memberships.strip():
+        raise ValueError("Cannot determine existing account group memberships")
+    missing = sorted(set(groups) - set(memberships.split()))
+    if not missing:
+        return
+    existing = host.get_fact(Command, command="getent group " + " ".join(map(shlex.quote, missing)), _sudo=False)
+    if not isinstance(existing, str) or not set(missing) <= {line.split(":", 1)[0] for line in existing.splitlines()}:
+        raise ValueError("Configured supplementary groups must already exist")
+    server.user(
+        name="Add configured supplementary group memberships",
+        user=username,
+        groups=missing,
+        append=True,
+        ensure_home=False,
+        _sudo=True,
+    )
+
+
+configure_supplementary_groups(host.data.get("supplementary_groups", []))
 
 # Load configuration
 hostname = host.data.get("hostname")
