@@ -122,3 +122,43 @@ def test_named_extension_install_must_be_verified(tmp_path, monkeypatch):
     monkeypatch.setattr(editor.subprocess, "run", lambda *args, **kwargs: editor.subprocess.CompletedProcess(args[0], 0))
     with pytest.raises(ValueError, match="verified"):
         editor.reconcile(root, wanted, apply=True)
+
+
+def test_create_profile_preview_then_apply(tmp_path, monkeypatch):
+    root = tmp_path / "User"
+    wanted = {"create_profiles": True, "profiles": {"Development": {"settings": {"editor.fontSize": 14}}}}
+    calls = []
+
+    def create(directory, name):
+        calls.append(name)
+        profile = directory / "profiles/generated"
+        profile.mkdir(parents=True)
+        storage = directory / "globalStorage"
+        storage.mkdir()
+        (storage / "storage.json").write_text(json.dumps({"userDataProfiles": [{"name": name, "location": "generated"}]}),
+                                               encoding="utf-8")
+
+    monkeypatch.setattr(editor, "create_profile", create)
+    assert editor.reconcile(root, wanted)
+    assert not calls and not root.exists()
+    assert editor.reconcile(root, wanted, apply=True)
+    assert calls == ["Development"]
+    assert json.loads((root / "profiles/generated/settings.json").read_text()) == {"editor.fontSize": 14}
+    assert not editor.reconcile(root, wanted, apply=True)
+    assert calls == ["Development"]
+
+
+def test_create_profile_failure_prevents_resource_writes(tmp_path, monkeypatch):
+    root = tmp_path / "User"
+    wanted = {"create_profiles": True, "keybindings": [{"key": "ctrl+a", "command": "test"}],
+              "profiles": {"Development": {"settings": {"editor.fontSize": 14}}}}
+    monkeypatch.setattr(editor, "create_profile", lambda *_: None)
+    with pytest.raises(ValueError):
+        editor.reconcile(root, wanted, apply=True)
+    assert not root.exists()
+
+
+def test_create_profile_refuses_case_collision(tmp_path):
+    root, _ = profile_fixture(tmp_path)
+    with pytest.raises(ValueError, match="conflicts"):
+        editor.reconcile(root, {"create_profiles": True, "profiles": {"development": {}}})

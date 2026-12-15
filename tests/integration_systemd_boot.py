@@ -8,11 +8,12 @@ from helpers import systemd_boot as boot
 def test_disposable_efi_partition():
     esp, xboot = boot.boot_paths()
     # Do not stage anything until real bootctl discovery identifies our fixture.
-    assert esp == xboot == Path("/efi")
-    marker = esp / "pyinfra-ci-disposable"
-    assert marker.read_text(encoding="utf-8") == "test-only\n"
+    assert (esp, xboot) == (Path("/efi"), Path("/boot"))
+    for partition in (esp, xboot):
+        marker = partition / "pyinfra-ci-disposable"
+        assert marker.read_text(encoding="utf-8") == "test-only\n"
     loader = esp / "loader/loader.conf"
-    entry = esp / "loader/entries/test.conf"
+    entry = xboot / "loader/entries/test.conf"
     unrelated = esp / "loader/entries/other.conf"
     binary = esp / "EFI/systemd/systemd-bootx64.efi"
     protected = {path: path.read_bytes() for path in (unrelated, binary)}

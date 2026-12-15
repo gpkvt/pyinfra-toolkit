@@ -13,7 +13,7 @@ MKDOCS = ROOT / "mkdocs.yml"
 DEPLOY = ROOT / "deploy.py"
 
 
-INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml"}
+INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml", "editor-profiles.yml"}
 
 
 CHECK_COMMANDS = {
