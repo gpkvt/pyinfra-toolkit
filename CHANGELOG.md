@@ -48,6 +48,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage selected literal tmux options in a separate fragment with preview-first synchronization and no active session reload.
 
+- Manage and synchronize selected Midnight Commander preferences and reconcile the existing Solarized skin within its correct INI section.
+
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
 
 - Manage and synchronize explicitly reviewed XDG user autostart entries and masks without executing applications or changing system-wide files.

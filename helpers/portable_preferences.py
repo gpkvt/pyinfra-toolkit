@@ -33,57 +33,47 @@ FILES = {
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
     "gtk3": ("user", ".config/gtk-3.0/settings.ini", "ini"),
     "gtk4": ("user", ".config/gtk-4.0/settings.ini", "ini"),
+    "mc": ("user", ".config/mc/ini", "ini"),
 }
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
-GTK_FAMILIES = {"gtk3", "gtk4"}
+KEYFILE_FAMILIES = {"gtk3", "gtk4", "mc"}
 GTK_OPTIONS = {
-    "Settings.gtk-theme-name": "gtk-label",
-    "Settings.gtk-icon-theme-name": "gtk-label",
-    "Settings.gtk-font-name": "gtk-label",
-    "Settings.gtk-cursor-theme-name": "gtk-label",
+    **dict.fromkeys(("Settings.gtk-theme-name", "Settings.gtk-icon-theme-name", "Settings.gtk-font-name",
+                    "Settings.gtk-cursor-theme-name"), "gtk-label"),
     "Settings.gtk-cursor-theme-size": (0, 256),
-    "Settings.gtk-enable-animations": bool,
-    "Settings.gtk-cursor-blink": bool,
-    "Settings.gtk-overlay-scrolling": bool,
+    **dict.fromkeys(("Settings.gtk-enable-animations", "Settings.gtk-cursor-blink", "Settings.gtk-overlay-scrolling"), bool),
 }
 SCHEMAS = {
     "gtk3": {**GTK_OPTIONS, "Settings.gtk-application-prefer-dark-theme": bool},
     "gtk4": dict(GTK_OPTIONS),
+    "mc": {
+        **{f"Midnight-Commander.{key}": bool for key in (
+            "use_internal_edit", "use_internal_view", "auto_save_setup", "editor_fill_tabs_with_spaces",
+            "editor_return_does_auto_indent", "editor_syntax_highlighting", "editor_line_state")},
+        "Midnight-Commander.editor_tab_spacing": (1, 16),
+        **{f"Panels.{key}": bool for key in (
+            "show_dot_files", "show_backups", "show_mini_info", "mix_all_files", "kilobyte_si", "mark_moves_down")},
+    },
     "pipewire": {
         "default.clock.rate": (8000, 384000),
         "default.clock.allowed-rates": "rates",
-        "default.clock.quantum": (16, 8192),
-        "default.clock.min-quantum": (16, 8192),
-        "default.clock.max-quantum": (16, 8192),
-        "clock.power-of-two-quantum": bool,
-        "settings.check-quantum": bool,
-        "settings.check-rate": bool,
+        **dict.fromkeys(("default.clock.quantum", "default.clock.min-quantum", "default.clock.max-quantum"), (16, 8192)),
+        **dict.fromkeys(("clock.power-of-two-quantum", "settings.check-quantum", "settings.check-rate"), bool),
     },
     "wireplumber": {
-        "bluetooth.autoswitch-to-headset-profile": bool,
-        "device.restore-profile": bool,
-        "device.restore-routes": bool,
-        "linking.allow-moving-streams": bool,
-        "linking.follow-default-target": bool,
-        "stream.restore-props": bool,
-        "stream.restore-target": bool,
-        "stream.restore-default-targets": bool,
-        "linking.pause-playback": bool,
-        "linking.allow-passthrough": bool,
-        "stream.default-playback-volume": "volume",
-        "stream.default-capture-volume": "volume",
-        "device.routes.default-sink-volume": "volume",
-        "device.routes.default-source-volume": "volume",
-        "device.routes.mute-on-alsa-playback-removed": bool,
-        "device.routes.mute-on-bluetooth-playback-removed": bool,
+        **dict.fromkeys((
+            "bluetooth.autoswitch-to-headset-profile", "device.restore-profile", "device.restore-routes",
+            "linking.allow-moving-streams", "linking.follow-default-target", "stream.restore-props",
+            "stream.restore-target", "stream.restore-default-targets", "linking.pause-playback", "linking.allow-passthrough",
+            "device.routes.mute-on-alsa-playback-removed", "device.routes.mute-on-bluetooth-playback-removed"), bool),
+        **dict.fromkeys(("stream.default-playback-volume", "stream.default-capture-volume",
+                        "device.routes.default-sink-volume", "device.routes.default-source-volume"), "volume"),
         "bluetooth.profile-preference": {"quality", "latency"},
     },
     "bluetooth": {
         "General.ControllerMode": {"dual", "bredr", "le"},
-        "General.DiscoverableTimeout": (1, 86400),
-        "General.PairableTimeout": (1, 86400),
-        "General.FastConnectable": bool,
-        "Policy.AutoEnable": bool,
+        **dict.fromkeys(("General.DiscoverableTimeout", "General.PairableTimeout"), (1, 86400)),
+        "General.FastConnectable": bool, "Policy.AutoEnable": bool,
     },
     "sshd": {
         "PermitRootLogin": {"no", "prohibit-password", "forced-commands-only"},
@@ -102,15 +92,10 @@ SCHEMAS = {
     "gpg": {
         "keyid-format": {"long", "0xlong"},
         "default-key": "fingerprint",
-        "no-emit-version": bool,
-        "no-comments": bool,
-        "with-fingerprint": bool,
+        **dict.fromkeys(("no-emit-version", "no-comments", "with-fingerprint"), bool),
     },
     "gpg_agent": {
-        "default-cache-ttl": (0, 86400),
-        "max-cache-ttl": (0, 86400),
-        "default-cache-ttl-ssh": (0, 86400),
-        "max-cache-ttl-ssh": (0, 86400),
+        **dict.fromkeys(("default-cache-ttl", "max-cache-ttl", "default-cache-ttl-ssh", "max-cache-ttl-ssh"), (0, 86400)),
         "enable-ssh-support": bool,
     },
     "gdm": {"daemon.WaylandEnable": bool},
@@ -734,7 +719,7 @@ def selected_preferences(family, text):
     lines = text.splitlines()
     raw = {}
     if kind in {"ini", "ini_dropin", "toml"}:
-        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in GTK_FAMILIES)
+        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in KEYFILE_FAMILIES)
         raw = {key: value for key, (_, value) in entries.items()}
     elif kind == "gpg":
         entries = gpg_entries(lines, schema)
@@ -827,7 +812,7 @@ def selected_preferences(family, text):
         try:
             if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
                 value = json.loads(value)
-            parsed = typed_gtk(value, schema[key]) if family in GTK_FAMILIES else typed(value, schema[key])
+            parsed = typed_gtk(value, schema[key]) if family in KEYFILE_FAMILIES else typed(value, schema[key])
         except ValueError:
             continue
         if valid(parsed, schema[key]):
@@ -835,8 +820,8 @@ def selected_preferences(family, text):
     return result
 
 
-def merge_gtk(family, original, options):
-    """Create or merge settings.ini without rewriting equivalent values."""
+def merge_keyfile(family, original, options):
+    """Create or merge GLib key files without rewriting equivalent values."""
     normalize({family: options})
     if not options:
         return original
@@ -847,6 +832,28 @@ def merge_gtk(family, original, options):
         return original
     updated = "\n".join(merge_ini(previous, changes, preserve_value_whitespace=True)) + "\n"
     return updated if original is not None else updated.lstrip("\n")
+
+
+def merge_mc(original, options, skin):
+    """Keep the Solarized skin in its actual application section, not another group."""
+    if not skin.startswith("/") or any(ord(char) < 32 for char in skin):
+        raise ValueError("Invalid Midnight Commander skin path")
+    # Earlier versions could leave a single ungrouped skin entry in an otherwise empty file.
+    previous = (original or "").splitlines()
+    first_section = next((index for index, line in enumerate(previous) if line.lstrip().startswith("[")), len(previous))
+    ungrouped = [index for index, line in enumerate(previous[:first_section])
+                 if line.strip() and not line.lstrip().startswith(("#", ";"))]
+    if ungrouped:
+        if len(ungrouped) != 1 or not re.fullmatch(r"\s*skin\s*=.*", previous[ungrouped[0]]):
+            raise ValueError("Malformed Midnight Commander configuration requires review")
+        del previous[ungrouped[0]]
+        original = "\n".join(previous) + "\n"
+    configured = merge_keyfile("mc", original, options)
+    previous = (configured or "").splitlines()
+    updated = merge_ini(previous, {"Midnight-Commander.skin": skin.replace("\\", "\\\\")})
+    if updated == previous:
+        return configured
+    return "\n".join(updated).lstrip("\n") + "\n" if configured is None else "\n".join(updated) + "\n"
 
 
 def desired_text(family, original, options):
@@ -861,8 +868,8 @@ def desired_text(family, original, options):
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
-    if family in GTK_FAMILIES:
-        return merge_gtk(family, original, options)
+    if family in KEYFILE_FAMILIES:
+        return merge_keyfile(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
         if original is None and kind != "gpg":
             raise ValueError("Existing application configuration required")
@@ -944,18 +951,19 @@ def reconcile_file(path, family, options, apply=False):
         raise ValueError("Existing GRUB configuration and drop-in directory required")
     info = safe_info(path)
     original = path.read_bytes() if info else None
-    updated = desired_text(family, original.decode("utf-8") if original is not None else None, options)
+    text = original.decode("utf-8") if original is not None else None
+    updated = merge_mc(text, options, str(path.parent / "solarized.ini")) if family == "mc" else desired_text(family, text, options)
     if updated is None or updated.encode() == original:
         return False
     if not apply:
         return True
     if parent is None:
-        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o755, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "mc"} else 0o755, parents=True, exist_ok=True)
         safe_info(path.parent, directory=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-settings-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
-            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o644))
+            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "mc"} else 0o644))
             if info and os.fstat(handle.fileno()).st_gid != info.st_gid:
                 os.fchown(handle.fileno(), -1, info.st_gid)
             handle.write(updated.encode())

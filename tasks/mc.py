@@ -1,66 +1,54 @@
-# pylint: disable=C0301, E0401
-"""
-Install and configure Midnight Commander (mc) using pyinfra.
+"""Install Midnight Commander, its Solarized skin and selected user preferences."""
 
-This module installs Midnight Commander, deploys a custom Solarized skin, and configures mc to use the deployed skin in the user's configuration.
-
-Configuration: homedir (str): User's home directory, used for mc configuration files.
-
-username (str): Owner of the deployed skin file.
-    Retrieved from `host.data.username`. Defaults to "root".
-
-usergroup (str): Group ownership of the deployed skin file.
-    Retrieved from `host.data.usergroup`. Defaults to "root".
-
-Operations:
-
-1. Install Midnight Commander using APT.
-2. Deploy the Solarized skin from `files/mc/solarized.ini` to
-   `~/.config/mc/solarized.ini`.
-3. Set the skin file ownership and permissions.
-4. Update the mc configuration file at `~/.config/mc/ini`
-   to use the deployed Solarized skin.
-
-File permissions:
-
-- Solarized skin: 0640.
-
-Notes:
-
-- Package installation requires sudo.
-- User configuration files are managed without sudo.
-- Existing `skin` entries are replaced with the configured skin path.
-- The configured skin path is explicitly set to the user's home directory.
-
-"""
+import builtins
+import json
+from pathlib import Path
+import shlex
 
 from pyinfra import host
-from pyinfra.operations import apt, files
+from pyinfra.operations import apt, files, server
 
-if not hasattr(__import__('builtins'), 'homedir'):
+from helpers.portable_preferences import normalize
+
+if not hasattr(builtins, "homedir"):
     from common import initialize
     initialize(host)
 
-apt.packages(
-    name="Install mc",
-    packages=[ "mc" ],
-    _sudo=True,
-)
+
+def configure_mc(settings, home, account):
+    """Compare privately at execution time, after installing the skin."""
+    script = (Path(__file__).resolve().parents[1] / "helpers/portable_preferences.py").read_text(encoding="utf-8")
+    target = str(Path(home) / ".config/mc/ini")
+    payload = json.dumps(settings)
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", "mc", target])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", "mc", target])
+
+    def changed():
+        success, output = host.run_shell_command(check, _stdin=payload, print_input=False, print_output=False,
+                                                  _sudo=True, _sudo_user=account)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect Midnight Commander preferences")
+        return status == "needed"
+
+    server.shell(name="Configure mc skin and preferences", commands=[apply], _stdin=payload,
+                 _if=changed, _sudo=True, _sudo_user=account)
+
+
+preferences = normalize(host.data.get("portable_preferences", {})).get("mc", {})
+username = host.data.get("username", "root")
+home_directory = builtins.homedir
+
+apt.packages(name="Install mc", packages=["mc"], _sudo=True)
 
 files.put(
     name="Add mc skin",
     src="files/mc/solarized.ini",
-    dest=f"{homedir}/.config/mc/solarized.ini", # pylint: disable=undefined-variable
-    user=host.data.get("username", "root"),
+    dest=f"{home_directory}/.config/mc/solarized.ini",
+    user=username,
     group=host.data.get("usergroup", "root"),
     mode="640",
     _sudo=False,
 )
 
-files.line(
-    name="Configure mc skin",
-    path=f"{homedir}/.config/mc/ini", # pylint: disable=undefined-variable
-    line=r"^skin[[:space:]]*=.*$",
-    replace=f"skin = {homedir}/.config/mc/solarized.ini", # pylint: disable=undefined-variable
-    _sudo=False,
-)
+configure_mc(preferences, home_directory, username)

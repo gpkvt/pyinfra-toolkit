@@ -418,7 +418,7 @@ def configure_portable_preferences(settings):
     script = Path("helpers/portable_preferences.py").read_text(encoding="utf-8")
     plans = []
     for family, settings_values in sorted(desired.items()):
-        if settings_values:
+        if settings_values and family != "mc":  # MC task also reconciles its managed skin.
             plan = preference_plan(family, settings_values, script)
             if plan[0]():
                 plans.append((family, plan))
