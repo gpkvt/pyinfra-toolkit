@@ -287,6 +287,7 @@ The optional `portable_preferences` mapping manages selected typed settings in t
 | gdm | /etc/gdm3/custom.conf | daemon.WaylandEnable (bool) |
 | sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland/x11-user), General.Numlock (on/off/none), General.InputMethod (empty/qtvirtualkeyboard/ibus/compose), Theme.Current, Theme.CursorTheme, Theme.CursorSize (0–256), Theme.Font, Theme.EnableAvatars, X11.EnableHiDPI, Wayland.EnableHiDPI |
 | greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
+| kdeconnect_plugins | ~/.config/kdeconnect/DEVICE_ID/config | Existing paired device ID to reviewed plugin IDs and boolean enablement; see [KDE Connect preferences](configuration.md#kde-connect-preferences). |
 | fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting, autohint, embeddedbitmap (bool), hintstyle, rgba, lcdfilter, sans-serif/serif/monospace (ordered preferred font family lists), aliases (named font to ordered preferred font families) |
 | gtk3, gtk4 | ~/.config/gtk-3.0/settings.ini, ~/.config/gtk-4.0/settings.ini | Settings.gtk-theme-name, gtk-icon-theme-name, gtk-font-name, gtk-cursor-theme-name, gtk-cursor-theme-size, gtk-enable-animations, gtk-cursor-blink, gtk-overlay-scrolling; gtk3 additionally supports gtk-application-prefer-dark-theme (all keys use the Settings. prefix). |
 
