@@ -73,11 +73,11 @@ def configure_resources(settings, directory):
     apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", str(target)])
 
     def needed():
-        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
-        status = output.stdout.strip() if success else "invalid"
-        if status not in {"current", "needed"}:
+        success, response = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        result_status = response.stdout.strip() if success else "invalid"
+        if result_status not in {"current", "needed"}:
             raise ValueError("Cannot safely inspect Mullvad Browser distribution policies")
-        return status == "needed"
+        return result_status == "needed"
 
     if needed():
         server.shell(name="Manage selected Mullvad Browser bookmarks and search engines", commands=[apply],
