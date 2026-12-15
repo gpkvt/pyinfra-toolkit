@@ -1,6 +1,7 @@
 #!/bin/bash
 # Called only on a disposable CI VM. Never install a loader or write EFI vars.
-set -euo pipefail
+set -eEuo pipefail
+trap 'echo "EFI fixture setup failed at line $LINENO" >&2' ERR
 test -d /sys/firmware/efi
 fixture=$(mktemp -d "$RUNNER_TEMP/esp.XXXXXXXX")
 loop=''
@@ -31,14 +32,28 @@ mkfs.vfat -F 32 "$boot_partition"
 export PYINFRA_FIXTURE_BOOT_PARTITION="$boot_partition"
 export PYINFRA_FIXTURE_PARTITION="$partition"
 # Both mounts are replaced only in the private namespace, never on the VM host.
-unshare --mount --propagation private bash -euo pipefail -c '
+unshare --mount --propagation private bash -eEuo pipefail -c '
+    trap "echo EFI namespace setup failed at line \$LINENO >&2" ERR
     mkdir -p /efi /boot
     mount -o uid=0,gid=0,umask=0077 "$PYINFRA_FIXTURE_BOOT_PARTITION" /boot
     trap "umount /boot" EXIT
     mount -o uid=0,gid=0,umask=0077 "$PYINFRA_FIXTURE_PARTITION" /efi
     trap "umount /efi; umount /boot" EXIT
-    test "$(findmnt -rn -o SOURCE --target /efi)" = "$PYINFRA_FIXTURE_PARTITION"
-    test "$(findmnt -rn -o SOURCE --target /boot)" = "$PYINFRA_FIXTURE_BOOT_PARTITION"
+    # Mount sources may use different /dev aliases. Compare kernel device identities.
+    for target in /efi /boot; do
+        if [ "$target" = /efi ]; then
+            expected="$PYINFRA_FIXTURE_PARTITION"
+        else
+            expected="$PYINFRA_FIXTURE_BOOT_PARTITION"
+        fi
+        actual=$(findmnt -rn -o MAJ:MIN --mountpoint "$target")
+        wanted=$(lsblk -dn -o MAJ:MIN "$expected")
+        if [ -z "$actual" ] || [ "$actual" != "$wanted" ]; then
+            echo "Unexpected mount identity for $target: $actual (expected $wanted)" >&2
+            exit 1
+        fi
+    done
+    echo "Both disposable partitions mounted and verified."
     mkdir -p /efi/EFI/systemd /efi/loader/entries /boot/loader/entries
     cp /usr/lib/systemd/boot/efi/systemd-bootx64.efi /efi/EFI/systemd/
     printf "%s\n" test-only > /efi/pyinfra-ci-disposable
