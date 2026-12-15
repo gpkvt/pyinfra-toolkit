@@ -7,7 +7,7 @@ from pyinfra import host
 from pyinfra.facts.files import File, FileContents
 from pyinfra.operations import apt, files
 
-from scripts.desktop_preferences import merge_directories, merge_mime, validate
+from helpers.desktop_preferences import merge_directories, merge_mime, validate
 
 
 def preference_update(path, desired, merge, account, account_group):

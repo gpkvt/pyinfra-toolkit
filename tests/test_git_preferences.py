@@ -8,7 +8,7 @@ import pytest
 
 from conftest import load_module
 from sync_inventory import assignment
-from scripts.git_preferences import discover, render, validate
+from helpers.git_preferences import discover, render, validate
 
 
 def test_discovery_ignores_credentials_shell_aliases_and_duplicates():

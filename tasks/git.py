@@ -47,7 +47,7 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 
 from common import initialize
-from scripts.git_preferences import render, validate
+from helpers.git_preferences import render, validate
 
 if not hasattr(__import__('builtins'), 'homedir'):
     initialize(host)

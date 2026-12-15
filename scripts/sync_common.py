@@ -11,6 +11,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Direct script execution places scripts/, not the checkout, on sys.path.
+# Shared deployment helpers live in helpers/ to avoid collision with tasks/scripts.py.
+_checkout = str(Path(__file__).resolve().parents[1])
+if _checkout not in sys.path:
+    sys.path.insert(0, _checkout)
+
 
 def repository_root():
     """Find a checkout from the current directory or installed script."""

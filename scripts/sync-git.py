@@ -4,9 +4,9 @@
 import os
 from pathlib import Path
 
-from git_preferences import discover, validate
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, merge_additions, read_command, run_sync
+from helpers.git_preferences import discover, validate
 
 
 def collect(root, inventory, source, args):

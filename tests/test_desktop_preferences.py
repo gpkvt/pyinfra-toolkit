@@ -8,7 +8,7 @@ import pytest
 
 from conftest import load_module
 from sync_inventory import assignment
-from scripts.desktop_preferences import merge_mime, merge_directories, discover_mime, discover_directories, validate
+from helpers.desktop_preferences import merge_mime, merge_directories, discover_mime, discover_directories, validate
 
 
 def test_mime():

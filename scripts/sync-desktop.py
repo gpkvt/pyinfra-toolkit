@@ -4,9 +4,9 @@
 import os
 from pathlib import Path
 
-from desktop_preferences import discover_directories, discover_mime, validate
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
+from helpers.desktop_preferences import discover_directories, discover_mime, validate
 
 
 def read_preferences(path):
