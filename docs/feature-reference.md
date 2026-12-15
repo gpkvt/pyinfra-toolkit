@@ -35,7 +35,7 @@ The configuration preflight runs first on every full or partial deploy.py run, i
 | tasks/apt.py | APT repositories, signing keys, package indexes, upgrades and packages. | apt_sources, apt_packages. |
 | tasks/hosts.py | Managed /etc/hosts entries. | hostnames maps IP addresses to lists of names. |
 | tasks/sudo.py | Custom sudoers drop-in, validation and permissions. | sudoers_rules; validated with visudo. |
-| tasks/system.py | Hostname, timezone, locale, editor environment, keyboard, sysctl, udev, supplementary groups, selected systemd daemon settings, custom unit files, NetworkManager profiles and persistent data mounts and USBGuard. | See [System configuration](system.md). |
+| tasks/system.py | Hostname, timezone, locale, editor environment, keyboard, sysctl, udev, supplementary groups, selected systemd daemon settings, custom unit files, NetworkManager profiles, portable audio/security/desktop preferences and persistent data mounts and USBGuard. | See [System configuration](system.md). |
 | tasks/ssh_keys.py | SSH key generation when absent and authorized-key reconciliation. | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, secrets.ssh; existing private keys are not overwritten. |
 | tasks/git.py | Git installation and optional non-secret preferences/configuration and credential integration. | Git host data and secrets.git_credentials. |
 | tasks/fonts.py | Font packages and optional Powerline-patched fonts. | powerline_fonts. |

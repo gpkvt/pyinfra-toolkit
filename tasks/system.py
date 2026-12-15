@@ -36,6 +36,9 @@ Configuration:
         Dictionary of udev rules.
         Keys are rule filenames, values are rule contents.
 
+    portable_preferences:
+        Selected audio, Bluetooth, security, login-manager and font preferences.
+
     network_profiles:
         Selected persistent Ethernet/Wi-Fi profiles and DNS settings via NetworkManager.
 
@@ -137,6 +140,7 @@ Target:
 """
 
 import builtins
+import json
 import re
 import shlex
 from io import StringIO
@@ -148,6 +152,7 @@ from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 from common import command_output_text
 from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
+from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
@@ -374,6 +379,54 @@ def configure_network_profiles(settings):
 
 
 configure_network_profiles(host.data.get("network_profiles", {}))
+
+def preference_plan(family, settings, script):
+    """Inspect persistent configuration without exposing unrelated private values."""
+    scope, relative, _kind = PREFERENCE_FILES[family]
+    privileges = {"_sudo": True}
+    if scope == "user":
+        account = host.data.get("username")
+        home = host.data.get("homedir")
+        if not isinstance(account, str) or not account or not isinstance(home, str):
+            raise ValueError("User preferences require explicit username and home")
+        if not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+            raise ValueError("User preferences require a normalized absolute home")
+        target_path = f"{home.rstrip('/')}/{relative}"
+        privileges["_sudo_user"] = account
+    else:
+        target_path = relative
+    payload = json.dumps(settings, ensure_ascii=True)
+    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", family, target_path])
+    apply_command = shlex.join(["/usr/bin/python3", "-c", script, "apply", family, target_path])
+
+    def needs_change():
+        success, output = host.run_shell_command(status_command, _stdin=payload, print_input=False, print_output=False, **privileges)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError(f"Cannot safely inspect {family} preferences; review existing configuration privately")
+        return status == "needed"
+
+    return needs_change, apply_command, payload, privileges
+
+
+def configure_portable_preferences(settings):
+    """Apply selected preferences only on drift, without forcing a service reload."""
+    desired = normalize_preferences(settings)
+    if not any(desired.values()):
+        return
+    script = Path("helpers/portable_preferences.py").read_text(encoding="utf-8")
+    plans = []
+    for family, settings_values in sorted(desired.items()):
+        if settings_values:
+            plan = preference_plan(family, settings_values, script)
+            if plan[0]():
+                plans.append((family, plan))
+    for family, (needed, command, payload, privileges) in plans:
+        server.shell(name=f"Configure {family} persistent preferences", commands=[command],
+                     _stdin=payload, _if=needed, **privileges)
+
+
+configure_portable_preferences(host.data.get("portable_preferences", {}))
 
 # Load configuration
 hostname = host.data.get("hostname")

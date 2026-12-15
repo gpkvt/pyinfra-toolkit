@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage and synchronize selected portable PipeWire/WirePlumber, BlueZ, SSH server, PAM resource limits, GnuPG, GDM/SDDM/greetd and Fontconfig preferences without forcing service restarts.
+
 - Add opt-in Restic backup, maintenance and sample-restore systemd timers and private verified sample restores without touching live data.
 
 - Manage selected persistent NetworkManager profile properties and new Ethernet/WPA Wi-Fi profiles with private vault-backed keyfile seeding and no explicit connection activation.
