@@ -250,3 +250,20 @@ systemd_units = {
 ```
 
 Preview selected regular files with `python3 scripts/sync-systemd.py --system-unit-file /etc/systemd/system/example.service --system-unit-file /etc/systemd/system/example.timer` or use `--user-unit-file` for user units. The same flags are forwarded by sync-all. Imports preserve existing desired definitions and do not infer enabled or running state.
+
+## NetworkManager profiles
+
+Set `network_profiles` to a mapping keyed by canonical profile UUID. Each entry requires `name` (the connection ID) and `kind` (`ethernet` or `wifi`). The task queries and modifies only the selected persistent settings of an existing matching profile, preserving all other properties and credentials. It does not invoke connection up/down or restart NetworkManager. Changes can take effect on a later activation. NetworkManager and nmcli must already be installed and accessible on the target. An absent profile is refused unless `create: True` is explicitly supplied; a duplicate connection name also blocks creation. New profiles are loaded from root-owned 0600 keyfiles, with autoconnect disabled unless explicitly enabled. Set `ssid` and `security` (`wpa-psk` or `sae`) for new Wi-Fi profiles, with the passphrase in encrypted `network_secrets.<uuid>.psk`. Existing credentials are not rotated. New profiles require portable printable ASCII names and SSIDs; complex names/security modes need manual provisioning. Never store PSKs in host data.
+
+Supported persistent settings: `connection.autoconnect` (bool), `connection.autoconnect-priority` (integer), IPv4/IPv6 `method`, `dns` (IP list), `dns-search` (domain list), `ignore-auto-dns` (bool), `addresses` (CIDR list) and `gateway` (IP or empty string). Review changes that may affect future network access.
+
+```python
+network_profiles = {
+    "12345678-1234-4234-8234-123456789abc": {
+        "name": "Wired example", "kind": "ethernet",
+        "settings": {"ipv4.dns": ["192.0.2.53"], "ipv4.ignore-auto-dns": True},
+    },
+}
+```
+
+List profiles locally with `nmcli -f NAME,UUID,TYPE connection show`, then preview `python3 scripts/sync-network.py --profile UUID` (repeatable); sync-all forwards `--network-profile UUID`. Only selected Ethernet/Wi-Fi persistent settings are imported, never credentials, SSIDs for creation, live leases, active routes, or automatically enabling creation. Existing declarations win. On hosts without NetworkManager skip this collector. See [NetworkManager keyfile documentation](https://networkmanager.dev/docs/api/latest/nm-settings-keyfile.html).
