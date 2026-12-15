@@ -288,6 +288,7 @@ The optional `portable_preferences` mapping manages selected typed settings in t
 | sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland), Theme.Current (installed theme name) |
 | greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
 | fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting (bool), hintstyle, rgba, sans-serif/serif/monospace (ordered preferred font family lists) |
+| gtk3, gtk4 | ~/.config/gtk-3.0/settings.ini, ~/.config/gtk-4.0/settings.ini | Settings.gtk-theme-name, gtk-icon-theme-name, gtk-font-name, gtk-cursor-theme-name, gtk-cursor-theme-size, gtk-enable-animations, gtk-cursor-blink, gtk-overlay-scrolling; gtk3 additionally supports gtk-application-prefer-dark-theme (all keys use the Settings. prefix). |
 
 ```python
 portable_preferences = {
@@ -297,8 +298,12 @@ portable_preferences = {
     "pam_limits": {"@audio": {"nofile": {"soft": 4096, "hard": 8192}}},
     "gpg_agent": {"default-cache-ttl": 600},
     "fontconfig": {"hinting": True, "hintstyle": "hintslight", "monospace": ["DejaVu Sans Mono"]},
+    "gtk3": {"Settings.gtk-font-name": "Noto Sans 11", "Settings.gtk-application-prefer-dark-theme": True},
+    "gtk4": {"Settings.gtk-font-name": "Noto Sans 11", "Settings.gtk-cursor-theme-size": 24},
 }
 ```
+
+GTK settings create or merge user settings.ini files, preserving unrelated sections and options. Themes and fonts must already be installed; label values are limited to 128 ASCII letters/digits, spaces, underscores, dots, commas, plus and minus signs, starting with a letter or digit and without surrounding whitespace. Cursor size accepts 0–256 (0 uses the default); animations, cursor blinking, overlay scrolling and the GTK 3 dark-theme preference are booleans. Numeric 0/1 in imported files are accepted as equivalent to false/true. No theme assets, CSS, modules, environment variables, recent files or session state are imported. Standard XDG paths only; desktop settings services, portals and application-specific settings (especially libadwaita and sandboxed apps) may override these defaults. Close relevant settings editors before deployment and reopen applications when needed. See [GTK 3 settings](https://docs.gtk.org/gtk3/class.Settings.html) and [GTK 4 settings](https://docs.gtk.org/gtk4/class.Settings.html).
 
 SSH settings are deliberately restricted to selected directives; ensure the main sshd configuration includes the drop-in directory, validate with `sshd -t`, inspect effective settings with `sshd -T`, and retain a working administrative session before manually reloading. Earlier SSH directives may take precedence. PAM limits apply to new sessions only and do not alter the authentication stack. GnuPG false flags remove only the corresponding selected directive. Existing Bluetooth, GDM and greetd settings use a preserving line merge; ambiguous duplicate selected sections/options are refused. WirePlumber saved runtime settings may override static configuration.
 
