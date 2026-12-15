@@ -6,10 +6,19 @@ import json
 import os
 from pathlib import Path
 import pwd
+import subprocess
 
 from sync_common import repository_root
 from helpers.config_drift import declarations, query
 from helpers.upstream_freshness import freshness
+
+
+def metadata_query(*args):
+    """Preserve raw manifest bytes for hashing; reuse local metadata queries otherwise."""
+    if args[0] != "/usr/bin/skopeo":
+        return query(*args)
+    return subprocess.run(args, check=True, capture_output=True, timeout=15,
+                          stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}).stdout
 
 
 def main(argv=None):
@@ -27,7 +36,7 @@ def main(argv=None):
         if not paths:
             raise ValueError("No inventory selected")
         rows = freshness(declarations(paths), Path.home(), pwd.getpwuid(os.getuid()).pw_name, repository,
-                         args.public_image, args.public_plugin, query)
+                         args.public_image, args.public_plugin, metadata_query)
     except (OSError, ValueError, SyntaxError):
         parser.exit(1, "Freshness audit failed: select readable local inventory and reviewed public references.\n")
     if args.json:

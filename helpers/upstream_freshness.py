@@ -1,6 +1,7 @@
 """Opt-in public upstream metadata checks; never pull, fetch or update installations."""
 
 import configparser
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -327,12 +328,14 @@ def manifest(reference, query):
     """Retrieve a raw public registry manifest using anonymous Skopeo, not Docker pull."""
     raw = query("/usr/bin/skopeo", "--command-timeout", "10s", "inspect", "--no-creds",
                 "--tls-verify=true", "--raw", "docker://" + reference)
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8")
     if len(raw) > MAX_METADATA:
         raise ValueError("Oversized manifest")
     data = json.loads(raw)
     if not isinstance(data, dict) or data.get("schemaVersion") != 2:
         raise ValueError("Unsupported manifest schema")
-    return data
+    return data, "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
 def image_platform(image_id, query):
@@ -345,10 +348,13 @@ def image_platform(image_id, query):
     return values
 
 
-def manifest_config(data, reference, platform, query):
-    """Resolve a unique matching platform from an OCI/Docker index."""
+def image_verdict(identity, remote, reference, query):
+    """Recognize classic config IDs and containerd manifest/index IDs."""
+    data, digest = remote
+    if identity == digest:
+        return "current"
     if "manifests" in data:
-        os_name, architecture, variant = platform
+        os_name, architecture, variant = image_platform(identity, query)
         candidates = []
         for entry in data["manifests"]:
             target = entry.get("platform", {})
@@ -356,25 +362,25 @@ def manifest_config(data, reference, platform, query):
                     not variant or target.get("variant") == variant):
                 candidates.append(entry.get("digest"))
         if len(candidates) != 1 or not isinstance(candidates[0], str) or not re.fullmatch(DIGEST, candidates[0]):
-            return None
+            return "unknown"
+        if identity == candidates[0]:
+            return "current"
         base = reference.rsplit(":", 1)[0]
-        data = manifest(base + "@" + candidates[0], query)
-        if "manifests" in data:
-            return None
-    digest = data.get("config", {}).get("digest")
-    return digest if isinstance(digest, str) and re.fullmatch(DIGEST, digest) else None
+        data, digest = manifest(base + "@" + candidates[0], query)
+        if digest != candidates[0] or "manifests" in data:
+            return "unknown"
+    config = data.get("config", {}).get("digest")
+    return verdict(identity, config if isinstance(config, str) and re.fullmatch(DIGEST, config) else None)
 
 
 def image_current(reference, image_ids, query):
-    """Compare registry config digests with local image IDs, including stopped containers."""
+    """Compare registry manifest or config digests, including stopped containers."""
     if not image_ids:
         return "unknown"
     if "@sha256:" in reference:
         return "pinned"
     remote = manifest(reference, query)
-    result = [verdict(identity, manifest_config(remote, reference, image_platform(identity, query), query))
-              for identity in sorted(image_ids)]
-    return combined(result)
+    return combined([image_verdict(identity, remote, reference, query) for identity in sorted(image_ids)])
 
 
 def safe_check(function, *args):
