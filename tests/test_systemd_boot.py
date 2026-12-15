@@ -1,5 +1,6 @@
 """Verify systemd-boot staging using temporary files, never the real ESP."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -81,3 +82,24 @@ def test_discovery_preserves_declared_settings(tmp_path):
     assert "existing.conf" not in updated
     assert module.collect_boot(tmp_path, inventory, updated, args) == updated
     assert not inventory.exists()
+
+
+def test_boot_paths_require_visible_mounts(tmp_path, monkeypatch):
+    esp, xboot, _, _ = layout(tmp_path)
+    original_is_dir = Path.is_dir
+
+    def is_dir(path):
+        return path == Path("/sys/firmware/efi") or original_is_dir(path)
+
+    def query(*args):
+        return {("bootctl", "--quiet", "is-installed"): "",
+                ("bootctl", "--print-esp-path"): str(esp),
+                ("bootctl", "--print-boot-path"): str(xboot)}[args]
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    monkeypatch.setattr(boot, "query", query)
+    monkeypatch.setattr(Path, "is_mount", lambda path: path == esp)
+    with pytest.raises(ValueError, match="independently mounted"):
+        boot.boot_paths()
+    monkeypatch.setattr(Path, "is_mount", lambda path: path in {esp, xboot})
+    assert boot.boot_paths() == (esp, xboot)

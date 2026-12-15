@@ -88,7 +88,7 @@ def merge(text, options):
 
 
 def query(*args):
-    """Use read-only bootctl/findmnt commands with no relaxed ESP validation."""
+    """Use read-only bootctl commands with no relaxed ESP validation."""
     env = {key: value for key, value in os.environ.items() if not key.startswith("SYSTEMD_")}
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=20,
                           stdin=subprocess.DEVNULL, env={**env, "LC_ALL": "C"}).stdout
@@ -117,7 +117,9 @@ def boot_paths():
         if not path.is_absolute() or path == Path("/") or str(path) != raw or ".." in path.parts:
             raise ValueError("Ambiguous boot partition path")
         safe_info(path, directory=True)
-        if query("findmnt", "-rn", "-o", "TARGET", "--target", raw).strip() != raw:
+        # Check the visible mount, not potentially stacked findmnt records.
+        # bootctl has already validated its partition type and layout.
+        if not path.is_mount():
             raise ValueError("Boot partition is not independently mounted")
         paths.append(path)
     return paths[0], paths[1]
