@@ -140,3 +140,9 @@ make docs-web
 ```
 
 Both builds write to `site/`. Use the offline build to open `site/index.html` directly and the web build for HTTP hosting. See [Development](development.md) for the full check suite.
+
+## Audit local configuration coverage
+
+Run `python3 scripts/audit-config.py` as the desktop user to identify areas where configuration might exist without dedicated toolkit support. Use `--inventory PATH` repeatedly to select applicable inventory files, or `--json` for machine-readable output. By default, the audit reads existing local and workstation inventory files without executing them.
+
+The audit reports toolkit capability, presence of inventory declarations and filesystem metadata markers separately. A marker does not prove a customization exists, and a declaration does not prove a feature is enabled or deployed. Inaccessible markers are reported as unknown. The audit never reads profile contents, prints credentials or writes configuration. It is not a drift detector, backup or synchronization command.
