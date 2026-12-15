@@ -44,6 +44,7 @@ import hashlib
 import json
 import math
 from io import StringIO
+from pathlib import Path
 import re
 import shlex
 from urllib.parse import urlsplit
@@ -53,15 +54,42 @@ from pyinfra.operations import files, server
 from pyinfra.operations.util import any_changed
 
 from common import command_output, initialize
+from helpers.browser_resources import normalize as normalize_resources
 
 if not hasattr(__import__('builtins'), 'homedir'):
     initialize(host)
+
+def configure_resources(settings, directory):
+    """Privately add selected local distribution policies without touching profile data."""
+    normalize_resources(settings)
+    if not any(settings.values()):
+        return
+    target = Path(directory) / "policies.json"
+    if not target.is_absolute() or ".." in target.parts:
+        raise ValueError("Mullvad distribution directory must be absolute")
+    script = Path("helpers/browser_resources.py").read_text(encoding="utf-8")
+    payload = json.dumps(settings)
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", str(target)])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", str(target)])
+
+    def needed():
+        success, response = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        result_status = response.stdout.strip() if success else "invalid"
+        if result_status not in {"current", "needed"}:
+            raise ValueError("Cannot safely inspect Mullvad Browser distribution policies")
+        return result_status == "needed"
+
+    if needed():
+        server.shell(name="Manage selected Mullvad Browser bookmarks and search engines", commands=[apply],
+                     _stdin=payload, _sudo=True, _if=needed)
+
 
 profile_dir = host.data.get("mullvad_browser_dir") or "/usr/lib/mullvad-browser/distribution"
 extensions = host.data.get("mullvad_extensions", {})
 if not isinstance(extensions, dict):
     raise ValueError("mullvad_extensions must be a dictionary")
 extensions_dir = f"{profile_dir}/extensions"
+configure_resources(host.data.get("mullvad_resources", {}), profile_dir)
 
 user = host.data.get("username", "root")
 group = host.data.get("usergroup", "root")

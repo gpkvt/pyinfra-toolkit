@@ -225,6 +225,7 @@ mullvad_extensions = {}  # Browser extensions keyed by name; each entry requires
 #         "url": "https://addons.mozilla.org/...xpi"
 #     }
 # }.
+mullvad_resources = {}  # Optional managed bookmark tree and non-secret custom search engines.
 mullvad_browser_prefs = {}  # Optional browser/about:config settings (string, bool, or number), synced by sync-mullvad-browser.py.
 mullvad_browser_dir = None  # Distribution directory; None uses /usr/lib/mullvad-browser/distribution.
 mullvad_profile_root = None  # Profile registry containing profiles.ini; None uses ~/.mullvad/mullvadbrowser.

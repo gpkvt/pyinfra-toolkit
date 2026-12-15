@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.
+
 - Manage selected VSCodium keybindings, snippets and resources of existing named profiles with additive synchronization.
 
 - Manage explicitly reviewed COSMIC saved output groups and additional compositor preferences, with hardware matching and no live display changes.

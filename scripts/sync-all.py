@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell", "power", "editor-profiles",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell", "power", "editor-profiles", "browser-resources",
 )
 
 
@@ -57,6 +57,9 @@ def parser_for_sync():
     parser.add_argument("--editor-snippet", action="append", default=[], metavar="FILE")
     parser.add_argument("--editor-profile", action="append", default=[], metavar="NAME")
     parser.add_argument("--editor-user-dir", metavar="PATH")
+    parser.add_argument("--browser-profile", metavar="PATH", help="Explicit closed Mullvad Browser profile")
+    parser.add_argument("--bookmark-folder", action="append", default=[], metavar="TITLE_OR_GUID")
+    parser.add_argument("--search-engine", action="append", default=[], metavar="NAME")
     return parser
 
 
@@ -88,6 +91,8 @@ def collector_command(name, args, inventory):
             command.append("--editor-keybindings")
         if args.editor_user_dir:
             command.extend(("--editor-user-dir", args.editor_user_dir))
+    if name == "browser-resources" and args.browser_profile:
+        command.extend(("--browser-profile", args.browser_profile))
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")
@@ -109,6 +114,8 @@ def collector_command(name, args, inventory):
         ("power", "--tlp-file", args.tlp_file),
         ("editor-profiles", "--editor-snippet", args.editor_snippet),
         ("editor-profiles", "--editor-profile", args.editor_profile),
+        ("browser-resources", "--bookmark-folder", args.bookmark_folder),
+        ("browser-resources", "--search-engine", args.search_engine),
     ):
         if name == collector:
             for value in values:
