@@ -28,6 +28,7 @@ portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SS
 # Font example: portable_preferences['fontconfig'] = {'aliases': {'Arial': ['Liberation Sans']}}  # Preferred substitution for a named family.
 # Conditional font example: portable_preferences['fontconfig'] = {'rules': [{'target': 'font', 'tests': [{'name': 'family', 'compare': 'eq', 'value': 'Noto Sans'}], 'edits': {'hinting': False}}]}  # Apply rendering options only to matching fonts.
 # KDE plugins example: portable_preferences['kdeconnect_plugins'] = {'0123456789abcdef0123456789abcdef': {'kdeconnect_clipboard': False}}  # Existing paired device; reviewed plugin state.
+# KDE plugin settings example: portable_preferences['kdeconnect_plugin_settings'] = {'0123456789abcdef0123456789abcdef': {'kdeconnect_clipboard': {'autoShare': False, 'sendPassword': False}}}  # Explicit clipboard sharing policy for a paired device.
 
 network_profiles = {}  # Selected persistent NetworkManager profiles by UUID; Wi-Fi secrets belong in the vault.
 

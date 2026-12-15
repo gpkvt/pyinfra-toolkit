@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
-from helpers import fontconfig_preferences
+from helpers import fontconfig_preferences, kdeconnect_preferences
 
 MARKER = "# Managed by pyinfra-toolkit"
 # Dedicated files and existing files have different ownership/update rules.
@@ -30,6 +30,7 @@ FILES = {
     "rclone": ("user", ".config/rclone/rclone.conf", "rclone"),
     "kdeconnect": ("user", ".config/kdeconnect/config", "ini"),
     "kdeconnect_plugins": ("user", ".config/kdeconnect", "kdeconnect_plugins"),
+    "kdeconnect_plugin_settings": ("user", ".config/kdeconnect", "kdeconnect_plugin_settings"),
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
     "gtk3": ("user", ".config/gtk-3.0/settings.ini", "ini"),
     "gtk4": ("user", ".config/gtk-4.0/settings.ini", "ini"),
@@ -506,6 +507,9 @@ def normalize(settings):
         if family == "kdeconnect_plugins":
             normalize_kde_plugins(options)
             continue
+        if family == "kdeconnect_plugin_settings":
+            kdeconnect_preferences.normalize(options)
+            continue
         if family == "pam_limits":
             normalize_limits(options)
             continue
@@ -789,6 +793,9 @@ def merge_mc(original, options, skin):
 
 def desired_text(family, original, options):
     """Merge existing files privately or render a dedicated ownership-marked fragment."""
+    if family == "kdeconnect_plugin_file":
+        plugin, settings = options
+        return kdeconnect_preferences.merge(plugin, original, settings)
     if family == "kdeconnect_device":
         previous = kde_review_lines(original or "")
         updated = merge_ini(previous, kde_plugin_options(options))
@@ -862,6 +869,23 @@ def reconcile_kde_plugins(root, options, apply):
     return bool(changes)
 
 
+def reconcile_kde_plugin_settings(root, options, apply=False):
+    """Preflight every selected trusted device and separate plugin file."""
+    devices = kde_device_paths(root, {device: plugins for device, plugins in options.items()
+                                     if any(plugins.values())}) if any(any(plugins.values()) for plugins in options.values()) else {}
+    changes = []
+    for path in devices:
+        for plugin, settings in options[path.parent.name].items():
+            if settings:
+                target = path.parent / plugin / "config"
+                if reconcile_file(target, "kdeconnect_plugin_file", (plugin, settings)):
+                    changes.append((target, (plugin, settings)))
+    if apply:
+        for target, settings in changes:
+            reconcile_file(target, "kdeconnect_plugin_file", settings, apply=True)
+    return bool(changes)
+
+
 def reconcile(path, family, options, apply=False):
     """Compare privately, preserving existing mode and group; atomically update on drift."""
     normalize({family: options})
@@ -869,6 +893,8 @@ def reconcile(path, family, options, apply=False):
         return reconcile_bluetooth_devices(options, apply)
     if family == "kdeconnect_plugins":
         return reconcile_kde_plugins(path, options, apply)
+    if family == "kdeconnect_plugin_settings":
+        return reconcile_kde_plugin_settings(path, options, apply)
     return reconcile_file(path, family, options, apply)
 
 
@@ -889,12 +915,12 @@ def reconcile_file(path, family, options, apply=False):
     if not apply:
         return True
     if parent is None:
-        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "mc"} else 0o755, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "kdeconnect_plugin_file", "mc"} else 0o755, parents=True, exist_ok=True)
         safe_info(path.parent, directory=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-settings-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
-            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "mc"} else 0o644))
+            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device", "kdeconnect_plugin_file", "mc"} else 0o644))
             if info and os.fstat(handle.fileno()).st_gid != info.st_gid:
                 os.fchown(handle.fileno(), -1, info.st_gid)
             handle.write(updated.encode())
@@ -913,19 +939,22 @@ def reconcile_file(path, family, options, apply=False):
 
 
 def target_source():
-    """Bundle both reviewed helpers for a target without the toolkit installed."""
+    """Bundle reviewed helper dependencies for a target without the toolkit installed."""
     source = Path(__file__).read_text(encoding="utf-8")
-    font_source = Path(__file__).with_name("fontconfig_preferences.py").read_text(encoding="utf-8")
+    modules = ("fontconfig_preferences", "kdeconnect_preferences")
+    dependencies = ""
+    for name in modules:
+        module_source = Path(__file__).with_name(name + ".py").read_text(encoding="utf-8")
+        dependencies += (f"module = types.ModuleType('helpers.{name}')\n"
+                         "sys.modules[module.__name__] = module\n"
+                         f"package.{name} = module\n"
+                         f"exec({module_source!r}, module.__dict__)\n")
     return (
         "import sys, types\n"
         "package = types.ModuleType('helpers')\n"
         "package.__path__ = []\n"
         "sys.modules['helpers'] = package\n"
-        "module = types.ModuleType('helpers.fontconfig_preferences')\n"
-        "sys.modules[module.__name__] = module\n"
-        "package.fontconfig_preferences = module\n"
-        f"exec({font_source!r}, module.__dict__)\n"
-        f"exec({source!r})\n"
+        + dependencies + f"exec({source!r})\n"
     )
 
 
