@@ -190,7 +190,7 @@ def normalize_rclone(settings):
             raise ValueError("Unsupported rclone backend")
         if set(entry) - (RCLONE_FIELDS[kind] | {"type", "create"}):
             raise ValueError("Unsupported or credential-bearing rclone option")
-        if "create" in entry and (kind != "http" or type(entry["create"]) is not bool):
+        if "create" in entry and (kind != "http" or not isinstance(entry["create"], bool)):
             raise ValueError("Explicit rclone creation is supported only for public HTTP remotes")
         if entry.get("create") and "url" not in entry:
             raise ValueError("Public HTTP remote requires a URL")
