@@ -463,12 +463,6 @@ def test_vscodium_deduplicates_extensions_and_installs_missing_ids(pyinfra_task_
     assert "vendor.extension" in installs[0][2]["commands"][0]
 
 
-def test_dehydrated_fact_reports_expiring_certificates(pyinfra_task_harness):
-    module = pyinfra_task_harness.load("dehydrated.py")
-    assert module.CertNeedsRenewal().process(["false"]) is False
-    assert module.CertNeedsRenewal().process(["true"]) is True
-
-
 def test_flatpak_facts_ignore_blank_output_lines(pyinfra_task_harness):
     module = pyinfra_task_harness.load("flatpak.py")
     assert module.FlatpakUpdates().process(["app.one", "", " app.two "]) == [

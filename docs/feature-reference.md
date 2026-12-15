@@ -66,7 +66,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | Docker cleanup — tasks/docker_cleanup.py | Full deployment, including an empty docker mapping. | Retires removed service keys; stops and removes managed Compose containers and networks while preserving volumes, images, project directories and configuration. See [Docker services](docker.md). |
 | Docker battery monitor — tasks/docker_power.py | Docker is enabled and docker_power_monitor (default true). | Battery-aware container stop/restore behavior; mutually exclusive with Sablier. |
 | Sablier — tasks/docker_sablier.py | Docker is enabled and docker_sablier.enabled is true. | On-demand container startup; disables the battery monitor and restores containers previously stopped by it. |
-| Caddy/Dehydrated — tasks/caddy.py, tasks/dehydrated.py | Docker, caddy_config and caddy_enabled (default true). | Docker Caddy reverse proxy and DNS-01 certificate support. Hetzner API token required for that DNS challenge. |
+| Caddy/Dehydrated — tasks/caddy.py | caddy_enabled (default true) and resolved Caddy configuration. | Docker Caddy reverse proxy and DNS-01 certificate support. Hetzner API token required for that DNS challenge. |
 | AppArmor — tasks/apparmor.py | apparmor_profiles is truthy and apparmor_enabled (default true). | Loads/enforces configured profiles. |
 | Mullvad extensions — tasks/mullvad_extensions.py | mullvad_extensions or mullvad_browser_prefs is truthy and mullvad_browser_enabled (default true). | Installs configured extensions and reconciles managed browser/about:config preferences in user.js. |
 | VSCodium settings and extensions — tasks/vscodium.py | vscodium is truthy and vscodium_enabled (default true). | Installs missing extension IDs and merges configured user settings. |
@@ -149,7 +149,6 @@ All persistent service state is stored in host directories under the configured 
 | tasks/docker_power.py | Battery-aware container monitor and restore logic. |
 | tasks/docker_sablier.py | Sablier server and on-demand startup labels. |
 | tasks/caddy.py | Caddy reverse proxy deployment. |
-| tasks/dehydrated.py | Certificate renewal helper/timer. |
 | helpers/homepage_config.py | Homepage configuration support. |
 | scripts/sync-linkwarden.py | Manual Linkwarden-to-Homepage bookmark synchronization (preview by default). |
 
@@ -164,7 +163,6 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/caddy.py | Caddy reverse proxy and certificate integration. |
 | tasks/config_preflight.py | Mandatory read-only configuration collision check. |
 | tasks/cron.py | Named cron jobs. |
-| tasks/dehydrated.py | Certificate renewal timer/service. |
 | tasks/docker.py | Shared Docker installation and Compose helper. |
 | tasks/docker/adguard_home.py | AdGuard Home. |
 | tasks/docker/appflowy.py | AppFlowy. |

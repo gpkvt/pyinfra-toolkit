@@ -127,7 +127,7 @@ The optional modules are included only when the relevant configuration and runti
 | Docker cleanup | Full deployment, even when `docker` is empty | `tasks/docker_cleanup.py` |
 | Docker battery monitor | Docker enabled; `docker_power_monitor` defaults true | `tasks/docker_power.py` |
 | Sablier | Docker enabled and `docker_sablier.enabled` true | `tasks/docker_sablier.py` |
-| Caddy/certificates | Docker enabled, truthy `caddy_config`, and `caddy_enabled` defaults true | `tasks/caddy.py`, `tasks/dehydrated.py` |
+| Caddy/certificates | `caddy_enabled` defaults true; resolved Caddy configuration determines deployment | `tasks/caddy.py` |
 | AppArmor | Truthy `apparmor_profiles`; `apparmor_enabled` defaults true | `tasks/apparmor.py` |
 | Mullvad extensions | Truthy `mullvad_extensions`; `mullvad_browser_enabled` defaults true | `tasks/mullvad_extensions.py` |
 | VSCodium extensions | Truthy `vscodium`; `vscodium_enabled` defaults true | `tasks/vscodium.py` |
@@ -135,7 +135,7 @@ The optional modules are included only when the relevant configuration and runti
 
 Docker service dispatch is configuration-key based. Supported application keys include `adguard_home`, `appflowy`, `firefly-iii`, `forgejo`, `grav`, `homeassistant`, `homepage`, `linkwarden`, `mdmesh`, `miniflux`, `nocodb`, `paperless`, `portainer`, `snipe-it`, `tasmoadmin`, `timetagger`, `vaultwarden`, `wallabag` and `wg-easy`. See [Docker services](docker.md) and the [Feature reference](feature-reference.md) for the application catalog.
 
-Sablier and the Docker battery monitor are mutually exclusive. When Sablier is enabled, the battery monitor is disabled and containers it previously stopped are restored. Caddy's Dehydrated DNS-01 flow requires `secrets.dehydrated.hetzner_api_token`.
+Sablier and the Docker battery monitor are mutually exclusive. When Sablier is enabled, the battery monitor is disabled and containers it previously stopped are restored. Caddy's Dehydrated DNS-01 flow requires `secrets.dehydrated.hetzner_api_token`. The old standalone `tasks/dehydrated.py` module is retired; use the supported Caddy certificate integration and its owner-scoped renewal timer. Existing standalone certificates, configuration and timers are not removed automatically. If you previously invoked the old module directly, review and migrate certificate consumers and disable redundant renewal jobs manually before switching.
 
 ### Workstation role tasks
 

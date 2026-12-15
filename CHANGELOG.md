@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Retire the unused standalone Dehydrated deployment module; retain Caddy certificate renewal and all existing target data.
+
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
 
 - Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
