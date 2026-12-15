@@ -6,11 +6,13 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Add opt-in VSCodium named profile creation through a private graphical session and application-owned registry.
+
 - Expand local read-only configuration drift checks and explicitly report unsupported declared task inputs as unknown.
 
 - Manage reviewed SANE scanner client settings and preview portable discovery.
 
-- Add opt-in VSCodium named profile creation through a private graphical session and application-owned registry.
+- Provision opt-in vault-backed rclone crypt remotes, including guarded whole-file encrypted configuration updates.
 
 - Check CUPS queue and user preference drift at execution time, after printing packages and the service are available, allowing fresh-install provisioning.
 
