@@ -30,13 +30,14 @@ UNSUPPORTED_FIELDS = (
     "local_network_cidr",
     "failure_notifications",
     "mullvad_browser_dir", "mullvad_profile_root", "mullvad_browser_enabled", "vscodium_enabled",
-    "docker_install", "docker_power_monitor", "docker_power_save", "caddy_enabled",
+    "caddy_enabled",
 )
 APPLICATION_FIELDS = ("hardware", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux")
-FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + APPLICATION_FIELDS + UNSUPPORTED_FIELDS
+INFRASTRUCTURE_FIELDS = ("docker_install", "docker_power_monitor", "docker_power_save", "caddy_versions")
+FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + APPLICATION_FIELDS + INFRASTRUCTURE_FIELDS + UNSUPPORTED_FIELDS
 USER_FIELDS = caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
-               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux"}
+               "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "caddy_versions"}
 UNKNOWN = object()
 ABSENT = object()
 
@@ -631,7 +632,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
             status = "not-declared"
         elif desired is UNKNOWN:
             status = "unknown"
-        elif desired in ([], {}, None, False, "") and not (field == "docker" and isinstance(desired, dict)) and field not in caddy_drift.CERT_FIELDS | {"zshrc_imports", "zplug_plugins"}:
+        elif desired in ([], {}, None, False, "") and not (field == "docker" and isinstance(desired, dict)) and field not in caddy_drift.CERT_FIELDS | {"zshrc_imports", "zplug_plugins", "docker_power_save"}:
             status = "not-managed"
         elif field in USER_FIELDS and not same_user:
             status = "unknown"
@@ -660,8 +661,17 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                     current = application_drift.shell_current(field, configured, home, username, root, repository, apt_current, query) if desired is True else None
                 elif field == "flatpak_package_remotes":
                     current = flatpak_config.package_origins_current(desired, configured.get("flatpak_packages"), query)
+                elif field == "docker_install":
+                    current = apt_current(["docker-ce", "docker-ce-cli", "docker-ce-rootless-extras"]) if desired is True and isinstance(configured.get("docker"), dict) and configured["docker"] else None
+                elif field in {"docker_power_monitor", "docker_power_save"}:
+                    current = docker_drift.power_policy_current(configured, root, repository, query)
+                elif field == "caddy_versions":
+                    current = caddy_drift.versions_current(desired, home) if configured.get("caddy_enabled", True) is True else None
                 elif field in caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS:
                     current = caddy_drift.current(field, configured, home, UNKNOWN)
+                    if (field == "docker_sablier" and current is not False and isinstance(configured.get("docker"), dict)
+                            and configured["docker"] and docker_drift.provider_current(desired, home, repository, query) is False):
+                        current = False
                 elif field == "docker":
                     current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query)
                 elif field == "storage":

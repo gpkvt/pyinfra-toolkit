@@ -207,7 +207,7 @@ The table describes selected persistent configuration, not a complete simulation
 | `ufw` | Active firewall, default policies, selected rule identities/comments and managed application profile contents | No privilege escalation; inaccessible or unsupported output remains unknown |
 | `syncthing` | Saved GUI address and selected sharing via the existing loopback GET-only planner | No remote peers contacted, service start or REST writes |
 | `apt_sources` | Generated source definitions and local embedded/imported public keys | Downloaded signing-key identity remains unknown; no network or APT update |
-| `docker` | Verified generated user units, stale project ownership markers, saved Compose/override file metadata, selected Sablier unit mode and local container labels | Partial check: matching evidence remains unknown; stopped/paused/created containers are not failures. Only local socket queries, no Compose rendering, env reads or mutations. Explicit empty mapping still checks for stale units. |
+| `docker` | Verified generated user units, stale project ownership markers, saved Compose/override file metadata, selected Sablier unit mode, local container labels and installed image IDs | Partial check: matching evidence remains unknown; stopped/paused/created containers are not failures. Only local socket queries, no Compose execution, env reads or mutations. Explicit empty mapping still checks for stale units. |
 | `wireguard_config` | Selected saved interface directives and root-owned file metadata; private key and ordered peer directives with explicit `--vault` | Without vault access matching public settings remain unknown. Inaccessible or ambiguous files are unknown; no hooks, tunnel activation or network contact. |
 | `samba`, `mpd` (partial) | Saved share/security/network/idle settings and MPD library/listener/audio settings and client packages | Matching server state stays unknown until lifecycle, permissions and auxiliary files are verified. No service activation, scan or playback. |
 | `wireguard_interface` | Local network membership, boot enablement and conditional running state | No tunnel activation; transitional or unavailable service state remains unknown |
@@ -216,6 +216,7 @@ The table describes selected persistent configuration, not a complete simulation
 | `caddy_config`, `docker_caddy_defaults`, `docker_sablier`, `docker_hostname_ip`, `dehydrated_auto_domains`, `dehydrated_zones`, `dehydrated_blacklist`, `dehydrated_wildcards` | Generated Caddy routes, available last-loaded digest and Dehydrated certificate definitions | Partial evidence only; no container execution, DNS queries, credential reads or renewal. Matching policy remains unknown. |
 | `hardware`, `limusic`, `proton` | Selected firmware packages, installed AppImage metadata, Proton package/Flatpak state and pinned CLI release | No firmware update, application launch or latest-release lookup; latest versions remain unknown. |
 | `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `tmux` | Ordered saved import/plugin directives, selected installed packages, login shell and static resource files when checkout available | No sourcing, plugin execution or live-session inspection; whole shell/tmux state remains partial. |
+| `docker_install`, `docker_power_monitor`, `docker_power_save`, `caddy_versions` | Docker packages, saved battery policy and scripts, explicit monitor lifecycle, and pinned Caddy build versions; Sablier provider policy is included in `docker_sablier` | No power events, image pulls, latest-release lookups, container activation or Compose reconciliation. Full service-specific template equivalence and secret-backed environment remain unknown. |
 
 The remaining recognized task inputs below are explicitly reported as unknown when declared (or not-managed for empty/disabled selections). They are not a claim that the corresponding deployment feature is unsupported.
 
@@ -225,7 +226,7 @@ The remaining recognized task inputs below are explicitly reported as unknown wh
 | `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Deployment selectors and network context are not independent persistent settings |
 | `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
 | `ssh_authorized_keys_enabled`, `apparmor_enabled`, `powerline_fonts` | Task selectors and an upstream font archive without a stable local manifest are not independently compared |
-| `docker_install`, `docker_power_monitor`, `docker_power_save`, `caddy_enabled` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
+| `caddy_enabled` | Deployment selector, not independent persistent state |
 
 ### CUPS printing preferences
 

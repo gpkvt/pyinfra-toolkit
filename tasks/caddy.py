@@ -12,7 +12,8 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
 from common import command_output_text, compose_configuration_matches, deployment_uid, initialize
-from helpers.caddy_config import build_dehydrated_certificates, build_domains_file, build_sablier_caddy_config
+from helpers.caddy_config import (RELEASE_SOURCES as _RELEASE_SOURCES, build_dehydrated_certificates,
+                                  build_domains_file, build_sablier_caddy_config)
 from helpers.docker_config import resolve_docker_config
 
 _RELEASE_LOOKUP = """
@@ -33,12 +34,6 @@ urls = json.loads(sys.argv[1])
 with ThreadPoolExecutor(max_workers=len(urls)) as executor:
     print(json.dumps(dict(zip(urls, executor.map(fetch, urls.values()), strict=True))))
 """
-
-_RELEASE_SOURCES = {
-    "version": ("caddyserver/caddy", r"(?m)^FROM caddy:(\d+\.\d+\.\d+)-builder"),
-    "sablier_plugin": ("sablierapp/sablier-caddy-plugin", r"sablier-caddy-plugin@(v?\d+\.\d+\.\d+)(?:\s|$)"),
-    "dehydrated": ("dehydrated-io/dehydrated", r"dehydrated/v(\d+\.\d+\.\d+)/dehydrated"),
-}
 
 
 def resolve_caddy_versions(config):

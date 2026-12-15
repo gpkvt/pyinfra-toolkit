@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Check Docker local image identity, Sablier provider and battery monitor policy, and pinned Caddy build inputs without changing container state.
+
 - Extend read-only drift checks to saved default VSCodium extensions, shell imports/plugins, selected application installations and firmware packages.
 
 - Compare saved Caddy and Dehydrated configuration using the deployment route and certificate planners, without container or DNS operations.

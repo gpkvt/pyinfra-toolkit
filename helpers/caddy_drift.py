@@ -1,6 +1,7 @@
 """Read-only comparison of generated Caddy routes and certificate definitions."""
 
 import hashlib
+import re
 
 from helpers import caddy_config, docker_config, storage_drift
 
@@ -74,3 +75,23 @@ def current(field, configured, home, unknown):
     if marker is not None and marker.strip() != hashlib.sha256(actual).hexdigest().encode():
         return False
     return None  # No container activation, provider/secret inspection or live config access.
+
+
+def versions_current(desired, home):
+    """Check pinned Caddy build inputs; unpinned latest requires remote release discovery."""
+    if not isinstance(desired, dict) or any(key not in caddy_config.RELEASE_SOURCES for key in desired):
+        return None
+    raw = storage_drift.regular_bytes(home / ".docker/caddy/build/Dockerfile")
+    if raw is None:
+        return None
+    text = raw.decode("utf-8")
+    for key, (_, pattern) in caddy_config.RELEASE_SOURCES.items():
+        value = desired.get(key, "latest")
+        if not isinstance(value, str) or not value.strip():
+            return None
+        if value.strip() == "latest":
+            continue
+        match = re.search(pattern, text)
+        if match is None or match.group(1) != value.strip():
+            return False
+    return None  # The running build and latest release are not established by the Dockerfile.
