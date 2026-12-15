@@ -499,15 +499,7 @@ def selected_preferences(family, text):
                 if separator and key in schema:
                     if key in raw:
                         raise ValueError("Duplicate audio setting")
-                    value = value.strip()
-                    if isinstance(schema[key], set) and value.startswith('"'):
-                        try:
-                            value = json.loads(value)
-                        except ValueError:
-                            continue
-                        if not isinstance(value, str):
-                            continue
-                    raw[key] = value
+                    raw[key] = value.strip()
     elif kind == "limits":
         result = {}
         for line in lines:
@@ -564,6 +556,8 @@ def selected_preferences(family, text):
     result = {}
     for key, value in raw.items():
         try:
+            if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
+                value = json.loads(value)
             parsed = typed(value, schema[key])
         except ValueError:
             continue
