@@ -192,7 +192,7 @@ The table describes selected persistent configuration, not a complete simulation
 | Settings | Compared state | Limitations |
 | --- | --- | --- |
 | `hostname`, `timezone`, `apt_packages`, `supplementary_groups` | Read-only local hostname, time zone, installed packages and memberships | Does not simulate APT upgrades |
-| `flatpak_packages`, `flatpak_overrides`, `flatpak_remotes` | User packages, selected overrides and remote definitions | Signing-key trust remains unknown |
+| `flatpak_packages`, `flatpak_overrides`, `flatpak_remotes`, `flatpak_package_remotes` | User packages, selected overrides, remote definitions and explicitly selected installed package origins | Signing-key trust and conflicting installed origins remain unknown; unselected package mappings are not compared. No remote is contacted or package reinstalled. |
 | `git_settings`, `desktop`, `portable_preferences` | Selected Git, MIME, directories, launchers, autostart and supported portable preferences | No effective precedence or live desktop verification |
 | `mounts`, `network_profiles` | Saved fstab and NetworkManager properties | No mount activation, live leases or credentials |
 | `systemd_settings`, `systemd_units` | Managed drop-ins, unit content and explicitly selected lifecycle | Manager permissions or ambiguous runtime state may make lifecycle unknown |
@@ -210,7 +210,6 @@ The remaining recognized task inputs below are explicitly reported as unknown wh
 
 | Settings | Why not compared |
 | --- | --- |
-| `flatpak_package_remotes` | Package origin needs additional verification |
 | `mpd`, `samba`, `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
 | `wireguard_config`, `wireguard_interface`, `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Network identity, credentials or runtime policy must not be inferred |
 | `mullvad_extensions`, `mullvad_browser_prefs`, `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |

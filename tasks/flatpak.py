@@ -14,7 +14,7 @@ from pyinfra import host, logger
 from pyinfra.api import FactBase, operation
 from pyinfra.facts.server import Command
 
-from helpers.flatpak_config import APP, REMOTE, normalize, normalize_remotes, discover, flags, remote_rows, remote_additions
+from helpers.flatpak_config import normalize, normalize_remotes, discover, flags, remote_rows, remote_additions, normalize_package_remotes
 
 if not hasattr(__import__('builtins'), 'homedir'):
     from common import initialize
@@ -126,12 +126,7 @@ def configure_overrides(desired):
 
 remote_config = normalize_remotes(host.data.get("flatpak_remotes", {}))
 overrides = normalize(host.data.get("flatpak_overrides", {}))
-package_remotes = host.data.get("flatpak_package_remotes", {})
-if not isinstance(package_remotes, dict) or not all(
-    isinstance(app, str) and APP.fullmatch(app) and isinstance(remote, str) and REMOTE.fullmatch(remote)
-    for app, remote in package_remotes.items()
-):
-    raise ValueError("Invalid flatpak_package_remotes mapping")
+package_remotes = normalize_package_remotes(host.data.get("flatpak_package_remotes", {}))
 
 # Ensure Flatpak is installed.
 apt.packages(
