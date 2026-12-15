@@ -21,15 +21,16 @@ def normalize(settings):
     loader, entries = settings.get("loader", {}), settings.get("entries", {})
     if not isinstance(loader, dict) or set(loader) - LOADER_KEYS or not isinstance(entries, dict):
         raise ValueError("Unsupported systemd-boot directive")
-    if "timeout" in loader and (type(loader["timeout"]) is not int or not 1 <= loader["timeout"] <= 120):
+    if "timeout" in loader and (not isinstance(loader["timeout"], int) or isinstance(loader["timeout"], bool) or not 1 <= loader["timeout"] <= 120):
         raise ValueError("Keep the boot menu accessible with a positive timeout")
     if "console-mode" in loader and loader["console-mode"] not in ("auto", "max", "keep", "0", "1", "2"):
         raise ValueError("Unsupported boot console mode")
     if "editor" in loader and loader["editor"] is not False:
         raise ValueError("Only disabling the boot editor is supported")
     for filename, entry in entries.items():
-        if (not isinstance(filename, str) or not ENTRY.fullmatch(filename) or re.search(r"[a-fA-F0-9]{32}", filename)
-                or not isinstance(entry, dict) or set(entry) != {"title"}
+        if (not isinstance(filename, str) or not ENTRY.fullmatch(filename) or re.search(r"[a-fA-F0-9]{32}", filename)):
+            raise ValueError("Select a stable existing Type 1 entry")
+        if (not isinstance(entry, dict) or set(entry) != {"title"}
                 or not isinstance(entry["title"], str) or not TITLE.fullmatch(entry["title"])):
             raise ValueError("Select a stable existing Type 1 entry and simple title")
     return settings

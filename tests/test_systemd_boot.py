@@ -5,8 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
-from helpers import systemd_boot as boot
 from sync_inventory import assignment
+
+from helpers import systemd_boot as boot
 
 
 def layout(tmp_path):
@@ -24,7 +25,9 @@ def layout(tmp_path):
 def test_stages_only_selected_existing_files(tmp_path):
     esp, xboot, loader, entry = layout(tmp_path)
     wanted = {"loader": {"timeout": 5, "editor": False}, "entries": {"linux-current.conf": {"title": "Workstation"}}}
-    probe = lambda: (esp, xboot)
+    def probe():
+        return esp, xboot
+
     before = loader.read_bytes(), entry.read_bytes()
     assert boot.reconcile(wanted, probe=probe)
     assert (loader.read_bytes(), entry.read_bytes()) == before
