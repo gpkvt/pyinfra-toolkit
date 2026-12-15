@@ -213,6 +213,7 @@ The table describes selected persistent configuration, not a complete simulation
 | `wireguard_interface` | Local network membership, boot enablement and conditional running state | No tunnel activation; transitional or unavailable service state remains unknown |
 | `backup`, `storage` | Selected Restic exclusions, wrapper policy, managed timer definitions, package state and storage health policies | Partial evidence only for credentials, repository access, generated helper content and active health. No backup/restore, remote contact or disk probing. |
 | `mullvad_extensions`, `mullvad_browser_prefs` | Saved extension source markers, selected default-profile registrations, distribution user.js and the managed profile block | No browser launch, download or prefs.js inspection. Custom paths outside the account or known distribution and ambiguous profiles remain unknown. |
+| `caddy_config`, `docker_caddy_defaults`, `docker_sablier`, `docker_hostname_ip`, `dehydrated_auto_domains`, `dehydrated_zones`, `dehydrated_blacklist`, `dehydrated_wildcards` | Generated Caddy routes, available last-loaded digest and Dehydrated certificate definitions | Partial evidence only; no container execution, DNS queries, credential reads or renewal. Matching policy remains unknown. |
 
 The remaining recognized task inputs below are explicitly reported as unknown when declared (or not-managed for empty/disabled selections). They are not a claim that the corresponding deployment feature is unsupported.
 
@@ -222,8 +223,7 @@ The remaining recognized task inputs below are explicitly reported as unknown wh
 | `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Deployment selectors and network context are not independent persistent settings |
 | `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
 | `ssh_authorized_keys_enabled`, `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |
-| `docker_install`, `docker_power_monitor`, `docker_hostname_ip`, `docker_caddy_defaults`, `docker_sablier`, `docker_power_save`, `caddy_enabled`, `caddy_config` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
-| `dehydrated_auto_domains`, `dehydrated_zones`, `dehydrated_blacklist`, `dehydrated_wildcards` | Historical configuration inputs; not managed by the retired deployment task |
+| `docker_install`, `docker_power_monitor`, `docker_power_save`, `caddy_enabled` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
 
 ### CUPS printing preferences
 

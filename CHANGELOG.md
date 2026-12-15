@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Compare saved Caddy and Dehydrated configuration using the deployment route and certificate planners, without container or DNS operations.
+
 - Check saved Mullvad extension sources and managed browser preference blocks without launching the browser.
 
 - Check saved Restic and storage-health policies and timers without executing backup commands or accessing disks.

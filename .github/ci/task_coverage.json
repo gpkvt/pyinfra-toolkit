@@ -16,6 +16,8 @@
   "helpers/apt_state.py": "helper",
   "helpers/backup_config.py": "helper",
   "helpers/browser_resources.py": "helper",
+  "helpers/caddy_config.py": "utility",
+  "helpers/caddy_drift.py": "utility",
   "helpers/config_drift.py": "helper",
   "helpers/cosmic_config.py": "helper",
   "helpers/cosmic_outputs.py": "helper",
