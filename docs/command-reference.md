@@ -178,3 +178,7 @@ The desktop drift check also compares explicitly selected user autostart entries
 ### CUPS printing preferences
 
 Run `python3 scripts/sync-cups.py --queue office --user-options` to review selected local IPP endpoints and explicit user defaults; append `--write` only after review. The default destination is workstation inventory. `sync-all.py` supports repeatable `--printer-queue NAME` and `--printer-user-options`.
+
+### Scanner discovery
+
+Use `python3 scripts/sync-scanners.py --scanner-net-file /etc/sane.d/net.conf` for preview; add `--discover-scanners` to explicitly probe devices without saving runtime IDs. See [SANE scanner preferences](configuration.md#sane-scanner-preferences).

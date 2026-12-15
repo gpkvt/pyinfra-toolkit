@@ -817,6 +817,26 @@ peripherals = {
 
 Supported options: `media`, `sides`, `print-color-mode`, `print-quality`, `orientation-requested`, and `number-up`, with portable values validated before deployment. Use `scripts/sync-cups.py --queue office --user-options` to preview additive discovery (default workstation inventory). It imports only explicitly selected endpoints and supported user defaults, never credentials, PPDs, job state or arbitrary printer settings. For `sync-all.py`, use `--printer-queue` and `--printer-user-options`. Do not assume every discovered IPP queue uses IPP Everywhere; review compatibility before importing.
 
+### SANE scanner preferences
+
+With `peripherals.enabled` and `peripherals.scanning` enabled, optional `peripherals.scanner` adds reviewed client hosts and backend names and sets an explicit connection timeout. Example:
+
+```python
+peripherals = {
+    "enabled": True,  # Enable peripheral support.
+    "scanning": True,  # Install local scanner support.
+    "scanner": {
+        "hosts": ["scanner.example"],  # SANE network servers; plain IPv4 or hostname.
+        "backends": ["net", "airscan"],  # Add enabled client backends.
+        "connect_timeout": 10,  # Optional SANE net connection timeout (1–120 seconds).
+    },
+}
+```
+
+Supported backend names: net, airscan, escl, pixma, epson2, epsonds and hpaio. Airscan installs the distribution package; other hardware-specific driver packages must already be available. Network settings enable net automatically. Existing unrelated entries and comments are preserved; absent selections do not remove hosts or disable backends. No scanner server, firewall rule, credentials or scan jobs are configured. SANE network traffic may be unencrypted; use trusted networks only.
+
+Preview reviewed settings with `python3 scripts/sync-scanners.py --scanner-net-file /etc/sane.d/net.conf --scanner-backend-file /etc/sane.d/dll.conf` and optionally `--discover-scanners` to explicitly probe devices using scanimage -L as the desktop user. The probe may contact configured network scanners, but saves no transient device identifiers or raw output. All flags work with sync-all; default inventory is workstation. See [sane-net](https://www.sane-project.org/man/sane-net.5.html).
+
 ### Custom desktop launchers
 
 With `desktop.enabled: True`, optional `desktop.launchers` maps reviewed filenames ending in `.desktop` to complete application entry definitions under the configured user's `~/.local/share/applications/`. Standard paths are used; custom XDG_DATA_HOME is not managed.

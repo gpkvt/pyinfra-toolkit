@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell", "power", "editor-profiles", "browser-resources",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "scanners", "syncthing", "shell", "power", "editor-profiles", "browser-resources",
 )
 
 
@@ -20,7 +20,7 @@ def parser_for_sync():
     """Expose the shared options and explicit selection of reviewed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     add_sync_arguments(parser, default=None)
-    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS and power use workstation data "
+    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS, scanners and power use workstation data "
                      "and other collectors use local data.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
@@ -49,6 +49,9 @@ def parser_for_sync():
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
     parser.add_argument("--printer-queue", action="append", default=[], help="Select a reviewed IPP Everywhere queue")
     parser.add_argument("--printer-user-options", action="store_true", help="Import explicit user print defaults")
+    parser.add_argument("--scanner-net-file", metavar="PATH", help="Select reviewed SANE net.conf")
+    parser.add_argument("--scanner-backend-file", metavar="PATH", help="Select reviewed SANE backend list")
+    parser.add_argument("--discover-scanners", action="store_true", help="Explicitly list SANE devices without importing their IDs")
     parser.add_argument("--syncthing-device", action="append", default=[], metavar="ID", help="Select a trusted remote Syncthing device")
     parser.add_argument("--syncthing-folder", action="append", default=[], metavar="ID", help="Select a Syncthing folder and its trusted peers")
     parser.add_argument("--desktop-launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
@@ -90,6 +93,13 @@ def collector_command(name, args, inventory):
             command.extend(("--bluetooth-device", adapter, device))
     if name == "cups" and args.printer_user_options:
         command.append("--user-options")
+    if name == "scanners":
+        for key in ("scanner_net_file", "scanner_backend_file"):
+            value = getattr(args, key, None)
+            if value:
+                command.extend(("--" + key.replace("_", "-"), value))
+        if getattr(args, "discover_scanners", False):
+            command.append("--discover-scanners")
     if name == "cosmic" and args.cosmic_display_file:
         command.extend(("--display-file", args.cosmic_display_file))
     if name == "editor-profiles":
@@ -150,7 +160,7 @@ def main(argv=None):
         root = repository_root()
         destinations = {}
         for name in selected:
-            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups", "power"} and not args.inventory else "local")
+            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups", "scanners", "power"} and not args.inventory else "local")
             options = argparse.Namespace(**{**vars(args), "target": target})
             destinations[name] = (options, destination(options, root).absolute())
     except (OSError, ValueError):

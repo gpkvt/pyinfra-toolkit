@@ -12,6 +12,7 @@ from pyinfra import host
 from pyinfra.operations import apt, server
 
 from helpers.cups_preferences import normalize
+from helpers.scanner_preferences import normalize as normalize_scanner
 
 
 def printer_plans(settings):
@@ -57,6 +58,25 @@ def configure_printers(settings):
                      **privileges)
 
 
+def configure_scanners(settings):
+    """Check configuration after packages are installed, never during discovery."""
+    if not (settings.get("hosts") or settings.get("backends") or "connect_timeout" in settings):
+        return
+    script = Path("helpers/scanner_preferences.py").read_text(encoding="utf-8")
+    payload = json.dumps(settings)
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", "/etc/sane.d"])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", "/etc/sane.d"])
+
+    def changed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect SANE client configuration")
+        return status == "needed"
+
+    server.shell(name="Configure SANE scanner clients", commands=[apply], _stdin=payload, _if=changed, _sudo=True)
+
+
 config = host.data.get("peripherals", {})
 if config.get("enabled", False):
     packages = []
@@ -64,7 +84,10 @@ if config.get("enabled", False):
         normalize(config.get("cups", {}))
         packages.extend(["cups", "cups-client", "system-config-printer"])
     if config.get("scanning", False):
+        scanner = normalize_scanner(config.get("scanner", {}))
         packages.extend(["sane-utils", "simple-scan"])
+        if "airscan" in scanner.get("backends", []):
+            packages.append("sane-airscan")
 
     if packages:
         apt.packages(
@@ -83,3 +106,6 @@ if config.get("enabled", False):
             _sudo=True,
         )
         configure_printers(config.get("cups", {}))
+
+    if config.get("scanning", False):
+        configure_scanners(scanner)
