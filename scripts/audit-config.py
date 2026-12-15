@@ -13,6 +13,7 @@ from pathlib import Path
 from sync_common import repository_root
 from helpers.config_drift import UNKNOWN, audit as audit_drift, declarations, query
 from helpers.storage_drift import recorded_health
+from helpers import backup_verify
 
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (
@@ -170,22 +171,34 @@ def main(argv=None):
     parser.add_argument('--inventory', action='append', type=Path, help='Inventory file to inspect; repeat for applicable groups')
     parser.add_argument('--drift', action='store_true', help='Compare supported literal settings against this local machine')
     parser.add_argument('--health', action='store_true', help='Inspect recorded managed backup and SMART job outcomes, without running jobs')
+    parser.add_argument('--verify-backup', choices=backup_verify.MODES, help='Explicitly contact the selected backup repository and verify access, integrity or full data')
+    parser.add_argument('--allow-remote', action='store_true', help='Permit an explicit live Restic rclone/Proton Drive verification')
+    parser.add_argument('--verify-timeout', type=int, default=300, help='Live verification timeout in seconds (1–86400; default: 300)')
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
     parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')
     parser.add_argument('--deep', action='store_true', help='Opt in to bounded local-only Samba upload and MPD ACL inspection')
     args = parser.parse_args(argv)
     if args.deep and not args.drift:
         parser.error('--deep requires --drift')
-    if args.health and args.drift:
-        parser.error('--health and --drift are separate reports')
-    if args.vault and not args.drift:
-        parser.error('--vault requires --drift')
+    if sum(bool(value) for value in (args.health, args.drift, args.verify_backup)) > 1:
+        parser.error('--health, --drift and --verify-backup are separate reports')
+    if args.verify_backup and not args.vault:
+        parser.error('--verify-backup requires --vault')
+    if args.allow_remote and not args.verify_backup:
+        parser.error('--allow-remote requires --verify-backup')
+    if not 1 <= args.verify_timeout <= 86400:
+        parser.error('--verify-timeout must be 1–86400 seconds')
+    if args.vault and not (args.drift or args.verify_backup):
+        parser.error('--vault requires --drift or --verify-backup')
     paths = args.inventory or [path for name in ('@local.py', 'workstation.py')
                                if (path := repository_root() / 'group_data' / name).is_file()]
     try:
         if not paths:
             raise ValueError('No inventory files')
-        if args.health:
+        if args.verify_backup:
+            rows = [backup_verify.verify(declarations(paths), audit_secrets(args.vault, paths), args.verify_backup,
+                                         args.allow_remote, args.verify_timeout)]
+        elif args.health:
             rows = recorded_health(declarations(paths), Path('/'), query)
         elif args.drift:
             secrets = audit_secrets(args.vault, paths) if args.vault else None
@@ -196,6 +209,10 @@ def main(argv=None):
         parser.exit(1, 'Audit failed: select readable, valid inventory files.\n')
     if args.json:
         print(json.dumps(rows, indent=2))
+    elif args.verify_backup:
+        print('Explicit live repository verification; a failed check does not necessarily mean corruption.')
+        for row in rows:
+            print(f"{row['setting']}: {row['status']}")
     elif args.health:
         print('Recorded job outcomes only; not a current repository or disk health check.')
         for row in rows:
@@ -210,6 +227,8 @@ def main(argv=None):
         for row in rows:
             print(f"{row['area']}: {row['coverage']}; declared={row['declared']}; markers={row['markers']}")
         print('Intentionally excluded: credentials, caches, runtime state and application data.')
+    if args.verify_backup and rows[0]['status'] != 'verified':
+        return 2
     return 0
 
 

@@ -191,6 +191,18 @@ Optional `python3 scripts/audit-config.py --drift --deep --json` enables recursi
 
 Optional `python3 scripts/audit-config.py --health --json` reports retained outcomes of selected scheduled Restic and SMART jobs separately from configuration drift. It compares the saved managed service definition before reading systemd status, refuses overrides or pending daemon reloads, and never starts a job, contacts a repository or reads disk health directly. Successful results are historical, not proof of present integrity; unavailable evidence (including an unrun job or an unavailable SMART measurement) is unknown. Use the existing explicit backup freshness and restore verification actions to validate live repository contents.
 
+### Explicit live backup verification
+
+Run the following only when you intend to access the selected backup repository. The command uses the literal inventory and explicitly unlocked host vault. Restic runs as the configured backup account; Borgmatic's Borg check requires root. Choose the encrypted vault path explicitly.
+
+```bash
+python3 scripts/audit-config.py --verify-backup access --vault secrets.json.gpg
+python3 scripts/audit-config.py --verify-backup integrity --vault secrets.json.gpg
+python3 scripts/audit-config.py --verify-backup data --vault secrets.json.gpg --verify-timeout 3600
+```
+
+Access lists snapshots/archives, integrity checks repository consistency, and data reads and verifies the backed-up data. Restic rclone and Proton Drive targets additionally require `--allow-remote`, a private standard rclone configuration, and an installed trusted rclone program at `/usr/bin/rclone` or `/usr/local/bin/rclone`. Other executables are refused. Local repository paths may themselves be mounted remote storage. These are operational checks, not dry runs: normal backend locks, caches, security metadata and remote authentication/token refresh may write state. No backup, initialization, repair, prune, unlock, rotation or restore is performed. Full-data verification may be expensive; choose a suitable timeout and run outside backup jobs. If interrupted, inspect any stale lock separately; the tool never removes locks. Values and backend output are never printed; credentials are passed in the subprocess environment, which privileged or same-account processes may inspect. Exit status 2 means verification was not confirmed (unknown, timed out, failed or not managed), not necessarily corruption.
+
 ### Local drift coverage matrix
 
 The table describes selected persistent configuration, not a complete simulation of a deployment. Missing/inaccessible tools or ambiguous declarations produce **unknown**; matching supported fields do not establish the health of unmanaged application data. A confirmed mismatch takes precedence over an unknown sibling check. The report never executes inventory Python.

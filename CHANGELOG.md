@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Add explicit live Restic and Borg repository access, metadata integrity and full-data verification with vault opt-in, bounded execution and private output.
+
 - Check Samba session firewall and AppArmor policy and add explicit local-only recursive Samba upload and MPD ACL inspection.
 
 - Extend read-only workstation drift checks to shipped shell resources, standard plugin and font presence, and reviewed custom Mullvad distribution policies.
