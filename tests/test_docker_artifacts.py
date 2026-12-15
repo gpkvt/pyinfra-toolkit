@@ -24,7 +24,7 @@ def render_service(name, options, home, credentials=None):
     return docker_service_config.render_compose(template, {**variables, "homedir": str(home)})
 
 
-@pytest.mark.parametrize("name", sorted(docker_service_config.DEFAULTS))
+@pytest.mark.parametrize("name", sorted(docker_service_config.OPTION_READERS))
 def test_all_templates_have_shared_inputs_and_static_services(name):
     config = {"domain": "service.example.test", "postgres_version": 16}
     credentials = {"admin_username": "fixture-user"}

@@ -20,7 +20,7 @@ Security:
 from pyinfra import host
 from pyinfra.operations import files, systemd
 
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import homepage_options, private_environment
 from tasks.docker import deploy_docker_service
 
 homepage = host.data.get("docker", {}).get("homepage", {})
@@ -164,5 +164,5 @@ deploy_docker_service(
     usergroup=usergroup,
     restart_if=[homepage_icons, homepage_custom_css],
     private_env=private_environment("homepage", homepage, homepage_secrets),
-    **compose_options("homepage", homepage, credentials=homepage_secrets),
+    **homepage_options(homepage, credentials=homepage_secrets),
 )

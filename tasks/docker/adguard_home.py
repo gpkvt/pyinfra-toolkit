@@ -23,7 +23,7 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
 from common import command_output_text, deployment_uid
-from helpers.docker_service_config import compose_options
+from helpers.docker_service_config import adguard_home_options
 from tasks.docker import deploy_docker_service
 
 
@@ -152,5 +152,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     restart_if=web_config,
-    **compose_options("adguard_home", adguard_home),
+    **adguard_home_options(adguard_home),
 )

@@ -13,7 +13,7 @@ from pyinfra.operations import files, server
 
 from common import command_output_text
 
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import firefly_iii_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 firefly = host.data.get("docker", {}).get("firefly-iii", {})
@@ -62,7 +62,7 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("firefly-iii", firefly, firefly_secrets),
-    **compose_options("firefly-iii", firefly, timezone=host.data.get("timezone", "UTC")),
+    **firefly_iii_options(firefly, timezone=host.data.get("timezone", "UTC")),
 )
 
 # Docker cp also works with stopped containers, so no Sablier wake-up is needed.

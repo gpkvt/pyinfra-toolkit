@@ -8,7 +8,7 @@ from pathlib import Path
 from pyinfra import host
 from pyinfra.operations import files
 
-from helpers.docker_service_config import compose_options, appflowy_env
+from helpers.docker_service_config import appflowy_options, appflowy_env
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 appflowy = host.data.get("docker", {}).get("appflowy", {})
@@ -124,5 +124,5 @@ deploy_docker_service(
         "appflowy_search",
         "appflowy_web",
     ],
-    **compose_options("appflowy", appflowy),
+    **appflowy_options(appflowy),
 )

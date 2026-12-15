@@ -21,7 +21,7 @@ image pulls or service restarts.
 from pyinfra import host
 from pyinfra.operations import files
 
-from helpers.docker_service_config import compose_options
+from helpers.docker_service_config import forgejo_options
 from tasks.docker import deploy_docker_service
 
 forgejo = host.data.get("docker", {}).get("forgejo", {})
@@ -48,5 +48,5 @@ deploy_docker_service(
     compose_services=["forgejo"],
     username=username,
     usergroup=usergroup,
-    **compose_options("forgejo", forgejo),
+    **forgejo_options(forgejo),
 )

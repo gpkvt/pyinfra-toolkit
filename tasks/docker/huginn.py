@@ -12,7 +12,7 @@ import re
 
 from pyinfra import host
 
-from helpers.docker_service_config import compose_options, private_environment
+from helpers.docker_service_config import huginn_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 huginn = host.data.get("docker", {}).get("huginn", {})
@@ -76,5 +76,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("huginn", huginn, huginn_secrets),
-    **compose_options("huginn", huginn),
+    **huginn_options(huginn),
 )
