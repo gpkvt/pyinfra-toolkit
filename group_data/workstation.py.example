@@ -9,6 +9,7 @@ specific hardware or that a desktop session is installed.
 power = {  # Select and configure one power-management daemon.
     "enabled": False,  # Installs and configures the selected power-management daemon.
     "manager": "power-profiles-daemon",  # Selects "power-profiles-daemon" or "tlp".
+    "tlp_settings": {},  # Optional supported TLP policies and paired battery charge thresholds.
 }
 
 hardware = {  # Firmware tooling and optional CPU microcode.
@@ -17,7 +18,8 @@ hardware = {  # Firmware tooling and optional CPU microcode.
 }
 
 storage = {  # Storage inspection utilities.
-    "enabled": False,  # Installs SMART and NVMe command-line monitoring tools; no polling is configured.
+    "enabled": False,  # Installs SMART and NVMe command-line monitoring tools.
+    "smartd": False,  # Enable smartd with the distribution or administrator disk monitoring policy.
 }
 
 peripherals = {  # Printer and scanner support.
@@ -36,7 +38,8 @@ desktop = {  # Common desktop integration packages and freedesktop preferences.
 }
 
 maintenance = {  # Interactive system maintenance utilities.
-    "enabled": False,  # Installs interactive maintenance tools; does not enable unattended upgrades or reboots.
+    "enabled": False,  # Installs interactive maintenance tools.
+    "unattended_upgrades": False,  # Enable periodic upgrades using the existing APT origin policy, without automatic reboot.
 }
 
 cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.

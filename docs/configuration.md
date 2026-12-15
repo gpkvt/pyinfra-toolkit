@@ -90,12 +90,12 @@ The tracked `group_data/workstation.py.example` defines independent top-level fe
 | Setting | Default in tracked example | Effect |
 | --- | --- | --- |
 | `backup.enabled` | `False` | Selects Borgmatic (default) or Restic using `backend`. Deploys configuration only; no backup job is run or scheduled. |
-| `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. |
+| `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. Optional `tlp_settings` configures reviewed power policies and charge thresholds. |
 | `hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
-| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; no monitoring schedule or alerting is configured. |
+| `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy. |
 | `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
 | `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
-| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; no unattended upgrades or automatic reboots are enabled. |
+| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; optional `unattended_upgrades: True` enables periodic upgrades without requesting automatic reboot. |
 
 Example role configuration:
 
@@ -291,7 +291,7 @@ All twelve sync utilities enable `--diff` and `--verbose` by default, showing gr
 
 ### Run all inventory synchronization tools
 
-Run `python3 scripts/sync-all.py` from the checkout to preview all twelve inventory collectors in order. By default COSMIC targets `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
+Run `python3 scripts/sync-all.py` from the checkout to preview the inventory collectors in order. By default COSMIC and desktop preferences target `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
 
 ```bash
 python3 scripts/sync-all.py
