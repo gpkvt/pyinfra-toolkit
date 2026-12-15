@@ -28,8 +28,8 @@ def declarations(paths):
         syntax = ast.parse(path.read_text(encoding="utf-8"))
         for key in selected:
             nodes = [node for node in ast.walk(syntax)
-                     if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)) and node.id == key]
-            if not nodes:
+                     if isinstance(node, ast.Name) and node.id == key]
+            if not any(isinstance(node.ctx, (ast.Store, ast.Del)) for node in nodes):
                 continue
             matches = [node for node in syntax.body if isinstance(node, ast.Assign)
                        and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
@@ -180,7 +180,12 @@ def compare(field, desired, root, home, username, same_user):
             return False
         if not path.is_file():
             raise ValueError("Nonregular Git config")
-        actual = git_preferences.discover(query("git", "config", "--file", str(path), "--no-includes", "--null", "--list"))
+        # Git uses the last occurrence for these scalar values, including overrides appended by deployment.
+        actual = {}
+        for entry in query("git", "config", "--file", str(path), "--no-includes", "--null", "--list").split("\0"):
+            key, separator, value = entry.partition("\n")
+            if separator and key in desired:
+                actual[key] = value
         return check_subset(desired, actual)
     if field == "desktop":
         return desktop_current(desired, home)

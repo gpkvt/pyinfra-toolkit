@@ -70,3 +70,13 @@ def test_duplicate_declarations_are_unknown(tmp_path, monkeypatch):
     monkeypatch.setattr(config_drift, "query", unexpected)
     rows = config_drift.audit([first, second], root=tmp_path, home=Path("/home/tester"), username="tester")
     assert rows[0] == {"setting": "hostname", "status": "unknown"}
+
+
+def test_mutated_literal_is_unknown(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("apt_packages = ['curl']\napt_packages.append('other')\n", encoding="utf-8")
+    def unexpected(*_args):
+        pytest.fail("Computed inventory must not be queried")
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory])}
+    assert rows["apt_packages"] == "unknown"

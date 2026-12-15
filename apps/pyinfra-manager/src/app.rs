@@ -921,7 +921,8 @@ fn configuration_drift_summary(value: &Value) -> String {
     let mut lines = vec!["Local configuration drift (selected literal settings only)".to_owned()];
     if let Some(rows) = value["rows"].as_array() {
         for row in rows {
-            if let (Some(setting), Some(status)) = (row["setting"].as_str(), row["status"].as_str()) {
+            if let (Some(setting), Some(status)) = (row["setting"].as_str(), row["status"].as_str())
+            {
                 lines.push(format!("{setting}: {status}"));
             }
         }
@@ -2015,7 +2016,9 @@ impl cosmic::Application for AppModel {
                             .on_press_maybe((!busy).then_some(Message::ValidateSettings)),
                     );
                 body = body
-                    .push(widget::text("Compare supported local inventory declarations without deploying."))
+                    .push(widget::text(
+                        "Compare supported local inventory declarations without deploying.",
+                    ))
                     .push(
                         widget::button::standard("Check local configuration drift")
                             .on_press_maybe((!busy).then_some(Message::CheckConfigurationDrift)),
