@@ -41,6 +41,20 @@ UNKNOWN = object()
 ABSENT = object()
 
 
+def checked_literal(node):
+    """Refuse duplicate literal dictionary keys at every nesting level."""
+    for mapping in (child for child in ast.walk(node) if isinstance(child, ast.Dict)):
+        seen = set()
+        for key in mapping.keys:
+            if key is None:
+                raise ValueError("Computed mapping")
+            value = ast.literal_eval(key)
+            if value in seen:
+                raise ValueError("Ambiguous duplicate dictionary key")
+            seen.add(value)
+    return ast.literal_eval(node)
+
+
 def declarations(paths):
     """Select unambiguous literal declarations; never execute Python or include files."""
     result = {}
@@ -61,7 +75,7 @@ def declarations(paths):
                 result[key] = UNKNOWN
                 continue
             try:
-                result[key] = ast.literal_eval(matches[0].value)
+                result[key] = checked_literal(matches[0].value)
             except (ValueError, TypeError, SyntaxError):
                 result[key] = UNKNOWN
     return result
@@ -712,7 +726,7 @@ SELECTOR_FIELDS = {
     "mullvad_profile_root": ("mullvad_extensions", "mullvad_browser_prefs"),
     "mullvad_browser_enabled": ("mullvad_resources", "mullvad_extensions", "mullvad_browser_prefs"),
     "vscodium_enabled": ("vscodium",),
-    "caddy_enabled": tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"caddy_versions"})),
+    "caddy_enabled": tuple(sorted((caddy_drift.ROUTE_FIELDS - {"docker_sablier"}) | caddy_drift.CERT_FIELDS | {"caddy_versions"})),
 }
 FIELD_GATES = {field: selector for selector, fields in SELECTOR_FIELDS.items()
                if selector.endswith("_enabled") for field in fields}

@@ -369,3 +369,30 @@ def test_selector_summary_reflects_dependent_result():
         rows = [{"setting": "apparmor_enabled", "status": "unknown"},
                 {"setting": "apparmor_profiles", "status": status}]
         assert config_drift.context_rows(rows, {"apparmor_enabled": True})[0]["status"] == status
+
+
+def test_nested_duplicate_literal_is_unknown_without_query(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("backup = {'enabled': True, 'backend': 'restic', 'nested': [{'x': 1, 'x': 2}]}\n",
+                         encoding="utf-8")
+    monkeypatch.setattr(config_drift, "query", lambda *_: pytest.fail("Ambiguous settings queried"))
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path)}
+    assert rows["backup"] == "unknown"
+
+
+def test_caddy_disabled_does_not_disable_sablier(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"username = 'tester'\nhomedir = {str(tmp_path)!r}\n"
+                         "caddy_enabled = False\ndocker = {'forgejo': {}}\n"
+                         "docker_sablier = {'enabled': True}\n", encoding="utf-8")
+    monkeypatch.setattr(config_drift.docker_drift, "projects_current", lambda *_args, **_kwargs: None)
+
+    def provider(desired, home, _repository, _query):
+        assert desired == {"enabled": True}
+        assert home == tmp_path
+        return False
+
+    monkeypatch.setattr(config_drift.docker_drift, "provider_current", provider)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester")}
+    assert rows["caddy_enabled"] == "not-managed"
+    assert rows["docker_sablier"] == "drift"

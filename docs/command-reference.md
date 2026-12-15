@@ -193,7 +193,7 @@ Optional `python3 scripts/audit-config.py --health --json` reports retained outc
 
 ### Local drift coverage matrix
 
-The table describes selected persistent configuration, not a complete simulation of a deployment. Missing/inaccessible tools or ambiguous declarations produce **unknown**; matching supported fields do not establish the health of unmanaged application data. A confirmed mismatch takes precedence over an unknown sibling check. The report never executes inventory Python.
+The table describes selected persistent configuration, not a complete simulation of a deployment. Missing/inaccessible tools or ambiguous declarations produce **unknown**; matching supported fields do not establish the health of unmanaged application data. A confirmed mismatch takes precedence over an unknown sibling check. The report never executes inventory Python. Duplicate nested mapping keys are ambiguous and reported unknown. Disabling Caddy does not disable independent Sablier provider checks.
 
 | Settings | Compared state | Limitations |
 | --- | --- | --- |
