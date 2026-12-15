@@ -2,8 +2,10 @@
 
 import configparser
 import ipaddress
+import hashlib
 import os
 import posixpath
+import stat
 
 from helpers.storage_drift import regular_bytes
 
@@ -205,4 +207,84 @@ def mpd_current(config, root, home, username, same_user, packages_current):
         return None if packages_current(packages) else False
     if client.get("enabled"):
         return packages_current(["mpc", "ncmpcpp"])
+    return None
+
+
+def samba_aux_current(config, root, repository, packages_current):
+    """Check generated auxiliary configuration and share directory metadata."""
+    upload, download, networks, timeout, interface = samba_settings(config)
+    if not packages_current(["samba", "smbclient"] + (["nftables"] if timeout else [])):
+        return False
+    for directory, mode in ((upload, 0o1770), (download, 0o755)):
+        path = root / directory.lstrip("/")
+        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+            return None
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            return False
+        if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != 0:
+            return False
+    rules = ['table inet samba_idle {', 'counter smb_traffic { }', 'chain input {',
+             'type filter hook input priority -10; policy accept;']
+    for network in networks:
+        family = "ip6" if ":" in network else "ip"
+        rules.append(f'iifname "{interface}" {family} saddr {network} tcp dport 445 counter name smb_traffic')
+    rules.extend(["}", "}"])
+    raw = regular_bytes(root / "etc/samba/idle-nftables.conf")
+    if raw is None or [line.strip() for line in raw.decode().splitlines() if line.strip()] != rules:
+        return False
+    for relative, name in (
+        ("etc/systemd/system/samba-idle.service", "samba-idle.service"),
+        ("etc/systemd/system/samba-idle.timer", "samba-idle.timer"),
+        ("usr/local/sbin/samba-start", "samba-start"),
+        ("usr/local/sbin/samba-stop", "samba-stop"),
+        ("usr/local/sbin/samba-idle-check", "samba-idle-check"),
+    ):
+        actual = regular_bytes(root / relative)
+        if actual is None:
+            return False
+        if repository is not None:
+            source = regular_bytes(repository / "templates/samba" / (name + ".j2"))
+            if source is not None and actual != source.replace(b"{{ idle_timeout }}", str(timeout).encode()):
+                return False
+    return None
+
+
+def samba_lifecycle_current(marker_present, service, timer):
+    """An explicit on-demand start is not a request to stop the service."""
+    if marker_present:
+        return None
+    if service.get("UnitFileState") in {"enabled", "enabled-runtime", "disabled"} or service.get("ActiveState") == "active":
+        return False
+    if timer.get("ActiveState") == "active":
+        return False
+    return None
+
+
+def mpd_aux_current(settings, root, home, same_user, repository, lifecycle):
+    """Inspect saved scan markers and selected systemd state without accessing music."""
+    desktop = settings["mode"] == "user"
+    if desktop and not same_user:
+        return None
+    if desktop and repository is not None:
+        source = regular_bytes(repository / "templates/mpd/user.service.j2")
+        if source is not None and regular_bytes(home / ".config/systemd/user/pyinfra-mpd.service") != source:
+            return False
+    if settings["manage_acl"] and repository is not None:
+        source = regular_bytes(repository / "helpers/mpd_acl.py")
+        if source is not None and regular_bytes(root / "usr/local/lib/pyinfra-mpd/library-acl.py") != source:
+            return False
+    marker = (home / ".local/state/pyinfra-mpd/library.scan" if desktop
+              else root / "var/lib/pyinfra-mpd/library.scan")
+    expected = hashlib.sha256(settings["music_directory"].encode()).hexdigest().encode() + b"\n"
+    if regular_bytes(marker) != expected:
+        return False
+    if lifecycle is not None:
+        policy = {"enabled": not desktop, "running": not desktop}
+        for name in ("mpd.service", "mpd.socket"):
+            if lifecycle("system", name, policy, root) is False:
+                return False
+        if desktop and lifecycle("user", "pyinfra-mpd.service", {"enabled": True, "running": True}, root) is False:
+            return False
     return None
