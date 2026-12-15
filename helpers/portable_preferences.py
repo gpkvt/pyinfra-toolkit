@@ -28,15 +28,33 @@ FILES = {
     "kdeconnect": ("user", ".config/kdeconnect/config", "ini"),
     "kdeconnect_plugins": ("user", ".config/kdeconnect", "kdeconnect_plugins"),
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
+    "gtk3": ("user", ".config/gtk-3.0/settings.ini", "ini"),
+    "gtk4": ("user", ".config/gtk-4.0/settings.ini", "ini"),
 }
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
+GTK_FAMILIES = {"gtk3", "gtk4"}
+GTK_OPTIONS = {
+    "Settings.gtk-theme-name": "gtk-label",
+    "Settings.gtk-icon-theme-name": "gtk-label",
+    "Settings.gtk-font-name": "gtk-label",
+    "Settings.gtk-cursor-theme-name": "gtk-label",
+    "Settings.gtk-cursor-theme-size": (0, 256),
+    "Settings.gtk-enable-animations": bool,
+    "Settings.gtk-cursor-blink": bool,
+    "Settings.gtk-overlay-scrolling": bool,
+}
 SCHEMAS = {
+    "gtk3": {**GTK_OPTIONS, "Settings.gtk-application-prefer-dark-theme": bool},
+    "gtk4": dict(GTK_OPTIONS),
     "pipewire": {
         "default.clock.rate": (8000, 384000),
         "default.clock.allowed-rates": "rates",
         "default.clock.quantum": (16, 8192),
         "default.clock.min-quantum": (16, 8192),
         "default.clock.max-quantum": (16, 8192),
+        "clock.power-of-two-quantum": bool,
+        "settings.check-quantum": bool,
+        "settings.check-rate": bool,
     },
     "wireplumber": {
         "bluetooth.autoswitch-to-headset-profile": bool,
@@ -46,6 +64,16 @@ SCHEMAS = {
         "linking.follow-default-target": bool,
         "stream.restore-props": bool,
         "stream.restore-target": bool,
+        "stream.restore-default-targets": bool,
+        "linking.pause-playback": bool,
+        "linking.allow-passthrough": bool,
+        "stream.default-playback-volume": "volume",
+        "stream.default-capture-volume": "volume",
+        "device.routes.default-sink-volume": "volume",
+        "device.routes.default-source-volume": "volume",
+        "device.routes.mute-on-alsa-playback-removed": bool,
+        "device.routes.mute-on-bluetooth-playback-removed": bool,
+        "bluetooth.profile-preference": {"quality", "latency"},
     },
     "bluetooth": {
         "General.ControllerMode": {"dual", "bredr", "le"},
@@ -83,11 +111,16 @@ SCHEMAS = {
         "enable-ssh-support": bool,
     },
     "gdm": {"daemon.WaylandEnable": bool},
-    "sddm": {"General.DisplayServer": {"x11", "wayland"}, "Theme.Current": "name"},
+    "sddm": {"General.DisplayServer": {"x11", "wayland", "x11-user"}, "Theme.Current": "name",
+             "General.Numlock": {"on", "off", "none"}, "General.InputMethod": {"", "qtvirtualkeyboard", "ibus", "compose"},
+             "Theme.CursorTheme": "name", "Theme.CursorSize": (0, 256), "Theme.Font": "font-name",
+             "Theme.EnableAvatars": bool, "X11.EnableHiDPI": bool, "Wayland.EnableHiDPI": bool},
     "greetd": {"terminal.vt": (1, 63)},
     "kdeconnect": {"General.name": "device-name", "General.customDevices": "device-addresses"},
     "fontconfig": {
-        "antialias": bool, "hinting": bool,
+        "antialias": bool, "hinting": bool, "autohint": bool, "embeddedbitmap": bool,
+        "lcdfilter": {"lcdnone", "lcddefault", "lcdlight", "lcdlegacy"},
+        "aliases": "font-aliases",
         "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
         "rgba": {"none", "rgb", "bgr", "vrgb", "vbgr"},
         "sans-serif": "fonts", "serif": "fonts", "monospace": "fonts",
@@ -114,16 +147,27 @@ def valid(value, rule):
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
     if rule == "name":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+    if rule == "gtk-label":
+        return (isinstance(value, str) and value == value.strip() and
+                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}", value)) and
+                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
     if rule == "device-name":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
     if rule == "device-addresses":
         return isinstance(value, str) and all(
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}", item) for item in value.split(", ")
         )
+    if rule == "volume":
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+    if rule == "font-name":
+        return (isinstance(value, str) and value == value.strip() and
+                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,80}", value)) and
+                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
     if rule == "fonts":
-        return isinstance(value, list) and bool(value) and all(
-            isinstance(item, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,80}", item) for item in value
-        )
+        return isinstance(value, list) and bool(value) and all(valid(item, "font-name") for item in value)
+    if rule == "font-aliases":
+        return (isinstance(value, dict) and all(valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
+                                              and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items()))
     return False
 
 
@@ -340,14 +384,14 @@ def literal(value):
     return str(value)
 
 
-def ini_positions(lines, desired):
+def ini_positions(lines, desired, *, preserve_value_whitespace=False):
     """Index relevant INI sections and options, rejecting duplicate relevant entries."""
     sections = {}
     entries = {}
     section = None
     wanted_sections = {key.split(".", 1)[0] for key in desired}
     for index, line in enumerate(lines):
-        match = re.fullmatch(r"\s*\[([A-Za-z0-9_-]+)\]\s*", line)
+        match = re.fullmatch(r"\s*\[([^\[\]\r\n]+)\]\s*", line)
         if match:
             section = match[1]
             if section in wanted_sections and section in sections:
@@ -361,13 +405,14 @@ def ini_positions(lines, desired):
         if separator and identity in desired:
             if identity in entries:
                 raise ValueError("Duplicate selected configuration option")
-            entries[identity] = (index, raw.strip())
+            value = raw.lstrip(" \t") if preserve_value_whitespace else raw.strip()
+            entries[identity] = (index, value)
     return sections, entries
 
 
-def merge_ini(lines, desired):
+def merge_ini(lines, desired, *, preserve_value_whitespace=False):
     """Preserve unrelated entries and comments; add absent selected sections."""
-    sections, entries = ini_positions(lines, desired)
+    sections, entries = ini_positions(lines, desired, preserve_value_whitespace=preserve_value_whitespace)
     replacements = {}
     additions = {}
     for key, value in sorted(desired.items()):
@@ -430,19 +475,20 @@ def merge_gpg(lines, desired):
 def render_fonts(options):
     """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
     root = ET.Element("fontconfig")
-    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace"}}
+    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace", "aliases"}}
     if attributes:
         match = ET.SubElement(root, "match", {"target": "font"})
         for key, value in sorted(attributes.items()):
             edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
             ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
-    for generic in ("sans-serif", "serif", "monospace"):
-        if generic in options:
-            alias = ET.SubElement(root, "alias")
-            ET.SubElement(alias, "family").text = generic
-            preferred = ET.SubElement(alias, "prefer")
-            for font in options[generic]:
-                ET.SubElement(preferred, "family").text = font
+    aliases = {name: options[name] for name in ("sans-serif", "serif", "monospace") if name in options}
+    aliases.update(sorted(options.get("aliases", {}).items()))
+    for name, fonts in aliases.items():
+        alias = ET.SubElement(root, "alias")
+        ET.SubElement(alias, "family").text = name
+        preferred = ET.SubElement(alias, "prefer")
+        for font in fonts:
+            ET.SubElement(preferred, "family").text = font
     ET.indent(root, space="  ")
     return '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<!-- Managed by pyinfra-toolkit -->\n' + ET.tostring(root, encoding="unicode") + "\n"
 
@@ -453,7 +499,7 @@ def render(family, options):
     kind = FILES[family][2]
     if kind == "spa":
         return MARKER + "\n" + SECTIONS[family] + " = {\n" + "".join(
-            f"    {key} = {literal(value)}\n" for key, value in sorted(options.items())
+            f"    {key} = {json.dumps(value) if isinstance(value, str) else literal(value)}\n" for key, value in sorted(options.items())
         ) + "}\n"
     if kind == "ssh":
         return MARKER + "\n" + "".join(f"{key} {value}\n" for key, value in sorted(options.items()))
@@ -475,11 +521,27 @@ def typed(raw, rule):
         return raw.lower() in {"true", "yes"}
     if isinstance(rule, tuple):
         return int(raw)
+    if rule == "volume":
+        return float(raw)
     if rule == "rates":
         if not re.fullmatch(r"\[\s*\d+(?:\s+\d+)*\s*\]", raw):
             raise ValueError("Unsupported rate list")
         return [int(item) for item in raw[1:-1].split()]
     return raw
+
+
+def typed_gtk(raw, rule):
+    """Use GLib key-file boolean syntax, including numeric equivalents."""
+    if rule == "gtk-label":
+        return raw.replace(r"\s", " ")
+    raw = raw.rstrip(" \t")
+    if rule is bool:
+        if raw not in {"true", "false", "1", "0"}:
+            raise ValueError("Unsupported GTK boolean")
+        return raw in {"true", "1"}
+    if isinstance(rule, tuple) and not re.fullmatch(r"[+-]?[0-9]+", raw):
+        raise ValueError("Unsupported GTK integer")
+    return typed(raw, rule)
 
 
 def selected_preferences(family, text):
@@ -491,7 +553,7 @@ def selected_preferences(family, text):
     lines = text.splitlines()
     raw = {}
     if kind in {"ini", "ini_dropin", "toml"}:
-        _, entries = ini_positions(lines, schema)
+        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in GTK_FAMILIES)
         raw = {key: value for key, (_, value) in entries.items()}
     elif kind == "gpg":
         entries = gpg_entries(lines, schema)
@@ -557,11 +619,23 @@ def selected_preferences(family, text):
                 if key in schema and edit.get("mode") == "assign" and len(edit) == 1:
                     raw[key] = edit[0].text or ""
         for alias in root.findall("alias"):
-            generic = alias.findtext("family")
-            if generic in {"sans-serif", "serif", "monospace"} and len(alias) == 2:
-                fonts = [element.text for element in alias.findall("prefer/family")]
-                if valid(fonts, "fonts"):
-                    result[generic] = fonts
+            if alias.attrib or [child.tag for child in alias] != ["family", "prefer"]:
+                continue
+            family_node, preferred = alias
+            if (family_node.attrib or len(family_node) or preferred.attrib
+                    or any(child.tag != "family" or child.attrib or len(child) for child in preferred)):
+                continue
+            name = family_node.text
+            fonts = [element.text for element in alias.findall("prefer/family")]
+            if name in {"sans-serif", "serif", "monospace"} and valid(fonts, "fonts"):
+                if name in result:
+                    raise ValueError("Duplicate selected Fontconfig alias")
+                result[name] = fonts
+            elif valid(name, "font-name") and valid({name: fonts}, "font-aliases"):
+                aliases = result.setdefault("aliases", {})
+                if name in aliases:
+                    raise ValueError("Duplicate selected Fontconfig alias")
+                aliases[name] = fonts
         for key, value in raw.items():
             parsed = typed(value, schema[key])
             if valid(parsed, schema[key]):
@@ -570,12 +644,28 @@ def selected_preferences(family, text):
     result = {}
     for key, value in raw.items():
         try:
-            parsed = typed(value, schema[key])
+            if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
+                value = json.loads(value)
+            parsed = typed_gtk(value, schema[key]) if family in GTK_FAMILIES else typed(value, schema[key])
         except ValueError:
             continue
         if valid(parsed, schema[key]):
             result[key] = parsed
     return result
+
+
+def merge_gtk(family, original, options):
+    """Create or merge settings.ini without rewriting equivalent values."""
+    normalize({family: options})
+    if not options:
+        return original
+    previous = (original or "").splitlines()
+    current = selected_preferences(family, original or "")
+    changes = {key: value for key, value in options.items() if current.get(key) != value}
+    if not changes:
+        return original
+    updated = "\n".join(merge_ini(previous, changes, preserve_value_whitespace=True)) + "\n"
+    return updated if original is not None else updated.lstrip("\n")
 
 
 def desired_text(family, original, options):
@@ -590,6 +680,8 @@ def desired_text(family, original, options):
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
+    if family in GTK_FAMILIES:
+        return merge_gtk(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
         if original is None and kind != "gpg":
             raise ValueError("Existing application configuration required")
