@@ -229,3 +229,24 @@ mounts = {
 ```
 
 Preview supported records with `python3 scripts/sync-mounts.py` (or use `--fstab-file PATH` for a reviewed alternate file). Existing inventory declarations are preserved. The collector does not import system mounts or records outside the supported subset.
+
+## Custom systemd units
+
+`systemd_units` optionally manages reviewed service, timer, socket and path unit files and their drop-ins, under `/etc/systemd/system` or the configured user's `~/.config/systemd/user`. Define a mapping by scope and unit name. `content` is the complete unit file, `dropins` maps filenames ending in `.conf` to file contents. Files are marked as managed; a conflicting existing unmarked file is refused, while an identical reviewed file can be adopted. Omitted files are never removed. Reloads occur only after a changed file; `enabled`, `running` and `restart_on_change` are optional booleans, so unspecified service state is preserved. User lifecycle management requires a running user manager. File-only user configuration can be installed before login. Review unit semantics with systemd-analyze verify and ensure dependencies exist before deployment. Inline Environment and SetCredential directives, detected credentials and continuation lines are refused; keep secrets in separately protected files or supported vault consumers. No automatic import of arbitrary executable or transient state occurs.
+
+```python
+systemd_units = {
+    "system": {
+        "example.service": {
+            "content": "[Service]\\nType=oneshot\\nExecStart=/usr/bin/true\\n",
+        },
+        "example.timer": {
+            "content": "[Timer]\\nOnCalendar=daily\\n[Install]\\nWantedBy=timers.target\\n",
+            "enabled": True,
+            "running": True,
+        },
+    },
+}
+```
+
+Preview selected regular files with `python3 scripts/sync-systemd.py --system-unit-file /etc/systemd/system/example.service --system-unit-file /etc/systemd/system/example.timer` or use `--user-unit-file` for user units. The same flags are forwarded by sync-all. Imports preserve existing desired definitions and do not infer enabled or running state.

@@ -21,6 +21,7 @@
   "helpers/rclone_config.py": "helper",
   "helpers/restic_password.py": "helper",
   "helpers/systemd_settings.py": "helper",
+  "helpers/systemd_units.py": "helper",
   "helpers/task_selection.py": "helper",
   "scripts/__init__.py": "utility",
   "scripts/apt_sources_sync.py": "utility",

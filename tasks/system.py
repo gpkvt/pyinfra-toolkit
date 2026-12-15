@@ -39,6 +39,9 @@ Configuration:
     mounts:
         Persistent non-system data mount records, without mounting or unmounting.
 
+    systemd_units:
+        Reviewed custom system and user unit files, drop-ins and optional lifecycle state.
+
     systemd_settings:
         Selected journald, timesyncd, sleep and coredump settings in managed drop-ins.
 
@@ -133,12 +136,14 @@ Target:
 import re
 import shlex
 from io import StringIO
+from pathlib import PurePosixPath
 from pyinfra import host
 from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
+from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
 
 def configure_supplementary_groups(groups):
@@ -217,6 +222,86 @@ def configure_mounts(settings):
 
 
 configure_mounts(host.data.get("mounts", {}))
+
+def unit_file_update(path, desired, owner, owner_group):
+    """Inspect one regular file and refuse unintended ownership or configuration takeover."""
+    metadata = host.get_fact(File, path=path, _sudo=True)
+    if metadata is None:
+        current = None
+        mode = "0644"
+    else:
+        if not isinstance(metadata, dict) or metadata.get("user") != owner:
+            raise ValueError("Managed systemd file must be regular and have the expected owner")
+        contents = host.get_fact(FileContents, path=path, _sudo=True)
+        if not isinstance(contents, list):
+            raise ValueError("Cannot read existing systemd unit file")
+        current = "\n".join(contents) + "\n"
+        mode = str(metadata["mode"]).zfill(4)
+        owner_group = metadata["group"]
+    updated = reconcile_unit(current, desired)
+    if updated is not None:
+        return path, updated, owner_group, mode
+    return None
+
+
+def prepare_unit_scope(scope, units):
+    """Validate paths and state requests before scheduling writes."""
+    user_mode = scope == "user"
+    if user_mode:
+        account = host.data.get("username")
+        group = host.data.get("usergroup")
+        home = host.data.get("homedir")
+        if not isinstance(account, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", account) or not group or not home or not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+            raise ValueError("User units require a valid account and absolute home")
+        directory = f"{home.rstrip('/')}/.config/systemd/user"
+        manager = host.get_fact(Command, command=f"systemctl --user --machine={account}@.host show-environment >/dev/null 2>&1 && printf ready || printf unavailable", _sudo=True)
+        available = isinstance(manager, str) and manager.strip() == "ready"
+        if not available and any(set(entry) & {"running", "enabled", "restart_on_change"} for entry in units.values()):
+            raise ValueError("User systemd manager must be running to manage lifecycle")
+    else:
+        account, group, directory, available = "root", "root", "/etc/systemd/system", True
+    updates = {}
+    for unit, entry in sorted(units.items()):
+        updates[unit] = []
+        for relative, desired in unit_files(unit, entry).items():
+            change = unit_file_update(f"{directory}/{relative}", desired, account, group)
+            if change:
+                updates[unit].append(change)
+    options = {"user_mode": user_mode, "_sudo": True}
+    if user_mode:
+        options["user_name"] = account
+    return account, available, options, updates
+
+
+def configure_systemd_units(settings):
+    """Manage reviewed unit files, reload on change and preserve unspecified state."""
+    normalized = normalize_units(settings)
+    plans = {scope: prepare_unit_scope(scope, units) for scope, units in normalized.items() if units}
+    for scope, (account, available, options, updates) in plans.items():
+        unit_results = {}
+        for unit, changes in updates.items():
+            unit_results[unit] = [
+                files.put(name=f"Manage {scope} systemd unit file {PurePosixPath(path).name}",
+                          src=StringIO(content), dest=path, user=account, group=group, mode=mode,
+                          _sudo=True)
+                for path, content, group, mode in changes
+            ]
+        changed = [item for results in unit_results.values() for item in results]
+        if available and changed:
+            systemd.daemon_reload(name=f"Reload {scope} systemd manager after unit changes",
+                                  _if=any_changed(*changed), **options)
+        if not available:
+            continue
+        for unit, entry in normalized[scope].items():
+            if "running" in entry or "enabled" in entry:
+                systemd.service(name=f"Manage {scope} systemd state of {unit}", service=unit,
+                                running=entry.get("running"), enabled=entry.get("enabled"), **options)
+            if entry.get("restart_on_change") and unit_results[unit]:
+                systemd.service(name=f"Restart changed running {scope} unit {unit}", service=unit,
+                                running=None, restarted=True, _if=any_changed(*unit_results[unit]), **options)
+
+
+configure_systemd_units(host.data.get("systemd_units", {}))
 
 # Load configuration
 hostname = host.data.get("hostname")

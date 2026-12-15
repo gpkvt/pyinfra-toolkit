@@ -246,7 +246,7 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
                 "shell", "service", "hostname", "timezone", "locale",
                 "sysctl", "user", "user_authorized_keys", "etc_hosts",
             ),
-            "systemd": ("service",),
+            "systemd": ("service", "daemon_reload"),
             "flatpak": ("packages",),
             "crontab": ("crontab",),
             "python": ("call",),

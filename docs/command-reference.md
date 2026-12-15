@@ -146,7 +146,7 @@ Both builds write to `site/`. Use the offline build to open `site/index.html` di
 
 ### Systemd daemon settings import
 
-`python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` previews supported settings from a reviewed file. Repeat the flag for other files, or pass it to `sync-all.py`. See [systemd daemon settings](system.md#systemd-daemon-settings).
+`python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` previews supported settings from a reviewed file. Repeat the flag for other files, or pass it to `sync-all.py`. See [systemd daemon settings](system.md#systemd-daemon-settings). Use repeatable `--system-unit-file PATH` and `--user-unit-file PATH` to import explicitly reviewed custom units and drop-ins without lifecycle state. See [custom systemd units](system.md#custom-systemd-units).
 
 ### Supplementary group import
 
