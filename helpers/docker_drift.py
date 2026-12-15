@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import stat
 
-from helpers import docker_config, docker_service_config
+from helpers import docker_config, docker_runtime_drift, docker_service_config
 from helpers.storage_drift import regular_bytes, unit_state_current
 
 
@@ -135,6 +135,7 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
     if set(units) - set(desired):
         return False
     policies = {}
+    runtime = {}
     for name in sorted(set(desired) & docker_config.managed_service_names()):
         options = desired[name]
         if name == "mdmesh" and not options.get("domain"):
@@ -160,6 +161,10 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
                 return False
             template = read_template(repository, f"templates/docker/{name}/docker-compose.yml.j2")
             expected_services = docker_service_config.service_names(template) if template is not None else None
+            if template is not None:
+                policy = docker_runtime_drift.expected_policy(name, options, timezone, credentials, home, template)
+                if policy is not None:
+                    runtime[name] = policy
         except (OSError, ValueError, TypeError, KeyError):
             expected_services = None
         policies[name] = enabled, group, selected, expected_services
@@ -186,8 +191,10 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
                 return False
     if images_current(identities, desired, query) is False:
         return False
-    # Presence, image IDs and labels do not establish equivalence of generated Compose,
-    # upstream image freshness, mounts, ports or secret-backed environment.
+    if docker_runtime_drift.container_policies(identities, runtime, query, secrets is not None) is False:
+        return False
+    # Exact saved artifacts and selected runtime fields are not proof of complete
+    # Compose normalization, command/healthcheck equivalence or upstream image freshness.
     return None
 
 

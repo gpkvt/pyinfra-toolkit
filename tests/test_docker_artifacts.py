@@ -1,10 +1,11 @@
 """Compare exact trusted Docker templates and opt-in private dotenv data."""
 
+import json
 from pathlib import Path
 
 import pytest
 
-from helpers import docker_drift, docker_service_config
+from helpers import docker_drift, docker_runtime_drift, docker_service_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,3 +77,33 @@ def test_appflowy_private_template(tmp_path):
     assert docker_drift.service_artifacts_current("appflowy", {}, tmp_path, ROOT, "UTC", credentials, False, None, None) is True
     env.write_text(env.read_text(encoding="utf-8").replace("a" * 32, "f" * 32), encoding="utf-8")
     assert docker_drift.service_artifacts_current("appflowy", {}, tmp_path, ROOT, "UTC", credentials, False, None, None) is False
+
+
+def test_runtime_bind_port_policy_and_opt_in_environment(tmp_path):
+    policy = {"volumes": [f"{tmp_path}/data:/data"], "ports": ["127.0.0.1:8080:80"],
+              "restart": "unless-stopped", "environment": {"TOKEN": "${TOKEN:?}"}}
+    identity = "a" * 64
+    row = [identity, [{"Type": "bind", "Source": str(tmp_path / "data"), "Destination": "/data", "RW": True}],
+           {"80/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8080"}]},
+           {"Name": "unless-stopped", "MaximumRetryCount": 0}, "forgejo_default", False, False, None, None]
+    variables = {"TOKEN": "synthetic-private-docker-token"}
+    def query(*args):
+        assert args == (*docker_runtime_drift.DOCKER, "inspect", "--type", "container", "--format",
+                        docker_runtime_drift.PUBLIC_FORMAT, "--", identity)
+        return "\t".join(map(json.dumps, row))
+    identities = {identity: ("forgejo", "forgejo")}
+    policies = {"forgejo": ({"forgejo": policy}, variables)}
+    assert docker_runtime_drift.container_policies(identities, policies, query) is True
+    row[1][0]["RW"] = False
+    assert docker_runtime_drift.container_policies(identities, policies, query) is False
+    row[1][0]["RW"] = True
+    row[2]["80/tcp"][0]["HostIp"] = "0.0.0.0"
+    assert docker_runtime_drift.container_policies(identities, policies, query) is False
+    row[2]["80/tcp"][0]["HostIp"] = "127.0.0.1"
+    def private_query(*args):
+        assert args == (*docker_runtime_drift.DOCKER, "inspect", "--type", "container", "--format",
+                        docker_runtime_drift.PRIVATE_FORMAT, "--", identity)
+        return "\t".join(map(json.dumps, [*row, ["TOKEN=" + variables["TOKEN"], "OTHER=image-default"]]))
+    assert docker_runtime_drift.container_policies(identities, policies, private_query, True) is True
+    assert docker_runtime_drift.container_policies(
+        identities, {"forgejo": ({"forgejo": policy}, {"TOKEN": "different"})}, private_query, True) is False

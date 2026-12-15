@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Inspect selected immutable Docker bind mounts, ports, restart and capability policy and opt-in runtime environment entries using batched local metadata queries.
+
 - Share Docker service template and private environment options with the local audit, compare exact generated Compose and opt-in dotenv files, and check expected container service identities without running Compose.
 
 - Remove the public Borgmatic fallback passphrase, require vault-only credentials, safely migrate matching legacy configurations and compare exact generated private configuration without repository access.

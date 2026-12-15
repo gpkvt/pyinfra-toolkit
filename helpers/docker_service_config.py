@@ -163,9 +163,9 @@ def service_names(template):
             continue
         if not services or not line.strip() or line.lstrip().startswith("#"):
             continue
+        if line.startswith("{%"):
+            continue  # Existing templates use control blocks only inside static services.
         if not line.startswith(" "):
-            if line.startswith("{%"):
-                raise ValueError("Dynamic Compose service declarations are unsupported")
             break
         match = re.fullmatch(r"  ([A-Za-z0-9_-]+):\s*", line)
         if match:
