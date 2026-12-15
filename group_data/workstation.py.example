@@ -43,6 +43,8 @@ desktop = {  # Common desktop integration packages and freedesktop preferences.
 maintenance = {  # Interactive system maintenance utilities.
     "enabled": False,  # Installs interactive maintenance tools.
     "unattended_upgrades": False,  # Enable periodic upgrades using the existing APT origin policy, without automatic reboot.
+    "update_package_lists_interval": 1,  # Days between APT list refreshes (0 disables; "always" runs every scheduled invocation).
+    "unattended_upgrade_interval": 1,  # Days between unattended upgrades (0 disables; "always" runs every scheduled invocation).
 }
 
 cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.

@@ -72,3 +72,33 @@ def test_non_boolean_policy_rejected(pyinfra_task_harness, feature, key):
     with pytest.raises(ValueError):
         harness.load(f"workstation/{feature}.py", {feature: {"enabled": True, key: "false"}})
     assert not harness.calls
+
+
+@pytest.mark.parametrize("value", [True, -1, 3651, "1", "1\nOther=yes", 1.5, None])
+def test_invalid_apt_periodic_interval(pyinfra_task_harness, value):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    with pytest.raises(ValueError):
+        harness.load("workstation/maintenance.py", {"maintenance": {
+            "enabled": True, "unattended_upgrades": True, "unattended_upgrade_interval": value,
+        }})
+    assert not harness.calls and not harness.fact_requests
+
+
+@pytest.mark.parametrize("refresh,upgrade", [(1, 1), (2, 7), (0, "always")])
+def test_apt_periodic_interval_rendering(pyinfra_task_harness, refresh, upgrade):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.load("workstation/maintenance.py", {"maintenance": {
+        "enabled": True, "unattended_upgrades": True, "update_package_lists_interval": refresh,
+        "unattended_upgrade_interval": upgrade,
+    }})
+    put = next(kw for ns, op, kw in harness.calls if (ns, op) == ("files", "put"))
+    assert put["dest"] == "/etc/apt/apt.conf.d/99-pyinfra-unattended-upgrades"
+    assert put["src"].getvalue() == (
+        f'APT::Periodic::Update-Package-Lists "{refresh}";\n'
+        f'APT::Periodic::Unattended-Upgrade "{upgrade}";\n'
+        'Unattended-Upgrade::Automatic-Reboot "false";\n'
+    )
+    assert not any(ns == "server" for ns, _, _ in harness.calls)
+    assert not harness.fact_requests

@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.
+
 - Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.
 
 - Manage selected VSCodium keybindings, snippets and resources of existing named profiles with additive synchronization.
@@ -49,6 +51,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Manage selected desktop MIME defaults and home-relative XDG directory preferences with additive synchronization.
 
 - Manage opt-in journald, timesyncd, sleep and core-dump policy drop-ins with selected-file inventory synchronization.
+
+- Configure APT periodic refresh and unattended-upgrade intervals and import selected effective scheduling values without enabling upgrades or changing automatic reboot policy.
 
 - Manage additive supplementary group memberships for an existing account and add a preview-first synchronization collector.
 

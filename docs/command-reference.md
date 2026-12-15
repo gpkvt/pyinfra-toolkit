@@ -80,7 +80,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-all.py` | Runs the collectors below | Repeat `--only NAME` or `--skip NAME`. Use the script name without `sync-` or `.py`. Forwards `--sync-sources`, `--exclude-unverified`, `--rule-file`, `--include-command` and `--sysctl-file` to the relevant collectors. |
 | `sync-apt.py` | Installed APT packages and optionally repository definitions | `--sync-sources`, `--exclude-unverified`, repeatable `--baseline PATH`, `--exclude PATTERN`, `--exclude-file PATH`, `--key-url KEYRING=HTTPS_URL`. |
 | `sync-flatpak.py` | User-installed Flatpak applications | Shared options.; `--sync-overrides` and repeatable `--remote-key NAME PUBLIC_KEY` import reviewed overrides/remotes. |
-| `sync-system.py` | Persistent OS settings | `--etc DIR`, repeatable `--sysctl-file PATH`. |
+| `sync-system.py` | Persistent OS settings | `--etc DIR`, repeatable `--sysctl-file PATH`, `--sync-apt-periodic` (also forwarded by sync-all). |
 | `sync-hosts.py` | Unmanaged address and hostname mappings | `--hosts-file PATH` (defaults to `/etc/hosts`). |
 | `sync-udev.py` | Selected administrator rules | `--rules-dir DIR`, `--dpkg-info DIR`, repeatable `--rule-file PATH`. |
 | `sync-cron.py` | Current user's scheduled jobs | Repeatable `--include-command PATH` to approve executable paths for import. |
@@ -151,9 +151,13 @@ make docs-web
 
 Both builds write to `site/`. Use the offline build to open `site/index.html` directly and the web build for HTTP hosting. See [Development](development.md) for the full check suite.
 
+### APT periodic scheduling import
+
+`python3 scripts/sync-system.py --target workstation --sync-apt-periodic` previews the two effective scheduling intervals from `apt-config shell`, not package update timestamps or current timer state. Use `--write` to import absent `maintenance` interval values into the inventory that declares `maintenance`. If no declaration exists, the collector creates a disabled configuration; it never enables unattended upgrades, changes the live system, imports automatic reboot settings or modifies the APT origin policy. `sync-all.py --sync-apt-periodic` forwards the option to its system collector; select the appropriate inventory explicitly when maintenance is declared outside local data.
+
 ### Systemd daemon settings import
 
-`python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` previews supported settings from a reviewed file. Repeat the flag for other files, or pass it to `sync-all.py`. See [systemd daemon settings](system.md#systemd-daemon-settings). Use repeatable `--system-unit-file PATH` and `--user-unit-file PATH` to import explicitly reviewed custom units and drop-ins without lifecycle state. See [custom systemd units](system.md#custom-systemd-units).
+`python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` previews supported settings from a reviewed file. Repeat the flag for other files (including `/etc/systemd/logind.conf` or an administrator logind drop-in), or pass it to `sync-all.py`. See [systemd daemon settings](system.md#systemd-daemon-settings). Use repeatable `--system-unit-file PATH` and `--user-unit-file PATH` to import explicitly reviewed custom units and drop-ins without lifecycle state. See [custom systemd units](system.md#custom-systemd-units).
 
 ### Supplementary group import
 
@@ -167,7 +171,7 @@ The audit reports toolkit capability, presence of inventory declarations and fil
 
 ### Local configuration drift
 
-`python3 scripts/audit-config.py --drift --json` compares selected literal local/workstation inventory declarations against actual persistent configuration. It never deploys, executes inventory Python, reads the vault or prints desired/actual values. Report statuses are `current`, `drift`, `unknown`, `not-declared` and `not-managed`. Duplicate or computed declarations and unavailable checks report unknown; user settings require the configured username and home to match the current account. The checks cover hostname, timezone, APT and Flatpak package presence, supplementary groups, explicit Flatpak overrides, Git, desktop MIME/user directories and selected launchers, data mounts, selected NetworkManager properties and portable preferences. Flatpak remote trust remains unknown if the URL matches; the public key cannot be confirmed by this report. This is not a full deployment simulation, does not verify active service state, and does not resolve inventory inheritance. Use the same report from Pyinfra Manager Diagnostics → Check local configuration drift.
+`python3 scripts/audit-config.py --drift --json` compares selected literal local/workstation inventory declarations against actual persistent configuration. It never deploys, executes inventory Python, reads the vault or prints desired/actual values. Report statuses are `current`, `drift`, `unknown`, `not-declared` and `not-managed`. Duplicate or computed declarations and unavailable checks report unknown; user settings require the configured username and home to match the current account. The checks cover hostname, timezone, APT and Flatpak package presence, supplementary groups, explicit Flatpak overrides, Git, desktop MIME/user directories and selected launchers, data mounts, selected NetworkManager properties, portable preferences and managed systemd policy drop-in contents. Systemd checks compare generated file contents only, not file ownership, permissions, effective precedence or running daemon settings. Flatpak remote trust remains unknown if the URL matches; the public key cannot be confirmed by this report. This is not a full deployment simulation, does not verify active service state, and does not resolve inventory inheritance. Use the same report from Pyinfra Manager Diagnostics → Check local configuration drift.
 
 The desktop drift check also compares explicitly selected user autostart entries and masks; it does not check the live desktop session or effective system-wide autostart behavior.
 
