@@ -36,12 +36,12 @@ Notes:
   operation is evaluated.
 """
 
-import ipaddress
 from pyinfra import host
 from pyinfra.facts.hardware import Ipv4Addrs
 from pyinfra.operations import server
 
 from common import initialize
+from helpers.wireguard_config import on_local_network as is_local_network
 
 if not hasattr(__import__("builtins"), "homedir"):
     initialize(host)
@@ -49,13 +49,9 @@ if not hasattr(__import__("builtins"), "homedir"):
 ipv4_addresses = host.get_fact(Ipv4Addrs) or {}
 local_network_cidr = host.data.get("local_network_cidr") or "10.0.0.0/24"
 wireguard_interface = host.data.get("wireguard_interface", False)
-network = ipaddress.ip_network(local_network_cidr) # pylint: disable=undefined-variable
-
-on_local_network = any(
-    address in network
-    for interface_addresses in ipv4_addresses.values()
-    for address in map(ipaddress.ip_address, interface_addresses)
-    if not address.is_loopback and not address.is_link_local and not address.is_unspecified
+on_local_network = is_local_network(
+    (address for addresses in ipv4_addresses.values() for address in addresses),
+    local_network_cidr,
 )
 
 server.service(
