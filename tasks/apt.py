@@ -27,8 +27,8 @@ from pyinfra import host
 from pyinfra.operations import apt, files
 from pyinfra.operations.util import any_changed
 
-from helpers.apt_state import apt_change_needed
 from helpers.apt_repository import deb822_text, list_lines, signing_references
+from helpers.apt_state import apt_change_needed
 
 
 def update_apt_sources(repository_operations):

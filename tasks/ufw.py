@@ -146,11 +146,11 @@ Notes:
 
 import shlex
 
-from helpers.ufw_config import rule_identity, split_rule_comment
-
 from pyinfra.operations import apt, server, files
 from pyinfra import host
 from pyinfra.api import FactBase
+
+from helpers.ufw_config import rule_identity, split_rule_comment
 
 if not hasattr(__import__('builtins'), 'homedir'):
     from common import initialize

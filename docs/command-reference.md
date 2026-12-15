@@ -201,7 +201,6 @@ The table describes selected persistent configuration, not a complete simulation
 | `power`, `maintenance`, `peripherals`, `cosmic`, `usbguard` | Selected TLP, unattended upgrades, CUPS, SANE, COSMIC outputs and USBGuard configuration | Unchecked sibling features remain unknown |
 | `crypttab`, `rclone_crypt`, `systemd_boot` | Saved crypttab, rclone encryption and definitions, installed systemd-boot menu/entry settings | No live disk activation, backing storage access or firmware changes; secret checks require explicit vault access |
 | `apparmor_profiles`, `ssh_keys` | Selected enforcement state and keypair file metadata | No policy-content, private-key or keypair cryptographic verification |
-
 | `cron_jobs`, `ssh_config`, `ssh_authorized_keys` | Named cron schedules/commands, ordered managed SSH configuration and inline public keys for the local account | Other accounts, file-based keys and inaccessible crontabs remain unknown; no jobs or SSH commands execute |
 | `ufw` | Active firewall, default policies, selected rule identities/comments and managed application profile contents | No privilege escalation; inaccessible or unsupported output remains unknown |
 | `syncthing` | Saved GUI address and selected sharing via the existing loopback GET-only planner | No remote peers contacted, service start or REST writes |

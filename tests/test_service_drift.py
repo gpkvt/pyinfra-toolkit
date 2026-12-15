@@ -1,7 +1,7 @@
 """Behavioral checks for read-only local service drift."""
 
-from pathlib import Path
 import os
+from pathlib import Path
 
 import pytest
 
@@ -95,3 +95,44 @@ def test_syncthing_gui_and_get_only_sharing(tmp_path, monkeypatch):
     assert sd.syncthing_current({"gui_address": "127.0.0.1:8384"}, Path("/"), tmp_path) is True
     assert sd.syncthing_current({"gui_address": "127.0.0.1:9999"}, Path("/"), tmp_path) is False
     assert sd.syncthing_current({"gui_address": "127.0.0.1:8384"}, tmp_path, tmp_path) is None
+
+
+
+def test_apt_disabled_and_deb822_indentation(tmp_path):
+    sources = tmp_path / "etc/apt/sources.list.d"
+    sources.mkdir(parents=True)
+    repo = {"repository": {"url": "https://example.test", "distribution": "stable"},
+            "inline_key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\nSYNTHETIC\n-----END PGP PUBLIC KEY BLOCK-----"}
+    assert sd.apt_sources_current({"repo": {"enabled": False}}, tmp_path) is None
+    content = sd.apt_repository.deb822_text(repo)
+    path = sources / "repo.sources"
+    path.write_text(content, encoding="utf-8")
+    assert sd.apt_sources_current({"repo": repo}, tmp_path) is True
+    path.write_text(content.replace(" SYNTHETIC", "SYNTHETIC"), encoding="utf-8")
+    assert sd.apt_sources_current({"repo": repo}, tmp_path) is False
+
+
+def test_syncthing_selected_sharing_is_get_only(tmp_path, monkeypatch):
+    config = tmp_path / "config.xml"
+    config.write_text("<configuration><gui><address>127.0.0.1:8384</address></gui></configuration>", encoding="utf-8")
+    monkeypatch.setattr(sd.syncthing_config, "config_path", lambda: config)
+    own = "-".join(["AAAAAAA"] * 8)
+    raw = ("B" * 13 + sd.syncthing_config.ALPHABET[-19 % 32]) * 4
+    peer = "-".join(raw[i:i + 7] for i in range(0, 56, 7))
+    calls = []
+
+    class ReadOnly:
+        """Reject every request except the three selected configuration reads."""
+
+        def request(self, method, endpoint, data=None):
+            assert method == "GET" and data is None
+            calls.append(endpoint)
+            return {"system/status": {"myID": own},
+                    "config/devices": [{"deviceID": own}, {"deviceID": peer, "name": "selected"}],
+                    "config/folders": []}[endpoint]
+
+    monkeypatch.setattr(sd.syncthing_config, "LocalAPI", lambda _path: ReadOnly())
+    desired = {"devices": {peer: {"name": "selected"}}}
+    assert sd.syncthing_current(desired, Path("/"), tmp_path) is True
+    assert sd.syncthing_current({"devices": {peer: {"name": "changed"}}}, Path("/"), tmp_path) is False
+    assert calls == ["system/status", "config/devices", "config/folders"] * 2

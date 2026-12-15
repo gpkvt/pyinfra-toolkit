@@ -10,7 +10,6 @@ running whenever at least one job is configured.
 from pyinfra import host
 from pyinfra.operations import apt, crontab, server
 
-
 from helpers.cron_config import normalize
 
 validated_jobs = normalize(host.data.get("cron_jobs", []), host.data.get("username"))

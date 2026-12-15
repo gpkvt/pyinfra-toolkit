@@ -38,7 +38,7 @@ def ssh_current(desired, home):
     path = home / ".ssh/config"
     raw = regular_bytes(path)
     return (raw is not None and directives(raw.decode("utf-8")) == directives(expected)
-            and stat.S_IMODE(path.stat().st_mode) == 0o600)
+            and path.stat().st_uid == os.getuid() and stat.S_IMODE(path.stat().st_mode) == 0o600)
 
 
 def authorized_keys_current(desired, home, username):
@@ -57,7 +57,7 @@ def authorized_keys_current(desired, home, username):
     path = home / ".ssh/authorized_keys"
     raw = regular_bytes(path)
     if (raw is None or directives(raw.decode("utf-8")) != [key.strip() for key in keys]
-            or stat.S_IMODE(path.stat().st_mode) != 0o600):
+            or path.stat().st_uid != os.getuid() or stat.S_IMODE(path.stat().st_mode) != 0o600):
         return False
     return True if set(desired) == {username} else None
 
@@ -81,7 +81,7 @@ def named_jobs(text):
         if marker is None:
             continue
         fields = line.split(None, 1 if line.startswith("@") else 5)
-        if marker in jobs or len(fields) not in {2, 6}:
+        if marker in jobs or len(fields) != (2 if line.startswith("@") else 6):
             raise ValueError("Ambiguous named cron job")
         jobs[marker] = (" ".join(fields[:-1]), fields[-1])
         marker = None
@@ -225,13 +225,17 @@ def apt_sources_current(desired, root):
     if not isinstance(desired, dict):
         raise ValueError("Invalid APT sources")
     unknown = False
+    checked = False
     for name, repo in desired.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name)
                 or name in {".", ".."} or not isinstance(repo, dict)):
             raise ValueError("Invalid repository")
         if repo.get("enabled", True) is False:
             continue
+        checked = True
         repository = repo["repository"]
+        if "inline_key" in repo and ("key" in repo or "keys" in repo or repo.get("signed_by_fingerprints")):
+            raise ValueError("Conflicting APT signing references")
         keys, options = ([], []) if "inline_key" in repo else apt_repository.signing_references(name, repo)
         if "inline_key" in repo or repository.get("options"):
             extension = ".sources"
@@ -240,15 +244,24 @@ def apt_sources_current(desired, root):
             extension = ".list"
             expected = "\n".join(apt_repository.list_lines(repository, options)) + "\n"
         raw = regular_bytes(root / "etc/apt/sources.list.d" / (name + extension))
-        if raw is None or directives(raw.decode("utf-8")) != directives(expected):
+        if raw is None:
+            return False
+        # Deb822 continuation indentation and paragraph boundaries are significant.
+        if extension == ".sources":
+            if raw != expected.encode("utf-8"):
+                return False
+        elif directives(raw.decode("utf-8")) != directives(expected):
             return False
         for key in keys:
             raw = regular_bytes(root / key["path"].lstrip("/"))
             if not raw:
                 return False
             if "public_data" in key:
-                if raw != bytes.fromhex(key["public_data"]):
+                data = bytes.fromhex(key["public_data"])
+                if "url" in key or not data or len(data) > 1024 * 1024:
+                    raise ValueError("Invalid imported APT signing material")
+                if raw != data:
                     return False
             else:
                 unknown = True
-    return None if unknown else True
+    return None if unknown or not checked else True
