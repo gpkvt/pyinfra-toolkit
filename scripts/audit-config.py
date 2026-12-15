@@ -16,7 +16,7 @@ AREAS = (
     ('Flatpak', 'partial', ('flatpak_packages',), ('~/.local/share/flatpak/overrides/*', '/var/lib/flatpak/overrides/*')),
     ('NetworkManager', 'unmanaged', (), ('/etc/NetworkManager/system-connections/*',)),
     ('systemd units', 'partial', ('cron_jobs',), ('/etc/systemd/system/*.service', '/etc/systemd/system/*.timer', '/etc/systemd/system/*.d/*', '~/.config/systemd/user/*')),
-    ('Mounts', 'unmanaged', (), ('/etc/fstab',)),
+    ('Mounts', 'partial', ('mounts',), ('/etc/fstab',)),
     ('Desktop defaults', 'partial', ('desktop',), ('~/.config/mimeapps.list', '~/.local/share/applications/*.desktop', '~/.config/user-dirs.dirs')),
     ('Audio', 'partial', ('mpd',), ('~/.config/pipewire/*', '~/.config/wireplumber/*', '/etc/pipewire/*', '/etc/wireplumber/*')),
     ('User groups', 'partial', ('supplementary_groups',), ('/etc/group',)),
