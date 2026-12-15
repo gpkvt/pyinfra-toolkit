@@ -39,15 +39,15 @@ unshare --mount --propagation private bash -eEuo pipefail -c '
     trap "umount /boot" EXIT
     mount -o uid=0,gid=0,umask=0077 "$PYINFRA_FIXTURE_PARTITION" /efi
     trap "umount /efi; umount /boot" EXIT
-    # Mount sources may use different /dev aliases. Compare kernel device identities.
+    # Verify the visible mount, not the underlying runner mount or device alias.
     for target in /efi /boot; do
         if [ "$target" = /efi ]; then
             expected="$PYINFRA_FIXTURE_PARTITION"
         else
             expected="$PYINFRA_FIXTURE_BOOT_PARTITION"
         fi
-        actual=$(findmnt -rn -o MAJ:MIN --mountpoint "$target" | tr -d "[:space:]")
-        wanted=$(lsblk -dn -o MAJ:MIN "$expected" | tr -d "[:space:]")
+        actual=$(stat -c %d "$target")
+        wanted=$(stat -c %r "$expected")
         if [ -z "$actual" ] || [ "$actual" != "$wanted" ]; then
             echo "Unexpected mount identity for $target: $actual (expected $wanted)" >&2
             exit 1
