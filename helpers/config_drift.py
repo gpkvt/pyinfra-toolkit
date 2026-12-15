@@ -249,6 +249,33 @@ def literal_assignments(path):
     return result
 
 
+def unit_lifecycle_current(scope, unit, entry, root):
+    """Report unknown for manager states that cannot be compared reliably."""
+    if root != Path("/"):
+        return None
+    try:
+        args = ["systemctl", "--user"] if scope == "user" else ["systemctl"]
+        raw = query(*args, "show", "--property=LoadState,UnitFileState,ActiveState", "--", unit)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    state = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line)
+    if state.get("LoadState") != "loaded":
+        return None
+    unknown = False
+    for key, prop, positive, negative in (
+        ("enabled", "UnitFileState", "enabled", {"disabled"}),
+        ("running", "ActiveState", "active", {"inactive", "failed"}),
+    ):
+        if key not in entry:
+            continue
+        value = state.get(prop)
+        if value not in negative | {positive}:
+            unknown = True
+        elif (value == positive) != entry[key]:
+            return False
+    return None if unknown else True
+
+
 def systemd_units_current(desired, root, home, same_user):
     """Reuse unit reconciliation and avoid mistaking inaccessible state for current."""
     normalized = systemd_units.normalize(desired)
@@ -269,31 +296,11 @@ def systemd_units_current(desired, root, home, same_user):
                 except (OSError, ValueError):
                     unknown = True
             if "enabled" in entry or "running" in entry:
-                # The file can be verified without a reachable manager, but not lifecycle state.
-                if root != Path("/"):
-                    unknown = True
-                    continue
-                try:
-                    args = ["systemctl", "--user"] if scope == "user" else ["systemctl"]
-                    raw = query(*args, "show", "--property=LoadState,UnitFileState,ActiveState", "--", unit)
-                    state = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line)
-                    if state.get("LoadState") != "loaded":
-                        unknown = True
-                        continue
-                    if "enabled" in entry:
-                        enabled = state.get("UnitFileState")
-                        if enabled not in {"enabled", "disabled"}:
-                            unknown = True
-                        elif (enabled == "enabled") != entry["enabled"]:
-                            return False
-                    if "running" in entry:
-                        active = state.get("ActiveState")
-                        if active not in {"active", "inactive", "failed"}:
-                            unknown = True
-                        elif (active == "active") != entry["running"]:
-                            return False
-                except (OSError, ValueError, subprocess.SubprocessError):
-                    unknown = True
+                current = unit_lifecycle_current(scope, unit, entry, root)
+                if current is False:
+                    return False
+                unknown |= current is None
+                checked |= current is not None
     return None if unknown or not checked else True
 
 
