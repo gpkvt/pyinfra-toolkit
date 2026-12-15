@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Check saved Samba share/network/idle settings and MPD library/listener/audio settings without accessing live services.
+
 - Audit WireGuard VPN boot enablement and conditional running state without activating the tunnel.
 
 - Detect confirmed drift in managed Docker project ownership, saved unit policy and Sablier labels without changing container lifecycle or reading private Compose environments.

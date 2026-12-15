@@ -214,7 +214,8 @@ The remaining recognized task inputs below are explicitly reported as unknown wh
 
 | Settings | Why not compared |
 | --- | --- |
-| `mpd`, `samba`, `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
+| `samba`, `mpd` (partial) | Saved share/security/network/idle settings and MPD library/listener/audio settings and client packages are compared; matching server state stays unknown until lifecycle, permissions and auxiliary files are verified. No service activation, scan or playback. |
+| `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
 | `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Deployment selectors and network context are not independent persistent settings |
 | `mullvad_extensions`, `mullvad_browser_prefs`, `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
 | `ssh_authorized_keys_enabled`, `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |

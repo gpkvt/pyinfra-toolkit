@@ -1,0 +1,73 @@
+"""Read-only Samba and MPD comparisons against the actual deployment templates."""
+
+from pathlib import Path
+
+import pytest
+from jinja2 import Environment, FileSystemLoader
+
+from helpers import media_drift
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATES = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=False)
+
+
+def render(root, path, template, **values):
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(TEMPLATES.get_template(template).render(**values) + "\n", encoding="utf-8")
+    return target
+
+
+def test_samba_saved_policy(tmp_path):
+    desired = {"enabled": True, "allowed_networks": ["192.0.2.2/24"], "idle_timeout": 60}
+    path = render(tmp_path, "etc/samba/smb.conf", "samba/smb.conf.j2", workgroup="WORKGROUP",
+                  server_string="On-demand file exchange", interface="lo",
+                  upload_path="/srv/samba/upload", download_path="/srv/samba/download")
+    networks = render(tmp_path, "etc/samba/allowed-networks", "samba/allowed-networks.j2", networks=["192.0.2.0/24"])
+    timeout = render(tmp_path, "usr/local/sbin/samba-idle-check", "samba/samba-idle-check.j2", idle_timeout=60)
+    original = path.read_bytes()
+    assert media_drift.samba_current(desired, tmp_path) is None
+    assert path.read_bytes() == original
+    path.write_text(original.decode().replace("read only = yes", "read only = no"), encoding="utf-8")
+    assert media_drift.samba_current(desired, tmp_path) is False
+    path.write_bytes(original)
+    timeout.unlink()
+    assert media_drift.samba_current(desired, tmp_path) is False
+    networks.unlink()
+    assert media_drift.samba_current({"enabled": False}, tmp_path) is None
+
+
+def test_mpd_system_saved_policy(tmp_path):
+    settings = media_drift.mpd_settings({"music_directory": "/srv/music", "port": 6601}, None)
+    path = render(tmp_path, "etc/pyinfra-mpd.conf", "mpd/mpd.conf.j2", **settings)
+    render(tmp_path, "etc/systemd/system/mpd.socket.d/99-pyinfra.conf", "mpd/socket.conf.j2", **settings)
+    render(tmp_path, "etc/default/pyinfra-mpd", "mpd/mpd.env.j2")
+    render(tmp_path, "etc/systemd/system/mpd.service.d/99-pyinfra.conf", "mpd/service.conf.j2")
+    assert media_drift.mpd_saved_current(settings, tmp_path, tmp_path, "tester", True) is True
+    path.write_text(path.read_text().replace('device "default"', 'device "other"'), encoding="utf-8")
+    assert media_drift.mpd_saved_current(settings, tmp_path, tmp_path, "tester", True) is False
+
+
+def test_mpd_desktop_saved_policy(tmp_path):
+    home = tmp_path / "home"
+    settings = media_drift.mpd_settings({"mode": "user"}, str(home))
+    path = render(home, ".config/pyinfra-mpd/mpd.conf", "mpd/user-mpd.conf.j2",
+                  state_directory=str(home / ".local/state/pyinfra-mpd"), **settings)
+    render(home, ".config/systemd/user/pyinfra-mpd.service", "mpd/user.service.j2")
+    marker = tmp_path / "etc/pyinfra-mpd-user-mode"
+    marker.parent.mkdir()
+    marker.write_text("tester\n", encoding="utf-8")
+    for unit in ("mpd.socket", "mpd.service"):
+        render(tmp_path, f"etc/systemd/system/{unit}.d/98-pyinfra-desktop.conf", "mpd/desktop-guard.conf.j2")
+    assert media_drift.mpd_saved_current(settings, tmp_path, home, "tester", False) is None
+    assert media_drift.mpd_saved_current(settings, tmp_path, home, "tester", True) is True
+    path.unlink()
+    assert media_drift.mpd_saved_current(settings, tmp_path, home, "tester", True) is False
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_mpd_client_only_checks_packages(tmp_path, installed):
+    def packages_current(packages):
+        assert packages == ["mpc", "ncmpcpp"]
+        return installed
+    assert media_drift.mpd_current({"client": {"enabled": True}}, tmp_path, tmp_path, "tester", True, packages_current) is installed
