@@ -207,6 +207,7 @@ The table describes selected persistent configuration, not a complete simulation
 | `ufw` | Active firewall, default policies, selected rule identities/comments and managed application profile contents | No privilege escalation; inaccessible or unsupported output remains unknown |
 | `syncthing` | Saved GUI address and selected sharing via the existing loopback GET-only planner | No remote peers contacted, service start or REST writes |
 | `apt_sources` | Generated source definitions and local embedded/imported public keys | Downloaded signing-key identity remains unknown; no network or APT update |
+| `docker` | Verified generated user units, stale project ownership markers, saved Compose/override file metadata, selected Sablier unit mode and local container labels | Partial check: matching evidence remains unknown; stopped/paused/created containers are not failures. Only local socket queries, no Compose rendering, env reads or mutations. Explicit empty mapping still checks for stale units. |
 | `wireguard_config` | Selected saved interface directives and root-owned file metadata; private key and ordered peer directives with explicit `--vault` | Without vault access matching public settings remain unknown. Inaccessible or ambiguous files are unknown; no hooks, tunnel activation or network contact. |
 
 The remaining recognized task inputs below are explicitly reported as unknown when declared (or not-managed for empty/disabled selections). They are not a claim that the corresponding deployment feature is unsupported.
@@ -217,7 +218,7 @@ The remaining recognized task inputs below are explicitly reported as unknown wh
 | `wireguard_interface`, `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Runtime VPN policy must not be inferred |
 | `mullvad_extensions`, `mullvad_browser_prefs`, `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
 | `ssh_authorized_keys_enabled`, `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |
-| `docker`, `docker_install`, `docker_power_monitor`, `docker_hostname_ip`, `docker_caddy_defaults`, `docker_sablier`, `docker_power_save`, `caddy_enabled`, `caddy_config` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
+| `docker_install`, `docker_power_monitor`, `docker_hostname_ip`, `docker_caddy_defaults`, `docker_sablier`, `docker_power_save`, `caddy_enabled`, `caddy_config` | Service-specific container ownership, lifecycle and secrets; no Docker mutators are run |
 | `dehydrated_auto_domains`, `dehydrated_zones`, `dehydrated_blacklist`, `dehydrated_wildcards` | Historical configuration inputs; not managed by the retired deployment task |
 
 ### CUPS printing preferences

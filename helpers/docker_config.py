@@ -125,3 +125,21 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
         if "." in name and name not in excluded and not any(name in names for names in cert_hosts.values()):
             cert_hosts.setdefault("127.0.0.1", []).append(name)
     return manual_hosts, generated_hosts, sites, cert_hosts, owners
+
+
+def managed_service_names():
+    """Names of configured application projects (excluding infrastructure)."""
+    return frozenset(_HTTP_PORTS)
+
+
+def sablier_policy(service, service_options, global_options):
+    """Resolve the same per-project lifecycle policy used by deployment."""
+    options = service_options.get("sablier", {})
+    enabled = (
+        bool(global_options.get("enabled", False))
+        and options.get("enabled", True)
+        and service not in {"homeassistant", "mdmesh"}
+    )
+    group = options.get("group", service)
+    stop_dependencies = options.get("stop_dependencies", global_options.get("stop_dependencies", True))
+    return enabled, group, stop_dependencies
