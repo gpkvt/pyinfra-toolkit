@@ -687,12 +687,13 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
             status = "unknown"
         else:
             try:
-                if field == "mullvad_resources" and configured.get("mullvad_browser_dir") not in (None, "/usr/lib/mullvad-browser/distribution"):
-                    current = None
-                elif field in {"shell_preferences", "tmux_settings", "vscodium", "mullvad_resources"} and configured.get({"shell_preferences": "zsh", "tmux_settings": "tmux", "vscodium": "vscodium_enabled", "mullvad_resources": "mullvad_browser_enabled"}[field]) is False:
+                if field in {"shell_preferences", "tmux_settings", "vscodium", "mullvad_resources"} and configured.get({"shell_preferences": "zsh", "tmux_settings": "tmux", "vscodium": "vscodium_enabled", "mullvad_resources": "mullvad_browser_enabled"}[field]) is False:
                     current = None
                 elif field == "ssh_authorized_keys" and configured.get("ssh_authorized_keys_enabled", True) is not True:
                     current = None
+                elif field == "mullvad_resources":
+                    current = (mullvad_config.resources_current(desired, configured, root, home, same_user)
+                               if configured.get("mullvad_browser_enabled", True) is True else None)
                 elif field in {"mullvad_extensions", "mullvad_browser_prefs"}:
                     current = (mullvad_config.current(field, desired, configured, root, home)
                                if configured.get("mullvad_browser_enabled", True) is True else None)
