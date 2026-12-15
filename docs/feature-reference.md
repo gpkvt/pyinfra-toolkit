@@ -85,7 +85,7 @@ Workstation tasks require the matching top-level feature dictionary with enabled
 | Firmware/microcode | tasks/workstation/hardware.py | hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
 | Storage inspection | tasks/workstation/storage.py | storage.enabled | Installs SMART/NVMe tools; no polling or alerting is configured. |
 | Printers/scanners | tasks/workstation/peripherals.py | peripherals.enabled, printing, scanning | Installs selected packages; CUPS is enabled when printing is selected. |
-| Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages | Installs default or supplied integration packages. |
+| Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages, mime_defaults, user_dirs | Installs integration packages and manages selected freedesktop preferences. |
 | Maintenance | tasks/workstation/maintenance.py | maintenance.enabled | Installs interactive maintenance tools; no unattended upgrades or reboot schedule. |
 | LiMusic | tasks/workstation/limusic.py | limusic.enabled | Installs latest stable x86-64 AppImage, verifies SHA-256 and creates icon/desktop launcher. |
 | COSMIC desktop | tasks/workstation/cosmic/deploy.py | cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Display/output layout is not managed. |
@@ -225,7 +225,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/workstation/cosmic/shortcuts.py | COSMIC shortcuts. |
 | tasks/workstation/cosmic/window_management.py | COSMIC window-management preferences. |
 | tasks/workstation/cosmic/workspaces.py | COSMIC workspace layout. |
-| tasks/workstation/desktop.py | Desktop integration packages. |
+| tasks/workstation/desktop.py | Desktop integration packages and selected freedesktop preferences. |
 | tasks/workstation/hardware.py | Firmware tools and CPU microcode. |
 | tasks/workstation/limusic.py | LiMusic AppImage and launcher. |
 | tasks/workstation/maintenance.py | Interactive maintenance tools. |

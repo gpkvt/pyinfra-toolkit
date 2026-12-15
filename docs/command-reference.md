@@ -55,7 +55,7 @@ The inventory collectors read the machine where the command runs. `--target` sel
 | `--dry-run` | Preview only. This is also the default when neither mode is supplied. |
 | `--write` | Write the proposed changes to the destination inventory file. A subsequent deployment is a separate command. |
 | `--target local` | Select `group_data/@local.py`. This is the usual default. |
-| `--target workstation` | Select `group_data/workstation.py`. COSMIC defaults to this destination. |
+| `--target workstation` | Select `group_data/workstation.py`. COSMIC and desktop preferences default to this destination. |
 | `--inventory PATH` | Override the destination with an existing regular Python data file. |
 | `--diff` / `--no-diff` | Show grouped, sanitized changes by default or display concise counts. |
 | `--verbose` / `--no-verbose` | Show discovery diagnostics by default or hide routine diagnostic detail. |
@@ -67,7 +67,7 @@ Preview persistent system settings and user-installed Flatpaks without routine d
 uv run python scripts/sync-all.py --only system --only flatpak --no-verbose
 ```
 
-After reviewing the diff, repeat the same selection with `--write`. Without explicit destinations, combined sync uses workstation data for COSMIC and local data for the other collectors. Combined sync stops writes after the first failed collector. A previous collector may already have written its changes.
+After reviewing the diff, repeat the same selection with `--write`. Without explicit destinations, combined sync uses workstation data for COSMIC and desktop preferences and local data for the other collectors. Combined sync stops writes after the first failed collector. A previous collector may already have written its changes.
 
 ```bash
 uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --write
@@ -87,6 +87,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-ssh.py` | SSH client aliases | `--config PATH` (defaults to `~/.ssh/config`). |
 | `sync-usbguard.py` | Active USBGuard policy | `--daemon-config PATH`. |
 | `sync-ufw.py` | Firewall rules | `--remove` includes absent rules in the proposed inventory removals. |
+| `sync-desktop.py` | Portable MIME defaults and XDG directories | Standard user configuration files; preserves declared preferences and does not enable the desktop task. |
 | `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
 | `sync-mullvad-browser.py` | Browser extensions and selected preferences | `--distribution DIR`, `--profile DIR`, `--profile-root DIR`, `--prefs-file PATH`, repeatable `--include-pref KEY`, `--prune` for absent extensions with known URLs. |
 | `sync-vscodium.py` | Portable VSCodium settings and extensions | `--settings-file PATH`. |
