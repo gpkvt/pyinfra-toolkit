@@ -103,8 +103,48 @@ def public_policy(content):
 
 def payload(template, values, password):
     """Build private stdin payload; legacy policy is credential-free."""
-    return json.dumps({"desired": render(template, values, password),
-                       "legacy": public_policy(render(template, values, password, legacy=True))})
+    legacy_values = [values["mount"], *values["sources"], values["label"]]
+    # Avoid interpreting YAML-looking plain scalars as the corresponding quoted strings.
+    simple = all(re.fullmatch(r"[A-Za-z0-9_./-]+", value) for value in legacy_values)
+    label = values["label"].lower()
+    simple = simple and bool(re.fullmatch(r"[a-z_][a-z0-9_.-]*", label)) and label not in {
+        "null", "true", "false", "yes", "no", "on", "off", "y", "n",
+    }
+    legacy = public_policy(render(template, values, password, legacy=True)) if simple else None
+    return json.dumps({"desired": render(template, values, password), "legacy": legacy})
+
+
+def managed_shape(content):
+    """Recognize the full generated file, allowing only known policy scalars to vary."""
+    credential(content)
+    result = []
+    sources = False
+    source_count = 0
+    for line in content.splitlines():
+        if line == "source_directories:":
+            sources = True
+            result.append(line)
+            continue
+        if sources and line.startswith('  - "'):
+            absolute_path(json.loads(line[4:]))
+            if not source_count:
+                result.append("  - <source>")
+            source_count += 1
+            continue
+        if sources:
+            if not source_count:
+                raise ValueError("Invalid generated source list")
+            sources = False
+        key = next((prefix for prefix in ("  - path: ", "    label: ", "    frequency: ", PASSWORD_KEY)
+                    if line.startswith(prefix)), None)
+        if key is not None:
+            single_line(json.loads(line[len(key):]))
+            result.append(key + "<string>")
+        elif re.fullmatch(r"keep_(?:daily|weekly|monthly|yearly): [0-9]+", line):
+            result.append(line.partition(":")[0] + ": <count>")
+        else:
+            result.append(line)
+    return result
 
 
 def safe_stat(path, directory=False):
@@ -145,7 +185,7 @@ def plan(path, request):
     if not isinstance(request, dict) or set(request) != {"desired", "legacy"}:
         raise ValueError("Invalid Borgmatic request")
     desired, legacy = request["desired"], request["legacy"]
-    if not isinstance(desired, str) or not desired.startswith(MARKER) or not isinstance(legacy, str):
+    if not isinstance(desired, str) or not desired.startswith(MARKER) or (legacy is not None and not isinstance(legacy, str)):
         raise ValueError("Invalid Borgmatic request")
     password = credential(desired)
     safe_stat(path.parent, directory=True)
@@ -155,7 +195,10 @@ def plan(path, request):
     previous = raw.decode("utf-8")
     if not hmac.compare_digest(credential(previous).encode(), password.encode()):
         return "mismatch", info, raw
-    if not previous.startswith(MARKER) and public_policy(previous) != legacy:
+    if previous.startswith(MARKER):
+        if managed_shape(previous) != managed_shape(desired):
+            return "unmanaged", info, raw
+    elif legacy is None or public_policy(previous) != legacy:
         return "unmanaged", info, raw
     if raw == desired.encode() and stat.S_IMODE(info.st_mode) == 0o600:
         return "current", info, raw

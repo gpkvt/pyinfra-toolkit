@@ -85,3 +85,20 @@ def test_exact_audit_only_with_vault(tmp_path, monkeypatch):
     assert storage_drift.borgmatic_current(tmp_path, ROOT, {**config, "keep_daily": 12}, Path("/home/tester"), {}, vault) is False
     assert storage_drift.borgmatic_current(tmp_path, ROOT, config, Path("/home/tester"), {},
                                             {"borgmatic_passphrase": "different-private-fixture"}) is False
+
+
+def test_customized_managed_config_is_not_overwritten(tmp_path):
+    path = tmp_path / "config.yaml"
+    desired = make_request()
+    borgmatic_config.apply(path, desired)
+    customized = path.read_text(encoding="utf-8") + "before_backup:\n  - echo custom\n"
+    path.write_text(customized, encoding="utf-8")
+    assert borgmatic_config.plan(path, desired)[0] == "unmanaged"
+    with pytest.raises(ValueError):
+        borgmatic_config.apply(path, desired)
+    assert path.read_text(encoding="utf-8") == customized
+
+
+def test_ambiguous_legacy_values_require_review():
+    assert make_request(label="true")["legacy"] is None
+    assert make_request(repository="/srv/backup with spaces")["legacy"] is None
