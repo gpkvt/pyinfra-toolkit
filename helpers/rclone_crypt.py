@@ -41,7 +41,7 @@ def normalize(settings):
         target = entry.get("remote")
         mode = entry.get("filename_encryption", "standard")
         directories = entry.get("directory_name_encryption", True)
-        if not isinstance(target, str) or not TARGET.fullmatch(target) or ".." in target.split("/"):
+        if not isinstance(target, str) or not TARGET.fullmatch(target) or ".." in target.split(":", 1)[-1].split("/"):
             raise ValueError("Invalid crypt backing target")
         if mode not in ("standard", "off", "obfuscate") or not isinstance(directories, bool):
             raise ValueError("Invalid crypt encryption options")
@@ -74,7 +74,7 @@ def credentials(settings, secrets):
 
 def run(argv, data=b""):
     """Keep passwords and captured command output private."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("RCLONE_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("RCLONE_", "_RCLONE_"))}
     return subprocess.run(argv, input=data, capture_output=True, check=True, env=env, timeout=60).stdout
 
 
