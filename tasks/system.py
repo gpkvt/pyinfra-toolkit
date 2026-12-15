@@ -416,9 +416,9 @@ def configure_portable_preferences(settings):
         return
     script = Path("helpers/portable_preferences.py").read_text(encoding="utf-8")
     plans = []
-    for family, values in sorted(desired.items()):
-        if values:
-            plan = preference_plan(family, values, script)
+    for family, settings_values in sorted(desired.items()):
+        if settings_values:
+            plan = preference_plan(family, settings_values, script)
             if plan[0]():
                 plans.append((family, plan))
     for family, (needed, command, payload, privileges) in plans:
