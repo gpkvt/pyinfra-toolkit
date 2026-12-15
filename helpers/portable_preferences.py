@@ -408,8 +408,8 @@ def render_fonts(options):
             edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
             ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
     aliases = {name: options[name] for name in ("sans-serif", "serif", "monospace") if name in options}
-    aliases.update(options.get("aliases", {}))
-    for name, fonts in sorted(aliases.items()):
+    aliases.update(sorted(options.get("aliases", {}).items()))
+    for name, fonts in aliases.items():
         alias = ET.SubElement(root, "alias")
         ET.SubElement(alias, "family").text = name
         preferred = ET.SubElement(alias, "prefer")
@@ -541,7 +541,11 @@ def selected_preferences(family, text):
         for alias in root.findall("alias"):
             if alias.attrib or [child.tag for child in alias] != ["family", "prefer"]:
                 continue
-            name = alias.findtext("family")
+            family_node, preferred = alias
+            if (family_node.attrib or len(family_node) or preferred.attrib
+                    or any(child.tag != "family" or child.attrib or len(child) for child in preferred)):
+                continue
+            name = family_node.text
             fonts = [element.text for element in alias.findall("prefer/family")]
             if name in {"sans-serif", "serif", "monospace"} and valid(fonts, "fonts"):
                 if name in result:
