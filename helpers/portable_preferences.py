@@ -574,7 +574,8 @@ def desired_text(family, original, options):
         updated = merge_ini(previous, kde_plugin_options(options))
         if updated == previous:
             return original
-        return "\n".join(updated).lstrip("\n") + "\n"
+        rendered = "\n".join(updated) + "\n"
+        return rendered if original is not None else rendered.lstrip("\n")
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
@@ -610,8 +611,8 @@ def safe_info(path, directory=False):
 
 def kde_device_paths(root, options):
     """Confirm existing trusted records without reading or exporting certificate values."""
-    if safe_info(root, directory=True) is None:
-        raise ValueError("KDE Connect configuration directory is missing; pair devices first")
+    if any(parent.is_symlink() for parent in root.parents) or safe_info(root, directory=True) is None:
+        raise ValueError("KDE Connect configuration directory is missing or unsafe; pair devices first")
     trusted = root / "trusted_devices"
     if safe_info(trusted) is None:
         raise ValueError("KDE Connect trusted-device registry is missing")
