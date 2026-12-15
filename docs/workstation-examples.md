@@ -10,7 +10,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Local Restic repository"
 
-    Provision the repository password through [encrypted backup credentials](secrets.md#supported-top-level-keys). Use a repository path outside the source tree and ensure the account can write there. Deployment prepares configuration. Initialize new repositories and run backups explicitly. See [Restic usage and Proton Drive configuration](configuration.md#restic-backup-to-proton-drive).
+    Provision the repository password through [encrypted backup credentials](secrets.md#supported-top-level-keys). Use a repository path outside the source tree and ensure the account can write there. Deployment prepares configuration. Initialize new repositories and test backups explicitly before enabling any schedule. See [Restic usage and Proton Drive configuration](configuration.md#restic-backup-to-proton-drive).
 
     ```python
     backup = {
@@ -25,6 +25,17 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
         "keep_weekly": 4,
     }
     ```
+
+??? example "Scheduled Restic backup and sample restore"
+
+    After testing the repository and backup command, merge these options into your existing Restic backup configuration. Replace the sample path with a real small file under your sources.
+
+    ```python
+    backup["schedule"] = {"backup": "daily", "maintenance": "weekly", "verify-restore": "monthly"}
+    backup["restore_verify_paths"] = ["/home/deploy/Documents/sample.txt"]
+    ```
+
+    Timers use the configured account and preserve backups; no pruning is scheduled. See [scheduled Restic jobs](configuration.md#scheduled-restic-jobs-and-restore-verification).
 
 ??? example "Borgmatic backend"
 

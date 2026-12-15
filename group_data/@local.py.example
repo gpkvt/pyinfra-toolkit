@@ -452,7 +452,7 @@ ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH
 
 # Host-specific backup configuration; keep this out of shared workstation data.
 backup = {  # Optional Borgmatic or Restic backup configuration.
-    "enabled": False,  # Deploy configuration only; never run backups automatically.
+    "enabled": False,  # Deploy backup configuration; automatic schedules are opt-in.
     "backend": "borgmatic",  # Select "borgmatic" (legacy default) or "restic".
     # "target": "protondrive",  # Restic target: local, rclone or protondrive.
     # "repository": "rclone:protondrive:Backups/workstation",  # Repository path without credentials.
@@ -465,6 +465,9 @@ backup = {  # Optional Borgmatic or Restic backup configuration.
     # "keep_yearly": 2,  # Yearly snapshots retained.
     # "check_frequency": "1 week",  # Metadata check interval for manual maintenance; 0 disables.
     # "read_data_frequency": "1 month",  # Full data check interval (30 days); 0 disables.
+    # "schedule": {"backup": "daily", "maintenance": "weekly"},  # Optional systemd timer calendars; false disables a managed timer.
+    # "schedule_persistent": False,  # Catch up on missed runs when true (may run immediately after timer start).
+    # "restore_verify_paths": [],  # Explicit absolute sample files to restore privately and verify.
     # "compression": "auto",  # Repository v2 zstd compression: auto, max or off.
     # "configure_rclone": False,  # Seed a Proton Drive remote from encrypted backup_secrets.protondrive secrets.
     # "install_rclone": True,  # Install upstream rclone for remote targets.
