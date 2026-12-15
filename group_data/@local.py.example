@@ -36,6 +36,8 @@ mounts = {}  # Persistent data mounts under /mnt, /media or /srv; use stable sou
 systemd_units = {}  # Reviewed custom system/user service, timer, socket and path files; optional lifecycle state.
 
 systemd_settings = {}  # Optional journald, timesyncd, sleep, coredump and logind drop-in settings.
+systemd_boot = {}  # Existing systemd-boot only: reviewed loader presentation options and stable Type 1 entry titles.
+# systemd_boot = {"loader": {"timeout": 5, "console-mode": "keep", "editor": False}}  # Stage boot menu policy without altering firmware.
 failure_notifications = {}  # Optional named ntfy or webhook destinations; URLs and tokens belong in encrypted notification_secrets.
 # failure_notifications = {'backup': {'backend': 'ntfy'}, 'storage': {'backend': 'webhook'}}  # Explicit channels for OnFailure units.
 homedir = "/home/YOUR_USERNAME"  # Absolute home directory; also roots user data mounts.

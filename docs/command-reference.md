@@ -159,6 +159,10 @@ Both builds write to `site/`. Use the offline build to open `site/index.html` di
 
 `python3 scripts/sync-systemd.py --systemd-config-file /etc/systemd/journald.conf` previews supported settings from a reviewed file. Repeat the flag for other files (including `/etc/systemd/logind.conf` or an administrator logind drop-in), or pass it to `sync-all.py`. See [systemd daemon settings](system.md#systemd-daemon-settings). Use repeatable `--system-unit-file PATH` and `--user-unit-file PATH` to import explicitly reviewed custom units and drop-ins without lifecycle state. See [custom systemd units](system.md#custom-systemd-units).
 
+### systemd-boot import
+
+Use `python3 scripts/sync-systemd.py --boot-loader-file PATH` to preview supported loader.conf policy. See [systemd-boot policy](system.md#systemd-boot-policy).
+
 ### Supplementary group import
 
 `python3 scripts/sync-users.py` previews additive memberships for the current desktop user; use `--write` only after reviewing group privileges. The configured username must match the local account. This collector is also included in `sync-all.py`. See [supplementary groups](system.md#supplementary-groups).
