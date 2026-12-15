@@ -1,6 +1,7 @@
 """Read-only comparison of selected installed applications and shell resources."""
 
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -95,15 +96,130 @@ def static_files_current(repository, home, pairs):
     return True
 
 
+def tree_files(directory, maximum=10000):
+    """Enumerate regular local resources, refusing links and oversized trees."""
+    if directory.is_symlink() or any(parent.is_symlink() for parent in directory.parents):
+        raise ValueError("Unsafe resource directory")
+    if not directory.is_dir():
+        return None
+    device = directory.stat().st_dev
+    result = []
+    pending = [directory]
+    count = 0
+    while pending:
+        for path in pending.pop().iterdir():
+            count += 1
+            if count > maximum:
+                return None
+            info = path.lstat()
+            if info.st_dev != device or stat.S_ISLNK(info.st_mode):
+                return None
+            if stat.S_ISDIR(info.st_mode):
+                pending.append(path)
+            elif stat.S_ISREG(info.st_mode):
+                result.append(path)
+            else:
+                return None
+    return sorted(result)
+
+
+def static_tree_current(repository, home, source, target):
+    """Check all additive shipped resources without requiring removal of other files."""
+    if repository is None:
+        return None
+    directory = repository / source
+    paths = tree_files(directory)
+    if not paths:
+        return None
+    return static_files_current(repository, home, [
+        (path.relative_to(repository), Path(target) / path.relative_to(directory))
+        for path in paths
+    ])
+
+
+def plugin_presence(directory, names):
+    """Compare selected ordinary repository directories without reading or running code."""
+    if directory.is_symlink() or any(parent.is_symlink() for parent in directory.parents):
+        return None
+    if not directory.is_dir():
+        return None
+    for name in names:
+        path = directory / name
+        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+            return None
+        if not path.is_dir() or not any(path.iterdir()):
+            return False
+    return None  # Directory presence is not proof of plugin integrity or freshness.
+
+
+def tmux_plugins_current(source, home):
+    """Check simple TPM declarations in the shipped config at the standard local path."""
+    if os.environ.get("TMUX_PLUGIN_MANAGER_PATH"):
+        return None
+    names = []
+    for line in source.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        if "@plugin" not in line:
+            continue
+        match = re.fullmatch(r"set -g @plugin ['\"]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)['\"]", line.strip())
+        if not match or any(part in {".", ".."} for part in match[1].split("/")):
+            return None
+        names.append(match[1].split("/")[-1])
+    if not names or len(names) != len(set(names)):
+        return None
+    return plugin_presence(home / ".tmux/plugins", names)
+
+
+def zplug_presence(desired, home):
+    """Check only plain repository declarations; custom source/path options stay unknown."""
+    if os.environ.get("ZPLUG_HOME") or os.environ.get("ZPLUG_REPOS"):
+        return None
+    names = []
+    for value in desired:
+        match = re.fullmatch(r"['\"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)['\"]?", value)
+        if not match or any(part in {".", ".."} for part in match[1].split("/")):
+            return None
+        names.append(match[1])
+    return plugin_presence(home / ".zplug/repos", names) if names else None
+
+
+def powerline_fonts_current(home, root):
+    """Check the saved extraction's selected font names, without downloads or cache writes."""
+    extracted = root / "tmp/powerline-fonts/fonts-master"
+    if extracted.is_symlink() or not extracted.is_dir() or extracted.stat().st_uid != os.getuid():
+        return None
+    paths = tree_files(extracted)
+    if paths is None:
+        return None
+    names = {path.name for path in paths if path.suffix.lower() in {".ttf", ".otf"}}
+    if not names:
+        return None
+    for name in names:
+        if not nonempty_font(home / ".local/share/fonts" / name):
+            return False
+    return None  # The extraction is not an authoritative upstream release manifest.
+
+
+def nonempty_font(path):
+    """Inspect installed font metadata without invoking fontconfig or reading font bytes."""
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ValueError("Unsafe font path")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size > 0
+
+
 def shell_current(field, configured, home, username, root, repository, packages_current, query):
     """Compare shell selectors with saved files and installed packages, never start shells."""
     if field == "powerline":
-        return static_files_current(repository, home, [
-            ("files/powerline/p10k.zsh", ".p10k.zsh"),
-            ("files/powerline/themes/tmux/default.json", ".config/powerline/themes/tmux/default.json"),
-        ])
+        results = [static_files_current(repository, home, [("files/powerline/p10k.zsh", ".p10k.zsh")]),
+                   static_tree_current(repository, home, "files/powerline/themes", ".config/powerline/themes")]
+        return False if False in results else None if None in results else True
     if field == "powerline_fonts":
-        return None  # The upstream archive has no stable local manifest.
+        return powerline_fonts_current(home, root)
     if field == "tmux":
         if not packages_current(["tmux", "tmux-plugin-manager", "python3-libtmux", "urlview"]):
             return False
@@ -111,9 +227,21 @@ def shell_current(field, configured, home, username, root, repository, packages_
             ("files/tmux/tmux-powerline-config.sh", ".config/tmux-powerline/config.sh"),
         ]) is False:
             return False
-        if storage_drift.regular_bytes(home / ".tmux.conf") is None:
+        actual = storage_drift.regular_bytes(home / ".tmux.conf")
+        if actual is None:
             return False
-        return None  # Plugin installation and updates are not inferred from files.
+        if repository is None:
+            return None
+        source = storage_drift.regular_bytes(repository / "files/tmux/tmux.conf")
+        if source is None:
+            return None
+        expected = source.rstrip(b"\n") + b"\n\nsource-file ~/.config/tmux/90-pyinfra-toolkit.conf\n" if configured.get("tmux_settings") else source
+        if actual != expected:
+            return False
+        for family in ("segments", "themes"):
+            if static_tree_current(repository, home, "files/tmux/" + family, ".tmux/tmux-powerline/" + family) is False:
+                return False
+        return tmux_plugins_current(source.decode("utf-8"), home)
     if not packages_current(["zsh", "playerctl", "zplug"]):
         return False
     # getent reads the local account database; it never invokes a login shell.
@@ -130,7 +258,14 @@ def shell_current(field, configured, home, username, root, repository, packages_
         raw = storage_drift.regular_bytes(home / ".zshrc")
         if raw is None or shell_preferences.render(configured["shell_preferences"]).strip() not in raw.decode("utf-8"):
             return False
-    return None  # Other synced dotfiles and installed plugins are not verified here.
+    if static_tree_current(repository, home, "files/dotfiles/zsh", ".dotfiles/zsh") is False:
+        return False
+    if static_files_current(repository, home, [
+        ("files/hyfetch-song", ".local/bin/hyfetch-song"),
+        ("files/hyfetch.conf", ".config/neowofetch/config.conf"),
+    ]) is False:
+        return False
+    return zplug_presence(configured.get("zplug_plugins", []), home)
 
 
 def hardware_current(config, packages_current):

@@ -9,6 +9,7 @@ import re
 import stat
 from urllib.parse import urlsplit
 
+from helpers import browser_resources
 from helpers.storage_drift import regular_bytes
 
 
@@ -218,3 +219,12 @@ def current(field, desired, configured, root, home):
         return preferences_current(desired, distribution, profile_root, home)
     except configparser.Error:
         return None
+
+
+def resources_current(desired, configured, root, home, same_user):
+    """Use the same reviewed distribution location for bookmark/search policy."""
+    directory = safe_location(configured.get("mullvad_browser_dir"),
+                              "/usr/lib/mullvad-browser/distribution", home, root, distribution=True)
+    if directory is None or (directory.is_relative_to(home) and not same_user):
+        return None
+    return not browser_resources.reconcile(directory / "policies.json", desired)
