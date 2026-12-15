@@ -82,6 +82,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Add a read-only local configuration coverage audit with privacy-safe metadata markers and optional JSON output.
 
+- Report explicit preference and daemon families in configuration coverage audits instead of treating every sibling as declared; distinguish computed families from absent ones.
+
 ## [14.12.2026]
 
 - Add an opt-in desktop MPD user service with native PipeWire output, private playback state, safe system-service migration and automatic library indexing.

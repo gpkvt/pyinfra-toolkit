@@ -165,7 +165,7 @@ Both builds write to `site/`. Use the offline build to open `site/index.html` di
 
 ## Audit local configuration coverage
 
-Run `python3 scripts/audit-config.py` as the desktop user to identify areas where configuration might exist without dedicated toolkit support. Use `--inventory PATH` repeatedly to select applicable inventory files, or `--json` for machine-readable output. By default, the audit reads existing local and workstation inventory files without executing them.
+Run `python3 scripts/audit-config.py` as the desktop user to identify areas where configuration might exist without dedicated toolkit support. Use `--inventory PATH` repeatedly to select applicable inventory files, or `--json` for machine-readable output. By default, the audit reads existing local and workstation inventory files without executing them. Declaration hints distinguish known preference families (for example GTK from Bluetooth or GRUB) and individual systemd policy families. An explicit key counts even when disabled or empty; an empty parent mapping does not declare its children. Computed or unpacked parent mappings are unknown (`null` in JSON) unless the selected family is explicitly declared. The audit is a static hint and does not resolve conditional Python or inventory inheritance.
 
 The audit reports toolkit capability, presence of inventory declarations and filesystem metadata markers separately. A marker does not prove a customization exists, and a declaration does not prove a feature is enabled or deployed. Inaccessible markers are reported as unknown. The audit never reads profile contents, prints credentials or writes configuration. It is not a drift detector, backup or synchronization command.
 
