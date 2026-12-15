@@ -395,8 +395,9 @@ def application_rows(configured, home, root, query, get):
     if isinstance(proton, dict) and proton and proton.get("drive_cli", True) is True:
         rows.append(("proton-drive", safe_check(proton_release, root, proton, get)))
     caddy = configured.get("caddy_versions", {})
-    if configured.get("caddy_enabled", True) is True and isinstance(caddy, dict) and (
-            configured.get("docker") or configured.get("caddy_config") or caddy or (home / ".docker/caddy/build/Dockerfile").exists()):
+    caddy_selected = (configured.get("docker") or configured.get("caddy_config")
+                      or caddy or (home / ".docker/caddy/build/Dockerfile").exists())
+    if configured.get("caddy_enabled", True) is True and isinstance(caddy, dict) and caddy_selected:
         rows.extend(("caddy-" + key, safe_check(caddy_release, home, caddy, key, get))
                     for key in caddy_config.RELEASE_SOURCES)
     backup = configured.get("backup")
