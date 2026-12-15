@@ -134,7 +134,9 @@ def test_cups_flags_only_reach_cups_collector(runner, monkeypatch, tmp_path):
                         or subprocess.CompletedProcess(command, 0))
     assert runner.main(["--only", "apt", "--only", "cups", "--printer-queue", "office",
                         "--printer-queue", "lab", "--printer-user-options"]) == 0
-    apt, cups = calls
+    assert len(calls) == 2
+    apt = calls[0]
+    cups = calls[1]
     assert "--queue" not in apt and "--user-options" not in apt
     assert [cups[index + 1] for index, value in enumerate(cups) if value == "--queue"] == ["office", "lab"]
     assert "--user-options" in cups and "--dry-run" in cups
