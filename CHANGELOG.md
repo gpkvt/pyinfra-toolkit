@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Add opt-in VSCodium named profile creation through a private graphical session and application-owned registry.
+
 - Check CUPS queue and user preference drift at execution time, after printing packages and the service are available, allowing fresh-install provisioning.
 
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.

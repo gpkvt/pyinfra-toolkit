@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -119,15 +121,19 @@ def normalize_entry(entry, named=False):
 
 def normalize(settings):
     """Validate default and named profile selections."""
-    if not isinstance(settings, dict) or set(settings) - {"keybindings", "snippets", "profiles"}:
+    if not isinstance(settings, dict) or set(settings) - {"keybindings", "snippets", "profiles", "create_profiles"}:
         raise ValueError("Invalid VSCodium profile settings")
-    normalize_entry({key: value for key, value in settings.items() if key != "profiles"})
+    if not isinstance(settings.get("create_profiles", False), bool):
+        raise ValueError("create_profiles must be boolean")
+    normalize_entry({key: value for key, value in settings.items() if key not in {"profiles", "create_profiles"}})
     profiles = settings.get("profiles", {})
     if not isinstance(profiles, dict):
         raise ValueError("VSCodium profiles must be a mapping")
     for name, entry in profiles.items():
         if not isinstance(name, str) or not name.strip() or not name.isprintable() or len(name) > 128:
             raise ValueError("Invalid VSCodium profile name")
+        if settings.get("create_profiles") and (name.startswith("-") or name != name.strip() or name.casefold() == "default"):
+            raise ValueError("Invalid creatable VSCodium profile name")
         normalize_entry(entry, named=True)
     return settings
 
@@ -213,7 +219,7 @@ def resources(entry):
 def plan(root, settings):
     """Compare all selected resources before performing any write."""
     normalize(settings)
-    groups = [(root, {key: value for key, value in settings.items() if key != "profiles"})]
+    groups = [(root, {key: value for key, value in settings.items() if key not in {"profiles", "create_profiles"}})]
     for name, entry in settings.get("profiles", {}).items():
         if resources(entry):
             groups.append((profile_directory(root, name, entry.keys()), entry))
@@ -304,16 +310,162 @@ def install_profile_extensions(root, settings):
         raise ValueError("VSCodium profile extension installation could not be verified")
 
 
+def missing_profiles(root, settings):
+    """Distinguish truly absent names from invalid or ambiguous existing state."""
+    if not settings.get("create_profiles") or not settings.get("profiles"):
+        return []
+    if root.name != "User":
+        raise ValueError("Profile creation requires a standard User directory")
+    safe_info(root, directory=True)
+    _, _, state = read(root / "globalStorage/storage.json", {})
+    if not isinstance(state, dict) or not isinstance(state.get("userDataProfiles", []), list):
+        raise ValueError("Invalid VSCodium profile registry")
+    records = state.get("userDataProfiles", [])
+    names = []
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("name"), str):
+            raise ValueError("Invalid VSCodium profile record")
+        names.append(record["name"])
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError("Ambiguous VSCodium profile names")
+    if len({name.casefold() for name in settings["profiles"]}) != len(settings["profiles"]):
+        raise ValueError("Ambiguous requested VSCodium profile names")
+    if not records:
+        profiles = root / "profiles"
+        if safe_info(profiles, directory=True) and any(profiles.iterdir()):
+            raise ValueError("Unregistered VSCodium profile directories")
+    result = []
+    for name, entry in settings["profiles"].items():
+        if name in names:
+            profile_directory(root, name, entry.keys())
+        elif name.casefold() in {item.casefold() for item in names}:
+            raise ValueError("VSCodium profile name conflicts")
+        else:
+            result.append(name)
+    return result
+
+
+def require_closed(root):
+    """Never start or close a window belonging to another running editor."""
+    if os.getuid() == 0:
+        raise ValueError("VSCodium must run as an unprivileged user")
+    if os.path.lexists(root.parent / "SingletonLock"):
+        raise ValueError("Close VSCodium before creating profiles")
+    for process in Path("/proc").iterdir():
+        if not process.name.isdigit():
+            continue
+        try:
+            if process.stat().st_uid == os.getuid():
+                command = (process / "comm").read_text(encoding="utf-8").strip().lower()
+                if command.startswith("codium") or command.startswith("vscodium"):
+                    raise ValueError("Close VSCodium before creating profiles")
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+
+
+def creation_dependencies():
+    """Require the packaged application and an isolated X11 window manager."""
+    programs = [shutil.which(name) for name in ("xvfb-run", "openbox", "wmctrl")]
+    binary = Path("/usr/share/codium/codium")
+    if not all(programs) or not binary.is_file() or not os.access(binary, os.X_OK):
+        raise ValueError("Profile creation requires packaged VSCodium, xvfb-run, openbox and wmctrl")
+    return [*programs, str(binary)]
+
+
+CREATION_DRIVER = '''
+import subprocess
+import sys
+import time
+from pathlib import Path
+openbox, wmctrl, binary, root, name = sys.argv[1:]
+# Standalone Openbox, no session autostart. All windows are on the private X server.
+wm = subprocess.Popen([openbox, "--sm-disable"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+app = None
+try:
+    deadline = time.monotonic() + 10
+    while subprocess.run([wmctrl, "-m"], capture_output=True, check=False).returncode:
+        if wm.poll() is not None or time.monotonic() >= deadline:
+            raise RuntimeError("Private window manager unavailable")
+        time.sleep(0.2)
+    app = subprocess.Popen([binary, "--user-data-dir", root, "--profile", name, "--new-window",
+                            "--disable-extensions", "--skip-welcome", "--skip-release-notes"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        if app.poll() is not None:
+            raise RuntimeError("Editor exited before window creation")
+        result = subprocess.run([wmctrl, "-l"], capture_output=True, text=True, check=True)
+        windows = [line.split()[0] for line in result.stdout.splitlines() if line.strip()]
+        # Allow initial state to settle before requesting an ordinary window close.
+        if windows and (Path(root) / "User/globalStorage/storage.json").is_file():
+            time.sleep(3)
+            for window in windows:
+                subprocess.run([wmctrl, "-ic", window], check=True, capture_output=True)
+            if app.wait(timeout=30):
+                raise RuntimeError("Editor exited unsuccessfully")
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("Editor window creation timed out")
+finally:
+    if app is not None and app.poll() is None:
+        app.terminate()
+        try:
+            app.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            app.kill()
+            app.wait()
+    wm.terminate()
+    wm.wait(timeout=10)
+'''
+
+
+def create_profile(root, name):
+    """Let VSCodium create its own registry and ID on a private display."""
+    require_closed(root)
+    xvfb, openbox, wmctrl, binary = creation_dependencies()
+    env = dict(os.environ)
+    for key in ("DISPLAY", "WAYLAND_DISPLAY", "ELECTRON_RUN_AS_NODE", "VSCODE_IPC_HOOK_CLI", "DBUS_SESSION_BUS_ADDRESS"):
+        env.pop(key, None)
+    env["XDG_SESSION_TYPE"] = "x11"
+    command = [xvfb, "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp", sys.executable,
+               "-c", CREATION_DRIVER, openbox, wmctrl, binary, str(root.parent), name]
+    with subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          start_new_session=True) as process:
+        try:
+            result = process.wait(timeout=160)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+            raise ValueError("VSCodium profile creation timed out") from None
+    if result:
+        raise ValueError("VSCodium profile creation failed")
+    profile_directory(root, name, ())
+
+
 def reconcile(root, settings, apply=False):
-    """Preview without mutations; apply all verified selected changes."""
-    changes = plan(root, settings)
-    pending = extension_plan(root, settings)
+    """Preview without launching an editor; create only explicitly opted-in profiles."""
+    normalize(settings)
+    missing = missing_profiles(root, settings)
+    existing = {**settings, "profiles": {name: entry for name, entry in settings.get("profiles", {}).items()
+                                         if name not in missing}}
+    changes = plan(root, existing)
+    pending = extension_plan(root, existing)
     if apply:
+        for name in missing:
+            create_profile(root, name)
+        if missing:
+            changes = plan(root, settings)
+            pending = extension_plan(root, settings)
         for change in changes:
             write_change(*change)
         if pending:
             install_profile_extensions(root, settings)
-    return bool(changes or pending)
+    return bool(missing or changes or pending)
 
 
 def discover(root, bindings=False, snippets=(), profiles=()):

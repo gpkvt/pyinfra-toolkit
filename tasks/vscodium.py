@@ -111,7 +111,7 @@ if vscodium_config:
             f"Invalid VSCodium username: {username}"
         )
 
-    profile_settings = {key: vscodium_config[key] for key in ("keybindings", "snippets", "profiles") if key in vscodium_config}
+    profile_settings = {key: vscodium_config[key] for key in ("keybindings", "snippets", "profiles", "create_profiles") if key in vscodium_config}
     configure_profiles(profile_settings, username, host.data.get("homedir"), vscodium_config.get("profile_user_dir"))
 
     extension_list = vscodium_config.get("extensions", [])

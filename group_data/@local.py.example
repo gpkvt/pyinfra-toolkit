@@ -214,6 +214,7 @@ ssh_keys = []  # SSH keypairs to generate; existing private keys are never overw
 
 # Optional desktop applications and browser customization.
 vscodium = {  # VSCodium user settings and extension configuration.
+    # "create_profiles": False,  # Opt in to private X11 creation of missing named profiles (requires xvfb-run, openbox, wmctrl).
     # Example named profile: "profiles": {"Development": {"extensions": ["redhat.vscode-yaml"]}},  # Install missing IDs for an existing profile.
     "extensions": [],  # Marketplace extension IDs to install for the configured user.
     "settings": {},  # JSON-compatible user settings to merge; empty leaves settings untouched.
