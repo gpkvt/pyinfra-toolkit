@@ -189,6 +189,8 @@ The systemd-boot drift check uses read-only bootctl discovery and the same valid
 
 Optional `python3 scripts/audit-config.py --drift --deep --json` enables recursive permission/ACL checks for selected Samba upload and MPD library policies. It refuses network, automounted, nested or symlinked trees, uses only bounded read-only subprocess queries, and never starts services or opens media contents. The ordinary CLI and Manager do not traverse libraries. Inaccessible or timed-out checks remain unknown.
 
+Optional `python3 scripts/audit-config.py --health --json` reports retained outcomes of selected scheduled Restic and SMART jobs separately from configuration drift. It compares the saved managed service definition before reading systemd status, refuses overrides or pending daemon reloads, and never starts a job, contacts a repository or reads disk health directly. Successful results are historical, not proof of present integrity; unavailable evidence (including an unrun job or an unavailable SMART measurement) is unknown. Use the existing explicit backup freshness and restore verification actions to validate live repository contents.
+
 ### Local drift coverage matrix
 
 The table describes selected persistent configuration, not a complete simulation of a deployment. Missing/inaccessible tools or ambiguous declarations produce **unknown**; matching supported fields do not establish the health of unmanaged application data. A confirmed mismatch takes precedence over an unknown sibling check. The report never executes inventory Python.

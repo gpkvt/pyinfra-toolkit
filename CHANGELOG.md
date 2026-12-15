@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+- Add a separate read-only report of recorded Restic and SMART job outcomes.
+
 ## [15.12.2026]
 
 - Check Samba session firewall and AppArmor policy and add explicit local-only recursive Samba upload and MPD ACL inspection.
