@@ -34,7 +34,7 @@ def test_preview_runs_all_inventory_collectors(runner, monkeypatch, tmp_path):
     for command, kwargs in calls:
         assert "--dry-run" in command and "--write" not in command
         assert "--diff" in command and "--verbose" in command
-        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem in {"sync-cosmic", "sync-desktop", "sync-cups"} else inventory
+        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem in {"sync-cosmic", "sync-desktop", "sync-cups", "sync-power"} else inventory
         assert command[command.index("--inventory") + 1] == str(expected_inventory)
         assert kwargs == {"check": False}
     assert (inventory.read_bytes(), inventory.stat().st_mtime_ns) == before
@@ -180,3 +180,13 @@ def test_shell_file_forwarding(runner, monkeypatch):
     assert runner.main(["--only", "apt", "--only", "shell", "--shell-file", "/tmp/reviewed.zsh"]) == 0
     assert "--shell-file" not in calls[0]
     assert calls[1][calls[1].index("--shell-file") + 1] == "/tmp/reviewed.zsh"
+
+
+def test_tlp_file_forwarding(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "power", "--tlp-file", "/etc/tlp.conf"]) == 0
+    assert "--tlp-file" not in calls[0]
+    assert calls[1][calls[1].index("--tlp-file") + 1] == "/etc/tlp.conf"
+    assert calls[1][calls[1].index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
