@@ -84,12 +84,18 @@ def safe_location(value, default, home, root, distribution=False):
         raise ValueError("Unsafe Mullvad configuration path")
     if path.is_relative_to(home):
         target = path
-    elif distribution and path.is_relative_to(Path("/usr/lib/mullvad-browser")):
+    elif distribution and (path.is_relative_to(Path("/usr/lib/mullvad-browser"))
+                           or (path.name == "distribution" and any(path.is_relative_to(Path(base))
+                               for base in ("/opt", "/usr/local/lib")))):
         target = root / path.relative_to("/")
     else:
         return None
     if target.is_symlink() or any(parent.is_symlink() for parent in target.parents):
         raise ValueError("Unsafe Mullvad configuration path")
+    if distribution and not path.is_relative_to(home) and target.exists():
+        info = target.stat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            return None
     return target
 
 

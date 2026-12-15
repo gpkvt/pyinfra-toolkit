@@ -136,3 +136,23 @@ def test_syncthing_selected_sharing_is_get_only(tmp_path, monkeypatch):
     assert sd.syncthing_current(desired, Path("/"), tmp_path) is True
     assert sd.syncthing_current({"devices": {peer: {"name": "changed"}}}, Path("/"), tmp_path) is False
     assert calls == ["system/status", "config/devices", "config/folders"] * 2
+
+
+def test_ufw_kernel_order_and_hooks(tmp_path):
+    directory = tmp_path / "etc/ufw"
+    directory.mkdir(parents=True)
+    (tmp_path / "etc/default").mkdir()
+    (tmp_path / "etc/default/ufw").write_text("IPV6=no\n", encoding="utf-8")
+    saved = "*filter\n:ufw-user-input - [0:0]\n:ufw-user-output - [0:0]\n:ufw-user-forward - [0:0]\n-A ufw-user-input -p tcp --dport 22 -j ACCEPT\n-A ufw-user-input -j DROP\nCOMMIT\n"
+    (directory / "user.rules").write_text(saved, encoding="utf-8")
+    live = saved.replace("*filter\n", "*filter\n:INPUT DROP [0:0]\n:OUTPUT ACCEPT [0:0]\n:FORWARD DROP [0:0]\n")
+    for direction in ("input", "output", "forward"):
+        live = live.replace("COMMIT", f"-A {direction.upper()} -j ufw-before-{direction}\n-A ufw-before-{direction} -j ufw-user-{direction}\nCOMMIT")
+    def query(*args):
+        assert args == ("iptables-save",)
+        return live
+    assert sd.ufw_kernel_current(tmp_path, query) is True
+    live = live.replace("--dport 22", "--dport 23")
+    assert sd.ufw_kernel_current(tmp_path, query) is False
+    live = live.replace("--dport 23", "--dport 22").replace("-A INPUT -j ufw-before-input\n", "")
+    assert sd.ufw_kernel_current(tmp_path, query) is False
