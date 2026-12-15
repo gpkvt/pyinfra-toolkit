@@ -11,7 +11,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from sync_common import repository_root
-from helpers.config_drift import UNKNOWN, audit as audit_drift, declarations
+from helpers.config_drift import UNKNOWN, audit as audit_drift, declarations, query
+from helpers.storage_drift import recorded_health
 
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (
@@ -168,12 +169,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory', action='append', type=Path, help='Inventory file to inspect; repeat for applicable groups')
     parser.add_argument('--drift', action='store_true', help='Compare supported literal settings against this local machine')
+    parser.add_argument('--health', action='store_true', help='Inspect recorded managed backup and SMART job outcomes, without running jobs')
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
     parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')
     parser.add_argument('--deep', action='store_true', help='Opt in to bounded local-only Samba upload and MPD ACL inspection')
     args = parser.parse_args(argv)
     if args.deep and not args.drift:
         parser.error('--deep requires --drift')
+    if args.health and args.drift:
+        parser.error('--health and --drift are separate reports')
     if args.vault and not args.drift:
         parser.error('--vault requires --drift')
     paths = args.inventory or [path for name in ('@local.py', 'workstation.py')
@@ -181,7 +185,9 @@ def main(argv=None):
     try:
         if not paths:
             raise ValueError('No inventory files')
-        if args.drift:
+        if args.health:
+            rows = recorded_health(declarations(paths), Path('/'), query)
+        elif args.drift:
             secrets = audit_secrets(args.vault, paths) if args.vault else None
             rows = audit_drift(paths, secrets=secrets, repository=repository_root(), deep=args.deep)
         else:
@@ -190,6 +196,10 @@ def main(argv=None):
         parser.exit(1, 'Audit failed: select readable, valid inventory files.\n')
     if args.json:
         print(json.dumps(rows, indent=2))
+    elif args.health:
+        print('Recorded job outcomes only; not a current repository or disk health check.')
+        for row in rows:
+            print(f"{row['setting']}: {row['status']}")
     elif args.drift:
         print('Local drift only; unknown means unsupported, ambiguous, or unavailable.')
         for row in rows:
