@@ -80,10 +80,10 @@ Workstation tasks require the matching top-level feature dictionary with enabled
 
 | Feature | Module | Configuration | Effect / limitations |
 | --- | --- | --- | --- |
-| Backup tools | tasks/workstation/backup.py | backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories, inventory-managed exclusions, cache filtering, compression, retention, integrity maintenance, optional scheduled jobs and verified sample restores. |
+| Backup tools | tasks/workstation/backup.py | backup.enabled | Selects Borgmatic or Restic; Restic supports local and rclone/Proton Drive repositories, inventory-managed exclusions, cache filtering, compression, retention, integrity maintenance, optional scheduled jobs, snapshot freshness checks, failure-handler integration and verified sample restores. |
 | Power management | tasks/workstation/power.py | power.enabled, manager, tlp_settings | Selects tlp or power-profiles-daemon and removes the conflicting manager. |
 | Firmware/microcode | tasks/workstation/hardware.py | hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
-| Storage inspection | tasks/workstation/storage.py | storage.enabled, smartd | Installs SMART/NVMe tools; optional existing smartd policy. |
+| Storage inspection | tasks/workstation/storage.py | storage.enabled, smartd, health_checks | Installs SMART/NVMe tools; optional existing smartd policy or selected timed health checks with failure-handler integration. |
 | Printers/scanners | tasks/workstation/peripherals.py | peripherals.enabled, printing, scanning | Installs selected packages; CUPS is enabled when printing is selected. |
 | Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages, mime_defaults, user_dirs, launchers, autostart | Installs integration packages and manages selected freedesktop preferences, application launchers and autostart entries. |
 | Maintenance | tasks/workstation/maintenance.py | maintenance.enabled, unattended_upgrades, update_package_lists_interval, unattended_upgrade_interval | Installs interactive maintenance tools; optional configurable periodic APT upgrades without automatic reboot. |

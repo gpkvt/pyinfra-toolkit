@@ -75,3 +75,29 @@ def test_restore_wrapper_verifies_and_cleans_only_temporary_files(pyinfra_task_h
     result = subprocess.run(["sh", str(run), "verify-restore"], capture_output=True, check=False, text=True, timeout=10)
     assert result.returncode != 0
     assert not list(directory.glob("restore-*"))
+
+
+def test_freshness_schedule_requires_threshold(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    with pytest.raises(ValueError, match="requires backup.freshness"):
+        harness.load("workstation/backup.py", {**IDENTITY, "backup": {**BACKUP, "schedule": {"freshness": "daily"}}})
+    assert not harness.calls and not harness.fact_requests
+
+
+def test_freshness_timer_and_failure_handler(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.run_shell_command = current_password
+    paths = {"/etc/systemd/system/pyinfra-restic-tester-freshness.service",
+             "/etc/systemd/system/pyinfra-restic-tester-freshness.timer"}
+    answers = {("File", path): None for path in paths}
+    harness.host.get_fact = lambda fact, path, **_kwargs: answers[(fact.__name__, path)]
+    harness.load("workstation/backup.py", {**IDENTITY, "backup": {**BACKUP, "schedule": {"freshness": "daily"},
+                 "freshness_max_age_hours": 36, "failure_unit": "backup-alert.service"}})
+    puts = {kw["dest"]: kw["src"].getvalue() for ns, op, kw in harness.calls
+            if (ns, op) == ("files", "put") and kw["dest"] in paths}
+    assert set(puts) == paths
+    service = puts["/etc/systemd/system/pyinfra-restic-tester-freshness.service"]
+    assert "OnFailure=backup-alert.service\n" in service
+    assert "User=tester\n" in service and service.endswith(" freshness\n")
+    assert all(kw["service"].endswith(".timer") for ns, op, kw in harness.calls if (ns, op) == ("systemd", "service"))

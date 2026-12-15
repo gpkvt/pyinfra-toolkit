@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -71,9 +72,19 @@ def binding_index(rules):
     return result
 
 
+EXTENSION_ID = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+")
+
+
+def extension_ids(values):
+    """Validate unversioned extension IDs; no VSIX paths or command options."""
+    if not isinstance(values, list) or not all(isinstance(value, str) and EXTENSION_ID.fullmatch(value) for value in values):
+        raise ValueError("Invalid named-profile extension IDs")
+    return sorted({value.lower() for value in values})
+
+
 def normalize_entry(entry, named=False):
     """Validate a reviewed profile's supported configuration families."""
-    allowed = {"keybindings", "snippets"} | ({"settings"} if named else set())
+    allowed = {"keybindings", "snippets"} | ({"settings", "extensions"} if named else set())
     if not isinstance(entry, dict) or set(entry) - allowed:
         raise ValueError("Unsupported VSCodium profile configuration")
     if private_value(entry):
@@ -81,6 +92,8 @@ def normalize_entry(entry, named=False):
     json.dumps(entry, allow_nan=False)
     if "keybindings" in entry:
         binding_index(entry["keybindings"])
+    if "extensions" in entry:
+        extension_ids(entry["extensions"])
     snippets = entry.get("snippets", {})
     if not isinstance(snippets, dict):
         raise ValueError("VSCodium snippets must be a mapping")
@@ -247,13 +260,60 @@ def write_change(path, info, original, content):
             temporary.unlink(missing_ok=True)
 
 
+def saved_extensions(directory):
+    """Read the saved extension index without invoking the editor CLI."""
+    info, _, records = read(directory / "extensions.json", [])
+    if not isinstance(records, list):
+        raise ValueError("Invalid VSCodium profile extension index")
+    identifiers = []
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("identifier"), dict):
+            raise ValueError("Invalid VSCodium profile extension record")
+        identifiers.append(record["identifier"].get("id"))
+    return info, extension_ids(identifiers)
+
+
+def extension_plan(root, settings):
+    """Resolve existing independently managed profiles and missing extension IDs."""
+    pending = {}
+    for name, entry in settings.get("profiles", {}).items():
+        if not entry.get("extensions"):
+            continue
+        if name.startswith("-") or name != name.strip():
+            raise ValueError("Unsafe VSCodium CLI profile name")
+        if root.name != "User":
+            raise ValueError("VSCodium profile extensions require a standard User directory")
+        directory = profile_directory(root, name, ("extensions",))
+        _, installed = saved_extensions(directory)
+        missing = sorted(set(extension_ids(entry["extensions"])) - set(installed))
+        if missing:
+            pending[name] = missing
+    return pending
+
+
+def install_profile_extensions(root, settings):
+    """Apply via the supported editor CLI only, then verify the saved index."""
+    for name, missing in extension_plan(root, settings).items():
+        command = ["codium", "--user-data-dir", str(root.parent), "--profile", name]
+        for identifier in missing:
+            command.extend(("--install-extension", identifier))
+        result = subprocess.run(command, capture_output=True, check=False, timeout=600)
+        if result.returncode:
+            raise ValueError("VSCodium profile extension installation failed")
+    if extension_plan(root, settings):
+        raise ValueError("VSCodium profile extension installation could not be verified")
+
+
 def reconcile(root, settings, apply=False):
     """Preview without mutations; apply all verified selected changes."""
     changes = plan(root, settings)
+    pending = extension_plan(root, settings)
     if apply:
         for change in changes:
             write_change(*change)
-    return bool(changes)
+        if pending:
+            install_profile_extensions(root, settings)
+    return bool(changes or pending)
 
 
 def discover(root, bindings=False, snippets=(), profiles=()):
@@ -281,6 +341,11 @@ def discover(root, bindings=False, snippets=(), profiles=()):
                 if SNIPPET_FILE.fullmatch(path.name):
                     _, _, value = read(path, None)
                     entry.setdefault("snippets", {})[path.name] = value
+        # An absent index is not evidence that the default profile is inherited.
+        # Only import an existing independently managed extension index.
+        if safe_info(directory / "extensions.json") is not None:
+            profile_directory(root, name, ("extensions",))
+            _, entry["extensions"] = saved_extensions(directory)
         result.setdefault("profiles", {})[name] = entry
     normalize(result)
     return result
@@ -294,7 +359,7 @@ def main():
             raise ValueError("Invalid editor reconciliation mode")
         changed = reconcile(Path(directory), json.load(sys.stdin), apply=mode == "apply")
         print("needed" if changed else "current")
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         print("Cannot safely manage selected VSCodium profile resources.", file=sys.stderr)
         return 1
     return 0

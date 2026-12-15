@@ -20,6 +20,7 @@ hardware = {  # Firmware tooling and optional CPU microcode.
 storage = {  # Storage inspection utilities.
     "enabled": False,  # Installs SMART and NVMe command-line monitoring tools.
     "smartd": False,  # Enable smartd with the distribution or administrator disk monitoring policy.
+    "health_checks": {},  # Optional named SMART/NVMe checks of stable whole-disk /dev/disk/by-id paths.
 }
 
 peripherals = {  # Printer and scanner support.
@@ -55,6 +56,7 @@ cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.
         "mode": "dark",  # COSMIC theme mode: "dark" or "light".
     },
     "display_layouts": [],  # Explicit saved hardware-specific output groups; keep in host-local inventory when possible.
+    "display_seed_edids": None,  # Optional host-specific connector-to-reviewed SHA256 EDID map for an absent state file only.
     "window_management": {  # COSMIC window focus, tiling and snapping behavior.
         "enabled": False,  # Applies COSMIC window-management preferences.
         "autotile": False,  # Enables automatic tiling of windows.

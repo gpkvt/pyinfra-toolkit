@@ -45,6 +45,7 @@ def parser_for_sync():
     parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
     parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
     parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
+    parser.add_argument("--bluetooth-device", nargs=2, action="append", default=[], metavar=("ADAPTER", "DEVICE"), help="Select a paired BlueZ device")
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
     parser.add_argument("--printer-queue", action="append", default=[], help="Select a reviewed IPP Everywhere queue")
     parser.add_argument("--printer-user-options", action="store_true", help="Import explicit user print defaults")
@@ -85,6 +86,8 @@ def collector_command(name, args, inventory):
     if name == "preferences":
         for family, path in args.preference_file:
             command.extend(("--preference-file", family, path))
+        for adapter, device in getattr(args, "bluetooth_device", []):
+            command.extend(("--bluetooth-device", adapter, device))
     if name == "cups" and args.printer_user_options:
         command.append("--user-options")
     if name == "cosmic" and args.cosmic_display_file:

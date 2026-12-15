@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
@@ -17,6 +18,7 @@ FILES = {
     "pipewire": ("user", ".config/pipewire/pipewire.conf.d/90-pyinfra-toolkit.conf", "spa"),
     "wireplumber": ("user", ".config/wireplumber/wireplumber.conf.d/90-pyinfra-toolkit.conf", "spa"),
     "bluetooth": ("system", "/etc/bluetooth/main.conf", "ini"),
+    "bluetooth_devices": ("system", "/org/bluez", "dbus"),
     "grub": ("system", "/etc/default/grub.d/90-pyinfra-toolkit.cfg", "grub"),
     "sshd": ("system", "/etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf", "ssh"),
     "pam_limits": ("system", "/etc/security/limits.d/90-pyinfra-toolkit.conf", "limits"),
@@ -27,16 +29,35 @@ FILES = {
     "greetd": ("system", "/etc/greetd/config.toml", "toml"),
     "rclone": ("user", ".config/rclone/rclone.conf", "rclone"),
     "kdeconnect": ("user", ".config/kdeconnect/config", "ini"),
+    "kdeconnect_plugins": ("user", ".config/kdeconnect", "kdeconnect_plugins"),
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
+    "gtk3": ("user", ".config/gtk-3.0/settings.ini", "ini"),
+    "gtk4": ("user", ".config/gtk-4.0/settings.ini", "ini"),
 }
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
+GTK_FAMILIES = {"gtk3", "gtk4"}
+GTK_OPTIONS = {
+    "Settings.gtk-theme-name": "gtk-label",
+    "Settings.gtk-icon-theme-name": "gtk-label",
+    "Settings.gtk-font-name": "gtk-label",
+    "Settings.gtk-cursor-theme-name": "gtk-label",
+    "Settings.gtk-cursor-theme-size": (0, 256),
+    "Settings.gtk-enable-animations": bool,
+    "Settings.gtk-cursor-blink": bool,
+    "Settings.gtk-overlay-scrolling": bool,
+}
 SCHEMAS = {
+    "gtk3": {**GTK_OPTIONS, "Settings.gtk-application-prefer-dark-theme": bool},
+    "gtk4": dict(GTK_OPTIONS),
     "pipewire": {
         "default.clock.rate": (8000, 384000),
         "default.clock.allowed-rates": "rates",
         "default.clock.quantum": (16, 8192),
         "default.clock.min-quantum": (16, 8192),
         "default.clock.max-quantum": (16, 8192),
+        "clock.power-of-two-quantum": bool,
+        "settings.check-quantum": bool,
+        "settings.check-rate": bool,
     },
     "wireplumber": {
         "bluetooth.autoswitch-to-headset-profile": bool,
@@ -46,6 +67,16 @@ SCHEMAS = {
         "linking.follow-default-target": bool,
         "stream.restore-props": bool,
         "stream.restore-target": bool,
+        "stream.restore-default-targets": bool,
+        "linking.pause-playback": bool,
+        "linking.allow-passthrough": bool,
+        "stream.default-playback-volume": "volume",
+        "stream.default-capture-volume": "volume",
+        "device.routes.default-sink-volume": "volume",
+        "device.routes.default-source-volume": "volume",
+        "device.routes.mute-on-alsa-playback-removed": bool,
+        "device.routes.mute-on-bluetooth-playback-removed": bool,
+        "bluetooth.profile-preference": {"quality", "latency"},
     },
     "bluetooth": {
         "General.ControllerMode": {"dual", "bredr", "le"},
@@ -83,11 +114,16 @@ SCHEMAS = {
         "enable-ssh-support": bool,
     },
     "gdm": {"daemon.WaylandEnable": bool},
-    "sddm": {"General.DisplayServer": {"x11", "wayland"}, "Theme.Current": "name"},
+    "sddm": {"General.DisplayServer": {"x11", "wayland", "x11-user"}, "Theme.Current": "name",
+             "General.Numlock": {"on", "off", "none"}, "General.InputMethod": {"", "qtvirtualkeyboard", "ibus", "compose"},
+             "Theme.CursorTheme": "name", "Theme.CursorSize": (0, 256), "Theme.Font": "font-name",
+             "Theme.EnableAvatars": bool, "X11.EnableHiDPI": bool, "Wayland.EnableHiDPI": bool},
     "greetd": {"terminal.vt": (1, 63)},
     "kdeconnect": {"General.name": "device-name", "General.customDevices": "device-addresses"},
     "fontconfig": {
-        "antialias": bool, "hinting": bool,
+        "antialias": bool, "hinting": bool, "autohint": bool, "embeddedbitmap": bool,
+        "lcdfilter": {"lcdnone", "lcddefault", "lcdlight", "lcdlegacy"},
+        "aliases": "font-aliases",
         "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
         "rgba": {"none", "rgb", "bgr", "vrgb", "vbgr"},
         "sans-serif": "fonts", "serif": "fonts", "monospace": "fonts",
@@ -114,16 +150,27 @@ def valid(value, rule):
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
     if rule == "name":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+    if rule == "gtk-label":
+        return (isinstance(value, str) and value == value.strip() and
+                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}", value)) and
+                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
     if rule == "device-name":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
     if rule == "device-addresses":
         return isinstance(value, str) and all(
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}", item) for item in value.split(", ")
         )
+    if rule == "volume":
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+    if rule == "font-name":
+        return (isinstance(value, str) and value == value.strip() and
+                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,80}", value)) and
+                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
     if rule == "fonts":
-        return isinstance(value, list) and bool(value) and all(
-            isinstance(item, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,80}", item) for item in value
-        )
+        return isinstance(value, list) and bool(value) and all(valid(item, "font-name") for item in value)
+    if rule == "font-aliases":
+        return (isinstance(value, dict) and all(valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
+                                              and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items()))
     return False
 
 
@@ -189,11 +236,15 @@ def normalize_rclone(settings):
         kind = entry.get("type")
         if not isinstance(kind, str) or kind not in RCLONE_FIELDS:
             raise ValueError("Unsupported rclone backend")
-        if set(entry) - (RCLONE_FIELDS[kind] | {"type"}):
+        if set(entry) - (RCLONE_FIELDS[kind] | {"type", "create"}):
             raise ValueError("Unsupported or credential-bearing rclone option")
+        if "create" in entry and (kind != "http" or not isinstance(entry["create"], bool)):
+            raise ValueError("Explicit rclone creation is supported only for public HTTP remotes")
+        if entry.get("create") and "url" not in entry:
+            raise ValueError("Public HTTP remote requires a URL")
         if kind == "alias" and "remote" not in entry:
             raise ValueError("Rclone alias requires a remote path")
-        if not all(rclone_option(key, value) for key, value in entry.items() if key != "type"):
+        if not all(rclone_option(key, value) for key, value in entry.items() if key not in {"type", "create"}):
             raise ValueError("Invalid rclone option")
     return settings
 
@@ -232,7 +283,7 @@ def discover_rclone(text):
 
 
 def merge_rclone(original, settings):
-    """Only add/change credential-free aliases and local remotes; verify other backends."""
+    """Create opted-in public HTTP remotes; never redirect existing external remotes."""
     normalize_rclone(settings)
     parser = rclone_sections(original or "")
     updates = {}
@@ -241,16 +292,181 @@ def merge_rclone(original, settings):
         exists = parser.has_section(remote)
         if exists and parser[remote].get("type") != kind:
             raise ValueError("Rclone backend differs; migrate manually")
-        if kind not in {"alias", "local"}:
-            if not exists or any(parser[remote].get(key) != value for key, value in entry.items()):
+        definition = {key: value for key, value in entry.items() if key != "create"}
+        create_http = kind == "http" and entry.get("create", False) and not exists
+        if kind not in {"alias", "local"} and not create_http:
+            if not exists or any(parser[remote].get(key) != value for key, value in definition.items()):
                 raise ValueError("Authenticated or external rclone remote requires manual setup")
             continue
-        for key, value in entry.items():
+        for key, value in definition.items():
             if not exists or parser[remote].get(key) != value:
                 updates[f"{remote}.{key}"] = value
     if not updates:
         return original
     return "\n".join(merge_ini((original or "").splitlines(), updates)).lstrip("\n") + "\n"
+
+
+KDE_PLUGIN_IDS = {
+    "kdeconnect_battery", "kdeconnect_ping", "kdeconnect_findmyphone",
+    "kdeconnect_notifications", "kdeconnect_mpriscontrol", "kdeconnect_clipboard",
+}
+
+
+def kde_device_id(value):
+    """Recognize portable KDE Connect device IDs, not arbitrary paths."""
+    return isinstance(value, str) and bool(re.fullmatch(r"[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", value))
+
+
+def normalize_kde_plugins(settings):
+    """Accept only explicit booleans for selected well-known plugins."""
+    if not isinstance(settings, dict):
+        raise ValueError("KDE Connect plugin preferences must be a mapping")
+    for device, plugins in settings.items():
+        if not kde_device_id(device) or not isinstance(plugins, dict) or set(plugins) - KDE_PLUGIN_IDS:
+            raise ValueError("Unsupported KDE Connect device or plugin selection")
+        if not all(isinstance(value, bool) for value in plugins.values()):
+            raise ValueError("KDE Connect plugin states must be booleans")
+    return settings
+
+
+def kde_plugin_options(plugins):
+    """Convert reviewed plugin IDs to KDE's stored Enabled keys."""
+    return {f"Plugins.{name}Enabled": value for name, value in plugins.items()}
+
+
+def kde_review_lines(text):
+    """Refuse KConfig immutable or otherwise qualified plugin directives."""
+    lines = text.splitlines()
+    for line in lines:
+        if line.lstrip().startswith("[") and not re.fullmatch(r"\s*\[[A-Za-z0-9_-]+\]\s*", line):
+            raise ValueError("Unsupported KDE Connect group header requires manual review")
+        if re.match(r"\s*kdeconnect_[A-Za-z0-9_]+Enabled\[", line):
+            raise ValueError("Qualified KDE Connect plugin directives require manual review")
+    return lines
+
+
+def discover_kde_plugins(text):
+    """Import only selected known plugin flags, never device secrets."""
+    schema = kde_plugin_options(dict.fromkeys(KDE_PLUGIN_IDS, False))
+    _, entries = ini_positions(kde_review_lines(text), schema)
+    result = {}
+    for key, (_, value) in entries.items():
+        if value in {"true", "false"}:
+            result[key.removeprefix("Plugins.").removesuffix("Enabled")] = value == "true"
+    return result
+
+
+BLUETOOTH_ADDRESS = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
+BLUETOOTH_PROPERTIES = {"Alias": "s", "Trusted": "b"}
+
+
+def normalize_bluetooth_devices(settings):
+    """Validate explicit adapter/device address mappings; no pairing credentials."""
+    if not isinstance(settings, dict):
+        raise ValueError("Bluetooth devices must be a mapping")
+    for adapter, devices in settings.items():
+        if not isinstance(adapter, str) or not BLUETOOTH_ADDRESS.fullmatch(adapter) or not isinstance(devices, dict):
+            raise ValueError("Invalid Bluetooth adapter selection")
+        for device, options in devices.items():
+            if not isinstance(device, str) or not BLUETOOTH_ADDRESS.fullmatch(device):
+                raise ValueError("Invalid Bluetooth device selection")
+            if not isinstance(options, dict) or set(options) - BLUETOOTH_PROPERTIES.keys():
+                raise ValueError("Unsupported Bluetooth device preference")
+            if "Alias" in options and (not valid(options["Alias"], "device-name") or not rclone_option("remote", options["Alias"])):
+                raise ValueError("Invalid Bluetooth device alias")
+            if "Trusted" in options and not isinstance(options["Trusted"], bool):
+                raise ValueError("Bluetooth trust must be an explicit boolean")
+    return settings
+
+
+def bluez_call(*args):
+    """Use the running system bus service only; do not activate or start BlueZ."""
+    try:
+        return subprocess.run(
+            ["/usr/bin/busctl", "--system", "--auto-start=no", "--timeout=10s", "--json=short",
+             "call", "org.bluez", *args],
+            check=True, capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("Cannot safely query or change BlueZ device preferences") from None
+
+
+def bluez_objects():
+    """Read ObjectManager state without querying pairing files or scanning."""
+    payload = json.loads(bluez_call("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"))
+    if not isinstance(payload, dict) or payload.get("type") != "a{oa{sa{sv}}}":
+        raise ValueError("Unsupported BlueZ object response")
+    data = payload.get("data")
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        raise ValueError("Unsupported BlueZ object response")
+    return data[0]
+
+
+def bluez_value(properties, name, signature):
+    """Validate the typed scalar returned by busctl."""
+    entry = properties.get(name)
+    if not isinstance(entry, dict) or entry.get("type") != signature:
+        raise ValueError("Missing or invalid BlueZ property")
+    value = entry.get("data")
+    if not isinstance(value, bool if signature == "b" else str):
+        raise ValueError("Invalid BlueZ property type")
+    return value
+
+
+def paired_bluez_device(objects, adapter, device):
+    """Resolve a unique paired device by adapter and remote addresses."""
+    matches = []
+    for path, interfaces in objects.items():
+        if not re.fullmatch(r"/org/bluez/hci[0-9]+/dev_(?:[0-9A-F]{2}_){5}[0-9A-F]{2}", path):
+            continue
+        properties = interfaces.get("org.bluez.Device1")
+        if not isinstance(properties, dict) or bluez_value(properties, "Address", "s") != device:
+            continue
+        adapter_path = bluez_value(properties, "Adapter", "o")
+        if adapter_path != path.rsplit("/", 1)[0]:
+            raise ValueError("Inconsistent BlueZ adapter path")
+        adapter_properties = objects.get(adapter_path, {}).get("org.bluez.Adapter1", {})
+        if bluez_value(adapter_properties, "Address", "s") == adapter:
+            matches.append((path, properties))
+    if len(matches) != 1 or not bluez_value(matches[0][1], "Paired", "b"):
+        raise ValueError("Bluetooth device must already be uniquely paired")
+    return matches[0]
+
+
+def bluetooth_plan(settings, objects):
+    """Check all selected devices and properties before changing any of them."""
+    normalize_bluetooth_devices(settings)
+    pending = []
+    for adapter, devices in settings.items():
+        for device, options in devices.items():
+            if not options:
+                continue
+            path, properties = paired_bluez_device(objects, adapter, device)
+            for name, value in options.items():
+                if bluez_value(properties, name, BLUETOOTH_PROPERTIES[name]) != value:
+                    pending.append((path, name, value))
+    return pending
+
+
+def reconcile_bluetooth_devices(settings, apply=False):
+    """Set only selected drifted properties; never pair, scan or connect."""
+    pending = bluetooth_plan(settings, bluez_objects())
+    if not apply or not pending:
+        return bool(pending)
+    for path, name, value in pending:
+        bluez_call(path, "org.freedesktop.DBus.Properties", "Set", "ssv", "org.bluez.Device1",
+                   name, BLUETOOTH_PROPERTIES[name], literal(value))
+    if bluetooth_plan(settings, bluez_objects()):
+        raise ValueError("Bluetooth device changes could not be verified")
+    return True
+
+
+def discover_bluetooth_device(adapter, device):
+    """Read only explicitly selected paired device preferences."""
+    normalize_bluetooth_devices({adapter: {device: {}}})
+    _, properties = paired_bluez_device(bluez_objects(), adapter, device)
+    values = {name: bluez_value(properties, name, signature) for name, signature in BLUETOOTH_PROPERTIES.items()}
+    return normalize_bluetooth_devices({adapter: {device: values}})
 
 
 GRUB_ARGUMENTS = {"quiet", "splash"}
@@ -310,8 +526,14 @@ def normalize(settings):
         if family == "grub":
             normalize_grub(options)
             continue
+        if family == "bluetooth_devices":
+            normalize_bluetooth_devices(options)
+            continue
         if family == "rclone":
             normalize_rclone(options)
+            continue
+        if family == "kdeconnect_plugins":
+            normalize_kde_plugins(options)
             continue
         if family == "pam_limits":
             normalize_limits(options)
@@ -339,14 +561,14 @@ def literal(value):
     return str(value)
 
 
-def ini_positions(lines, desired):
+def ini_positions(lines, desired, *, preserve_value_whitespace=False):
     """Index relevant INI sections and options, rejecting duplicate relevant entries."""
     sections = {}
     entries = {}
     section = None
     wanted_sections = {key.split(".", 1)[0] for key in desired}
     for index, line in enumerate(lines):
-        match = re.fullmatch(r"\s*\[([A-Za-z0-9_-]+)\]\s*", line)
+        match = re.fullmatch(r"\s*\[([^\[\]\r\n]+)\]\s*", line)
         if match:
             section = match[1]
             if section in wanted_sections and section in sections:
@@ -360,13 +582,14 @@ def ini_positions(lines, desired):
         if separator and identity in desired:
             if identity in entries:
                 raise ValueError("Duplicate selected configuration option")
-            entries[identity] = (index, raw.strip())
+            value = raw.lstrip(" \t") if preserve_value_whitespace else raw.strip()
+            entries[identity] = (index, value)
     return sections, entries
 
 
-def merge_ini(lines, desired):
+def merge_ini(lines, desired, *, preserve_value_whitespace=False):
     """Preserve unrelated entries and comments; add absent selected sections."""
-    sections, entries = ini_positions(lines, desired)
+    sections, entries = ini_positions(lines, desired, preserve_value_whitespace=preserve_value_whitespace)
     replacements = {}
     additions = {}
     for key, value in sorted(desired.items()):
@@ -429,19 +652,20 @@ def merge_gpg(lines, desired):
 def render_fonts(options):
     """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
     root = ET.Element("fontconfig")
-    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace"}}
+    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace", "aliases"}}
     if attributes:
         match = ET.SubElement(root, "match", {"target": "font"})
         for key, value in sorted(attributes.items()):
             edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
             ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
-    for generic in ("sans-serif", "serif", "monospace"):
-        if generic in options:
-            alias = ET.SubElement(root, "alias")
-            ET.SubElement(alias, "family").text = generic
-            preferred = ET.SubElement(alias, "prefer")
-            for font in options[generic]:
-                ET.SubElement(preferred, "family").text = font
+    aliases = {name: options[name] for name in ("sans-serif", "serif", "monospace") if name in options}
+    aliases.update(sorted(options.get("aliases", {}).items()))
+    for name, fonts in aliases.items():
+        alias = ET.SubElement(root, "alias")
+        ET.SubElement(alias, "family").text = name
+        preferred = ET.SubElement(alias, "prefer")
+        for font in fonts:
+            ET.SubElement(preferred, "family").text = font
     ET.indent(root, space="  ")
     return '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<!-- Managed by pyinfra-toolkit -->\n' + ET.tostring(root, encoding="unicode") + "\n"
 
@@ -454,7 +678,7 @@ def render(family, options):
         return render_grub(options)
     if kind == "spa":
         return MARKER + "\n" + SECTIONS[family] + " = {\n" + "".join(
-            f"    {key} = {literal(value)}\n" for key, value in sorted(options.items())
+            f"    {key} = {json.dumps(value) if isinstance(value, str) else literal(value)}\n" for key, value in sorted(options.items())
         ) + "}\n"
     if kind == "ssh":
         return MARKER + "\n" + "".join(f"{key} {value}\n" for key, value in sorted(options.items()))
@@ -476,11 +700,27 @@ def typed(raw, rule):
         return raw.lower() in {"true", "yes"}
     if isinstance(rule, tuple):
         return int(raw)
+    if rule == "volume":
+        return float(raw)
     if rule == "rates":
         if not re.fullmatch(r"\[\s*\d+(?:\s+\d+)*\s*\]", raw):
             raise ValueError("Unsupported rate list")
         return [int(item) for item in raw[1:-1].split()]
     return raw
+
+
+def typed_gtk(raw, rule):
+    """Use GLib key-file boolean syntax, including numeric equivalents."""
+    if rule == "gtk-label":
+        return raw.replace(r"\s", " ")
+    raw = raw.rstrip(" \t")
+    if rule is bool:
+        if raw not in {"true", "false", "1", "0"}:
+            raise ValueError("Unsupported GTK boolean")
+        return raw in {"true", "1"}
+    if isinstance(rule, tuple) and not re.fullmatch(r"[+-]?[0-9]+", raw):
+        raise ValueError("Unsupported GTK integer")
+    return typed(raw, rule)
 
 
 def selected_preferences(family, text):
@@ -494,7 +734,7 @@ def selected_preferences(family, text):
     lines = text.splitlines()
     raw = {}
     if kind in {"ini", "ini_dropin", "toml"}:
-        _, entries = ini_positions(lines, schema)
+        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in GTK_FAMILIES)
         raw = {key: value for key, (_, value) in entries.items()}
     elif kind == "gpg":
         entries = gpg_entries(lines, schema)
@@ -560,11 +800,23 @@ def selected_preferences(family, text):
                 if key in schema and edit.get("mode") == "assign" and len(edit) == 1:
                     raw[key] = edit[0].text or ""
         for alias in root.findall("alias"):
-            generic = alias.findtext("family")
-            if generic in {"sans-serif", "serif", "monospace"} and len(alias) == 2:
-                fonts = [element.text for element in alias.findall("prefer/family")]
-                if valid(fonts, "fonts"):
-                    result[generic] = fonts
+            if alias.attrib or [child.tag for child in alias] != ["family", "prefer"]:
+                continue
+            family_node, preferred = alias
+            if (family_node.attrib or len(family_node) or preferred.attrib
+                    or any(child.tag != "family" or child.attrib or len(child) for child in preferred)):
+                continue
+            name = family_node.text
+            fonts = [element.text for element in alias.findall("prefer/family")]
+            if name in {"sans-serif", "serif", "monospace"} and valid(fonts, "fonts"):
+                if name in result:
+                    raise ValueError("Duplicate selected Fontconfig alias")
+                result[name] = fonts
+            elif valid(name, "font-name") and valid({name: fonts}, "font-aliases"):
+                aliases = result.setdefault("aliases", {})
+                if name in aliases:
+                    raise ValueError("Duplicate selected Fontconfig alias")
+                aliases[name] = fonts
         for key, value in raw.items():
             parsed = typed(value, schema[key])
             if valid(parsed, schema[key]):
@@ -573,7 +825,9 @@ def selected_preferences(family, text):
     result = {}
     for key, value in raw.items():
         try:
-            parsed = typed(value, schema[key])
+            if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
+                value = json.loads(value)
+            parsed = typed_gtk(value, schema[key]) if family in GTK_FAMILIES else typed(value, schema[key])
         except ValueError:
             continue
         if valid(parsed, schema[key]):
@@ -581,11 +835,34 @@ def selected_preferences(family, text):
     return result
 
 
+def merge_gtk(family, original, options):
+    """Create or merge settings.ini without rewriting equivalent values."""
+    normalize({family: options})
+    if not options:
+        return original
+    previous = (original or "").splitlines()
+    current = selected_preferences(family, original or "")
+    changes = {key: value for key, value in options.items() if current.get(key) != value}
+    if not changes:
+        return original
+    updated = "\n".join(merge_ini(previous, changes, preserve_value_whitespace=True)) + "\n"
+    return updated if original is not None else updated.lstrip("\n")
+
+
 def desired_text(family, original, options):
     """Merge existing files privately or render a dedicated ownership-marked fragment."""
+    if family == "kdeconnect_device":
+        previous = kde_review_lines(original or "")
+        updated = merge_ini(previous, kde_plugin_options(options))
+        if updated == previous:
+            return original
+        rendered = "\n".join(updated) + "\n"
+        return rendered if original is not None else rendered.lstrip("\n")
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
+    if family in GTK_FAMILIES:
+        return merge_gtk(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
         if original is None and kind != "gpg":
             raise ValueError("Existing application configuration required")
@@ -616,9 +893,49 @@ def safe_info(path, directory=False):
     return info
 
 
+def kde_device_paths(root, options):
+    """Confirm existing trusted records without reading or exporting certificate values."""
+    if any(parent.is_symlink() for parent in root.parents) or safe_info(root, directory=True) is None:
+        raise ValueError("KDE Connect configuration directory is missing or unsafe; pair devices first")
+    trusted = root / "trusted_devices"
+    if safe_info(trusted) is None:
+        raise ValueError("KDE Connect trusted-device registry is missing")
+    with trusted.open(encoding="utf-8") as handle:
+        groups = {line.strip()[1:-1] for line in handle if line.startswith("[") and line.strip().endswith("]")}
+    paths = {}
+    for device, plugins in options.items():
+        if not plugins:
+            continue
+        if device not in groups or safe_info(root / device, directory=True) is None:
+            raise ValueError("KDE Connect device must already be paired with a saved configuration directory")
+        paths[root / device / "config"] = plugins
+    return paths
+
+
+def reconcile_kde_plugins(root, options, apply):
+    """Preflight every selected file; never pair, contact or unpair a device."""
+    if not any(options.values()):
+        return False
+    paths = kde_device_paths(root, options)
+    changes = {path: plugins for path, plugins in paths.items() if reconcile_file(path, "kdeconnect_device", plugins)}
+    if apply:
+        for path, plugins in changes.items():
+            reconcile_file(path, "kdeconnect_device", plugins, apply=True)
+    return bool(changes)
+
+
 def reconcile(path, family, options, apply=False):
     """Compare privately, preserving existing mode and group; atomically update on drift."""
     normalize({family: options})
+    if family == "bluetooth_devices":
+        return reconcile_bluetooth_devices(options, apply)
+    if family == "kdeconnect_plugins":
+        return reconcile_kde_plugins(path, options, apply)
+    return reconcile_file(path, family, options, apply)
+
+
+def reconcile_file(path, family, options, apply=False):
+    """Apply one validated file preference, without reinterpreting a device ID."""
     for parent in path.parents:
         if parent.is_symlink():
             raise ValueError("Unsafe configuration ancestor")
@@ -633,12 +950,12 @@ def reconcile(path, family, options, apply=False):
     if not apply:
         return True
     if parent is None:
-        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family == "rclone" else 0o755, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o755, parents=True, exist_ok=True)
         safe_info(path.parent, directory=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-settings-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
-            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family == "rclone" else 0o644))
+            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o644))
             if info and os.fstat(handle.fileno()).st_gid != info.st_gid:
                 os.fchown(handle.fileno(), -1, info.st_gid)
             handle.write(updated.encode())

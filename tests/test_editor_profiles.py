@@ -65,3 +65,60 @@ def test_invalid_or_sensitive_resources(settings):
     with pytest.raises(ValueError) as error:
         editor.normalize(settings)
     assert "SYNTHETIC_ABC123" not in str(error.value)
+
+
+def profile_fixture(tmp_path, shared=False):
+    root = tmp_path / "User"
+    profile = root / "profiles/generated-id"
+    profile.mkdir(parents=True)
+    storage = root / "globalStorage"
+    storage.mkdir()
+    record = {"name": "Development", "location": "generated-id"}
+    if shared:
+        record["useDefaultFlags"] = {"extensions": True}
+    (storage / "storage.json").write_text(json.dumps({"userDataProfiles": [record]}), encoding="utf-8")
+    (profile / "extensions.json").write_text('[{"identifier":{"id":"example.existing"}}]', encoding="utf-8")
+    return root, profile
+
+
+def test_named_extensions_are_previewed_and_installed_only_when_missing(tmp_path, monkeypatch):
+    root, profile = profile_fixture(tmp_path)
+    wanted = {"profiles": {"Development": {"extensions": ["example.existing", "example.new"]}}}
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        assert kwargs["capture_output"]
+        (profile / "extensions.json").write_text(
+            '[{"identifier":{"id":"example.existing"}},{"identifier":{"id":"example.new"}}]', encoding="utf-8")
+        return editor.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(editor.subprocess, "run", run)
+    assert editor.reconcile(root, wanted)
+    assert not calls
+    assert editor.reconcile(root, wanted, apply=True)
+    assert calls == [["codium", "--user-data-dir", str(root.parent), "--profile", "Development",
+                      "--install-extension", "example.new"]]
+    assert not editor.reconcile(root, wanted, apply=True)
+    assert len(calls) == 1
+    assert editor.discover(root, profiles=["Development"]) == wanted
+
+
+def test_named_extension_inheritance_refused(tmp_path):
+    root, _ = profile_fixture(tmp_path, shared=True)
+    with pytest.raises(ValueError, match="inherits"):
+        editor.reconcile(root, {"profiles": {"Development": {"extensions": ["example.new"]}}})
+
+
+@pytest.mark.parametrize("value", ["--force", "/tmp/local.vsix", "example.extension@1.2", "example.extension\n"])
+def test_invalid_named_extension_ids(value):
+    with pytest.raises(ValueError):
+        editor.normalize({"profiles": {"Development": {"extensions": [value]}}})
+
+
+def test_named_extension_install_must_be_verified(tmp_path, monkeypatch):
+    root, _ = profile_fixture(tmp_path)
+    wanted = {"profiles": {"Development": {"extensions": ["example.new"]}}}
+    monkeypatch.setattr(editor.subprocess, "run", lambda *args, **kwargs: editor.subprocess.CompletedProcess(args[0], 0))
+    with pytest.raises(ValueError, match="verified"):
+        editor.reconcile(root, wanted, apply=True)
