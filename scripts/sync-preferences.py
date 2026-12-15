@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import reviewed non-secret audio, security, Bluetooth, login and font preferences."""
+"""Import reviewed non-secret audio, security, Bluetooth, login and desktop preferences."""
 
 from pathlib import Path
 
