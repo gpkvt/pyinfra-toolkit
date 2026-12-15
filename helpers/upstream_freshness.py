@@ -230,16 +230,45 @@ def canonical_image(value):
     return value
 
 
-def local_images(configured, home, query):
-    """Return references and immutable IDs only for configured managed project containers."""
+def sablier_selected(configured, home, repository):
+    """Recognize saved generated Sablier infrastructure before considering its images."""
+    settings = configured.get("docker_sablier")
+    if not isinstance(settings, dict) or settings.get("enabled") is not True:
+        return False
+    project = home / ".docker/sablier"
+    for filename, template, values in (
+        ("sablier.yaml", "templates/sablier/sablier.yaml.j2",
+         {"provider_strategy": settings.get("provider_strategy", "pause"),
+          "default_duration": settings.get("default_duration", "15m")}),
+        ("docker-compose.yml", "templates/docker/sablier/docker-compose.yml.j2",
+         {"sablier_version": settings.get("version", "latest"), "homedir": str(home)}),
+    ):
+        expected = docker_drift.simple_template(repository, template, values)
+        path = project / filename
+        if expected is None or not docker_drift.file_metadata(path, 0o640):
+            return False
+        if (read_small(path) or "").splitlines() != expected.splitlines():
+            return False
+    return True
+
+
+def project_images(configured, home, repository, query):
+    """Read immutable image references for configured, recognized local projects."""
     desired = configured.get("docker")
-    if not isinstance(desired, dict):
+    if not isinstance(desired, dict) or not desired:
         return {}
     projects = set(desired) & set(docker_drift.managed_units(home)) & docker_config.managed_service_names()
+    if sablier_selected(configured, home, repository):
+        projects.add("sablier")
     if not projects:
         return {}
     containers = docker_drift.container_rows(query)
-    identities = {identity for name in projects for _, _, _, identity in containers.get(str(home / ".docker" / name), [])}
+    identities = {}
+    for name in projects:
+        for service, _, _, identity in containers.get(str(home / ".docker" / name), []):
+            if identity in identities:
+                raise ValueError("Duplicate local container identity")
+            identities[identity] = (name, service)
     if not identities:
         return {}
     raw = query(*docker_drift.DOCKER, "inspect", "--type", "container", "--format", docker_drift.IMAGE_FORMAT, "--", *sorted(identities))
@@ -251,13 +280,47 @@ def local_images(configured, home, query):
             raise ValueError("Unexpected local image evidence")
         seen.add(identity)
         try:
-            name = canonical_image(reference)
+            image = canonical_image(reference)
         except ValueError:
             continue
-        result.setdefault(name, set()).add(image_id)
-    if seen != identities:
+        name, service = identities[identity]
+        result.setdefault(name, {}).setdefault(service, set()).add((image, image_id))
+    if seen != set(identities):
         raise ValueError("Incomplete local image evidence")
     return result
+
+
+def local_images(projects):
+    """Aggregate recognized local image IDs, not every image on the daemon."""
+    result = {}
+    for services in projects.values():
+        for images in services.values():
+            for reference, image_id in images:
+                result.setdefault(reference, set()).add(image_id)
+    return result
+
+
+def mdmesh_release(config, projects, get):
+    """Compare deployed official MDMesh service tags with its stable upstream release."""
+    version = config.get("version", "latest")
+    if version != "latest":
+        return "pinned" if isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+", version) else "unknown"
+    if config.get("github_repo", "MDMesh-app/MDMesh") != "MDMesh-app/MDMesh" or config.get("image_owner", "mdmesh-app") != "mdmesh-app":
+        return "unknown"
+    versions = set()
+    for service, asset in (("server", "server"), ("caddy", "web"), ("supervisor", "supervisor")):
+        images = projects.get("mdmesh", {}).get(service, set())
+        if not images:
+            return "unknown"
+        for reference, _ in images:
+            match = re.fullmatch(r"ghcr\.io/mdmesh-app/mdmesh-" + asset + r":(\d+\.\d+\.\d+)", reference)
+            if not match:
+                return "unknown"
+            versions.add(match[1])
+    latest = release_tag("MDMesh-app/MDMesh", get)
+    if not latest or not re.fullmatch(SEMVER, latest):
+        return "unknown"
+    return combined([verdict(version, latest.removeprefix("v")) for version in versions])
 
 
 def manifest(reference, query):
@@ -333,7 +396,7 @@ def application_rows(configured, home, root, query, get):
         rows.append(("proton-drive", safe_check(proton_release, root, proton, get)))
     caddy = configured.get("caddy_versions", {})
     if configured.get("caddy_enabled", True) is True and isinstance(caddy, dict) and (
-            configured.get("docker") or configured.get("caddy_config") or caddy):
+            configured.get("docker") or configured.get("caddy_config") or caddy or (home / ".docker/caddy/build/Dockerfile").exists()):
         rows.extend(("caddy-" + key, safe_check(caddy_release, home, caddy, key, get))
                     for key in caddy_config.RELEASE_SOURCES)
     backup = configured.get("backup")
@@ -352,11 +415,16 @@ def freshness(configured, home, username, repository, public_images, public_plug
     if len(images) + len(plugins) > 32:
         raise ValueError("Select at most 32 public images and plugins per report")
     rows = application_rows(configured, home, root, query, get)
-    if images:
+    docker = configured.get("docker")
+    mdmesh = docker.get("mdmesh") if isinstance(docker, dict) else None
+    if images or isinstance(mdmesh, dict) and mdmesh.get("domain"):
         try:
-            installed = local_images(configured, home, query)
+            projects = project_images(configured, home, repository, query)
         except UNAVAILABLE:
-            installed = {}
+            projects = {}
+        if isinstance(mdmesh, dict) and mdmesh.get("domain"):
+            rows.append(("mdmesh", safe_check(mdmesh_release, mdmesh, projects, get)))
+        installed = local_images(projects)
         rows.extend(("image:" + name, safe_check(image_current, name, installed.get(name), query)) for name in images)
     if plugins:
         try:

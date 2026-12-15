@@ -94,3 +94,34 @@ def test_public_release_unavailable_is_unknown(tmp_path):
     def unavailable(_url):
         raise OSError("synthetic-private-error")
     assert upstream.safe_check(upstream.marker_release, marker, "example/public", unavailable) == "unknown"
+
+
+def test_mdmesh_fixed_release_source_only():
+    projects = {"mdmesh": {name: {("ghcr.io/mdmesh-app/mdmesh-" + asset + ":1.2.3", LOCAL)}
+                           for name, asset in (("server", "server"), ("caddy", "web"), ("supervisor", "supervisor"))}}
+    def get(url):
+        assert url == "https://api.github.com/repos/MDMesh-app/MDMesh/releases/latest"
+        return json.dumps({"draft": False, "prerelease": False, "tag_name": "v1.2.3"})
+    assert upstream.mdmesh_release({}, projects, get) == "current"
+    projects["mdmesh"]["server"] = {("ghcr.io/mdmesh-app/mdmesh-server:1.2.2", LOCAL)}
+    assert upstream.mdmesh_release({}, projects, get) == "different"
+    assert upstream.mdmesh_release({"github_repo": "private/repository"}, projects, lambda *_: pytest.fail("No network")) == "unknown"
+    assert upstream.mdmesh_release({"version": "1.2.3"}, {}, lambda *_: pytest.fail("No network")) == "pinned"
+
+
+def test_projects_only_inspect_selected_managed_containers(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    managed = "a" * 64
+    unrelated = "b" * 64
+    monkeypatch.setattr(docker_drift, "managed_units", lambda selected: {"miniflux": None, "forgejo": None} if selected == home else {})
+    monkeypatch.setattr(docker_drift, "container_rows", lambda _query: {
+        str(home / ".docker/miniflux"): [("db", "", "", managed)],
+        str(home / ".docker/forgejo"): [("forgejo", "", "", unrelated)],
+    })
+    def query(*args):
+        assert args == (*docker_drift.DOCKER, "inspect", "--type", "container", "--format",
+                        docker_drift.IMAGE_FORMAT, "--", managed)
+        return "\t".join(map(json.dumps, (managed, "postgres:16", LOCAL)))
+    projects = upstream.project_images({"docker": {"miniflux": {}}}, home, tmp_path, query)
+    assert projects == {"miniflux": {"db": {(IMAGE, LOCAL)}}}
+    assert upstream.local_images(projects) == {IMAGE: {LOCAL}}
