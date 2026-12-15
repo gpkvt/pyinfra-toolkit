@@ -202,6 +202,10 @@ ssh_keys = []  # SSH keypairs to generate; existing private keys are never overw
 vscodium = {  # VSCodium user settings and extension configuration.
     "extensions": [],  # Marketplace extension IDs to install for the configured user.
     "settings": {},  # JSON-compatible user settings to merge; empty leaves settings untouched.
+    "keybindings": [],  # Selected keybinding objects; matching identities update, unrelated rules remain.
+    "snippets": {},  # Reviewed filename-to-snippet mappings; unrelated snippets remain.
+    "profiles": {},  # Existing named profiles mapped to settings, keybindings and snippets.
+    # "profile_user_dir": "/home/YOUR_USERNAME/.config/VSCodium/User",  # Optional absolute user data directory.
     # "settings_path": "/home/YOUR_USERNAME/.config/VSCodium/User/settings.json",  # Optional absolute path override.
 }
 proton = {  # Proton application configuration; defining this mapping enables the Proton task.

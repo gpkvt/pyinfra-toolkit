@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell", "power",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing", "shell", "power", "editor-profiles",
 )
 
 
@@ -53,6 +53,10 @@ def parser_for_sync():
     parser.add_argument("--shell-file", action="append", default=[], metavar="PATH", help="Select reviewed shell definitions")
     parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
     parser.add_argument("--cosmic-display-file", metavar="PATH", help="Explicit saved COSMIC output layouts; use --target local or --inventory")
+    parser.add_argument("--editor-keybindings", action="store_true", help="Import reviewed default VSCodium keybindings")
+    parser.add_argument("--editor-snippet", action="append", default=[], metavar="FILE")
+    parser.add_argument("--editor-profile", action="append", default=[], metavar="NAME")
+    parser.add_argument("--editor-user-dir", metavar="PATH")
     return parser
 
 
@@ -79,6 +83,11 @@ def collector_command(name, args, inventory):
         command.append("--user-options")
     if name == "cosmic" and args.cosmic_display_file:
         command.extend(("--display-file", args.cosmic_display_file))
+    if name == "editor-profiles":
+        if args.editor_keybindings:
+            command.append("--editor-keybindings")
+        if args.editor_user_dir:
+            command.extend(("--editor-user-dir", args.editor_user_dir))
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")
@@ -98,6 +107,8 @@ def collector_command(name, args, inventory):
         ("desktop", "--launcher", args.desktop_launcher),
         ("shell", "--shell-file", args.shell_file),
         ("power", "--tlp-file", args.tlp_file),
+        ("editor-profiles", "--editor-snippet", args.editor_snippet),
+        ("editor-profiles", "--editor-profile", args.editor_profile),
     ):
         if name == collector:
             for value in values:
