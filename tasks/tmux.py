@@ -12,6 +12,9 @@ username (str): Owner of deployed files and directories.
 usergroup (str): Group ownership of deployed files and directories.
     Retrieved from `host.data.usergroup`. Defaults to "root".
 
+tmux_settings (dict): Optional selected literal tmux options in a separate managed fragment.
+    Existing sessions are not reloaded; omitted or empty settings retain the original configuration.
+
 Operations:
 
 1. Install the following APT packages:
@@ -61,13 +64,25 @@ Notes:
   tmux package installation.
 """
 
+from io import StringIO
+from pathlib import Path
+
 from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
 from pyinfra import host
 
+from helpers.tmux_preferences import render
+
 if not hasattr(__import__('builtins'), 'homedir'):
     from common import initialize
     initialize(host)
+
+settings = host.data.get("tmux_settings", {})
+fragment = render(settings)
+config_source = "files/tmux/tmux.conf"
+if settings:
+    config_source = StringIO(Path(config_source).read_text(encoding="utf-8").rstrip("\n")
+                             + "\n\nsource-file ~/.config/tmux/90-pyinfra-toolkit.conf\n")
 
 tmux_packages = apt.packages(
     name="Install tmux",
@@ -80,9 +95,20 @@ tmux_packages = apt.packages(
     _sudo=True,
 )
 
+if settings:
+    files.put(
+        name="Manage selected tmux options",
+        src=StringIO(fragment),
+        dest=f"{homedir}/.config/tmux/90-pyinfra-toolkit.conf", # pylint: disable=undefined-variable
+        user=host.data.get("username", "root"),
+        group=host.data.get("usergroup", "root"),
+        mode="640",
+        _sudo=False,
+    )
+
 tmux_config = files.put(
-    name="Confgure tmux",
-    src="files/tmux/tmux.conf",
+    name="Configure tmux",
+    src=config_source,
     dest=f"{homedir}/.tmux.conf", # pylint: disable=undefined-variable
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),

@@ -58,7 +58,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | MPD — tasks/mpd.py | mpd.server.enabled or mpd.client.enabled (both default false). | Manages MPD with an explicit listener and system ALSA or user PipeWire playback, and/or installs mpc and ncmpcpp. See [MPD](configuration.md#music-player-daemon-mpd). |
 | Syncthing — tasks/syncthing.py | syncthing is truthy and syncthing.enabled (default true). | Installs/enables the configured user's service. GUI binds to loopback by default; optional selected devices and additive folder sharing. |
 | Zsh — tasks/zsh.py | zsh is truthy. | Deploys Zsh configuration, imports/plugins and the LiMusic-aware HyFetch helper. |
-| tmux — tasks/tmux.py | tmux is truthy. | Deploys tmux configuration. |
+| tmux — tasks/tmux.py | tmux is truthy; optional tmux_settings. | Deploys tmux configuration and selected literal options. |
 | Powerline — tasks/powerline.py | powerline is truthy. | Deploys Powerline prompt configuration. |
 | Samba — tasks/samba.py | samba is truthy and samba.enabled (default false). | Installs on-demand LAN/VPN shares; Samba remains stopped/masked until explicitly started. See [Samba](samba.md). |
 | UFW — tasks/ufw.py | ufw is truthy and ufw.enabled (default true). | Applies firewall policy and rules. Review remote SSH access before enabling. |
@@ -247,7 +247,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | apt_packages, apt_sources, flatpak_packages | Package sources and application IDs. | [Packages](configuration.md#packages-and-repositories) |
 | sysctl, udev, usbguard, sudoers_rules | Kernel, device, USB and privilege policy. | [System](system.md) |
 | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, ssh_config | SSH identities, access and client defaults. | [SSH client configuration](configuration.md#ssh-client-configuration) |
-| zsh, zshrc_imports, zplug_plugins, tmux, powerline, powerline_fonts | Shell, terminal and prompt. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
+| zsh, zshrc_imports, zplug_plugins, tmux, tmux_settings, powerline, powerline_fonts | Shell, terminal and prompt. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |
 | samba | On-demand LAN/VPN shares and idle timeout. | [Samba](samba.md) |
 | mpd | Independent server and client installation; server mode (system ALSA or user PipeWire), music path, optional system ACL management, bind address and port. | [MPD](configuration.md#music-player-daemon-mpd) |

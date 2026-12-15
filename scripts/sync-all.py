@@ -51,6 +51,7 @@ def parser_for_sync():
     parser.add_argument("--syncthing-folder", action="append", default=[], metavar="ID", help="Select a Syncthing folder and its trusted peers")
     parser.add_argument("--desktop-launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
     parser.add_argument("--shell-file", action="append", default=[], metavar="PATH", help="Select reviewed shell definitions")
+    parser.add_argument("--tmux-file", action="append", default=[], metavar="PATH", help="Select a reviewed tmux option-only fragment")
     parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
     parser.add_argument("--cosmic-display-file", metavar="PATH", help="Explicit saved COSMIC output layouts; use --target local or --inventory")
     parser.add_argument("--editor-keybindings", action="store_true", help="Import reviewed default VSCodium keybindings")
@@ -111,6 +112,7 @@ def collector_command(name, args, inventory):
         ("syncthing", "--folder", args.syncthing_folder),
         ("desktop", "--launcher", args.desktop_launcher),
         ("shell", "--shell-file", args.shell_file),
+        ("shell", "--tmux-file", args.tmux_file),
         ("power", "--tlp-file", args.tlp_file),
         ("editor-profiles", "--editor-snippet", args.editor_snippet),
         ("editor-profiles", "--editor-profile", args.editor_profile),

@@ -20,6 +20,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.
 
+- Manage selected literal tmux options in a separate fragment with preview-first synchronization and no active session reload.
+
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
 
 - Manage selected Syncthing devices and additive shared folders through private local REST calls, with preview-first synchronization and new folders paused by default.

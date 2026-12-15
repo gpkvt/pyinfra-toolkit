@@ -225,3 +225,13 @@ def test_browser_resource_flags_only_reach_collector(runner, monkeypatch):
     assert calls[1][calls[1].index("--browser-profile") + 1] == "/tmp/profile"
     assert calls[1][calls[1].index("--bookmark-folder") + 1] == "Docs"
     assert calls[1][calls[1].index("--search-engine") + 1] == "Example"
+
+
+def test_tmux_file_forwarding(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "shell", "--tmux-file", "/tmp/options.conf"]) == 0
+    assert "--tmux-file" not in calls[0]
+    assert calls[1][calls[1].index("--tmux-file") + 1] == "/tmp/options.conf"
+    assert "--dry-run" in calls[1]

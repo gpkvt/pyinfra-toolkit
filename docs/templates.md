@@ -86,7 +86,7 @@ Exact paths can be service- or task-specific and should be confirmed in the impl
 | `files/git/` | Git configuration. |
 | `files/mc/` | Midnight Commander configuration. |
 | `files/powerline/` | Powerline configuration and themes. |
-| `files/tmux/` | tmux configuration. |
+| `files/tmux/` | Base tmux configuration; optional `tmux_settings` adds a separately generated fragment. |
 | `files/ufw/` | UFW application profiles/rules. |
 | `files/cosmic/` | COSMIC desktop assets and configuration. |
 | Other files under `files/` | Application-specific assets referenced by individual tasks. |

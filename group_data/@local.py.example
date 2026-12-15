@@ -122,6 +122,7 @@ zplug_plugins = []  # Zplug plugin identifiers loaded by the Zsh configuration.
 powerline = False  # Deploys the Powerline shell prompt configuration.
 powerline_fonts = False  # Downloads/installs Powerline-patched fonts when enabled.
 tmux = True  # Deploys the user's tmux configuration.
+tmux_settings = {}  # Optional literal tmux options (see configuration reference); empty keeps the original defaults.
 
 # Core packages and operating-system policy.
 apt_packages = []  # Additional APT package names to install.

@@ -69,7 +69,7 @@ The mandatory `tasks/config_preflight.py` check runs before initialization on ev
 | `tasks/mpd.py` | `mpd.server.enabled` or `mpd.client.enabled` | Installs and configures MPD with a loopback-only default listener and system ALSA or desktop PipeWire playback, optionally manages read-only library ACLs and rescans when needed, and/or installs mpc and ncmpcpp independently. See [MPD configuration](configuration.md#music-player-daemon-mpd). |
 | `tasks/syncthing.py` | `syncthing` | Installs Syncthing, enables `syncthing@<username>`, and configures its GUI listen address (loopback by default). Optional selected devices and additive folder sharing are managed without deleting data. |
 | `tasks/zsh.py` | `zsh` | Configures Zsh using `zsh`, `playerctl` and `zplug` installed by the core APT task, deploys a LiMusic-specific MPRIS helper, and displays the current track in HyFetch only while LiMusic is playing. The helper forces a UTF-8 locale for `playerctl` metadata so non-ASCII track names also work when Neowofetch runs with `LC_ALL=C`. |
-| `tasks/tmux.py` | `tmux` | Deploys tmux configuration. |
+| `tasks/tmux.py` | `tmux` | Deploys tmux configuration and optional `tmux_settings` without reloading sessions. |
 | `tasks/powerline.py` | `powerline` | Deploys Powerline prompt configuration. |
 | `tasks/ufw.py` | `ufw` | Applies configured UFW application, port and custom rules. Rejects unknown rule names, invalid actions and malformed custom-rule definitions instead of silently skipping firewall configuration. |
 | `tasks/docker.py` and `tasks/docker_container.py` | `docker` | Installs Docker, defines the shared Compose/systemd deployment helper, and dispatches configured container services, including AppFlowy. |
