@@ -1,9 +1,11 @@
 """Compare supported immutable runtime fields without running or waking containers."""
 
+from decimal import Decimal
 import hmac
 import json
 from pathlib import PurePosixPath
 import re
+import shlex
 
 from helpers import docker_service_config
 
@@ -12,7 +14,9 @@ PUBLIC_FORMAT = "\t".join(("{{json .Id}}", "{{json .Mounts}}", "{{json .HostConf
                             "{{json .HostConfig.RestartPolicy}}", "{{json .HostConfig.NetworkMode}}",
                             "{{json .HostConfig.Privileged}}", "{{json .HostConfig.ReadonlyRootfs}}",
                             "{{json .HostConfig.CapAdd}}", "{{json .HostConfig.CapDrop}}"))
-PRIVATE_FORMAT = PUBLIC_FORMAT + "\t{{json .Config.Env}}"
+PRIVATE_FORMAT = PUBLIC_FORMAT + "\t" + "\t".join(("{{json .Config.Env}}", "{{json .Config.Cmd}}",
+                                                     "{{json .Config.Entrypoint}}", "{{json .Config.Healthcheck}}", "{{json .Image}}"))
+IMAGE_POLICY_FORMAT = "\t".join(("{{json .Id}}", "{{json .Config.Cmd}}", "{{json .Config.Entrypoint}}", "{{json .Config.Healthcheck}}"))
 DOCKER = ("docker", "--host=unix:///var/run/docker.sock")
 
 
@@ -101,25 +105,219 @@ def capabilities_match(wanted, actual):
     }
 
 
-def expand(value, variables):
-    """Resolve the narrow Compose interpolation syntax used by managed templates."""
-    pattern = r"\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:-|:\?|-|\?)([^{}]*))?\}"
-    unresolved = False
-    def replacement(match):
-        nonlocal unresolved
-        if match[0] == "$$":
-            return "$"
-        key, operator, argument = match.groups()
-        if key in variables and (variables[key] or operator not in (":-", ":?")):
-            return variables[key]
-        if operator in (":-", "-"):
-            return argument or ""
-        unresolved = True
+VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+DURATION = re.compile(r"(\d+(?:\.\d+)?|\.\d+)(ns|us|µs|μs|ms|s|m|h)")
+DURATION_UNITS = {"ns": 1, "us": 1000, "µs": 1000, "μs": 1000, "ms": 1000000,
+                  "s": 1000000000, "m": 60000000000, "h": 3600000000000}
+
+
+def closing_brace(value, start):
+    """Locate a balanced Compose expression without evaluating its content."""
+    depth = 1
+    for index in range(start, len(value)):
+        if value[index] == "{":
+            depth += 1
+        elif value[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    raise ValueError("Unbalanced Compose variable")
+
+
+def variable_value(expression, variables, depth):
+    """Apply unset/empty operators without exposing required-variable messages."""
+    match = VARIABLE.match(expression)
+    if not match:
+        raise ValueError("Unsupported Compose expression")
+    key = match[0]
+    suffix = expression[match.end():]
+    present = key in variables
+    value = variables.get(key, "")
+    if not isinstance(value, str):
+        raise ValueError("Invalid Compose variable")
+    if not suffix:
+        if not present:
+            raise ValueError("Unresolved Compose variable")
+        return value
+    operator = next((candidate for candidate in (":-", ":?", ":+", "-", "?", "+")
+                     if suffix.startswith(candidate)), None)
+    if operator is None:
+        raise ValueError("Unsupported Compose expression")
+    selected = present and (bool(value) or not operator.startswith(":"))
+    if operator.endswith("?"):
+        if not selected:
+            raise ValueError("Required Compose variable is unresolved")
+        return value
+    if operator.endswith("-") and selected:
+        return value
+    if operator.endswith("+") and not selected:
         return ""
-    text = re.sub(pattern, replacement, value)
-    if unresolved or re.search(r"\$\{?|\$[A-Za-z_]", re.sub(pattern, "", value)):
+    return expand_checked(suffix[len(operator):], variables, depth + 1)
+
+
+def expand_checked(value, variables, depth=0):
+    """Expand literal Compose expressions without rescanning inserted values."""
+    if depth > 16 or len(value) > 65536:
+        raise ValueError("Compose interpolation exceeds inspection limits")
+    result = []
+    position = 0
+    while position < len(value):
+        if value[position] != "$":
+            result.append(value[position])
+            position += 1
+            continue
+        if value.startswith("$$", position):
+            result.append("$")
+            position += 2
+        elif value.startswith("$" + "{", position):
+            end = closing_brace(value, position + 2)
+            result.append(variable_value(value[position + 2:end], variables, depth))
+            position = end + 1
+        else:
+            match = VARIABLE.match(value, position + 1)
+            if match:
+                result.append(variable_value(match[0], variables, depth))
+                position = match.end()
+            else:
+                result.append("$")
+                position += 1
+    return "".join(result)
+
+
+def expand(value, variables):
+    """Return unknown for unresolved or unsupported Compose expressions."""
+    try:
+        return expand_checked(value, variables)
+    except ValueError:
         return None
-    return text
+
+
+def generated_dotenv(text):
+    """Parse only the generated AppFlowy dotenv grammar in memory."""
+    values = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, separator, raw = line.partition("=")
+        if not separator or not VARIABLE.fullmatch(key) or key in values:
+            raise ValueError("Unsupported generated dotenv entry")
+        if raw.startswith('"'):
+            value = json.loads(raw)
+            if not isinstance(value, str) or "\\" in raw or "$" in value:
+                raise ValueError("Ambiguous generated dotenv scalar")
+        elif raw.startswith("'"):
+            if not raw.endswith("'") or "'" in raw[1:-1] or "\\" in raw:
+                raise ValueError("Ambiguous generated dotenv scalar")
+            value = raw[1:-1]
+        else:
+            value = expand_checked(re.split(r"\s+#", raw, maxsplit=1)[0].rstrip(), values)
+        values[key] = value
+    return values
+
+
+def process_vector(value, variables):
+    """Normalize Compose's string/list command syntax without running a shell."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = expand(value, variables)
+        return shlex.split(value) if value is not None else None
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        return None
+    result = [expand(item, variables) for item in value]
+    return None if None in result else result
+
+
+def duration_ns(value):
+    """Normalize a nonnegative Compose duration to Docker's nanoseconds."""
+    if value in ("0", 0):
+        return 0
+    if not isinstance(value, str) or len(value) > 80:
+        return None
+    position = 0
+    total = Decimal(0)
+    for match in DURATION.finditer(value):
+        if match.start() != position:
+            return None
+        total += Decimal(match[1]) * DURATION_UNITS[match[2]]
+        position = match.end()
+    if not position or position != len(value) or total != int(total) or total > 2**63 - 1:
+        return None
+    return int(total)
+
+
+def health_policy_current(wanted, actual, inherited, variables):
+    """Compare explicit healthcheck overrides and available image defaults."""
+    if wanted is None:
+        return actual == inherited
+    if not isinstance(wanted, dict):
+        return None
+    if wanted.get("disable") is True or wanted.get("test") == ["NONE"]:
+        return isinstance(actual, dict) and actual.get("Test") == ["NONE"]
+    if not isinstance(actual, dict):
+        return False
+    expected = dict(inherited or {})
+    unknown = bool(set(wanted) - {"test", "disable", "interval", "timeout", "retries", "start_period", "start_interval"})
+    if "test" in wanted:
+        test = wanted["test"]
+        if isinstance(test, str):
+            value = expand(test, variables)
+            expected["Test"] = ["CMD-SHELL", value] if value is not None else None
+        elif isinstance(test, list):
+            expected["Test"] = process_vector(test, variables)
+        else:
+            expected["Test"] = None
+    for name, field in (("interval", "Interval"), ("timeout", "Timeout"),
+                        ("start_period", "StartPeriod"), ("start_interval", "StartInterval")):
+        if name in wanted:
+            expected[field] = duration_ns(wanted[name])
+    if "retries" in wanted:
+        count = wanted["retries"]
+        expected["Retries"] = count if type(count) is int and count >= 0 else None
+    for field, value in expected.items():
+        if value is None:
+            unknown = True
+        elif actual.get(field, 0) != value:
+            return False
+    return None if unknown else True
+
+
+def process_policy_current(policy, actual, inherited, variables):
+    """Compare immutable command, entrypoint and healthcheck configuration."""
+    if variables is None:
+        variables = {}
+    command, entrypoint, health = actual
+    image_command, image_entrypoint, image_health = inherited
+    results = []
+    for key, observed, default in (("entrypoint", entrypoint, image_entrypoint),
+                                   ("command", command, image_command)):
+        if policy.get(key) is None:
+            expected = [] if key == "command" and policy.get("entrypoint") is not None else default
+        else:
+            expected = process_vector(policy[key], variables)
+            if expected is None:
+                results.append(None)
+                continue
+        results.append((observed or []) == (expected or []))
+    results.append(health_policy_current(policy.get("healthcheck"), health, image_health, variables))
+    return False if False in results else None if None in results else True
+
+
+def image_policies(ids, query):
+    """Batch read only the image defaults needed for opted-in comparisons."""
+    if not ids:
+        return {}
+    if any(not isinstance(value, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value) for value in ids):
+        raise ValueError("Invalid local image identity")
+    rows = query(*DOCKER, "image", "inspect", "--format", IMAGE_POLICY_FORMAT, "--", *sorted(ids))
+    result = {}
+    for row in rows.splitlines():
+        identity, command, entrypoint, health = (json.loads(value) for value in row.split("\t"))
+        if identity not in ids or identity in result:
+            raise ValueError("Unexpected local image policy")
+        result[identity] = (command, entrypoint, health)
+    return result
 
 
 def environment_match(wanted, actual, variables):
@@ -193,24 +391,33 @@ def container_policies(identities, policies, query, credentials=False):
                    PRIVATE_FORMAT if credentials else PUBLIC_FORMAT, "--", *sorted(selected))
     seen = set()
     unknown = False
-    for line in output.splitlines():
-        fields = [json.loads(value) for value in line.split("\t")]
-        if len(fields) != (10 if credentials else 9):
-            return None
+    rows = [[json.loads(value) for value in line.split("\t")] for line in output.splitlines()]
+    if any(len(fields) != (14 if credentials else 9) for fields in rows):
+        return None
+    if any(fields[0] not in selected for fields in rows):
+        return None
+    defaults = image_policies({fields[-1] for fields in rows}, query) if credentials else {}
+    for fields in rows:
         identity = fields[0]
         if identity not in selected or identity in seen:
             return None
         seen.add(identity)
         project, service = selected[identity]
         services, variables = policies[project]
-        result = runtime_fields_current(services[service], fields[1:], variables if credentials else None)
+        result = runtime_fields_current(services[service], fields[1:10] if credentials else fields[1:], variables if credentials else None)
         if result is False:
             return False
         unknown |= result is None
+        if credentials:
+            inherited = defaults.get(fields[-1])
+            process = process_policy_current(services[service], fields[10:13], inherited, variables) if inherited is not None else None
+            if process is False:
+                return False
+            unknown |= process is None
     return None if unknown or seen != set(selected) else True
 
 
-def expected_policy(name, options, timezone, credentials, home, template):
+def expected_policy(name, options, timezone, credentials, home, template, env_template=None):
     """Build selected runtime policy from exactly the trusted deployment template."""
     variables = docker_service_config.compose_options(name, options, timezone, credentials)
     if variables is None:
@@ -219,10 +426,10 @@ def expected_policy(name, options, timezone, credentials, home, template):
     policies = service_policies(rendered)
     if policies is None:
         return None
-    # AppFlowy's dotenv has chained Compose interpolation; the exact file is
-    # compared separately. Do not guess its process environment from raw text.
     environment = None
-    if credentials is not None and name != "appflowy":
+    if credentials is not None and name == "appflowy" and env_template is not None:
+        environment = generated_dotenv(docker_service_config.appflowy_env(env_template, options, credentials))
+    elif credentials is not None and name != "appflowy":
         environment = docker_service_config.private_environment(name, options, credentials, options.get("version"))
         if name not in docker_service_config.PRIVATE_SERVICES:
             environment = {}

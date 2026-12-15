@@ -100,10 +100,54 @@ def test_runtime_bind_port_policy_and_opt_in_environment(tmp_path):
     row[2]["80/tcp"][0]["HostIp"] = "0.0.0.0"
     assert docker_runtime_drift.container_policies(identities, policies, query) is False
     row[2]["80/tcp"][0]["HostIp"] = "127.0.0.1"
+    image = "sha256:" + "b" * 64
     def private_query(*args):
+        if args == (*docker_runtime_drift.DOCKER, "image", "inspect", "--format", docker_runtime_drift.IMAGE_POLICY_FORMAT, "--", image):
+            return "\t".join(map(json.dumps, [image, ["default"], None, None]))
         assert args == (*docker_runtime_drift.DOCKER, "inspect", "--type", "container", "--format",
                         docker_runtime_drift.PRIVATE_FORMAT, "--", identity)
-        return "\t".join(map(json.dumps, [*row, ["TOKEN=" + variables["TOKEN"], "OTHER=image-default"]]))
+        return "\t".join(map(json.dumps, [*row, ["TOKEN=" + variables["TOKEN"], "OTHER=image-default"], ["default"], None, None, image]))
     assert docker_runtime_drift.container_policies(identities, policies, private_query, True) is True
     assert docker_runtime_drift.container_policies(
         identities, {"forgejo": ({"forgejo": policy}, {"TOKEN": "different"})}, private_query, True) is False
+
+
+@pytest.mark.parametrize("expression,expected", [
+    ("${MISSING:-${VALUE:-fallback}}", "literal$VALUE"),
+    ("${EMPTY-default}", ""),
+    ("${EMPTY:-default}", "default"),
+    ("${VALUE:+selected}", "selected"),
+    ("${MISSING+selected}", ""),
+    ("${MISSING:?private message}", None),
+    ("$VALUE/$${VALUE}/$$status", "literal$VALUE/${VALUE}/$status"),
+])
+def test_compose_interpolation(expression, expected):
+    assert docker_runtime_drift.expand(expression, {"VALUE": "literal$VALUE", "EMPTY": ""}) == expected
+
+
+def test_process_policy_matches_explicit_and_inherited_values():
+    inherited = (["image-command"], ["/entrypoint"], {"Test": ["CMD", "true"], "Interval": 1000000000})
+    policy = {"command": 'server --port "$PORT"', "healthcheck": {
+        "test": "test $$status = 200", "interval": "1m30s", "retries": 3}}
+    health = {"Test": ["CMD-SHELL", "test $status = 200"], "Interval": 90000000000, "Retries": 3}
+    actual = (["server", "--port", "8080"], ["/entrypoint"], health)
+    assert docker_runtime_drift.process_policy_current(policy, actual, inherited, {"PORT": "8080"}) is True
+    assert docker_runtime_drift.process_policy_current(policy, actual, inherited, {"PORT": "8081"}) is False
+    health["Retries"] = 4
+    assert docker_runtime_drift.process_policy_current(policy, actual, inherited, {"PORT": "8080"}) is False
+    assert docker_runtime_drift.process_policy_current({}, inherited, inherited, {}) is True
+    assert docker_runtime_drift.process_policy_current({"entrypoint": []}, ([], [], inherited[2]), inherited, {}) is True
+    assert docker_runtime_drift.duration_ns("1.5s") == 1500000000
+    assert docker_runtime_drift.duration_ns("1d") is None
+
+
+def test_appflowy_generated_dotenv_resolves_chained_values():
+    template = (ROOT / "templates/docker/appflowy/.env.j2").read_text(encoding="utf-8")
+    credentials = {"postgres_password": "a" * 32, "admin_password": "b" * 16,
+                   "jwt_secret": "c" * 32, "minio_access_key": "d" * 20, "minio_secret_key": "e" * 32}
+    values = docker_runtime_drift.generated_dotenv(docker_service_config.appflowy_env(
+        template, {"domain": "fixture.example"}, credentials))
+    assert values["APPFLOWY_DATABASE_URL"] == "postgres://postgres:" + "a" * 32 + "@postgres:5432/postgres"
+    assert values["GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI"] == "https://fixture.example/gotrue/callback"
+    assert values["APPFLOWY_MAILER_SMTP_TLS_KIND"] == "wrapper"
+    assert values["AI_OPENAI_API_KEY"] == ""
