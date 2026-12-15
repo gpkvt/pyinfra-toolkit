@@ -48,23 +48,29 @@ def collect(root, inventory, source, args):
         report_discovery(args, f"Desktop {key}: {len(additions)} additions; existing declarations retained.")
         if additions:
             updated[key] = {**existing, **additions}
-    existing_launchers = validate_launchers(current.get("launchers", {}))
-    selected = getattr(args, "launcher", [])
-    if selected:
+    for key, option, folder in (
+        ("launchers", "launcher", ".local/share/applications"),
+        ("autostart", "autostart", ".config/autostart"),
+    ):
+        autostart = key == "autostart"
+        existing = validate_launchers(current.get(key, {}), autostart=autostart)
+        selected = getattr(args, option, [])
+        if not selected:
+            continue
         additions = {}
         for identity in selected:
             launcher_id(identity)
-            _, content = read_launcher(Path.home() / ".local/share/applications" / identity)
+            _, content = read_launcher(Path.home() / folder / identity)
             if content is None:
                 raise ValueError("Selected desktop launcher does not exist")
-            entry = parse_launcher(content.decode("utf-8"))
+            entry = parse_launcher(content.decode("utf-8"), autostart=autostart)
             if contains_secret(entry):
                 raise ValueError("Selected launcher contains a potentially sensitive value; review privately")
-            if identity not in existing_launchers:
+            if identity not in existing:
                 additions[identity] = entry
-        report_discovery(args, f"Desktop launchers: {len(additions)} additions; existing declarations retained.")
+        report_discovery(args, f"Desktop {key}: {len(additions)} additions; existing declarations retained.")
         if additions:
-            updated["launchers"] = {**existing_launchers, **additions}
+            updated[key] = {**existing, **additions}
     return replace_value(source, "desktop", updated) if updated != current else source
 
 
@@ -72,6 +78,7 @@ def collector_options(parser):
     """Use the workstation role by default."""
     parser.set_defaults(target="workstation")
     parser.add_argument("--launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
+    parser.add_argument("--autostart", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user autostart entry or mask")
 
 
 if __name__ == "__main__":

@@ -85,7 +85,7 @@ Workstation tasks require the matching top-level feature dictionary with enabled
 | Firmware/microcode | tasks/workstation/hardware.py | hardware.enabled, cpu_vendor | Installs fwupd and optional Intel/AMD microcode; does not apply firmware updates. |
 | Storage inspection | tasks/workstation/storage.py | storage.enabled, smartd | Installs SMART/NVMe tools; optional existing smartd policy. |
 | Printers/scanners | tasks/workstation/peripherals.py | peripherals.enabled, printing, scanning | Installs selected packages; CUPS is enabled when printing is selected. |
-| Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages, mime_defaults, user_dirs, launchers | Installs integration packages and manages selected freedesktop preferences and custom application launchers. |
+| Desktop utilities | tasks/workstation/desktop.py | desktop.enabled, optional packages, mime_defaults, user_dirs, launchers, autostart | Installs integration packages and manages selected freedesktop preferences, application launchers and autostart entries. |
 | Maintenance | tasks/workstation/maintenance.py | maintenance.enabled, unattended_upgrades, update_package_lists_interval, unattended_upgrade_interval | Installs interactive maintenance tools; optional configurable periodic APT upgrades without automatic reboot. |
 | LiMusic | tasks/workstation/limusic.py | limusic.enabled | Installs latest stable x86-64 AppImage, verifies SHA-256 and creates icon/desktop launcher. |
 | COSMIC desktop | tasks/workstation/cosmic/deploy.py | cosmic.enabled | Master switch for appearance, window management, input, shortcuts, panel, dock, workspaces and optional config-file sync. Display/output layout is not managed. |

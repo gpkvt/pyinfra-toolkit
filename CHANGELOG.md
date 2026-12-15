@@ -24,6 +24,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
 
+- Manage and synchronize explicitly reviewed XDG user autostart entries and masks without executing applications or changing system-wide files.
+
 - Manage selected Syncthing devices and additive shared folders through private local REST calls, with preview-first synchronization and new folders paused by default.
 
 - Manage explicitly selected driverless IPP Everywhere queues and portable CUPS user defaults with read-only synchronization.

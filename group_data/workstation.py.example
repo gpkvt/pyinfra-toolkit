@@ -34,6 +34,7 @@ desktop = {  # Common desktop integration packages and freedesktop preferences.
     "mime_defaults": {},  # MIME types mapped to ordered lists of installed desktop application IDs.
     "user_dirs": {},  # XDG directory names (e.g. DOWNLOAD) mapped to existing home-relative paths.
     "launchers": {},  # Reviewed user .desktop filenames mapped to complete supported application fields.
+    "autostart": {},  # Reviewed user login-time .desktop entries or {"Hidden": "true"} masks.
     # "packages": [
 #             "example-package"
 #         ],  # Optional replacement package list; omit to use task defaults.
