@@ -752,7 +752,7 @@ def context_rows(rows, configured):
             row["status"] = "current"
         elif not selected:
             row["status"] = "not-managed"
-    return context_rows(rows, configured)
+    return rows
 
 
 def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False):
@@ -847,4 +847,4 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
                 status = "unknown"
         rows.append({"setting": field, "status": status})
-    return rows
+    return context_rows(rows, configured)

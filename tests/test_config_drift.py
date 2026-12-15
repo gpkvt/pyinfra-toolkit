@@ -362,3 +362,10 @@ def test_apparmor_deep_checks_service(monkeypatch):
     assert config_drift.apparmor_current([{"names": ["example"]}], Path("/"), True) is True
     responses[("aa-status", "--json")] = json.dumps({"profiles": {"example": "complain"}})
     assert config_drift.apparmor_current([{"names": ["example"]}], Path("/"), True) is False
+
+
+def test_selector_summary_reflects_dependent_result():
+    for status in ("current", "drift", "unknown", "not-managed"):
+        rows = [{"setting": "apparmor_enabled", "status": "unknown"},
+                {"setting": "apparmor_profiles", "status": status}]
+        assert config_drift.context_rows(rows, {"apparmor_enabled": True})[0]["status"] == status
