@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import config_drift, systemd_settings
+from helpers import config_drift, systemd_settings, wireguard_config
 
 
 def test_literal_drift_and_unknown(tmp_path, monkeypatch):
@@ -280,3 +280,30 @@ def test_flatpak_origin_read_failure(tmp_path, monkeypatch):
     rows = config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester")
     assert {row["setting"]: row["status"] for row in rows}["flatpak_package_remotes"] == "unknown"
     assert "SYNTHETIC_PRIVATE_ERROR" not in json.dumps(rows)
+
+
+def test_wireguard_drift_read_only_and_vault_opt_in(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("wireguard_config = {'wg0': {'interface': {'Address': ['192.0.2.1/32']}}}\n",
+                         encoding="utf-8")
+    path = tmp_path / "etc/wireguard/wg0.conf"
+    path.parent.mkdir(parents=True)
+    monkeypatch.setattr(wireguard_config, "metadata_current", lambda candidate: candidate == path)
+    def unexpected(*_args):
+        pytest.fail("WireGuard saved configuration must not run a command")
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    def status(secrets=None):
+        rows = config_drift.audit([inventory], root=tmp_path, secrets=secrets)
+        assert "SYNTHETIC_PRIVATE_KEY" not in json.dumps(rows)
+        return {row["setting"]: row["status"] for row in rows}["wireguard_config"]
+    assert status() == "drift"
+    path.write_text("[Interface]\nPrivateKey = SYNTHETIC_PRIVATE_KEY\nAddress = 192.0.2.1/32\n", encoding="utf-8")
+    original = path.read_bytes(), path.stat().st_mtime_ns
+    vault = {"wireguard": {"wg0": {"privatekey": "SYNTHETIC_PRIVATE_KEY", "peers": []}}}
+    assert status() == "unknown"
+    assert status(vault) == "current"
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == original
+    monkeypatch.setattr(wireguard_config, "metadata_current", lambda _path: False)
+    assert status(vault) == "drift"
+    inventory.write_text(inventory.read_text(encoding="utf-8") + "wireguard_enabled = False\n", encoding="utf-8")
+    assert status(vault) == "unknown"

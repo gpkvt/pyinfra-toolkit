@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Check saved WireGuard interface configuration and file metadata, with opt-in vault verification of private and peer settings, without activating VPN tunnels.
+
 - Compare explicitly selected Flatpak package origins in the read-only local drift report without contacting remotes or changing installed packages.
 
 - Extend read-only local drift checks to selected cron, SSH, UFW, Syncthing and APT source configuration, sharing deployment validation and rendering.

@@ -9,7 +9,7 @@ import stat
 import subprocess
 import xml.etree.ElementTree as ET
 
-from helpers import apt_repository, cron_config, syncthing_config, ufw_config
+from helpers import apt_repository, cron_config, syncthing_config, ufw_config, wireguard_config
 from helpers.storage_drift import regular_bytes
 
 SSH_BASELINE = "# Apply secure defaults to every destination. Keep this block first:\n# OpenSSH uses the first obtained value for each option, so later host\n# entries cannot accidentally weaken these baseline settings.\nHost *\n    HashKnownHosts yes\n    StrictHostKeyChecking accept-new\n    UpdateHostKeys yes\n    PubkeyAuthentication yes\n    IdentitiesOnly yes\n    ForwardAgent no\n    ForwardX11 no\n    PermitLocalCommand no\n    ClearAllForwardings yes\n    ConnectTimeout 15\n    ServerAliveInterval 60\n    ServerAliveCountMax 3\n\n"
@@ -265,3 +265,23 @@ def apt_sources_current(desired, root):
             else:
                 unknown = True
     return None if unknown or not checked else True
+
+
+def wireguard_current(desired, root, secrets=None):
+    """Check selected saved WireGuard files without activating tunnels or executing hooks."""
+    interfaces = dict(wireguard_config.interface_entries(desired))
+    credentials = ({} if secrets is None else {
+        name: values for name, _, values in wireguard_config.validated_interfaces(desired, secrets)
+    })
+    unknown = False
+    for name, entry in interfaces.items():
+        path = root / "etc/wireguard" / (name + ".conf")
+        raw = regular_bytes(path)
+        if raw is None:
+            return False
+        current = wireguard_config.content_current(entry, raw.decode("utf-8"), credentials.get(name))
+        if current is False or not wireguard_config.metadata_current(path):
+            return False
+        if current is None:
+            unknown = True
+    return None if unknown or not interfaces else True

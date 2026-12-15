@@ -52,6 +52,7 @@
   "helpers/tlp_preferences.py": "helper",
   "helpers/tmux_preferences.py": "helper",
   "helpers/ufw_config.py": "helper",
+  "helpers/wireguard_config.py": "helper",
   "scripts/__init__.py": "utility",
   "scripts/apt_sources_sync.py": "utility",
   "scripts/audit-config.py": "utility",
