@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Compare supported literal local inventory settings against persistent configuration with privacy-safe drift statuses, including an explicit Pyinfra Manager diagnostics action.
+
 - Manage and synchronize selected portable PipeWire/WirePlumber, BlueZ, SSH server, PAM resource limits, GnuPG, GDM/SDDM/greetd and Fontconfig preferences without forcing service restarts.
 
 - Add opt-in Restic backup, maintenance and sample-restore systemd timers and private verified sample restores without touching live data.
