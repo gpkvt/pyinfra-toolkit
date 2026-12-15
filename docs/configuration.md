@@ -795,3 +795,7 @@ Preview with `python3 scripts/sync-shell.py --shell-file ~/.config/my-reviewed-s
 ### Importing TLP policy
 
 Run `python3 scripts/sync-power.py --tlp-file /etc/tlp.conf` to preview supported literal TLP settings, optionally adding reviewed drop-ins in precedence order. Existing inventory values take precedence. Each selected file must contain complete valid charge-threshold pairs. No dynamic shell configuration, device state or unsupported settings are imported. Existing inventory must already select `power.manager = "tlp"`; the collector never switches managers or enables the task. New declarations start disabled. Combined sync forwards repeatable `--tlp-file PATH`; the default destination is workstation inventory. Add `--write` after review.
+
+### KDE Connect preferences
+
+Use `portable_preferences["kdeconnect"]` to manage the local device name and explicit discovery addresses in the existing user's KDE Connect configuration. Example: `{"General.name": "Workstation", "General.customDevices": "192.0.2.10, 192.0.2.11"}`. Addresses are a Qt INI string list separated by comma and space, using simple hostnames or IP literals. Pairing, trusted-device records, certificates, private keys, provider security settings and plugin data are never copied. Set up pairing normally in KDE Connect. Close KDE Connect before modifying the configuration and restart it manually afterwards. Use `python3 scripts/sync-preferences.py --preference-file kdeconnect ~/.config/kdeconnect/config` for preview-first discovery. Existing inventory values take precedence.
