@@ -103,7 +103,8 @@ def test_vault_opt_in_is_private_and_not_used_by_default(tmp_path, monkeypatch, 
         calls.append("unlock")
         return {"rclone_crypt_secrets": {"config_password": "fixture-private-master"}}
 
-    def audit(paths, secrets=None):
+    def audit(paths, secrets=None, repository=None):
+        assert repository is not None
         assert paths == [inventory]
         if secrets is not None:
             assert secrets["rclone_crypt_secrets"]["config_password"] == "fixture-private-master"

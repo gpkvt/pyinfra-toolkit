@@ -11,6 +11,7 @@
   "files/scripts/runas": "utility",
   "files/scripts/shared.sh": "utility",
   "files/scripts/translate.py": "utility",
+  "helpers/application_drift.py": "helper",
   "helpers/apt_periodic.py": "helper",
   "helpers/apt_repository.py": "helper",
   "helpers/apt_state.py": "helper",
