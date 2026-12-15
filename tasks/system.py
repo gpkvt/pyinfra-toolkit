@@ -252,7 +252,9 @@ def prepare_unit_scope(scope, units):
         account = host.data.get("username")
         group = host.data.get("usergroup")
         home = host.data.get("homedir")
-        if not isinstance(account, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", account) or not group or not home or not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+        valid_account = isinstance(account, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", account)
+        valid_home = isinstance(home, str) and PurePosixPath(home).is_absolute() and ".." not in PurePosixPath(home).parts
+        if not valid_account or not group or not valid_home:
             raise ValueError("User units require a valid account and absolute home")
         directory = f"{home.rstrip('/')}/.config/systemd/user"
         manager = host.get_fact(Command, command=f"systemctl --user --machine={account}@.host show-environment >/dev/null 2>&1 && printf ready || printf unavailable", _sudo=True)
@@ -268,17 +270,17 @@ def prepare_unit_scope(scope, units):
             change = unit_file_update(f"{directory}/{relative}", desired, account, group)
             if change:
                 updates[unit].append(change)
-    options = {"user_mode": user_mode, "_sudo": True}
+    manager_options = {"user_mode": user_mode, "_sudo": True}
     if user_mode:
-        options["user_name"] = account
-    return account, available, options, updates
+        manager_options["user_name"] = account
+    return account, available, manager_options, updates
 
 
 def configure_systemd_units(settings):
     """Manage reviewed unit files, reload on change and preserve unspecified state."""
     normalized = normalize_units(settings)
     plans = {scope: prepare_unit_scope(scope, units) for scope, units in normalized.items() if units}
-    for scope, (account, available, options, updates) in plans.items():
+    for scope, (account, available, manager_options, updates) in plans.items():
         unit_results = {}
         for unit, changes in updates.items():
             unit_results[unit] = [
@@ -290,16 +292,16 @@ def configure_systemd_units(settings):
         changed = [item for results in unit_results.values() for item in results]
         if available and changed:
             systemd.daemon_reload(name=f"Reload {scope} systemd manager after unit changes",
-                                  _if=any_changed(*changed), **options)
+                                  _if=any_changed(*changed), **manager_options)
         if not available:
             continue
         for unit, entry in normalized[scope].items():
             if "running" in entry or "enabled" in entry:
                 systemd.service(name=f"Manage {scope} systemd state of {unit}", service=unit,
-                                running=entry.get("running"), enabled=entry.get("enabled"), **options)
+                                running=entry.get("running"), enabled=entry.get("enabled"), **manager_options)
             if entry.get("restart_on_change") and unit_results[unit]:
                 systemd.service(name=f"Restart changed running {scope} unit {unit}", service=unit,
-                                running=None, restarted=True, _if=any_changed(*unit_results[unit]), **options)
+                                running=None, restarted=True, _if=any_changed(*unit_results[unit]), **manager_options)
 
 
 configure_systemd_units(host.data.get("systemd_units", {}))
