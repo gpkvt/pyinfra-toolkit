@@ -94,7 +94,10 @@ def install_signing_key(name, key):
 
 def signing_options(name, repo, operations, installed_keys):
     """Preserve separate keyrings and fingerprint selectors, deduplicating installations."""
-    keys, options = signing_references(name, repo)
+    # Retain the explicit inventory mapping for Manager static evidence;
+    # the shared helper validates all references before any key operation.
+    keys = repo.get("keys", [repo["key"]] if "key" in repo else [])
+    _, options = signing_references(name, repo)
     for key in keys:
         path = key["path"]
         if path in installed_keys:
