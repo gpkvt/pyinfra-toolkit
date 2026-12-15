@@ -39,6 +39,8 @@ def parser_for_sync():
                         help="Select a persistent sysctl file (repeatable)")
     parser.add_argument("--systemd-config-file", action="append", default=[], metavar="PATH",
                         help="Select a reviewed systemd daemon configuration file (repeatable)")
+    parser.add_argument("--system-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed system unit or drop-in")
+    parser.add_argument("--user-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
     return parser
 
 
@@ -63,6 +65,8 @@ def collector_command(name, args, inventory):
         ("cron", "--include-command", args.include_command),
         ("system", "--sysctl-file", args.sysctl_file),
         ("systemd", "--systemd-config-file", args.systemd_config_file),
+        ("systemd", "--system-unit-file", args.system_unit_file),
+        ("systemd", "--user-unit-file", args.user_unit_file),
     ):
         if name == collector:
             for value in values:

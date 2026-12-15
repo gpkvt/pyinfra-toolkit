@@ -15,7 +15,7 @@ AREAS = (
     ('APT', 'managed', ('apt_packages', 'apt_sources'), ('/etc/apt/sources.list.d/*',)),
     ('Flatpak', 'partial', ('flatpak_packages',), ('~/.local/share/flatpak/overrides/*', '/var/lib/flatpak/overrides/*')),
     ('NetworkManager', 'unmanaged', (), ('/etc/NetworkManager/system-connections/*',)),
-    ('systemd units', 'partial', ('cron_jobs',), ('/etc/systemd/system/*.service', '/etc/systemd/system/*.timer', '/etc/systemd/system/*.d/*', '~/.config/systemd/user/*')),
+    ('systemd units', 'partial', ('cron_jobs', 'systemd_units'), ('/etc/systemd/system/*.service', '/etc/systemd/system/*.timer', '/etc/systemd/system/*.d/*', '~/.config/systemd/user/*')),
     ('Mounts', 'partial', ('mounts',), ('/etc/fstab',)),
     ('Desktop defaults', 'partial', ('desktop',), ('~/.config/mimeapps.list', '~/.local/share/applications/*.desktop', '~/.config/user-dirs.dirs')),
     ('Audio', 'partial', ('mpd',), ('~/.config/pipewire/*', '~/.config/wireplumber/*', '/etc/pipewire/*', '/etc/wireplumber/*')),
