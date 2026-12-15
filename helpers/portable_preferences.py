@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
@@ -17,6 +18,7 @@ FILES = {
     "pipewire": ("user", ".config/pipewire/pipewire.conf.d/90-pyinfra-toolkit.conf", "spa"),
     "wireplumber": ("user", ".config/wireplumber/wireplumber.conf.d/90-pyinfra-toolkit.conf", "spa"),
     "bluetooth": ("system", "/etc/bluetooth/main.conf", "ini"),
+    "bluetooth_devices": ("system", "/org/bluez", "dbus"),
     "sshd": ("system", "/etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf", "ssh"),
     "pam_limits": ("system", "/etc/security/limits.d/90-pyinfra-toolkit.conf", "limits"),
     "gpg": ("user", ".gnupg/gpg.conf", "gpg"),
@@ -252,11 +254,127 @@ def merge_rclone(original, settings):
     return "\n".join(merge_ini((original or "").splitlines(), updates)).lstrip("\n") + "\n"
 
 
+BLUETOOTH_ADDRESS = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
+BLUETOOTH_PROPERTIES = {"Alias": "s", "Trusted": "b"}
+
+
+def normalize_bluetooth_devices(settings):
+    """Validate explicit adapter/device address mappings; no pairing credentials."""
+    if not isinstance(settings, dict):
+        raise ValueError("Bluetooth devices must be a mapping")
+    for adapter, devices in settings.items():
+        if not isinstance(adapter, str) or not BLUETOOTH_ADDRESS.fullmatch(adapter) or not isinstance(devices, dict):
+            raise ValueError("Invalid Bluetooth adapter selection")
+        for device, options in devices.items():
+            if not isinstance(device, str) or not BLUETOOTH_ADDRESS.fullmatch(device):
+                raise ValueError("Invalid Bluetooth device selection")
+            if not isinstance(options, dict) or set(options) - BLUETOOTH_PROPERTIES.keys():
+                raise ValueError("Unsupported Bluetooth device preference")
+            if "Alias" in options and (not valid(options["Alias"], "device-name") or not rclone_option("remote", options["Alias"])):
+                raise ValueError("Invalid Bluetooth device alias")
+            if "Trusted" in options and not isinstance(options["Trusted"], bool):
+                raise ValueError("Bluetooth trust must be an explicit boolean")
+    return settings
+
+
+def bluez_call(*args):
+    """Use the running system bus service only; do not activate or start BlueZ."""
+    try:
+        return subprocess.run(
+            ["/usr/bin/busctl", "--system", "--auto-start=no", "--timeout=10s", "--json=short",
+             "call", "org.bluez", *args],
+            check=True, capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("Cannot safely query or change BlueZ device preferences") from None
+
+
+def bluez_objects():
+    """Read ObjectManager state without querying pairing files or scanning."""
+    payload = json.loads(bluez_call("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"))
+    if not isinstance(payload, dict) or payload.get("type") != "a{oa{sa{sv}}}":
+        raise ValueError("Unsupported BlueZ object response")
+    data = payload.get("data")
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        raise ValueError("Unsupported BlueZ object response")
+    return data[0]
+
+
+def bluez_value(properties, name, signature):
+    """Validate the typed scalar returned by busctl."""
+    entry = properties.get(name)
+    if not isinstance(entry, dict) or entry.get("type") != signature:
+        raise ValueError("Missing or invalid BlueZ property")
+    value = entry.get("data")
+    if not isinstance(value, bool if signature == "b" else str):
+        raise ValueError("Invalid BlueZ property type")
+    return value
+
+
+def paired_bluez_device(objects, adapter, device):
+    """Resolve a unique paired device by adapter and remote addresses."""
+    matches = []
+    for path, interfaces in objects.items():
+        if not re.fullmatch(r"/org/bluez/hci[0-9]+/dev_(?:[0-9A-F]{2}_){5}[0-9A-F]{2}", path):
+            continue
+        properties = interfaces.get("org.bluez.Device1")
+        if not isinstance(properties, dict) or bluez_value(properties, "Address", "s") != device:
+            continue
+        adapter_path = bluez_value(properties, "Adapter", "o")
+        if adapter_path != path.rsplit("/", 1)[0]:
+            raise ValueError("Inconsistent BlueZ adapter path")
+        adapter_properties = objects.get(adapter_path, {}).get("org.bluez.Adapter1", {})
+        if bluez_value(adapter_properties, "Address", "s") == adapter:
+            matches.append((path, properties))
+    if len(matches) != 1 or not bluez_value(matches[0][1], "Paired", "b"):
+        raise ValueError("Bluetooth device must already be uniquely paired")
+    return matches[0]
+
+
+def bluetooth_plan(settings, objects):
+    """Check all selected devices and properties before changing any of them."""
+    normalize_bluetooth_devices(settings)
+    pending = []
+    for adapter, devices in settings.items():
+        for device, options in devices.items():
+            if not options:
+                continue
+            path, properties = paired_bluez_device(objects, adapter, device)
+            for name, value in options.items():
+                if bluez_value(properties, name, BLUETOOTH_PROPERTIES[name]) != value:
+                    pending.append((path, name, value))
+    return pending
+
+
+def reconcile_bluetooth_devices(settings, apply=False):
+    """Set only selected drifted properties; never pair, scan or connect."""
+    pending = bluetooth_plan(settings, bluez_objects())
+    if not apply or not pending:
+        return bool(pending)
+    for path, name, value in pending:
+        bluez_call(path, "org.freedesktop.DBus.Properties", "Set", "ssv", "org.bluez.Device1",
+                   name, BLUETOOTH_PROPERTIES[name], literal(value))
+    if bluetooth_plan(settings, bluez_objects()):
+        raise ValueError("Bluetooth device changes could not be verified")
+    return True
+
+
+def discover_bluetooth_device(adapter, device):
+    """Read only explicitly selected paired device preferences."""
+    normalize_bluetooth_devices({adapter: {device: {}}})
+    _, properties = paired_bluez_device(bluez_objects(), adapter, device)
+    values = {name: bluez_value(properties, name, signature) for name, signature in BLUETOOTH_PROPERTIES.items()}
+    return normalize_bluetooth_devices({adapter: {device: values}})
+
+
 def normalize(settings):
     """Validate all desired families before any deployment read."""
     if not isinstance(settings, dict) or set(settings) - FILES.keys():
         raise ValueError("Unsupported portable_preferences family")
     for family, options in settings.items():
+        if family == "bluetooth_devices":
+            normalize_bluetooth_devices(options)
+            continue
         if family == "rclone":
             normalize_rclone(options)
             continue
@@ -562,6 +680,8 @@ def safe_info(path, directory=False):
 def reconcile(path, family, options, apply=False):
     """Compare privately, preserving existing mode and group; atomically update on drift."""
     normalize({family: options})
+    if family == "bluetooth_devices":
+        return reconcile_bluetooth_devices(options, apply)
     for parent in path.parents:
         if parent.is_symlink():
             raise ValueError("Unsafe configuration ancestor")
