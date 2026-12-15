@@ -61,6 +61,7 @@ Notes:
 from pyinfra import host
 from pyinfra.operations import files
 
+from helpers.docker_service_config import compose_options
 from tasks.docker import deploy_docker_service
 
 grav = host.data.get("docker", {}).get("grav", {})
@@ -84,10 +85,5 @@ deploy_docker_service(
     compose_services=["grav"],
     username=username,
     usergroup=usergroup,
-    image=grav.get("image", "getgrav/grav:1.7"),
-    port=grav.get("port", 8080),
-    channel=grav.get("channel", "stable"),
-    setup=grav.get("setup", True),
-    scheduler=grav.get("scheduler", True),
-    fix_permissions=grav.get("fix_permissions", True),
+    **compose_options("grav", grav),
 )

@@ -20,6 +20,7 @@ Security:
 from pyinfra import host
 from pyinfra.operations import files, systemd
 
+from helpers.docker_service_config import compose_options, private_environment
 from tasks.docker import deploy_docker_service
 
 homepage = host.data.get("docker", {}).get("homepage", {})
@@ -151,10 +152,8 @@ if glances:
         _if=glances_unit.did_change,  # pylint: disable=no-member
     )
 
-homepage_environment = homepage.get("environment", {}).copy()
-homepage_environment.update(
-    secrets.get("docker", {}).get("homepage", {}).get("environment", {})  # pylint: disable=undefined-variable
-)
+homepage_secrets = secrets.get("docker", {}).get("homepage", {})  # pylint: disable=undefined-variable
+
 
 deploy_docker_service(
     service="homepage",
@@ -164,9 +163,6 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     restart_if=[homepage_icons, homepage_custom_css],
-    image=homepage.get("image", "ghcr.io/gethomepage/homepage:latest"),
-    port=homepage.get("port", 8020),
-    domain=homepage.get("domain", "homepage.21x9.org"),
-    private_env=homepage_environment,
-    environment_keys=sorted(homepage_environment),
+    private_env=private_environment("homepage", homepage, homepage_secrets),
+    **compose_options("homepage", homepage, credentials=homepage_secrets),
 )

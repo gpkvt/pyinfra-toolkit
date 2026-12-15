@@ -12,6 +12,7 @@ import re
 
 from pyinfra import host
 
+from helpers.docker_service_config import compose_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 huginn = host.data.get("docker", {}).get("huginn", {})
@@ -74,16 +75,6 @@ deploy_docker_service(
     app_services=["web", "threaded"],
     username=username,
     usergroup=usergroup,
-    image=huginn.get("image", "ghcr.io/huginn/huginn-single-process:latest"),
-    postgres_image=huginn.get("postgres_image", "postgres:16-alpine"),
-    port=port,
-    domain=domain,
-    seed_username=seed_username,
-    enable_smokescreen="true" if enable_smokescreen else "false",
-    private_env={
-        "HUGINN_POSTGRES_PASSWORD": huginn_secrets["postgres_password"],
-        "HUGINN_APP_SECRET_TOKEN": huginn_secrets["app_secret_token"],
-        "HUGINN_SEED_PASSWORD": huginn_secrets["seed_password"],
-        "HUGINN_INVITATION_CODE": huginn_secrets["invitation_code"],
-    },
+    private_env=private_environment("huginn", huginn, huginn_secrets),
+    **compose_options("huginn", huginn),
 )

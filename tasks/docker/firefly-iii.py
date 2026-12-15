@@ -13,6 +13,7 @@ from pyinfra.operations import files, server
 
 from common import command_output_text
 
+from helpers.docker_service_config import compose_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 firefly = host.data.get("docker", {}).get("firefly-iii", {})
@@ -60,20 +61,8 @@ deploy_docker_service(
     compose_services=["db","app","cron","fints"],
     username=username,
     usergroup=usergroup,
-    image=firefly.get("image", "fireflyiii/core:latest"),
-    port=firefly.get("port", 8023),
-    domain=firefly.get("domain", "firefly.21x9.org"),
-    fints_image=firefly.get("fints_image", "docker.io/benkl/firefly-iii-fints-importer:latest"),
-    fints_port=firefly.get("fints_port", 8024),
-    fints_bank_sync=fints_bank_sync,
-    fints_domain=firefly.get("fints_domain", "fints.21x9.org"),
-    timezone=host.data.get("timezone", "UTC"),
-    private_env={
-        "DATABASE_PASSWORD": firefly_secrets["database_password"],
-        "MYSQL_ROOT_PASSWORD": firefly_secrets["mysql_root_password"],
-        "APP_KEY": firefly_secrets["app_key"],
-        "STATIC_CRON_TOKEN": firefly_secrets["cron_token"],
-    },
+    private_env=private_environment("firefly-iii", firefly, firefly_secrets),
+    **compose_options("firefly-iii", firefly, timezone=host.data.get("timezone", "UTC")),
 )
 
 # Docker cp also works with stopped containers, so no Sablier wake-up is needed.

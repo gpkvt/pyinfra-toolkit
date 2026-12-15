@@ -7,6 +7,7 @@ ghcr.io/home-assistant/home-assistant:stable.
 from pyinfra import host
 from pyinfra.operations import files
 
+from helpers.docker_service_config import compose_options
 from tasks.docker import deploy_docker_service
 
 homeassistant = host.data.get("docker", {}).get("homeassistant", {})
@@ -28,5 +29,5 @@ deploy_docker_service(
     compose_services=["homeassistant"],
     username=username,
     usergroup=usergroup,
-    image=homeassistant.get("image", "ghcr.io/home-assistant/home-assistant:stable"),
+    **compose_options("homeassistant", homeassistant),
 )

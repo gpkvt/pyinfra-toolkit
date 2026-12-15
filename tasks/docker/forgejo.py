@@ -21,6 +21,7 @@ image pulls or service restarts.
 from pyinfra import host
 from pyinfra.operations import files
 
+from helpers.docker_service_config import compose_options
 from tasks.docker import deploy_docker_service
 
 forgejo = host.data.get("docker", {}).get("forgejo", {})
@@ -47,9 +48,5 @@ deploy_docker_service(
     compose_services=["forgejo"],
     username=username,
     usergroup=usergroup,
-    image=forgejo.get("image", "codeberg.org/forgejo/forgejo:17"),
-    port=port,
-    ssh_port=forgejo.get("ssh_port", 2222),
-    ssh_server=forgejo.get("ssh_server", False),
-    domain=forgejo.get("domain", "forgejo.21x9.org"),
+    **compose_options("forgejo", forgejo),
 )
