@@ -220,7 +220,7 @@ def reviewed(entries):
             parsed.append(reader.value())
             if reader.peek():
                 raise ValueError("Unexpected COSMIC layout suffix")
-        key = validate_group(*parsed)
+        key = validate_group(parsed[0], parsed[1])
         if key in result:
             raise ValueError("Duplicate reviewed COSMIC output group")
         result[key] = (parsed[1], entry["settings"])

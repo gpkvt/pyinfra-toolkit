@@ -15,14 +15,14 @@ from pyinfra.operations import files, server
 
 from helpers.cosmic_outputs import reviewed
 
-def configure_displays(layouts, home, account):
+def configure_displays(layouts, home_directory, account):
     """Read saved display state privately and apply only selected matching layouts."""
     reviewed(layouts)
     if not layouts:
         return
-    if not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+    if not PurePosixPath(home_directory).is_absolute() or ".." in PurePosixPath(home_directory).parts:
         raise ValueError("COSMIC display management requires an absolute home")
-    filename = str(PurePosixPath(home) / ".local/state/cosmic-comp/outputs.ron")
+    filename = str(PurePosixPath(home_directory) / ".local/state/cosmic-comp/outputs.ron")
     script = Path("helpers/cosmic_outputs.py").read_text(encoding="utf-8")
     payload = json.dumps(layouts)
     check = shlex.join(["/usr/bin/python3", "-c", script, "status", filename])
