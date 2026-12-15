@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
-from helpers.tlp_preferences import discover
 from sync_inventory import assignment
+from helpers.tlp_preferences import discover
 
 
 def test_discover():
