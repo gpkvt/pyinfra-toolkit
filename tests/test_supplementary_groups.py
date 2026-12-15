@@ -47,8 +47,8 @@ def test_invalid_or_unavailable_groups_never_schedule_changes(pyinfra_task_harne
     assert not harness.calls
 
 
-@pytest.fixture
-def collector(monkeypatch):
+@pytest.fixture(name="collector")
+def group_collector(monkeypatch):
     module = load_module("scripts/sync-users.py", "tested_sync_users")
     monkeypatch.setattr(module.os, "getuid", lambda: 1000)
     monkeypatch.setattr(module.pwd, "getpwuid", lambda _uid: SimpleNamespace(pw_name="tester"))
