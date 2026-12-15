@@ -2,9 +2,12 @@
 
 import configparser
 import ipaddress
+import json
 import hashlib
 import os
+from pathlib import Path
 import posixpath
+import re
 import stat
 
 from helpers.storage_drift import regular_bytes
@@ -288,3 +291,104 @@ def mpd_aux_current(settings, root, home, same_user, repository, lifecycle):
         if desktop and lifecycle("user", "pyinfra-mpd.service", {"enabled": True, "running": True}, root) is False:
             return False
     return None
+
+
+LOCAL_FILESYSTEMS = {"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs", "tmpfs"}
+
+
+def local_tree_allowed(path, mountinfo):
+    """Refuse remote, automounted, ambiguous and nested mount trees before traversal."""
+    if not path.is_absolute() or path == Path("/") or ".." in path.parts:
+        return False
+    mounts = []
+    for line in mountinfo.splitlines():
+        fields = line.split()
+        if len(fields) < 10 or "-" not in fields:
+            return False
+        separator = fields.index("-")
+        if separator < 6 or separator + 1 >= len(fields):
+            return False
+        target = Path(re.sub(r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), fields[4]))
+        if not target.is_absolute():
+            return False
+        if target != path and target.is_relative_to(path):
+            return False
+        if path.is_relative_to(target):
+            mounts.append((len(target.parts), fields[separator + 1]))
+    if not mounts:
+        return False
+    # Ancestor automounts or network mounts must not be crossed, even when a
+    # deeper local mount is visible in the namespace.
+    return all(kind in LOCAL_FILESYSTEMS for _, kind in mounts)
+
+
+def safe_local_tree(path):
+    """Inspect only an explicitly selected local, nonsymlinked directory."""
+    if not local_tree_allowed(path, Path("/proc/self/mountinfo").read_text(encoding="utf-8")):
+        return False
+    return not any(part.is_symlink() for part in (path, *path.parents)) and path.is_dir()
+
+
+def samba_upload_current(config, query, allowed=safe_local_tree):
+    """Use the deployment's own recursive upload ownership/sticky-bit predicate."""
+    upload, _, _, _, _ = samba_settings(config)
+    path = Path(upload)
+    if not allowed(path):
+        return None
+    result = query("/usr/bin/find", str(path), "-xdev", "(",
+                   "!", "-user", "root", "-o", "!", "-group", "nogroup",
+                   "-o", "(", "-type", "d", "!", "-perm", "-1000", ")",
+                   ")", "-printf", "drift", "-quit")
+    return {"": True, "drift": False}.get(result)
+
+
+def mpd_acl_current(settings, repository, query, allowed=safe_local_tree):
+    """Reuse the trusted repository's read-only ACL checker, never the installed script."""
+    if not settings["manage_acl"] or repository is None:
+        return None
+    path = Path(settings["music_directory"])
+    if not allowed(path):
+        return None
+    source = regular_bytes(repository / "helpers/mpd_acl.py")
+    if source is None:
+        return None
+    result = query("/usr/bin/python3", "-I", "-c", source.decode("utf-8"), "check", str(path))
+    return {"current": True, "needed": False}.get(result.strip())
+
+
+def samba_apparmor_current(root, query):
+    """Check the distribution hook requirement and saved systemd configuration."""
+    updater = root / "usr/share/samba/update-apparmor-samba-profile"
+    if updater.is_symlink() or any(parent.is_symlink() for parent in updater.parents):
+        return None
+    if not updater.is_file() or not updater.stat().st_mode & 0o111:
+        return None
+    profile = regular_bytes(root / "etc/apparmor.d/usr.sbin.smbd")
+    if profile is None or b"include if exists <samba/smbd-shares>" not in profile:
+        return None
+    if root != Path("/"):
+        return None
+    unit = query("systemctl", "cat", "--", "smbd.service")
+    return "ExecStartPre=/usr/share/samba/update-apparmor-samba-profile" in unit.splitlines()
+
+
+def samba_firewall_current(config, running, query):
+    """Inspect only exact toolkit session rules; never change firewall or service state."""
+    _, _, networks, timeout, _ = samba_settings(config)
+    added = query("ufw", "show", "added").splitlines()
+    if not any(line.startswith("Added user rules") for line in added):
+        return None
+    expected = {f"ufw allow from {network} to any port 445 proto tcp" for network in networks}
+    observed = expected.intersection(added)
+    if (running and observed != expected) or (not running and observed):
+        return False
+    if timeout:
+        tables = json.loads(query("nft", "-j", "list", "tables"))
+        if not isinstance(tables, dict) or not isinstance(tables.get("nftables"), list):
+            return None
+        present = any(isinstance(item, dict) and isinstance(item.get("table"), dict)
+                      and item["table"].get("family") == "inet" and item["table"].get("name") == "samba_idle"
+                      for item in tables["nftables"])
+        if present != running:
+            return False
+    return True

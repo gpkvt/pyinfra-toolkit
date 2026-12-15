@@ -619,7 +619,7 @@ def compare(field, desired, root, home, username, same_user):
 
 
 
-def samba_audit_current(desired, root, repository):
+def samba_audit_current(desired, root, repository, deep=False):
     """Combine static policy and on-demand lifecycle without starting Samba."""
     current = media_drift.samba_current(desired, root)
     if current is False or not isinstance(desired, dict) or desired.get("enabled") is not True:
@@ -630,17 +630,32 @@ def samba_audit_current(desired, root, repository):
         return None
     if media_drift.samba_aux_current(desired, root, repository, apt_current) is False:
         return False
-    if root != Path("/") or (root / "run/samba-started").exists():
+    if root != Path("/"):
         return None
+    if deep and media_drift.samba_upload_current(desired, query) is False:
+        return False
+    if media_drift.samba_apparmor_current(root, query) is False:
+        return False
+    marker = (root / "run/samba-started").exists()
     states = []
     for name in ("smbd.service", "samba-idle.timer"):
         states.append(dict(line.split("=", 1) for line in query(
             "systemctl", "show", "--property=UnitFileState,ActiveState", "--", name
         ).splitlines() if "=" in line))
-    return media_drift.samba_lifecycle_current(False, states[0], states[1])
+    lifecycle = media_drift.samba_lifecycle_current(marker, states[0], states[1])
+    if lifecycle is False:
+        return False
+    # Avoid mistaking a concurrent on-demand start/stop for a broken firewall.
+    if marker != (root / "run/samba-started").exists():
+        return None
+    if (marker and states[0].get("ActiveState") == "active") or (
+            not marker and states[0].get("ActiveState") == "inactive"):
+        if media_drift.samba_firewall_current(desired, marker, query) is False:
+            return False
+    return None
 
 
-def mpd_audit_current(desired, root, home, username, same_user, repository):
+def mpd_audit_current(desired, root, home, username, same_user, repository, deep=False):
     """Combine saved MPD policy with scan marker and explicit lifecycle evidence."""
     current = media_drift.mpd_current(desired, root, home, username, same_user, apt_current)
     if current is False or not isinstance(desired, dict):
@@ -651,8 +666,13 @@ def mpd_audit_current(desired, root, home, username, same_user, repository):
         return None
     if server.get("enabled") is not True or not isinstance(server.get("manage_acl", False), bool):
         return current
-    return media_drift.mpd_aux_current(media_drift.mpd_settings(server, str(home)), root, home, same_user,
-                                      repository, unit_lifecycle_current)
+    settings = media_drift.mpd_settings(server, str(home))
+    current = media_drift.mpd_aux_current(settings, root, home, same_user, repository, unit_lifecycle_current)
+    if current is False:
+        return False
+    if deep and root == Path("/") and media_drift.mpd_acl_current(settings, repository, query) is False:
+        return False
+    return current
 
 
 def backup_audit_current(desired, configured, root, home, username, same_user, repository, secrets):
@@ -668,7 +688,7 @@ def backup_audit_current(desired, configured, root, home, username, same_user, r
                                         context=context)
 
 
-def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None):
+def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
     username = pwd.getpwuid(os.getuid()).pw_name if username is None else username
@@ -735,9 +755,9 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "backup":
                     current = backup_audit_current(desired, configured, root, home, username, same_user, repository, secrets)
                 elif field == "samba":
-                    current = samba_audit_current(desired, root, repository)
+                    current = samba_audit_current(desired, root, repository, deep)
                 elif field == "mpd":
-                    current = mpd_audit_current(desired, root, home, username, same_user, repository)
+                    current = mpd_audit_current(desired, root, home, username, same_user, repository, deep)
                 elif field == "wireguard_interface":
                     current = (wireguard_config.vpn_current(desired, configured.get("local_network_cidr"), query)
                                if root == Path("/") and configured.get("vpn_enabled", True) is True else None)
