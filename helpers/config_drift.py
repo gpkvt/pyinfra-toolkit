@@ -624,6 +624,10 @@ def samba_audit_current(desired, root, repository):
     current = media_drift.samba_current(desired, root)
     if current is False or not isinstance(desired, dict) or desired.get("enabled") is not True:
         return current
+    if not all(isinstance(desired.get(role, {}), dict) for role in ("upload", "download")):
+        return None
+    if not all(isinstance(desired.get(key, ""), str) for key in ("workgroup", "server_string")):
+        return None
     if media_drift.samba_aux_current(desired, root, repository, apt_current) is False:
         return False
     if root != Path("/") or (root / "run/samba-started").exists():
@@ -633,7 +637,7 @@ def samba_audit_current(desired, root, repository):
         states.append(dict(line.split("=", 1) for line in query(
             "systemctl", "show", "--property=UnitFileState,ActiveState", "--", name
         ).splitlines() if "=" in line))
-    return media_drift.samba_lifecycle_current(False, *states)
+    return media_drift.samba_lifecycle_current(False, states[0], states[1])
 
 
 def mpd_audit_current(desired, root, home, username, same_user, repository):
@@ -642,7 +646,10 @@ def mpd_audit_current(desired, root, home, username, same_user, repository):
     if current is False or not isinstance(desired, dict):
         return current
     server = desired.get("server", {})
-    if not isinstance(server, dict) or server.get("enabled") is not True:
+    client = desired.get("client", {})
+    if not all(isinstance(role, dict) and isinstance(role.get("enabled", False), bool) for role in (server, client)):
+        return None
+    if server.get("enabled") is not True or not isinstance(server.get("manage_acl", False), bool):
         return current
     return media_drift.mpd_aux_current(media_drift.mpd_settings(server, str(home)), root, home, same_user,
                                       repository, unit_lifecycle_current)
