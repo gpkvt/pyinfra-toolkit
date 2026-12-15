@@ -6,8 +6,6 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
-- Manage and synchronize ordered, typed Fontconfig conditional rendering rules with selected text and numeric predicates.
-
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
 
 - Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
@@ -15,6 +13,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Monitor selected stable SMART/NVMe disks using independent health-check timers and optional failure handlers.
 
 - Extend selected PipeWire/WirePlumber, SDDM greeter and Fontconfig policies, including audio default volumes and named font substitutions.
+
+- Manage and synchronize ordered, typed Fontconfig conditional rendering rules with selected text and numeric predicates.
 
 - Manage and synchronize selected plugin enablement for existing paired KDE Connect devices without altering trust or pairing data.
 
