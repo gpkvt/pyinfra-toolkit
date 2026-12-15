@@ -90,7 +90,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-syncthing.py` | Reviewed persistent Syncthing devices and folders | Repeat `--device ID` / `--folder ID`; sync-all forwards `--syncthing-device` / `--syncthing-folder`. No credential or runtime-state import. |
 | `sync-preferences.py` | Reviewed portable audio, Bluetooth, security, greeter and font preferences | Repeat `--preference-file FAMILY PATH` or `--bluetooth-device ADAPTER DEVICE` for existing paired devices; imports typed supported options only. |
 | `sync-network.py` | Selected persistent NetworkManager settings | Repeat `--profile UUID`; no live activation or secrets. Combined sync uses `--network-profile UUID`. |
-| `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Never activates mounts. |
+| `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Optional `--crypttab-name NAME` and `--crypttab-file PATH` select LUKS data mappings. Never activates mounts or unlocks devices. |
 | `sync-git.py` | Selected non-secret Git preferences and ordinary aliases | Reads the regular user Git configuration without includes; preserves declared values. |
 | `sync-power.py` | Selected persistent TLP policy | Repeat `--tlp-file PATH` in precedence order; does not switch the configured manager. |
 | `sync-browser-resources.py` | Selected saved Mullvad Browser bookmarks and search engines | `--browser-profile PATH`, repeat `--bookmark-folder TITLE_OR_GUID` / `--search-engine NAME`; close browser first. |
@@ -179,6 +179,12 @@ The audit reports toolkit capability, presence of inventory declarations and fil
 
 The desktop drift check also compares explicitly selected user autostart entries and masks; it does not check the live desktop session or effective system-wide autostart behavior.
 
+Additional coverage: locale, editor variables, keyboard defaults, persistent sysctl and udev files, selected systemd units/drop-ins and explicit lifecycle where the local manager is reachable, Zsh fragment and tmux options, saved VSCodium resources, Mullvad distribution bookmark/search policies at the default path, TLP and APT periodic policy files, selected CUPS queues/options, SANE client settings, /etc/hosts and the managed sudoers file, saved COSMIC output groups, and USBGuard rules/policies. These checks do not reload configuration or verify effective precedence. Unchecked sibling features yield unknown where applicable; default VSCodium extension installation, nonstandard browser policy paths, live desktop components, service-specific backup/storage/runtime state, credentials, encrypted configuration without vault access, and other listed unsupported task inputs remain unknown rather than being silently omitted or declared current. See the fixed field list in helpers/config_drift.py. No configuration values appear in output.
+
 ### CUPS printing preferences
 
 Run `python3 scripts/sync-cups.py --queue office --user-options` to review selected local IPP endpoints and explicit user defaults; append `--write` only after review. The default destination is workstation inventory. `sync-all.py` supports repeatable `--printer-queue NAME` and `--printer-user-options`.
+
+### Scanner discovery
+
+Use `python3 scripts/sync-scanners.py --scanner-net-file /etc/sane.d/net.conf` for preview; add `--discover-scanners` to explicitly probe devices without saving runtime IDs. See [SANE scanner preferences](configuration.md#sane-scanner-preferences).

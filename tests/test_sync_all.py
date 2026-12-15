@@ -34,7 +34,7 @@ def test_preview_runs_all_inventory_collectors(runner, monkeypatch, tmp_path):
     for command, kwargs in calls:
         assert "--dry-run" in command and "--write" not in command
         assert "--diff" in command and "--verbose" in command
-        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem in {"sync-cosmic", "sync-desktop", "sync-cups", "sync-power"} else inventory
+        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem in {"sync-cosmic", "sync-desktop", "sync-cups", "sync-scanners", "sync-power"} else inventory
         assert command[command.index("--inventory") + 1] == str(expected_inventory)
         assert kwargs == {"check": False}
     assert (inventory.read_bytes(), inventory.stat().st_mtime_ns) == before

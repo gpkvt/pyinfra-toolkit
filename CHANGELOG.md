@@ -6,6 +6,12 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Expand local read-only configuration drift checks and explicitly report unsupported declared task inputs as unknown.
+
+- Manage reviewed SANE scanner client settings and preview portable discovery.
+
+- Provision opt-in vault-backed rclone crypt remotes, including guarded whole-file encrypted configuration updates.
+
 - Check CUPS queue and user preference drift at execution time, after printing packages and the service are available, allowing fresh-install provisioning.
 
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
@@ -19,6 +25,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Extend selected PipeWire/WirePlumber, SDDM greeter and Fontconfig policies, including audio default volumes and named font substitutions.
 
 - Manage and synchronize ordered, typed Fontconfig conditional rendering rules with selected text and numeric predicates.
+
+- Manage reviewed per-device KDE Connect clipboard and notification plugin settings.
 
 - Manage and synchronize selected plugin enablement for existing paired KDE Connect devices without altering trust or pairing data.
 
@@ -79,6 +87,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Add opt-in TLP charge thresholds and power policies, smartd monitoring, and periodic unattended APT upgrades without automatic reboot.
 
 - Manage explicitly reviewed custom systemd system/user units and drop-ins, with optional lifecycle state and change-triggered daemon reloads.
+
+- Stage reviewed existing non-automatic LUKS data mappings in crypttab without unlocking devices.
 
 - Manage selected persistent data mount records with safe additive fstab synchronization and no mount activation.
 

@@ -155,7 +155,9 @@ from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTEN
 from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
 from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences, target_source as preference_source
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
+from helpers.crypttab_config import normalize as normalize_crypttab, key_paths as crypttab_keys
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
+from helpers.rclone_crypt import normalize as normalize_crypt, credentials as crypt_credentials
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
 from helpers.systemd_boot import normalize as normalize_boot
 
@@ -261,6 +263,30 @@ def configure_mounts(settings):
                        replace=updates[target], extended_regex=True, ensure_newline=True, _sudo=True)
 
 
+def configure_crypttab(settings):
+    """Stage selected existing encrypted data volumes without activation."""
+    desired = normalize_crypttab(settings)
+    if not desired:
+        return
+    secrets = getattr(builtins, "secrets", {}).get("crypttab_secrets", {})
+    crypttab_keys(desired, secrets)
+    payload = json.dumps({"settings": desired, "secrets": {name: secrets[name] for name, entry in desired.items() if entry["keyfile"]}})
+    script = Path("helpers/crypttab_config.py").read_text(encoding="utf-8")
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", "/etc/crypttab"])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", "/etc/crypttab"])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect selected LUKS data mappings")
+        return status == "needed"
+
+    if needed():
+        server.shell(name="Stage reviewed LUKS data mappings", commands=[apply], _stdin=payload, _if=needed, _sudo=True)
+
+
+configure_crypttab(host.data.get("crypttab", {}))
 configure_mounts(host.data.get("mounts", {}))
 
 def unit_file_update(path, desired, owner, owner_group):
@@ -487,7 +513,39 @@ def configure_portable_preferences(settings):
                      _stdin=payload, _if=needed, **privileges)
 
 
+def configure_rclone_crypt(settings):
+    """Reconcile selected vault-backed crypt definitions after other preferences."""
+    desired = normalize_crypt(settings)
+    if not desired["remotes"]:
+        return
+    account, home = host.data.get("username"), host.data.get("homedir")
+    if not isinstance(account, str) or not account or not isinstance(home, str) or not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+        raise ValueError("Rclone crypt requires explicit account and home")
+    if desired["encrypted"] and desired["config_file"] == "rclone.conf":
+        if host.data.get("portable_preferences", {}).get("rclone") or host.data.get("backup", {}).get("configure_rclone"):
+            raise ValueError("Encrypted crypt configuration requires a separate config_file when using plaintext provisioning")
+    secrets = getattr(builtins, "secrets", {}).get("rclone_crypt_secrets", {})
+    selected, master = crypt_credentials(desired, secrets)
+    path = f"{home.rstrip('/')}/.config/rclone/{desired['config_file']}"
+    script = Path("helpers/rclone_crypt.py").read_text(encoding="utf-8")
+    payload = json.dumps({"settings": settings, "secrets": {"remotes": selected, "config_password": master}})
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", path])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", path])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, _sudo_user=account,
+                                                 print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect rclone crypt configuration")
+        return status == "needed"
+
+    server.shell(name="Configure private rclone crypt remotes", commands=[apply], _stdin=payload,
+                 _if=needed, _sudo=True, _sudo_user=account)
+
+
 configure_portable_preferences(host.data.get("portable_preferences", {}))
+configure_rclone_crypt(host.data.get("rclone_crypt", {}))
 
 # Load configuration
 hostname = host.data.get("hostname")

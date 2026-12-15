@@ -18,6 +18,7 @@ username = "YOUR_USERNAME"  # Primary non-root account used by user-level tasks.
 usergroup = "YOUR_USERNAME"  # Primary group used for ownership of user files.
 supplementary_groups = []  # Add memberships in existing groups; review privileges and never remove unrelated memberships.
 portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SSH, PAM limits, GnuPG, greeter, Fontconfig, GTK 3/4, KDE Connect and non-secret rclone settings.
+rclone_crypt = {}  # Optional vault-backed crypt remotes; see configuration reference.
 # Public HTTP remote example: portable_preferences['rclone'] = {'public': {'type': 'http', 'url': 'https://example.test/public/', 'create': True}}  # Create an absent public read-only HTTPS remote.
 # Bluetooth example: portable_preferences['bluetooth_devices'] = {'AA:BB:CC:DD:EE:01': {'AA:BB:CC:DD:EE:02': {'Alias': 'Work keyboard', 'Trusted': False}}}  # Existing paired device; never pair automatically.
 # GRUB example: portable_preferences['grub'] = {'timeout': 5, 'timeout_style': 'menu', 'kernel_arguments': ['quiet']}  # Stage limited policy only; activation requires manual review/regeneration.
@@ -28,10 +29,13 @@ portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SS
 # Font example: portable_preferences['fontconfig'] = {'aliases': {'Arial': ['Liberation Sans']}}  # Preferred substitution for a named family.
 # Conditional font example: portable_preferences['fontconfig'] = {'rules': [{'target': 'font', 'tests': [{'name': 'family', 'compare': 'eq', 'value': 'Noto Sans'}], 'edits': {'hinting': False}}]}  # Apply rendering options only to matching fonts.
 # KDE plugins example: portable_preferences['kdeconnect_plugins'] = {'0123456789abcdef0123456789abcdef': {'kdeconnect_clipboard': False}}  # Existing paired device; reviewed plugin state.
+# KDE plugin settings example: portable_preferences['kdeconnect_plugin_settings'] = {'0123456789abcdef0123456789abcdef': {'kdeconnect_clipboard': {'autoShare': False, 'sendPassword': False}}}  # Explicit clipboard sharing policy for a paired device.
 
 network_profiles = {}  # Selected persistent NetworkManager profiles by UUID; Wi-Fi secrets belong in the vault.
 
 mounts = {}  # Persistent data mounts under /mnt, /media or /srv; use stable sources and nofail/noauto.
+crypttab = {}  # Existing LUKS data UUID mappings, noauto,nofail; never formats or unlocks devices.
+# crypttab = {"archive": {"uuid": "11111111-2222-3333-4444-555555555555", "keyfile": False}}  # Password-prompt data mapping; keyfile True requires a private vault reference.
 
 systemd_units = {}  # Reviewed custom system/user service, timer, socket and path files; optional lifecycle state.
 
