@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
-import xml.etree.ElementTree as ET
+from helpers import fontconfig_preferences
 
 MARKER = "# Managed by pyinfra-toolkit"
 # Dedicated files and existing files have different ownership/update rules.
@@ -105,14 +105,7 @@ SCHEMAS = {
              "Theme.EnableAvatars": bool, "X11.EnableHiDPI": bool, "Wayland.EnableHiDPI": bool},
     "greetd": {"terminal.vt": (1, 63)},
     "kdeconnect": {"General.name": "device-name", "General.customDevices": "device-addresses"},
-    "fontconfig": {
-        "antialias": bool, "hinting": bool, "autohint": bool, "embeddedbitmap": bool,
-        "lcdfilter": {"lcdnone", "lcddefault", "lcdlight", "lcdlegacy"},
-        "aliases": "font-aliases",
-        "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
-        "rgba": {"none", "rgb", "bgr", "vrgb", "vbgr"},
-        "sans-serif": "fonts", "serif": "fonts", "monospace": "fonts",
-    },
+    "fontconfig": fontconfig_preferences.SCHEMA,
 }
 
 
@@ -147,15 +140,8 @@ def valid(value, rule):
         )
     if rule == "volume":
         return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
-    if rule == "font-name":
-        return (isinstance(value, str) and value == value.strip() and
-                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,80}", value)) and
-                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
-    if rule == "fonts":
-        return isinstance(value, list) and bool(value) and all(valid(item, "font-name") for item in value)
-    if rule == "font-aliases":
-        return (isinstance(value, dict) and all(valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
-                                              and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items()))
+    if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
+        return fontconfig_preferences.valid(value, rule)
     return False
 
 
@@ -634,27 +620,6 @@ def merge_gpg(lines, desired):
             if replacements.get(index, line) is not None] + additions
 
 
-def render_fonts(options):
-    """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
-    root = ET.Element("fontconfig")
-    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace", "aliases"}}
-    if attributes:
-        match = ET.SubElement(root, "match", {"target": "font"})
-        for key, value in sorted(attributes.items()):
-            edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
-            ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
-    aliases = {name: options[name] for name in ("sans-serif", "serif", "monospace") if name in options}
-    aliases.update(sorted(options.get("aliases", {}).items()))
-    for name, fonts in aliases.items():
-        alias = ET.SubElement(root, "alias")
-        ET.SubElement(alias, "family").text = name
-        preferred = ET.SubElement(alias, "prefer")
-        for font in fonts:
-            ET.SubElement(preferred, "family").text = font
-    ET.indent(root, space="  ")
-    return '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<!-- Managed by pyinfra-toolkit -->\n' + ET.tostring(root, encoding="unicode") + "\n"
-
-
 def render(family, options):
     """Render a dedicated managed file; never render arbitrary program directives."""
     normalize({family: options})
@@ -671,7 +636,7 @@ def render(family, options):
         return MARKER + "\n" + "".join(f"{domain} {bound} {item} {value}\n"
             for domain, items in sorted(options.items()) for item, bounds in sorted(items.items()) for bound, value in sorted(bounds.items()))
     if kind == "xml":
-        return render_fonts(options)
+        return fontconfig_preferences.render_fonts(options)
     if kind == "ini_dropin":
         return MARKER + "\n" + "\n".join(merge_ini([], options)).lstrip("\n") + "\n"
     raise ValueError("Family requires a preserving merge")
@@ -772,41 +737,7 @@ def selected_preferences(family, text):
             target[bound] = int(value)
         return normalize_limits(result)
     elif kind == "xml":
-        try:
-            root = ET.fromstring(text)
-        except ET.ParseError:
-            raise ValueError("Invalid Fontconfig XML") from None
-        result = {}
-        for match in root.findall("match"):
-            if match.attrib != {"target": "font"} or any(child.tag != "edit" for child in match):
-                continue
-            for edit in match:
-                key = edit.get("name")
-                if key in schema and edit.get("mode") == "assign" and len(edit) == 1:
-                    raw[key] = edit[0].text or ""
-        for alias in root.findall("alias"):
-            if alias.attrib or [child.tag for child in alias] != ["family", "prefer"]:
-                continue
-            family_node, preferred = alias
-            if (family_node.attrib or len(family_node) or preferred.attrib
-                    or any(child.tag != "family" or child.attrib or len(child) for child in preferred)):
-                continue
-            name = family_node.text
-            fonts = [element.text for element in alias.findall("prefer/family")]
-            if name in {"sans-serif", "serif", "monospace"} and valid(fonts, "fonts"):
-                if name in result:
-                    raise ValueError("Duplicate selected Fontconfig alias")
-                result[name] = fonts
-            elif valid(name, "font-name") and valid({name: fonts}, "font-aliases"):
-                aliases = result.setdefault("aliases", {})
-                if name in aliases:
-                    raise ValueError("Duplicate selected Fontconfig alias")
-                aliases[name] = fonts
-        for key, value in raw.items():
-            parsed = typed(value, schema[key])
-            if valid(parsed, schema[key]):
-                result[key] = parsed
-        return result
+        return fontconfig_preferences.discover(text)
     result = {}
     for key, value in raw.items():
         try:
@@ -979,6 +910,23 @@ def reconcile_file(path, family, options, apply=False):
         finally:
             temporary.unlink(missing_ok=True)
     return True
+
+
+def target_source():
+    """Bundle both reviewed helpers for a target without the toolkit installed."""
+    source = Path(__file__).read_text(encoding="utf-8")
+    font_source = Path(__file__).with_name("fontconfig_preferences.py").read_text(encoding="utf-8")
+    return (
+        "import sys, types\n"
+        "package = types.ModuleType('helpers')\n"
+        "package.__path__ = []\n"
+        "sys.modules['helpers'] = package\n"
+        "module = types.ModuleType('helpers.fontconfig_preferences')\n"
+        "sys.modules[module.__name__] = module\n"
+        "package.fontconfig_preferences = module\n"
+        f"exec({font_source!r}, module.__dict__)\n"
+        f"exec({source!r})\n"
+    )
 
 
 def main():

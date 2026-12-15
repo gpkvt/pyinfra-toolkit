@@ -153,7 +153,7 @@ from pyinfra.operations.util import any_changed
 from common import command_output_text
 from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTENT as NOTIFICATION_CONTENT, configuration as notification_configuration
 from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
-from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences
+from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences, target_source as preference_source
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
@@ -448,7 +448,7 @@ def configure_portable_preferences(settings):
     desired = normalize_preferences(settings)
     if not any(desired.values()):
         return
-    script = Path("helpers/portable_preferences.py").read_text(encoding="utf-8")
+    script = preference_source()
     plans = []
     for family, settings_values in sorted(desired.items()):
         if settings_values and family != "mc":  # MC task also reconciles its managed skin.

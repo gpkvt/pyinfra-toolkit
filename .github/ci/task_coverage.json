@@ -23,6 +23,7 @@
   "helpers/editor_profiles.py": "helper",
   "helpers/failure_notifications.py": "helper",
   "helpers/flatpak_config.py": "helper",
+  "helpers/fontconfig_preferences.py": "helper",
   "helpers/git_preferences.py": "helper",
   "helpers/homepage_config.py": "helper",
   "helpers/mount_config.py": "helper",

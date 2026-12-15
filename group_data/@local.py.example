@@ -26,6 +26,7 @@ portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SS
 # GTK example: portable_preferences['gtk3'] = {'Settings.gtk-font-name': 'Noto Sans 11'}  # User GTK 3 application font; use gtk4 separately for GTK 4.
 # Audio example: portable_preferences['wireplumber'] = {'linking.pause-playback': True}  # Pause media when its sink disappears.
 # Font example: portable_preferences['fontconfig'] = {'aliases': {'Arial': ['Liberation Sans']}}  # Preferred substitution for a named family.
+# Conditional font example: portable_preferences['fontconfig'] = {'rules': [{'target': 'font', 'tests': [{'name': 'family', 'compare': 'eq', 'value': 'Noto Sans'}], 'edits': {'hinting': False}}]}  # Apply rendering options only to matching fonts.
 # KDE plugins example: portable_preferences['kdeconnect_plugins'] = {'0123456789abcdef0123456789abcdef': {'kdeconnect_clipboard': False}}  # Existing paired device; reviewed plugin state.
 
 network_profiles = {}  # Selected persistent NetworkManager profiles by UUID; Wi-Fi secrets belong in the vault.

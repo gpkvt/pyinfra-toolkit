@@ -18,6 +18,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Extend selected PipeWire/WirePlumber, SDDM greeter and Fontconfig policies, including audio default volumes and named font substitutions.
 
+- Manage and synchronize ordered, typed Fontconfig conditional rendering rules with selected text and numeric predicates.
+
 - Manage and synchronize selected plugin enablement for existing paired KDE Connect devices without altering trust or pairing data.
 
 - Allow explicit creation of public HTTPS rclone HTTP remotes without contacting remote storage or redirecting existing remotes.
