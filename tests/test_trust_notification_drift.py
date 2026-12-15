@@ -26,7 +26,8 @@ def test_flatpak_saved_key_fingerprints(tmp_path, monkeypatch):
         (*flatpak_config.KEY_QUERY, str(key)): records("A"),
         (*flatpak_config.KEY_QUERY, str(installed)): records("A"),
     }
-    query = lambda *args: replies[args]
+    def query(*args):
+        return replies[args]
     assert flatpak_config.remotes_current(desired, home, tmp_path, query) is None
     replies[(*flatpak_config.KEY_QUERY, str(installed))] = records("B")
     assert flatpak_config.remotes_current(desired, home, tmp_path, query) is False
