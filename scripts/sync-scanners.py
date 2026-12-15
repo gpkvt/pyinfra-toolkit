@@ -3,9 +3,10 @@
 
 from pathlib import Path
 
-from helpers.scanner_preferences import discover_backends, discover_net, normalize, scan_count
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
+
+from helpers.scanner_preferences import discover_backends, discover_net, normalize, scan_count
 
 
 def options(parser):

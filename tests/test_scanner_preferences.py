@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import load_module
-from helpers import scanner_preferences as scanner
 from sync_inventory import assignment
+
+from helpers import scanner_preferences as scanner
 
 
 def test_reconcile_preserves_existing_and_noops(tmp_path):

@@ -34,7 +34,7 @@ def normalize(settings):
         if not isinstance(values, list) or not all(validator(value) for value in values) or len(set(values)) != len(values):
             raise ValueError("Invalid scanner host or backend selection")
     timeout = settings.get("connect_timeout")
-    if "connect_timeout" in settings and (type(timeout) is not int or not 1 <= timeout <= 120):
+    if "connect_timeout" in settings and (not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 120):
         raise ValueError("Invalid SANE connection timeout")
     return settings
 
