@@ -1,6 +1,7 @@
 """Read-only checks for selected encrypted-storage settings, without revealing values."""
 
 import configparser
+import hmac
 import json
 import os
 import re
@@ -152,7 +153,7 @@ def schedule_current(root, timer, definitions, query, marker):
     return unit_state_current(timer, definitions is not None, query) if root == Path("/") else None
 
 
-def storage_current(config, root, query, packages_current):
+def storage_current(config, root, query, packages_current, repository=None):
     """Inspect saved health policy and timers; never invoke SMART or access disks."""
     if not isinstance(config, dict) or config.get("enabled") is not True:
         return None
@@ -166,6 +167,10 @@ def storage_current(config, root, query, packages_current):
             return False
         if not raw.startswith((storage_health.MARKER + "\n").encode()):
             return None
+        if repository is not None:
+            source = regular_bytes(repository / "helpers/storage_health.py")
+            if source is not None and source != raw:
+                return False
     unknown = any(entry is not False for entry in settings.values())
     for name, entry in settings.items():
         timer = storage_health.PREFIX + name + ".timer"
@@ -196,7 +201,7 @@ def private_metadata(path, mode):
             and stat.S_IMODE(info.st_mode) == mode and info.st_size > 0)
 
 
-def backup_current(config, root, home, username, same_user, query, packages_current):
+def backup_current(config, root, home, username, same_user, query, packages_current, repository_root=None, secrets=None):
     """Compare saved local backup policy without executing wrappers or reading credentials."""
     if not isinstance(config, dict) or config.get("enabled") is not True:
         return None
@@ -216,10 +221,11 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
     if backend != "restic" or not same_user:
         return None
     target, repository, sources, exclude, program, install_rclone, _version = backup_config.restic_settings(config, str(home))
-    caches, compression, retention, checks = backup_config.restic_policy(config)
+    policy = backup_config.restic_policy(config)
+    caches, compression, retention, checks = policy
     directory = home / ".config/pyinfra-restic"
-    schedule, persistent, _samples = backup_config.scheduled_policy(config, sources, str(directory))
-    _hours, failure = backup_config.freshness_policy(config, schedule)
+    schedule, persistent, samples = backup_config.scheduled_policy(config, sources, str(directory))
+    hours, failure = backup_config.freshness_policy(config, schedule)
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", username):
         return None
     for name, mode in (("password", 0o600), ("exclude.txt", 0o600), ("run", 0o700)):
@@ -249,6 +255,23 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
     lines = raw.decode("utf-8").splitlines()
     if any(lines.count(line) != 1 for line in wanted):
         return False
+    source = regular_bytes(repository_root / "helpers/restic_freshness.py") if hours is not None and repository_root is not None else None
+    if hours is None or source is not None:
+        expected = backup_config.restic_wrapper(args, str(directory), sources, policy, samples, hours,
+                                                source.decode("utf-8") if source is not None else None)
+        if config.get("configure_rclone", False) is True:
+            if target != "protondrive":
+                return None
+            expected = expected.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(str(home / '.config/rclone/rclone.conf'))}\n", 1)
+        if raw != expected.encode():
+            return False
+    if secrets is not None and "restic_password" in secrets:
+        value = secrets["restic_password"]
+        if not isinstance(value, str) or not value.strip() or value != value.strip() or not value.isprintable():
+            return None
+        password = regular_bytes(directory / "password")
+        if password is None or not hmac.compare_digest(password.removesuffix(b"\n"), value.encode()):
+            return False
     for action, calendar in schedule.items():
         timer = f"pyinfra-restic-{username}-{action}.timer"
         definitions = None if calendar is False else backup_config.schedule_units(
@@ -261,6 +284,6 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
         packages.extend(["curl", "unzip", "ca-certificates"])
     if not packages_current(packages):
         return False
-    # Credentials, remote configuration, helper freshness/sample code and the
-    # actual repository are not verified; a matching subset remains unknown.
+    # Repository accessibility, remote tokens and snapshot freshness require
+    # workload/remote access; matching saved policy alone remains unknown.
     return None

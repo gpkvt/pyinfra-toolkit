@@ -10,6 +10,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from helpers import apt_repository, cron_config, syncthing_config, ufw_config, wireguard_config
+from helpers import failure_notifications, systemd_units
 from helpers.storage_drift import regular_bytes
 
 SSH_BASELINE = "# Apply secure defaults to every destination. Keep this block first:\n# OpenSSH uses the first obtained value for each option, so later host\n# entries cannot accidentally weaken these baseline settings.\nHost *\n    HashKnownHosts yes\n    StrictHostKeyChecking accept-new\n    UpdateHostKeys yes\n    PubkeyAuthentication yes\n    IdentitiesOnly yes\n    ForwardAgent no\n    ForwardX11 no\n    PermitLocalCommand no\n    ClearAllForwardings yes\n    ConnectTimeout 15\n    ServerAliveInterval 60\n    ServerAliveCountMax 3\n\n"
