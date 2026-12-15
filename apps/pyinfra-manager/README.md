@@ -32,3 +32,5 @@ Run make check for Rust formatting, Clippy and tests. The app can be built and i
 The Deploy page separates configuration, apply review and results. Settings keeps its action controls above the scrolling content and collapses large lists by default. Operation feedback is visible independently of page scroll position.
 
 AI-generated settings descriptions have collapsed Description details with consulted sources, validation status and individual regeneration. Enable advanced task-reference details to inspect missing descriptions. Diagnostics includes a cache-only description-quality report with missing reasons, detected documentation conflicts and recorded failed attempts.
+
+Diagnostics includes an explicit **Check local configuration drift** action for toolkit-style local/workstation inventory files. It compares supported literal declarations against the current machine using embedded read-only checks and reports status labels only, not configuration values. It does not execute project code, run a deployment, read the vault or inspect remote targets. Computed and ambiguous declarations are unknown.

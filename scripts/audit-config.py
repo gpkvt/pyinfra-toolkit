@@ -9,6 +9,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from sync_common import repository_root
+from helpers.config_drift import audit as audit_drift
 
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (
@@ -100,6 +101,7 @@ def main(argv=None):
     """Print fixed labels only, with optional machine-readable output."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory', action='append', type=Path, help='Inventory file to inspect; repeat for applicable groups')
+    parser.add_argument('--drift', action='store_true', help='Compare supported literal settings against this local machine')
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
     args = parser.parse_args(argv)
     paths = args.inventory or [path for name in ('@local.py', 'workstation.py')
@@ -107,11 +109,15 @@ def main(argv=None):
     try:
         if not paths:
             raise ValueError('No inventory files')
-        rows = audit(inventory_keys(paths), Path('/'), Path.home())
+        rows = audit_drift(paths) if args.drift else audit(inventory_keys(paths), Path('/'), Path.home())
     except (OSError, ValueError, SyntaxError):
         parser.exit(1, 'Audit failed: select readable, valid inventory files.\n')
     if args.json:
         print(json.dumps(rows, indent=2))
+    elif args.drift:
+        print('Local drift only; unknown means unsupported, ambiguous, or unavailable.')
+        for row in rows:
+            print(f"{row['setting']}: {row['status']}")
     else:
         print('Coverage = toolkit capability; declared = key exists, not necessarily enabled.')
         print('Markers = configuration may exist; defaults and managed files also count.')
