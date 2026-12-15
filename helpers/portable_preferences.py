@@ -36,6 +36,9 @@ SCHEMAS = {
         "default.clock.quantum": (16, 8192),
         "default.clock.min-quantum": (16, 8192),
         "default.clock.max-quantum": (16, 8192),
+        "clock.power-of-two-quantum": bool,
+        "settings.check-quantum": bool,
+        "settings.check-rate": bool,
     },
     "wireplumber": {
         "bluetooth.autoswitch-to-headset-profile": bool,
@@ -45,6 +48,16 @@ SCHEMAS = {
         "linking.follow-default-target": bool,
         "stream.restore-props": bool,
         "stream.restore-target": bool,
+        "stream.restore-default-targets": bool,
+        "linking.pause-playback": bool,
+        "linking.allow-passthrough": bool,
+        "stream.default-playback-volume": "volume",
+        "stream.default-capture-volume": "volume",
+        "device.routes.default-sink-volume": "volume",
+        "device.routes.default-source-volume": "volume",
+        "device.routes.mute-on-alsa-playback-removed": bool,
+        "device.routes.mute-on-bluetooth-playback-removed": bool,
+        "bluetooth.profile-preference": {"quality", "latency"},
     },
     "bluetooth": {
         "General.ControllerMode": {"dual", "bredr", "le"},
@@ -82,11 +95,16 @@ SCHEMAS = {
         "enable-ssh-support": bool,
     },
     "gdm": {"daemon.WaylandEnable": bool},
-    "sddm": {"General.DisplayServer": {"x11", "wayland"}, "Theme.Current": "name"},
+    "sddm": {"General.DisplayServer": {"x11", "wayland", "x11-user"}, "Theme.Current": "name",
+             "General.Numlock": {"on", "off", "none"}, "General.InputMethod": {"", "qtvirtualkeyboard", "ibus", "compose"},
+             "Theme.CursorTheme": "name", "Theme.CursorSize": (0, 256), "Theme.Font": "font-name",
+             "Theme.EnableAvatars": bool, "X11.EnableHiDPI": bool, "Wayland.EnableHiDPI": bool},
     "greetd": {"terminal.vt": (1, 63)},
     "kdeconnect": {"General.name": "device-name", "General.customDevices": "device-addresses"},
     "fontconfig": {
-        "antialias": bool, "hinting": bool,
+        "antialias": bool, "hinting": bool, "autohint": bool, "embeddedbitmap": bool,
+        "lcdfilter": {"lcdnone", "lcddefault", "lcdlight", "lcdlegacy"},
+        "aliases": "font-aliases",
         "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
         "rgba": {"none", "rgb", "bgr", "vrgb", "vbgr"},
         "sans-serif": "fonts", "serif": "fonts", "monospace": "fonts",
@@ -119,10 +137,17 @@ def valid(value, rule):
         return isinstance(value, str) and all(
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}", item) for item in value.split(", ")
         )
+    if rule == "volume":
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+    if rule == "font-name":
+        return (isinstance(value, str) and value == value.strip() and
+                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,80}", value)) and
+                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
     if rule == "fonts":
-        return isinstance(value, list) and bool(value) and all(
-            isinstance(item, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,80}", item) for item in value
-        )
+        return isinstance(value, list) and bool(value) and all(valid(item, "font-name") for item in value)
+    if rule == "font-aliases":
+        return (isinstance(value, dict) and all(valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
+                                              and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items()))
     return False
 
 
@@ -376,19 +401,20 @@ def merge_gpg(lines, desired):
 def render_fonts(options):
     """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
     root = ET.Element("fontconfig")
-    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace"}}
+    attributes = {key: value for key, value in options.items() if key not in {"sans-serif", "serif", "monospace", "aliases"}}
     if attributes:
         match = ET.SubElement(root, "match", {"target": "font"})
         for key, value in sorted(attributes.items()):
             edit = ET.SubElement(match, "edit", {"name": key, "mode": "assign"})
             ET.SubElement(edit, "bool" if isinstance(value, bool) else "const").text = literal(value)
-    for generic in ("sans-serif", "serif", "monospace"):
-        if generic in options:
-            alias = ET.SubElement(root, "alias")
-            ET.SubElement(alias, "family").text = generic
-            preferred = ET.SubElement(alias, "prefer")
-            for font in options[generic]:
-                ET.SubElement(preferred, "family").text = font
+    aliases = {name: options[name] for name in ("sans-serif", "serif", "monospace") if name in options}
+    aliases.update(options.get("aliases", {}))
+    for name, fonts in sorted(aliases.items()):
+        alias = ET.SubElement(root, "alias")
+        ET.SubElement(alias, "family").text = name
+        preferred = ET.SubElement(alias, "prefer")
+        for font in fonts:
+            ET.SubElement(preferred, "family").text = font
     ET.indent(root, space="  ")
     return '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<!-- Managed by pyinfra-toolkit -->\n' + ET.tostring(root, encoding="unicode") + "\n"
 
@@ -399,7 +425,7 @@ def render(family, options):
     kind = FILES[family][2]
     if kind == "spa":
         return MARKER + "\n" + SECTIONS[family] + " = {\n" + "".join(
-            f"    {key} = {literal(value)}\n" for key, value in sorted(options.items())
+            f"    {key} = {json.dumps(value) if isinstance(value, str) else literal(value)}\n" for key, value in sorted(options.items())
         ) + "}\n"
     if kind == "ssh":
         return MARKER + "\n" + "".join(f"{key} {value}\n" for key, value in sorted(options.items()))
@@ -421,6 +447,8 @@ def typed(raw, rule):
         return raw.lower() in {"true", "yes"}
     if isinstance(rule, tuple):
         return int(raw)
+    if rule == "volume":
+        return float(raw)
     if rule == "rates":
         if not re.fullmatch(r"\[\s*\d+(?:\s+\d+)*\s*\]", raw):
             raise ValueError("Unsupported rate list")
@@ -471,7 +499,15 @@ def selected_preferences(family, text):
                 if separator and key in schema:
                     if key in raw:
                         raise ValueError("Duplicate audio setting")
-                    raw[key] = value.strip()
+                    value = value.strip()
+                    if isinstance(schema[key], set) and value.startswith('"'):
+                        try:
+                            value = json.loads(value)
+                        except ValueError:
+                            continue
+                        if not isinstance(value, str):
+                            continue
+                    raw[key] = value
     elif kind == "limits":
         result = {}
         for line in lines:
@@ -503,11 +539,19 @@ def selected_preferences(family, text):
                 if key in schema and edit.get("mode") == "assign" and len(edit) == 1:
                     raw[key] = edit[0].text or ""
         for alias in root.findall("alias"):
-            generic = alias.findtext("family")
-            if generic in {"sans-serif", "serif", "monospace"} and len(alias) == 2:
-                fonts = [element.text for element in alias.findall("prefer/family")]
-                if valid(fonts, "fonts"):
-                    result[generic] = fonts
+            if alias.attrib or [child.tag for child in alias] != ["family", "prefer"]:
+                continue
+            name = alias.findtext("family")
+            fonts = [element.text for element in alias.findall("prefer/family")]
+            if name in {"sans-serif", "serif", "monospace"} and valid(fonts, "fonts"):
+                if name in result:
+                    raise ValueError("Duplicate selected Fontconfig alias")
+                result[name] = fonts
+            elif valid(name, "font-name") and valid({name: fonts}, "font-aliases"):
+                aliases = result.setdefault("aliases", {})
+                if name in aliases:
+                    raise ValueError("Duplicate selected Fontconfig alias")
+                aliases[name] = fonts
         for key, value in raw.items():
             parsed = typed(value, schema[key])
             if valid(parsed, schema[key]):

@@ -285,9 +285,9 @@ The optional `portable_preferences` mapping manages selected typed settings in t
 | gpg | ~/.gnupg/gpg.conf | keyid-format (long/0xlong), default-key (public fingerprint), no-emit-version, no-comments, with-fingerprint (booleans) |
 | gpg_agent | ~/.gnupg/gpg-agent.conf | default-cache-ttl, max-cache-ttl, default-cache-ttl-ssh, max-cache-ttl-ssh (seconds), enable-ssh-support |
 | gdm | /etc/gdm3/custom.conf | daemon.WaylandEnable (bool) |
-| sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland), Theme.Current (installed theme name) |
+| sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland/x11-user), General.Numlock (on/off/none), General.InputMethod (empty/qtvirtualkeyboard/ibus/compose), Theme.Current, Theme.CursorTheme, Theme.CursorSize (0–256), Theme.Font, Theme.EnableAvatars, X11.EnableHiDPI, Wayland.EnableHiDPI |
 | greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
-| fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting (bool), hintstyle, rgba, sans-serif/serif/monospace (ordered preferred font family lists) |
+| fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting, autohint, embeddedbitmap (bool), hintstyle, rgba, lcdfilter, sans-serif/serif/monospace (ordered preferred font family lists), aliases (named font to ordered preferred font families) |
 
 ```python
 portable_preferences = {
@@ -299,6 +299,12 @@ portable_preferences = {
     "fontconfig": {"hinting": True, "hintstyle": "hintslight", "monospace": ["DejaVu Sans Mono"]},
 }
 ```
+
+Additional audio settings: PipeWire `clock.power-of-two-quantum`, `settings.check-quantum`, `settings.check-rate` (booleans). WirePlumber `stream.restore-default-targets`, `linking.pause-playback`, `linking.allow-passthrough`, `device.routes.mute-on-alsa-playback-removed`, `device.routes.mute-on-bluetooth-playback-removed` (booleans); `stream.default-playback-volume`, `stream.default-capture-volume`, `device.routes.default-sink-volume`, `device.routes.default-source-volume` (numeric linear volume 0.0–1.0, not percent); `bluetooth.profile-preference` (quality/latency). Use only options supported by the installed version, particularly newer WirePlumber 0.5 releases. Saved runtime settings may override these defaults; no live volumes, devices or playback are changed. See [PipeWire configuration](https://docs.pipewire.org/page_man_pipewire_conf_5.html) and [WirePlumber settings](https://pipewire.pages.freedesktop.org/wireplumber/daemon/configuration/settings.html).
+
+SDDM greeter settings require the selected theme, font, cursor theme and input method to already be installed. The main `/etc/sddm.conf` may override the drop-in. `x11-user` requires compatible SDDM/Xorg. No autologin, authentication, session scripts or service restarts are managed. See [SDDM configuration](https://manpages.debian.org/trixie/sddm/sddm.conf.5.en.html).
+
+For explicit Fontconfig substitutions, set `fontconfig` to `{"aliases": {"Arial": ["Liberation Sans", "DejaVu Sans"]}, "lcdfilter": "lcddefault"}`. This adds simple preferred-family aliases, not arbitrary conditional XML rules. Generic families use the existing dedicated keys. Font names are reviewed simple printable ASCII labels; install fonts separately. The LCD filter accepts lcdnone/lcddefault/lcdlight/lcdlegacy. The collector recognizes simple unqualified aliases; other rules and external includes remain manual.
 
 SSH settings are deliberately restricted to selected directives; ensure the main sshd configuration includes the drop-in directory, validate with `sshd -t`, inspect effective settings with `sshd -T`, and retain a working administrative session before manually reloading. Earlier SSH directives may take precedence. PAM limits apply to new sessions only and do not alter the authentication stack. GnuPG false flags remove only the corresponding selected directive. Existing Bluetooth, GDM and greetd settings use a preserving line merge; ambiguous duplicate selected sections/options are refused. WirePlumber saved runtime settings may override static configuration.
 

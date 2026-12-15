@@ -19,6 +19,8 @@ usergroup = "YOUR_USERNAME"  # Primary group used for ownership of user files.
 supplementary_groups = []  # Add memberships in existing groups; review privileges and never remove unrelated memberships.
 portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SSH, PAM limits, GnuPG, greeter, Fontconfig, KDE Connect and non-secret rclone settings.
 # KDE Connect example: portable_preferences['kdeconnect'] = {'General.name': 'Workstation'}  # Local device name; no pairing data.
+# Audio example: portable_preferences['wireplumber'] = {'linking.pause-playback': True}  # Pause media when its sink disappears.
+# Font example: portable_preferences['fontconfig'] = {'aliases': {'Arial': ['Liberation Sans']}}  # Preferred substitution for a named family.
 
 network_profiles = {}  # Selected persistent NetworkManager profiles by UUID; Wi-Fi secrets belong in the vault.
 
