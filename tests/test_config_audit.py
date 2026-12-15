@@ -121,3 +121,15 @@ def test_vault_opt_in_is_private_and_not_used_by_default(tmp_path, monkeypatch, 
     assert "fixture-private-master" not in result
     assert calls == ["unlock"]
     assert vault.read_bytes() == b"fixture-encrypted"
+
+
+def test_systemd_boot_coverage_marker(tmp_path):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("systemd_boot = {'loader': {'timeout': 5}}\n")
+    loader = tmp_path / "efi/loader/loader.conf"
+    loader.parent.mkdir(parents=True)
+    loader.write_text("timeout 5\n")
+    rows = {row["area"]: row for row in module.audit(module.inventory_keys([inventory]), tmp_path, tmp_path)}
+    assert rows["Bootloader"]["declared"] is True
+    assert rows["Bootloader"]["markers"] == "present"

@@ -34,7 +34,7 @@ AREAS = (
     ('GnuPG', 'partial', ('portable_preferences.gpg', 'portable_preferences.gpg_agent'), ('~/.gnupg/gpg.conf', '~/.gnupg/gpg-agent.conf')),
     ('Time synchronization', 'partial', ('systemd_settings.timesyncd',), ('/etc/systemd/timesyncd.conf.d/*', '/etc/chrony/conf.d/*')),
     ('Journal', 'partial', ('systemd_settings.journald',), ('/etc/systemd/journald.conf.d/*',)),
-    ('Bootloader', 'partial', ('portable_preferences.grub',), ('/etc/default/grub', '/etc/default/grub.d/*.cfg', '/etc/kernel/cmdline')),
+    ('Bootloader', 'partial', ('portable_preferences.grub', 'systemd_boot'), ('/etc/default/grub', '/etc/default/grub.d/*.cfg', '/etc/kernel/cmdline', '/boot/loader/loader.conf', '/boot/efi/loader/loader.conf', '/efi/loader/loader.conf')),
     ('Backup', 'partial', ('backup',), ('~/.config/borgmatic/*', '~/.config/pyinfra-restic/run', '/etc/systemd/system/pyinfra-restic-*.timer')),
     ('Storage monitoring', 'partial', ('storage',), ('/etc/smartd.conf', '/etc/systemd/system/pyinfra-storage-health-*.timer')),
     ('Security updates and PAM', 'partial', ('apparmor_profiles', 'sudoers_rules', 'ufw', 'usbguard', 'maintenance.unattended_upgrades', 'portable_preferences.pam_limits', 'systemd_settings.coredump'), ('/etc/apt/apt.conf.d/*', '/etc/security/limits.d/*', '/etc/pam.d/*', '/etc/systemd/coredump.conf.d/*')),
