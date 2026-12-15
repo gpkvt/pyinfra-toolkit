@@ -39,6 +39,7 @@
   "helpers/restic_password.py": "helper",
   "helpers/scanner_preferences.py": "helper",
   "helpers/shell_preferences.py": "helper",
+  "helpers/storage_drift.py": "helper",
   "helpers/storage_health.py": "helper",
   "helpers/syncthing_config.py": "helper",
   "helpers/systemd_settings.py": "helper",

@@ -4,12 +4,14 @@
 import argparse
 import ast
 import json
+import socket
 import stat
+import subprocess
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 from sync_common import repository_root
-from helpers.config_drift import audit as audit_drift
+from helpers.config_drift import UNKNOWN, audit as audit_drift, declarations
 
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (
@@ -146,20 +148,42 @@ def audit(keys, root, home):
     return rows
 
 
+def audit_secrets(path, paths):
+    """Explicit opt-in: decrypt in memory, resolve the local host and retain selected keys only."""
+    from common import select_host_secrets  # pylint: disable=import-outside-toplevel
+    if path.suffix != ".gpg" or path.is_symlink() or any(parent.is_symlink() for parent in path.parents) or not path.is_file():
+        raise ValueError("Select an existing encrypted vault")
+    configured = declarations(paths)
+    hostname = configured.get("hostname") or socket.gethostname()
+    if hostname is UNKNOWN or not isinstance(hostname, str):
+        raise ValueError("Cannot resolve vault host")
+    result = subprocess.run(["gpg", "--no-symkey-cache", "--decrypt", str(path.resolve())],
+                            check=True, capture_output=True, timeout=90)
+    selected = select_host_secrets(json.loads(result.stdout), hostname, "@local")
+    return {key: selected[key] for key in ("crypttab_secrets", "rclone_crypt_secrets") if key in selected}
+
+
 def main(argv=None):
     """Print fixed labels only, with optional machine-readable output."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory', action='append', type=Path, help='Inventory file to inspect; repeat for applicable groups')
     parser.add_argument('--drift', action='store_true', help='Compare supported literal settings against this local machine')
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
+    parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage drift checks')
     args = parser.parse_args(argv)
+    if args.vault and not args.drift:
+        parser.error('--vault requires --drift')
     paths = args.inventory or [path for name in ('@local.py', 'workstation.py')
                                if (path := repository_root() / 'group_data' / name).is_file()]
     try:
         if not paths:
             raise ValueError('No inventory files')
-        rows = audit_drift(paths) if args.drift else audit(inventory_keys(paths), Path('/'), Path.home())
-    except (OSError, ValueError, SyntaxError):
+        if args.drift:
+            secrets = audit_secrets(args.vault, paths) if args.vault else None
+            rows = audit_drift(paths, secrets=secrets)
+        else:
+            rows = audit(inventory_keys(paths), Path('/'), Path.home())
+    except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
         parser.exit(1, 'Audit failed: select readable, valid inventory files.\n')
     if args.json:
         print(json.dumps(rows, indent=2))
