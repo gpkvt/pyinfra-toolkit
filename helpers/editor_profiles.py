@@ -279,6 +279,8 @@ def extension_plan(root, settings):
     for name, entry in settings.get("profiles", {}).items():
         if not entry.get("extensions"):
             continue
+        if name.startswith("-") or name != name.strip():
+            raise ValueError("Unsafe VSCodium CLI profile name")
         if root.name != "User":
             raise ValueError("VSCodium profile extensions require a standard User directory")
         directory = profile_directory(root, name, ("extensions",))
@@ -341,7 +343,7 @@ def discover(root, bindings=False, snippets=(), profiles=()):
                     entry.setdefault("snippets", {})[path.name] = value
         # An absent index is not evidence that the default profile is inherited.
         # Only import an existing independently managed extension index.
-        if (directory / "extensions.json").exists():
+        if safe_info(directory / "extensions.json") is not None:
             profile_directory(root, name, ("extensions",))
             _, entry["extensions"] = saved_extensions(directory)
         result.setdefault("profiles", {})[name] = entry
