@@ -75,7 +75,7 @@ def credentials(settings, secrets):
 def run(argv, data=b""):
     """Keep passwords and captured command output private."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("RCLONE_")}
-    return subprocess.run(argv, input=data, capture_output=True, check=True, env=env).stdout
+    return subprocess.run(argv, input=data, capture_output=True, check=True, env=env, timeout=60).stdout
 
 
 def config_command(program, path, master, *args):
@@ -130,6 +130,8 @@ def additions(current, desired, secrets, program, apply):
         password = secrets[name]
         if name in current:
             old = current[name]
+            if old.get("no_data_encryption", "false").lower() not in {"false", "0"}:
+                raise ValueError("Existing crypt remote does not encrypt data")
             defaults = {"filename_encryption": "standard", "directory_name_encryption": "true"}
             if any(old.get(k, defaults.get(k)) != v for k, v in entry.items()):
                 raise ValueError("Existing crypt definition differs; manual migration required")
@@ -156,7 +158,7 @@ def read_config(path):
     if not path.exists() and not path.is_symlink():
         return None
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Unsafe private rclone configuration")
     return path.read_bytes()
 
@@ -172,7 +174,10 @@ def atomic(path, before, after):
             os.fsync(handle.fileno())
             if read_config(path) != before:
                 raise ValueError("Rclone configuration changed concurrently")
-            os.replace(temporary, path)
+            if before is None:
+                os.link(temporary, path)
+            else:
+                os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -183,13 +188,14 @@ def append(raw, missing):
                           for n, e in missing)
 
 
-def encrypted_update(path, raw, current, missing, program, master):
+def encrypted_update(path, before, current, missing, program, master):
     """Stage only in private memory-backed storage and verify the encrypted result."""
     if run(["findmnt", "-n", "-o", "FSTYPE", "--target", "/dev/shm"]).strip() != b"tmpfs":
         raise ValueError("Encrypted staging requires tmpfs")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
         stage = Path(directory) / "rclone.conf"
         stage.touch(mode=0o600)
+        raw = before or b""
         stage.write_bytes(raw)
         if raw:
             config_command(program, stage, master, "encryption", "remove")
@@ -203,7 +209,7 @@ def encrypted_update(path, raw, current, missing, program, master):
         encrypted = stage.read_bytes()
         if HEADER not in encrypted.splitlines() or json.loads(config_command(program, stage, master, "dump")) != expected:
             raise ValueError("Cannot verify encrypted staging configuration")
-        atomic(path, raw if raw else read_config(path), encrypted)
+        atomic(path, before, encrypted)
 
 
 def reconcile(path, settings, secrets, apply=False):
@@ -220,7 +226,7 @@ def reconcile(path, settings, secrets, apply=False):
     missing = additions(current, desired["remotes"], passwords, program, apply)
     if missing and apply:
         if desired["encrypted"]:
-            encrypted_update(path, raw, current, missing, program, master)
+            encrypted_update(path, before, current, missing, program, master)
         else:
             atomic(path, before, append(raw, missing))
     return bool(missing)
