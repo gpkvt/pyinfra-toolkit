@@ -473,10 +473,10 @@ def configure_rclone_crypt(settings):
         if host.data.get("portable_preferences", {}).get("rclone") or host.data.get("backup", {}).get("configure_rclone"):
             raise ValueError("Encrypted crypt configuration requires a separate config_file when using plaintext provisioning")
     secrets = getattr(builtins, "secrets", {}).get("rclone_crypt_secrets", {})
-    crypt_credentials(desired, secrets)
+    selected, master = crypt_credentials(desired, secrets)
     path = f"{home.rstrip('/')}/.config/rclone/{desired['config_file']}"
     script = Path("helpers/rclone_crypt.py").read_text(encoding="utf-8")
-    payload = json.dumps({"settings": settings, "secrets": secrets})
+    payload = json.dumps({"settings": settings, "secrets": {"remotes": selected, "config_password": master}})
     check = shlex.join(["/usr/bin/python3", "-c", script, "status", path])
     apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", path])
 
