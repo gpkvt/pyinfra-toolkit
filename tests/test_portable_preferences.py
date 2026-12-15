@@ -229,3 +229,47 @@ def test_gtk_glib_string_whitespace_and_escape_semantics(tmp_path):
     assert reconcile(path, "gtk3", options, apply=True)
     assert path.read_text(encoding="utf-8") == "[Settings]\ngtk-font-name=Noto Sans 11\ngtk-cursor-theme-size=24 \n"
     assert not reconcile(path, "gtk3", options, apply=True)
+
+
+@pytest.mark.parametrize("family,values", [
+    ("pipewire", {"clock.power-of-two-quantum": False, "settings.check-rate": True}),
+    ("wireplumber", {"stream.default-playback-volume": 0.4, "device.routes.default-source-volume": 0.0,
+                    "linking.pause-playback": True, "bluetooth.profile-preference": "latency"}),
+    ("sddm", {"General.Numlock": "on", "Theme.CursorSize": 24, "Theme.Font": "Noto Sans 11",
+              "Theme.EnableAvatars": False, "Wayland.EnableHiDPI": True}),
+    ("fontconfig", {"aliases": {"Arial": ["Liberation Sans", "DejaVu Sans"]}, "autohint": True, "lcdfilter": "lcdlight"}),
+])
+def test_extended_preference_roundtrip_and_noop(tmp_path, family, values):
+    path = tmp_path / "settings"
+    assert reconcile(path, family, values)
+    assert not path.exists()
+    assert reconcile(path, family, values, apply=True)
+    assert selected_preferences(family, path.read_text(encoding="utf-8")) == values
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert not reconcile(path, family, values, apply=True)
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize("family,options", [
+    ("wireplumber", {"stream.default-playback-volume": True}),
+    ("wireplumber", {"stream.default-playback-volume": 1.1}),
+    ("wireplumber", {"stream.default-capture-volume": float("nan")}),
+    ("wireplumber", {"bluetooth.profile-preference": "bad"}),
+    ("sddm", {"Theme.Font": "x\n[Autologin]"}),
+    ("sddm", {"General.InputMethod": "arbitrary"}),
+    ("fontconfig", {"aliases": {"Arial": ["Arial"]}}),
+    ("fontconfig", {"aliases": {"sans-serif": ["Other"]}}),
+    ("fontconfig", {"aliases": {"Arial": ["<unsafe>"]}}),
+])
+def test_extended_preferences_reject_unsafe_values(family, options):
+    with pytest.raises(ValueError):
+        normalize({family: options})
+
+
+def test_fontconfig_selected_alias_import():
+    content = """<fontconfig>
+    <alias><family>Arial</family><prefer><family>Liberation Sans</family></prefer></alias>
+    <alias binding="strong"><family>Other</family><prefer><family>Example</family></prefer></alias>
+    <match target="font"><test name="family"><string>Other</string></test><edit name="hinting" mode="assign"><bool>true</bool></edit></match>
+    </fontconfig>"""
+    assert selected_preferences("fontconfig", content) == {"aliases": {"Arial": ["Liberation Sans"]}}
