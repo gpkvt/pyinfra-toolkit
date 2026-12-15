@@ -284,8 +284,11 @@ def kde_plugin_options(plugins):
 def kde_review_lines(text):
     """Refuse KConfig immutable or otherwise qualified plugin directives."""
     lines = text.splitlines()
-    if any(re.match(r"\s*\[Plugins\]\s*\[", line) or re.match(r"\s*kdeconnect_[A-Za-z0-9_]+Enabled\[", line) for line in lines):
-        raise ValueError("Qualified KDE Connect plugin directives require manual review")
+    for line in lines:
+        if line.lstrip().startswith("[") and not re.fullmatch(r"\s*\[[A-Za-z0-9_-]+\]\s*", line):
+            raise ValueError("Unsupported KDE Connect group header requires manual review")
+        if re.match(r"\s*kdeconnect_[A-Za-z0-9_]+Enabled\[", line):
+            raise ValueError("Qualified KDE Connect plugin directives require manual review")
     return lines
 
 
