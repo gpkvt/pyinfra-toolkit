@@ -453,6 +453,8 @@ def typed_gtk(raw, rule):
         if raw not in {"true", "false", "1", "0"}:
             raise ValueError("Unsupported GTK boolean")
         return raw in {"true", "1"}
+    if isinstance(rule, tuple) and not re.fullmatch(r"[+-]?[0-9]+", raw):
+        raise ValueError("Unsupported GTK integer")
     return typed(raw, rule)
 
 
