@@ -291,7 +291,7 @@ All twelve sync utilities enable `--diff` and `--verbose` by default, showing gr
 
 ### Run all inventory synchronization tools
 
-Run `python3 scripts/sync-all.py` from the checkout to preview the inventory collectors in order. By default COSMIC and desktop preferences target `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
+Run `python3 scripts/sync-all.py` from the checkout to preview the inventory collectors in order. By default COSMIC, desktop preferences and CUPS target `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
 
 ```bash
 python3 scripts/sync-all.py
@@ -728,3 +728,21 @@ flatpak_overrides = {
 Only explicit user overrides are compared and applied, not the application manifest's default permissions. Supported groups are shared (network, ipc), sockets (x11, wayland, fallback-x11, pulseaudio, system-bus, session-bus, ssh-auth, pcsc, cups, gpg-agent), devices (dri, all, kvm, shm), and portable filesystem identifiers (home, host, host-os, host-etc, xdg directories and home-relative paths). Filesystem grants may include :ro or :create; :rw is the default. False denies the named permission. Omitted entries and unrelated override sections are preserved. Grants can weaken sandbox isolation; review them before deployment. Restart applications manually if necessary. Global overrides, arbitrary D-Bus rules and environment variables are not managed.
 
 `python3 scripts/sync-flatpak.py --sync-overrides` previews supported explicit overrides of installed user applications. Use repeatable `--remote-key NAME /path/to/reviewed-public-key.gpg` to import selected existing signed remotes with the provided public key path. This does not export trust keys, credentials or runtime state. Both options are forwarded by sync-all; existing declarations are preserved. See the [Flatpak command reference](https://docs.flatpak.org/en/latest/flatpak-command-reference.html).
+
+### CUPS printing preferences
+
+When `peripherals.enabled` and `peripherals.printing` are true, optional `peripherals.cups` manages selected IPP Everywhere queues and explicit user defaults. Enable the base printing service first if CUPS is not already running. New queues use driverless IPP Everywhere and are enabled for printing; an existing queue with a different endpoint is refused, never redirected. Neither existing queues nor jobs are removed. Options are applied as the configured user using `lpoptions`, not system-wide. Example:
+
+```python
+peripherals = {
+    "enabled": True,  # Enable peripheral support.
+    "printing": True,  # Enable local CUPS.
+    "cups": {  # Explicit reviewed printing preferences.
+        "queues": {"office": "ipps://printer.example/ipp/print"},  # Driverless endpoint without credentials.
+        "default": "office",  # Optional user default printer.
+        "options": {"office": {"media": "A4", "sides": "two-sided-long-edge"}},  # Optional supported options.
+    },
+}
+```
+
+Supported options: `media`, `sides`, `print-color-mode`, `print-quality`, `orientation-requested`, and `number-up`, with portable values validated before deployment. Use `scripts/sync-cups.py --queue office --user-options` to preview additive discovery (default workstation inventory). It imports only explicitly selected endpoints and supported user defaults, never credentials, PPDs, job state or arbitrary printer settings. For `sync-all.py`, use `--printer-queue` and `--printer-user-options`. Do not assume every discovered IPP queue uses IPP Everywhere; review compatibility before importing.
