@@ -16,6 +16,10 @@ name: LUKS data mapping integration
       - .github/workflows/crypttab.yml
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -51,13 +55,16 @@ jobs:
           truncate -s 64M "$image"
           test -f "$image"
           printf '%s' 'disposable-fixture-only' | \
-            sudo cryptsetup luksFormat --batch-mode --type luks2 --key-file - "$image"
+            sudo cryptsetup luksFormat --batch-mode --type luks2 \
+              --key-file - "$image"
           digest=$(sha256sum "$image")
           loop=$(sudo losetup --find --show --read-only "$image")
           case "$loop" in /dev/loop[0-9]*) ;; *) exit 1 ;; esac
           uuid=$(sudo cryptsetup luksUUID "$loop")
           sudo udevadm settle
           test -b "/dev/disk/by-uuid/$uuid"
-          sudo env PYINFRA_TEST_LUKS_UUID="$uuid" PYINFRA_TEST_LUKS_LOOP="$loop" \
-            "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest -q tests/integration_crypttab.py
+          sudo env PYINFRA_TEST_LUKS_UUID="$uuid" \
+            PYINFRA_TEST_LUKS_LOOP="$loop" \
+            "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest -q \
+            tests/integration_crypttab.py
           echo "$digest" | sha256sum --check
