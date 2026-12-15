@@ -1,5 +1,6 @@
 """Test CUPS planning and discovery without connecting to real printers."""
 
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -111,8 +112,8 @@ def test_first_install_defers_cups_checks_until_execution(pyinfra_task_harness):
     assert not queries and not harness.fact_requests
     shell = [kw for ns, op, kw in harness.calls if (ns, op) == ("server", "shell")]
     assert len(shell) == 2
-    assert harness.calls.index(("server", "service", next(kw for ns, op, kw in harness.calls
-                                                         if (ns, op) == ("server", "service")))) < harness.calls.index(("server", "shell", shell[0]))
+    operations = [(ns, op) for ns, op, _ in harness.calls]
+    assert operations.index(("apt", "packages")) < operations.index(("server", "service")) < operations.index(("server", "shell"))
     state["ready"] = True
     assert shell[0]["_if"]()
     state["queues"] = True
@@ -131,3 +132,22 @@ def test_cups_execution_status_failure_is_not_noop(pyinfra_task_harness):
     condition = next(kw["_if"] for ns, op, kw in harness.calls if (ns, op) == ("server", "shell"))
     with pytest.raises(ValueError, match="Cannot safely inspect"):
         condition()
+
+
+@pytest.mark.parametrize("stderr,stdout,command,empty", [
+    ("lpstat: No destinations added.\n", "", ("lpstat", "-h", "localhost", "-v"), True),
+    ("lpstat: Scheduler is not running.\n", "", ("lpstat", "-h", "localhost", "-v"), False),
+    ("lpstat: Forbidden\n", "", ("lpstat", "-h", "localhost", "-v"), False),
+    ("lpstat: No destinations added.\n", "unexpected", ("lpstat", "-h", "localhost", "-v"), False),
+    ("lpstat: No destinations added.\n", "", ("lpadmin", "-p", "office"), False),
+])
+def test_empty_queue_listing_is_distinct_from_command_failure(monkeypatch, stderr, stdout, command, empty):
+    def run(args, **kwargs):
+        assert args == command and kwargs["check"] and kwargs["env"]["LC_ALL"] == "C"
+        raise subprocess.CalledProcessError(1, args, output=stdout, stderr=stderr)
+    monkeypatch.setattr(cups_preferences.subprocess, "run", run)
+    if empty:
+        assert cups_preferences.read_command(*command) == ""
+    else:
+        with pytest.raises(subprocess.CalledProcessError):
+            cups_preferences.read_command(*command)
