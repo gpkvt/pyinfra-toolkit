@@ -6,7 +6,9 @@ import builtins
 import json
 import shutil
 import subprocess
+import shlex
 import sys
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
@@ -341,6 +343,13 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
             if feature == "peripherals":
                 config["printing"] = True
             data = {feature: config}
+            if feature == "backup":
+                monkeypatch.setattr(builtins, "secrets", {"backup_secrets": {"borgmatic_passphrase": "synthetic-ci-borgmatic-secret"}})
+                def borgmatic_status(command, **kwargs):
+                    assert shlex.split(command)[3:] == ["status", "/etc/borgmatic/config.yaml"]
+                    assert kwargs["_stdin"] and not kwargs["print_input"] and not kwargs["print_output"]
+                    return True, SimpleNamespace(stdout="needed")
+                monkeypatch.setattr(pyinfra_task_harness.host, "run_shell_command", borgmatic_status)
             if feature == "limusic":
                 release = {
                     "tag_name": "v1.3.0",

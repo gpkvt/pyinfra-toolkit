@@ -655,6 +655,19 @@ def mpd_audit_current(desired, root, home, username, same_user, repository):
                                       repository, unit_lifecycle_current)
 
 
+def backup_audit_current(desired, configured, root, home, username, same_user, repository, secrets):
+    """Use selected home and literal legacy context for private Borgmatic policy."""
+    context = {key: configured[key] for key in borgmatic_config.CONTEXT if key in configured}
+    if isinstance(desired, dict) and desired.get("backend", "borgmatic") == "borgmatic":
+        selected_home = configured.get("homedir")
+        if not isinstance(selected_home, str) or any(value is UNKNOWN for value in context.values()):
+            return None
+        home = Path(selected_home)
+    return storage_drift.backup_current(desired, root, home, username, same_user, query, apt_current,
+                                        repository_root=repository, secrets=None if secrets is None else secrets.get("backup_secrets"),
+                                        context=context)
+
+
 def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
@@ -717,16 +730,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "storage":
                     current = storage_drift.storage_current(desired, root, query, apt_current, repository)
                 elif field == "backup":
-                    backup_home = home
-                    if isinstance(desired, dict) and desired.get("backend", "borgmatic") == "borgmatic":
-                        selected_home = configured.get("homedir")
-                        if not isinstance(selected_home, str):
-                            rows.append({"setting": field, "status": "unknown"})
-                            continue
-                        backup_home = Path(selected_home)
-                    current = storage_drift.backup_current(desired, root, backup_home, username, same_user, query, apt_current,
-                                                           repository_root=repository, secrets=None if secrets is None else secrets.get("backup_secrets"),
-                                                           context={key: configured[key] for key in borgmatic_config.CONTEXT if key in configured})
+                    current = backup_audit_current(desired, configured, root, home, username, same_user, repository, secrets)
                 elif field == "samba":
                     current = samba_audit_current(desired, root, repository)
                 elif field == "mpd":
