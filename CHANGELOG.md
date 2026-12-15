@@ -48,6 +48,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.
 
+- Retire the unused standalone Dehydrated deployment module; retain Caddy certificate renewal and all existing target data.
+
 - Manage selected literal tmux options in a separate fragment with preview-first synchronization and no active session reload.
 
 - Manage and synchronize selected Midnight Commander preferences and reconcile the existing Solarized skin within its correct INI section.

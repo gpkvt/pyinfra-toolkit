@@ -21,7 +21,7 @@ The consuming task controls the destination, owner, group, permissions and any s
 | `templates/apt_repository.list.j2` | `tasks/apt.py` | APT source-list entries. |
 | `templates/ssh_config.j2` | `tasks/ssh_config.py` | User SSH client configuration. |
 | `templates/wireguard.conf.j2` | `tasks/wireguard.py` | WireGuard interface configuration. |
-| `templates/dehydrated_config.j2` | `tasks/dehydrated.py` | dehydrated configuration. |
+| `templates/dehydrated_config.j2` | `tasks/caddy.py` | Dehydrated configuration for the Caddy container. |
 | `templates/workstation/borgmatic.yml.j2` | `tasks/workstation/backup.py` | Borgmatic configuration deployed to `/etc/borgmatic/config.yaml`. |
 | `templates/Caddyfile.j2` | `tasks/caddy.py` | Caddy site configuration. |
 | `templates/docker/*` | Docker task modules | Service-specific Compose definitions and the shared user-level systemd service unit. |

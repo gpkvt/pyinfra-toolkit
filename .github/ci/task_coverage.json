@@ -83,7 +83,6 @@
   "tasks/caddy.py": "deployment",
   "tasks/config_preflight.py": "preflight",
   "tasks/cron.py": "deployment",
-  "tasks/dehydrated.py": "deployment",
   "tasks/docker.py": "deployment",
   "tasks/docker/adguard_home.py": "deployment",
   "tasks/docker/appflowy.py": "deployment",
