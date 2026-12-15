@@ -135,3 +135,35 @@ def test_apparmor_enforcement_read_only(tmp_path, monkeypatch):
     monkeypatch.setattr(config_drift, "query", denied)
     with pytest.raises(subprocess.CalledProcessError):
         config_drift.apparmor_current(desired, Path("/"))
+
+
+def test_boot_drift_checks_saved_policy_only(tmp_path, monkeypatch):
+    from helpers import systemd_boot  # pylint: disable=import-outside-toplevel
+    esp = tmp_path / "esp"
+    boot = tmp_path / "boot"
+    loader = esp / "loader/loader.conf"
+    loader.parent.mkdir(parents=True)
+    entry = boot / "loader/entries/test.conf"
+    entry.parent.mkdir(parents=True)
+    loader.write_text("default test.conf\ntimeout 5\n")
+    entry.write_text("title Linux\nlinux /vmlinuz\noptions root=UUID=fixture-private\n")
+    monkeypatch.setattr(systemd_boot, "boot_paths", lambda: (esp, boot))
+    wanted = {"loader": {"timeout": 12}, "entries": {"test.conf": {"title": "Linux"}}}
+    before = loader.read_bytes(), entry.read_bytes()
+    assert storage_drift.boot_current(wanted, tmp_path) is None
+    assert storage_drift.boot_current(wanted, Path("/")) is False
+    assert (loader.read_bytes(), entry.read_bytes()) == before
+    loader.write_text("default test.conf\ntimeout 12\n")
+    assert storage_drift.boot_current(wanted, Path("/")) is True
+    entry.unlink()
+    assert storage_drift.boot_current(wanted, Path("/")) is False
+
+
+def test_rclone_detects_missing_dependency(tmp_path):
+    folder = tmp_path / ".config/rclone"
+    folder.mkdir(parents=True)
+    path = folder / "rclone.conf"
+    path.write_text("[archive]\ntype = crypt\nremote = backing:data\npassword = fixture-obscured\n")
+    path.chmod(0o600)
+    desired = {"remotes": {"archive": {"remote": "backing:data"}}}
+    assert storage_drift.rclone_current(desired, tmp_path) is False

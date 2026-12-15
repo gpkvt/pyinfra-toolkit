@@ -88,3 +88,36 @@ def test_empty_and_computed_families_are_not_claimed(tmp_path):
     rows = {row['area']: row['declared'] for row in module.audit(module.inventory_keys([inventory]), tmp_path, tmp_path)}
     assert rows['GTK appearance'] is True
     assert rows['Bluetooth'] is None
+
+
+def test_vault_opt_in_is_private_and_not_used_by_default(tmp_path, monkeypatch, capsys):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("hostname = 'fixture-host'\n")
+    vault = tmp_path / "secrets.json.gpg"
+    vault.write_bytes(b"fixture-encrypted")
+    calls = []
+
+    def unlock(path, paths):
+        assert path == vault and paths == [inventory]
+        calls.append("unlock")
+        return {"rclone_crypt_secrets": {"config_password": "fixture-private-master"}}
+
+    def audit(paths, secrets=None):
+        assert paths == [inventory]
+        if secrets is not None:
+            assert secrets["rclone_crypt_secrets"]["config_password"] == "fixture-private-master"
+        return [{"setting": "rclone_crypt", "status": "current" if secrets else "unknown"}]
+
+    monkeypatch.setattr(module, "audit_secrets", unlock)
+    monkeypatch.setattr(module, "audit_drift", audit)
+    args = ["--inventory", str(inventory), "--drift", "--json"]
+    assert module.main(args) == 0
+    assert not calls
+    assert json.loads(capsys.readouterr().out)[0]["status"] == "unknown"
+    assert module.main([*args, "--vault", str(vault)]) == 0
+    result = capsys.readouterr().out
+    assert json.loads(result)[0]["status"] == "current"
+    assert "fixture-private-master" not in result
+    assert calls == ["unlock"]
+    assert vault.read_bytes() == b"fixture-encrypted"

@@ -1,0 +1,52 @@
+---
+name: systemd-boot integration
+
+'on':
+  pull_request:
+    paths:
+      - helpers/systemd_boot.py
+      - tests/integration_systemd_boot.py
+      - .github/ci/systemd-boot-integration.sh
+      - .github/workflows/systemd-boot.yml
+  push:
+    branches:
+      - main
+    paths:
+      - helpers/systemd_boot.py
+      - tests/integration_systemd_boot.py
+      - .github/ci/systemd-boot-integration.sh
+      - .github/workflows/systemd-boot.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.13.12
+      - run: uv sync --extra dev
+      - name: Install EFI fixture tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y systemd-boot-efi dosfstools
+          cd "$RUNNER_TEMP"
+          apt-get download systemd-boot
+          dpkg-deb -x systemd-boot_*.deb bootctl-tools
+          test -x bootctl-tools/usr/bin/bootctl
+      - name: Stage policy on an isolated disposable EFI fixture
+        run: |
+          sudo env PATH="$RUNNER_TEMP/bootctl-tools/usr/bin:$PATH" \
+            RUNNER_TEMP="$RUNNER_TEMP" \
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" \
+            bash .github/ci/systemd-boot-integration.sh

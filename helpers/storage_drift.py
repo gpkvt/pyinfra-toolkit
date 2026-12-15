@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import stat
 
-from helpers import crypttab_config, rclone_crypt
+from helpers import crypttab_config, rclone_crypt, systemd_boot
 
 
 def regular_bytes(path):
@@ -97,4 +97,22 @@ def rclone_current(desired, home, secrets=None):
             return False
         if passwords is not None and not rclone_crypt.passwords_match(old, passwords[name]):
             return False
+    try:
+        rclone_crypt.validate_dependencies(actual, settings["remotes"])
+    except ValueError:
+        return False
     return None if passwords is None else True
+
+
+def boot_current(desired, root):
+    """Inspect selected existing boot policy, never firmware variables or boot binaries."""
+    settings = systemd_boot.normalize(desired)
+    if root != Path("/") or not any(settings.values()):
+        return None
+    # Discover only the installed, validated local boot partitions. Inaccessible
+    # or unmounted partitions raise and are reported unknown by the caller.
+    esp, boot = systemd_boot.boot_paths()
+    try:
+        return not systemd_boot.plan(esp, boot, settings)
+    except FileNotFoundError:
+        return False

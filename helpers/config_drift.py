@@ -19,7 +19,7 @@ FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatp
           "network_profiles", "portable_preferences", "systemd_settings",
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
-          "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys")
+          "peripherals", "cosmic", "usbguard", "crypttab", "rclone_crypt", "apparmor_profiles", "ssh_keys", "systemd_boot")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
@@ -32,7 +32,7 @@ UNSUPPORTED_FIELDS = (
     "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "proton",
     "docker", "docker_install", "docker_power_monitor", "docker_hostname_ip", "docker_caddy_defaults",
     "docker_sablier", "docker_power_save", "caddy_enabled", "caddy_config", "dehydrated_auto_domains",
-    "dehydrated_zones", "dehydrated_blacklist", "dehydrated_wildcards", "systemd_boot",
+    "dehydrated_zones", "dehydrated_blacklist", "dehydrated_wildcards",
 )
 FIELDS += UNSUPPORTED_FIELDS
 USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
@@ -427,6 +427,8 @@ def extra_current(field, desired, root, home, same_user):
     """Compare reviewed persistent file and preference families with deployment semantics."""
     if field in {"power", "maintenance", "cosmic", "usbguard"} and not isinstance(desired, dict):
         raise ValueError("Invalid persistent configuration mapping")
+    if field == "systemd_boot":
+        return storage_drift.boot_current(desired, root)
     if field == "ssh_keys":
         return ssh_keys_current(desired, home)
     if field == "apparmor_profiles":

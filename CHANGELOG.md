@@ -6,7 +6,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
-- Compare saved encrypted-storage configuration, optional explicitly unlocked vault credentials, SSH key metadata and AppArmor enforcement in the local drift report; include its complete trusted helper bundle in Pyinfra Manager.
+- Compare saved encrypted-storage and systemd-boot configuration, optional explicitly unlocked vault credentials, SSH key metadata and AppArmor enforcement in the local drift report; include its complete trusted helper bundle in Pyinfra Manager.
 
 - Add opt-in VSCodium named profile creation through a private graphical session and application-owned registry.
 
@@ -41,6 +41,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Manage and import additive extension selections for existing named VSCodium profiles without invoking the editor during discovery or dry-run.
 
 - Manage and discover explicitly selected paired BlueZ device aliases and trust flags using the running D-Bus service without accessing pairing keys.
+
+- Stage reviewed existing systemd-boot menu policy and selected stable boot entry titles without changing firmware.
 
 - Stage selected GRUB menu and additive presentation-only kernel argument settings in an owned drop-in without regenerating boot configuration.
 

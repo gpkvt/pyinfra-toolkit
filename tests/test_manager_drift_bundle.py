@@ -18,9 +18,10 @@ def test_bundled_backend_loads_drift_dependencies(tmp_path):
     # Replace the final manager program with a direct probe of the same bundle.
     args[-1] = ("import json; from helpers import config_drift; "
                 "print(json.dumps([row for row in config_drift.audit([]) if row['setting'] "
-                "in {'crypttab', 'rclone_crypt'}]))")
+                "in {'crypttab', 'rclone_crypt', 'systemd_boot'}]))")
     result = subprocess.run([sys.executable, "-I", "-c", command, *args], cwd=tmp_path,
                             env={**os.environ, "PYTHONPATH": str(tmp_path)}, check=True,
                             capture_output=True, text=True, timeout=30)
     assert json.loads(result.stdout) == [{"setting": "crypttab", "status": "not-declared"},
-                                        {"setting": "rclone_crypt", "status": "not-declared"}]
+                                        {"setting": "rclone_crypt", "status": "not-declared"},
+                                        {"setting": "systemd_boot", "status": "not-declared"}]

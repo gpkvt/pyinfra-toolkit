@@ -113,7 +113,8 @@ def parse(raw):
 def definition_matches(actual, desired):
     """Compare selected non-secret crypt options using the deployment defaults."""
     defaults = {"filename_encryption": "standard", "directory_name_encryption": "true"}
-    return (actual.get("no_data_encryption", "false").lower() in {"false", "0"}
+    no_data = actual.get("no_data_encryption", "false")
+    return (isinstance(no_data, str) and no_data.lower() in {"false", "0"}
             and all(actual.get(key, defaults.get(key)) == value for key, value in desired.items()))
 
 
@@ -121,13 +122,13 @@ def passwords_match(actual, desired):
     """Compare selected obscured credentials privately without rotating them."""
     for key in ("password", "password2"):
         stored, expected = actual.get(key, ""), desired.get(key, "")
-        if (stored and not matches(stored, expected)) or (not stored and expected):
+        if not isinstance(stored, str) or (stored and not matches(stored, expected)) or (not stored and expected):
             return False
     return True
 
 
-def additions(current, desired, secrets, program, apply):
-    """Verify all selected definitions and credentials; only append missing sections."""
+def validate_dependencies(current, desired):
+    """Verify selected alias/crypt chains without contacting any backing remote."""
     available = {**current, **{n: v for n, v in desired.items() if n not in current}}
     for name in desired:
         seen = {name}
@@ -141,6 +142,11 @@ def additions(current, desired, secrets, program, apply):
             if entry.get("type") not in {"alias", "crypt"}:
                 break
             target = entry.get("remote", "")
+
+
+def additions(current, desired, secrets, program, apply):
+    """Verify all selected definitions and credentials; only append missing sections."""
+    validate_dependencies(current, desired)
     missing = []
     for name, entry in desired.items():
         password = secrets[name]
