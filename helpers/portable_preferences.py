@@ -281,10 +281,18 @@ def kde_plugin_options(plugins):
     return {f"Plugins.{name}Enabled": value for name, value in plugins.items()}
 
 
+def kde_review_lines(text):
+    """Refuse KConfig immutable or otherwise qualified plugin directives."""
+    lines = text.splitlines()
+    if any(re.match(r"\s*\[Plugins\]\s*\[", line) or re.match(r"\s*kdeconnect_[A-Za-z0-9_]+Enabled\[", line) for line in lines):
+        raise ValueError("Qualified KDE Connect plugin directives require manual review")
+    return lines
+
+
 def discover_kde_plugins(text):
     """Import only selected known plugin flags, never device secrets."""
     schema = kde_plugin_options(dict.fromkeys(KDE_PLUGIN_IDS, False))
-    _, entries = ini_positions(text.splitlines(), schema)
+    _, entries = ini_positions(kde_review_lines(text), schema)
     result = {}
     for key, (_, value) in entries.items():
         if value in {"true", "false"}:
@@ -570,7 +578,7 @@ def selected_preferences(family, text):
 def desired_text(family, original, options):
     """Merge existing files privately or render a dedicated ownership-marked fragment."""
     if family == "kdeconnect_device":
-        previous = (original or "").splitlines()
+        previous = kde_review_lines(original or "")
         updated = merge_ini(previous, kde_plugin_options(options))
         if updated == previous:
             return original
