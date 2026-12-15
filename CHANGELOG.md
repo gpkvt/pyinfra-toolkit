@@ -14,6 +14,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Monitor selected stable SMART/NVMe disks using independent health-check timers and optional failure handlers.
 
+- Add opt-in ntfy and HTTPS webhook failure notifications with vault-only destinations and idempotent private provisioning.
+
 - Extend selected PipeWire/WirePlumber, SDDM greeter and Fontconfig policies, including audio default volumes and named font substitutions.
 
 - Manage and synchronize selected plugin enablement for existing paired KDE Connect devices without altering trust or pairing data.
