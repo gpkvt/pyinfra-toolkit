@@ -6,6 +6,20 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
+
+- Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
+
+- Monitor selected stable SMART/NVMe disks using independent health-check timers and optional failure handlers.
+
+- Extend selected PipeWire/WirePlumber, SDDM greeter and Fontconfig policies, including audio default volumes and named font substitutions.
+
+- Manage and synchronize selected plugin enablement for existing paired KDE Connect devices without altering trust or pairing data.
+
+- Allow explicit creation of public HTTPS rclone HTTP remotes without contacting remote storage or redirecting existing remotes.
+
+- Allow opt-in first-install COSMIC display state seeding only for an explicitly reviewed layout with matching connected DRM monitor fingerprints and resolutions.
+
 - Manage and import additive extension selections for existing named VSCodium profiles without invoking the editor during discovery or dry-run.
 
 - Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.
