@@ -274,11 +274,12 @@ def health_policy_current(wanted, actual, inherited, variables):
             expected[field] = duration_ns(wanted[name])
     if "retries" in wanted:
         count = wanted["retries"]
-        expected["Retries"] = count if type(count) is int and count >= 0 else None
-    for field, value in expected.items():
+        expected["Retries"] = count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
+    for field in ("Test", "Interval", "Timeout", "Retries", "StartPeriod", "StartInterval"):
+        value = expected.get(field, [] if field == "Test" else 0)
         if value is None:
             unknown = True
-        elif actual.get(field, 0) != value:
+        elif actual.get(field, [] if field == "Test" else 0) != value:
             return False
     return None if unknown else True
 
@@ -374,8 +375,8 @@ def runtime_fields_current(policy, row, variables=None):
         return False
     results = [mounts_match(policy.get("volumes", []), mounts), ports_match(policy.get("ports", []), ports),
                capabilities_match(policy.get("cap_add", []), cap_add), capabilities_match(policy.get("cap_drop", []), cap_drop)]
-    if env and variables is not None:
-        results.append(environment_match(policy.get("environment", {}), env[0], variables))
+    if env:
+        results.append(environment_match(policy.get("environment", {}), env[0], variables) if variables is not None else None)
     return False if False in results else None if None in results else True
 
 
