@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage and synchronize the KDE Connect local device name and explicit discovery addresses without touching pairing or keys.
+
 - Synchronize reviewed persistent TLP policies and charge thresholds without changing power managers.
 
 - Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.

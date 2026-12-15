@@ -22,6 +22,7 @@ FILES = {
     "gdm": ("system", "/etc/gdm3/custom.conf", "ini"),
     "sddm": ("system", "/etc/sddm.conf.d/90-pyinfra-toolkit.conf", "ini_dropin"),
     "greetd": ("system", "/etc/greetd/config.toml", "toml"),
+    "kdeconnect": ("user", ".config/kdeconnect/config", "ini"),
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
 }
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
@@ -80,6 +81,7 @@ SCHEMAS = {
     "gdm": {"daemon.WaylandEnable": bool},
     "sddm": {"General.DisplayServer": {"x11", "wayland"}, "Theme.Current": "name"},
     "greetd": {"terminal.vt": (1, 63)},
+    "kdeconnect": {"General.name": "device-name", "General.customDevices": "device-addresses"},
     "fontconfig": {
         "antialias": bool, "hinting": bool,
         "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
@@ -108,6 +110,12 @@ def valid(value, rule):
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
     if rule == "name":
         return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+    if rule == "device-name":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
+    if rule == "device-addresses":
+        return isinstance(value, str) and all(
+            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}", item) for item in value.split(", ")
+        )
     if rule == "fonts":
         return isinstance(value, list) and bool(value) and all(
             isinstance(item, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,80}", item) for item in value
