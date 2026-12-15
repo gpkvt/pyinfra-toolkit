@@ -71,3 +71,28 @@ def test_mpd_client_only_checks_packages(tmp_path, installed):
         assert packages == ["mpc", "ncmpcpp"]
         return installed
     assert media_drift.mpd_current({"client": {"enabled": True}}, tmp_path, tmp_path, "tester", True, packages_current) is installed
+
+
+def test_samba_on_demand_lifecycle():
+    """Never mark a requested Samba session as drift."""
+    assert media_drift.samba_lifecycle_current(True, {"ActiveState": "active"}, {}) is None
+    assert media_drift.samba_lifecycle_current(False, {"UnitFileState": "enabled"}, {}) is False
+    assert media_drift.samba_lifecycle_current(False, {"UnitFileState": "masked"}, {"ActiveState": "active"}) is False
+    assert media_drift.samba_lifecycle_current(False, {"UnitFileState": "masked", "ActiveState": "inactive"},
+                                                {"ActiveState": "inactive"}) is None
+
+
+def test_mpd_scan_marker_and_lifecycle(tmp_path):
+    """Inspect a saved marker and explicit lifecycle, without querying MPD."""
+    import hashlib  # pylint: disable=import-outside-toplevel
+    settings = media_drift.mpd_settings({"music_directory": "/srv/music"}, None)
+    marker = tmp_path / "var/lib/pyinfra-mpd/library.scan"
+    marker.parent.mkdir(parents=True)
+    assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, None) is False
+    marker.write_text(hashlib.sha256(b"/srv/music").hexdigest() + "\n", encoding="utf-8")
+    def lifecycle(scope, unit, entry, root):
+        assert scope == "system" and root == tmp_path
+        assert entry == {"enabled": True, "running": True}
+        return unit != "mpd.socket"
+    assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, lifecycle) is False
+    assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, None) is None
