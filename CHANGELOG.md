@@ -6,8 +6,6 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
-- Manage and synchronize selected Midnight Commander preferences and reconcile the existing Solarized skin within its correct INI section.
-
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
 
 - Check actual Restic snapshot freshness by host and source set, with optional scheduled failure-handler integration.
@@ -45,6 +43,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Manage reviewed Zsh aliases, functions and literal environment settings, with preview-only imports by default.
 
 - Manage selected literal tmux options in a separate fragment with preview-first synchronization and no active session reload.
+
+- Manage and synchronize selected Midnight Commander preferences and reconcile the existing Solarized skin within its correct INI section.
 
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
 
