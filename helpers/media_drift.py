@@ -90,10 +90,13 @@ def mpd_settings(config, home):
     }
 
 
-
 def samba_current(config, root):
     """Compare selected share security, network policy and idle timeout, not live service state."""
     if not isinstance(config, dict) or config.get("enabled") is not True:
+        return None
+    if not all(isinstance(config.get(role, {}), dict) for role in ("upload", "download")):
+        return None
+    if not all(isinstance(config.get(key, ""), str) for key in ("workgroup", "server_string")):
         return None
     upload, download, networks, timeout, interface = samba_settings(config)
     expected = {
