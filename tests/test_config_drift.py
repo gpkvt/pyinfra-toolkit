@@ -187,3 +187,34 @@ def test_extended_drift_user_resources(tmp_path):
     assert status() == "drift"
     target.write_text('{"editor.fontSize": 14}')
     assert status() == "unknown"  # Extension presence is not inferred from settings.
+
+
+def test_scanner_drift_does_not_probe_devices(tmp_path, monkeypatch):
+    def prohibited(*_args, **_kwargs):
+        raise AssertionError("Unexpected device probe")
+    monkeypatch.setattr(config_drift, "query", prohibited)
+    folder = tmp_path / "etc/sane.d"
+    folder.mkdir(parents=True)
+    wanted = {"enabled": True, "scanning": True, "scanner": {"hosts": ["scanner.example"], "connect_timeout": 10}}
+    assert config_drift.peripherals_current(wanted, tmp_path, False, tmp_path) is False
+    (folder / "dll.conf").write_text("net\n")
+    (folder / "net.conf").write_text("scanner.example\nconnect_timeout = 10\n")
+    assert config_drift.peripherals_current(wanted, tmp_path, False, tmp_path) is True
+    (folder / "net.conf").write_text("scanner.example\nconnect_timeout = 5\n")
+    assert config_drift.peripherals_current(wanted, tmp_path, False, tmp_path) is False
+
+
+def test_hosts_and_sudoers_drift(tmp_path):
+    folder = tmp_path / "etc"
+    folder.mkdir()
+    hosts = folder / "hosts"
+    hosts.write_text("192.0.2.1 example other # keep\n")
+    compare = config_drift.extra_current
+    assert compare("hostnames", {"192.0.2.1": ["example"]}, tmp_path, tmp_path, False) is True
+    assert compare("hostnames", {"192.0.2.1": []}, tmp_path, tmp_path, False) is False
+    sudoers = folder / "sudoers.d/99-local"
+    sudoers.parent.mkdir()
+    rules = ["%wheel ALL=(ALL) ALL"]
+    assert compare("sudoers_rules", rules, tmp_path, tmp_path, False) is False
+    sudoers.write_text("# Managed by pyinfra - do not edit manually\n%wheel ALL=(ALL) ALL\n")
+    assert compare("sudoers_rules", rules, tmp_path, tmp_path, False) is True

@@ -11,19 +11,19 @@ import subprocess
 
 from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
 from helpers import flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences
-from helpers import shell_preferences, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
+from helpers import scanner_preferences, shell_preferences, systemd_settings, systemd_units, tlp_preferences, tmux_preferences
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
           "network_profiles", "portable_preferences", "systemd_settings",
-          "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units",
+          "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
           "peripherals", "cosmic", "usbguard")
 # These known task inputs must never disappear silently from a drift report.
 # Secrets, runtime identity, generated state and unimplemented comparisons stay unknown.
 UNSUPPORTED_FIELDS = (
-    "apt_sources", "flatpak_package_remotes", "hostnames", "cron_jobs", "ssh_config",
-    "ssh_keys", "ssh_authorized_keys", "sudoers_rules", "apparmor_profiles", "apparmor_enabled",
+    "apt_sources", "flatpak_package_remotes", "cron_jobs", "ssh_config",
+    "ssh_keys", "ssh_authorized_keys", "apparmor_profiles", "apparmor_enabled",
     "wireguard_config", "wireguard_interface", "wireguard_enabled", "vpn_enabled",
     "local_network_cidr", "mpd", "samba", "syncthing", "ufw", "backup", "storage",
     "hardware", "limusic", "failure_notifications", "mullvad_extensions", "mullvad_browser_prefs",
@@ -32,7 +32,7 @@ UNSUPPORTED_FIELDS = (
     "docker", "docker_install", "docker_power_monitor", "docker_hostname_ip", "docker_caddy_defaults",
     "docker_sablier", "docker_power_save", "caddy_enabled", "caddy_config", "dehydrated_auto_domains",
     "dehydrated_zones", "dehydrated_blacklist", "dehydrated_wildcards", "crypttab", "systemd_boot",
-    "rclone_crypt", "scanner_preferences",
+    "rclone_crypt",
 )
 FIELDS += UNSUPPORTED_FIELDS
 USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
@@ -171,7 +171,7 @@ def preferences_current(desired, root, home, same_user):
                 continue
             if target.is_symlink():
                 raise ValueError("Symlinked preference file")
-            if family == "kdeconnect_plugins":
+            if family in {"kdeconnect_plugins", "kdeconnect_plugin_settings"}:
                 if portable_preferences.reconcile(target, family, options):
                     return False
                 continue
@@ -338,8 +338,24 @@ def peripherals_current(desired, home, same_user, root):
         raise ValueError("Invalid peripherals configuration")
     if not desired.get("enabled", False):
         return None
-    unknown = bool(desired.get("scanning") or desired.get("scanner"))
+    unknown = bool(desired.get("scanning") or desired.get("printing") and not desired.get("cups"))
     checked = False
+    if desired.get("scanning") and desired.get("scanner"):
+        settings = scanner_preferences.normalize(desired["scanner"])
+        backends = list(settings.get("backends", []))
+        net = bool(settings.get("hosts")) or "connect_timeout" in settings
+        if net and "net" not in backends:
+            backends.append("net")
+        if backends:
+            original = regular_text(root / "etc/sane.d/dll.conf", missing=True) or ""
+            if scanner_preferences.append_lines(original, backends) != original:
+                return False
+        if net:
+            original = regular_text(root / "etc/sane.d/net.conf", missing=True) or ""
+            if scanner_preferences.merge_net(original, settings) != original:
+                return False
+        checked = bool(backends)
+        unknown = not checked or bool(desired.get("printing") and not desired.get("cups"))
     if desired.get("printing") and desired.get("cups"):
         settings = cups_preferences.normalize(desired["cups"])
         if settings["queues"]:
@@ -399,6 +415,24 @@ def extra_current(field, desired, root, home, same_user):
             if not matches_text(root / "etc/udev/rules.d" / filename, content.rstrip() + "\n"):
                 return False
         return True
+    if field == "hostnames":
+        if not isinstance(desired, dict):
+            raise ValueError("Invalid host mappings")
+        actual = {}
+        for line in read_lines(root / "etc/hosts"):
+            fields = line.split("#", 1)[0].split()
+            if len(fields) >= 2:
+                actual.setdefault(fields[0], set()).update(fields[1:])
+        for address, names in desired.items():
+            if not isinstance(address, str) or not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+                raise ValueError("Invalid host mapping")
+            if names and not set(names) <= actual.get(address, set()) or not names and address in actual:
+                return False
+        return True
+    if field == "sudoers_rules":
+        if not isinstance(desired, list) or not all(isinstance(rule, str) and rule.strip() and "\n" not in rule and "\r" not in rule for rule in desired):
+            raise ValueError("Invalid sudoers rules")
+        return matches_text(root / "etc/sudoers.d/99-local", "# Managed by pyinfra - do not edit manually\n" + "\n".join(rule.strip() for rule in desired) + "\n")
     if field == "systemd_units":
         return systemd_units_current(desired, root, home, same_user)
     if field == "shell_preferences":

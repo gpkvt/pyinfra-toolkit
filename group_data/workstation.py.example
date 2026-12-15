@@ -28,6 +28,7 @@ peripherals = {  # Printer and scanner support.
     "printing": False,  # Installs printer support and enables CUPS when True.
     "cups": {},  # Optional named IPP Everywhere queues and explicit per-user printing defaults.
     "scanning": False,  # Installs scanner support packages when True.
+    "scanner": {},  # Optional additive SANE hosts, backends and connection timeout.
 }
 
 desktop = {  # Common desktop integration packages and freedesktop preferences.
