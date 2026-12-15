@@ -777,3 +777,17 @@ desktop = {
 New files are marked as managed; existing equivalent unmanaged files are left untouched and conflicting unmanaged files are refused. Managed definitions are replaced only on semantic drift; omitted launcher IDs are never removed. Updates run as the configured user, preserve existing mode/group and refuse symlinks, nonregular files and unsafe directories. No session reload is forced. The local drift report also checks selected launchers; unmanaged conflicts are reported as unknown rather than silently overwritten.
 
 Preview selected regular user launchers with `python3 scripts/sync-desktop.py --launcher example-editor.desktop` (repeatable), then add `--write` after review. Existing declarations take precedence; unsupported entries and detected credentials are refused. Combined sync forwards repeatable `--desktop-launcher ID.desktop` to the desktop collector. MIME and user-directory discovery continues as before.
+
+### Shell preferences
+
+When `zsh` is enabled, optional `shell_preferences` declares three mappings: `aliases` (name to command), `functions` (name to reviewed Zsh function body) and `environment` (name to literal string). They are rendered at the end of the existing managed .zshrc, after imports. No shell is started during deployment or synchronization. The generated .zshrc remains fully managed; omit the mapping to retain the previous template behavior. Functions execute only when invoked. Do not include credentials or machine-generated session variables. PATH and dynamic shell environment expressions are deliberately excluded; use the existing reviewed imports for those.
+
+```python
+shell_preferences = {
+    "aliases": {"ll": "ls -lah"},  # Reviewed alias commands.
+    "functions": {"mkcd": 'mkdir -p -- "$1" && cd -- "$1"'},  # Reviewed function bodies.
+    "environment": {"PAGER": "less"},  # Literal environment values.
+}
+```
+
+Preview with `python3 scripts/sync-shell.py --shell-file ~/.config/my-reviewed-shell.zsh`, then repeat with `--write`. Select files containing only simple literal alias/export assignments and simple function definitions. Complex, dynamic or ambiguous definitions require manual review; no live shell environment is imported. Combined sync forwards repeatable `--shell-file PATH`. Existing declarations are retained.

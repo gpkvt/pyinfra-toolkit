@@ -113,6 +113,7 @@ samba = {
 
 # User shell and terminal tools.
 zsh = False  # Installs/configures Zsh and the LiMusic-aware HyFetch music helper.
+shell_preferences = {}  # Optional reviewed aliases, functions and literal environment values.
 zshrc_imports = []  # Extra Zsh files sourced from the user's ~/.zshrc.
 zplug_plugins = []  # Zplug plugin identifiers loaded by the Zsh configuration.
 powerline = False  # Deploys the Powerline shell prompt configuration.

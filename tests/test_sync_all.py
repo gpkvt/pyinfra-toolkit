@@ -171,3 +171,12 @@ def test_desktop_launcher_flag_only_reaches_desktop(runner, monkeypatch, tmp_pat
     assert command[command.index("--launcher") + 1] == "example.desktop"
     assert command[command.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
     assert "--dry-run" in command
+
+
+def test_shell_file_forwarding(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "shell", "--shell-file", "/tmp/reviewed.zsh"]) == 0
+    assert "--shell-file" not in calls[0]
+    assert calls[1][calls[1].index("--shell-file") + 1] == "/tmp/reviewed.zsh"
