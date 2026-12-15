@@ -39,7 +39,7 @@ AREAS = (
     ('Mullvad Browser', 'partial', ('mullvad_browser_prefs', 'mullvad_extensions'), ('~/.mullvad/mullvadbrowser/profiles.ini',)),
     ('Shell', 'partial', ('zsh', 'zshrc_imports', 'shell_preferences'), ('~/.zshrc', '~/.bashrc', '~/.profile')),
     ('Fonts', 'partial', ('powerline_fonts', 'portable_preferences'), ('~/.config/fontconfig/*', '/etc/fonts/local.conf')),
-    ('Rclone', 'partial', ('backup',), ('~/.config/rclone/rclone.conf',)),
+    ('Rclone', 'partial', ('backup', 'portable_preferences'), ('~/.config/rclone/rclone.conf',)),
     ('KDE Connect', 'partial', ('portable_preferences',), ('~/.config/kdeconnect/*',)),
     ('Git', 'partial', ('git_settings',), ('~/.gitconfig', '~/.config/git/config')),
     ('Firewall', 'managed', ('ufw',), ('/etc/ufw/user.rules',)),
