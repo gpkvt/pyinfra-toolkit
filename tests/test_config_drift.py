@@ -137,3 +137,53 @@ def test_gtk_drift_reads_only_persisted_user_preferences(tmp_path):
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
     path.write_text("[Settings]\ngtk-enable-animations=1\ngtk-font-name=Noto Sans 11\n", encoding="utf-8")
     assert status() == "drift"
+
+
+def test_extended_drift_file_families(tmp_path):
+    root = tmp_path
+    home = root / "home"
+    home.mkdir()
+    inventory = root / "inventory.py"
+    desired = {"system": {"example.service": {"content": "[Service]\nExecStart=/bin/true\n"}}}
+    inventory.write_text(f"username = 'tester'\nhomedir = {str(home)!r}\n"
+                         f"systemd_units = {desired!r}\n"
+                         "sysctl = {'net.ipv4.ip_forward': 1}\n"
+                         "udev = {'90-example.rules': '# private fixture'}\n"
+                         "docker = {'unverified': True}\n", encoding="utf-8")
+    unit = root / "etc/systemd/system/example.service"
+    unit.parent.mkdir(parents=True)
+    sysctl = root / "etc/sysctl.d/99-local.conf"
+    sysctl.parent.mkdir()
+    rule = root / "etc/udev/rules.d/90-example.rules"
+    rule.parent.mkdir(parents=True)
+    unit.write_text("# Managed by pyinfra-toolkit\n[Service]\nExecStart=/bin/true\n")
+    sysctl.write_text("net.ipv4.ip_forward = 1\n")
+    rule.write_text("# private fixture\n")
+    def statuses():
+        rows = config_drift.audit([inventory], root=root, home=home, username="tester")
+        assert "private fixture" not in json.dumps(rows)
+        return {row["setting"]: row["status"] for row in rows}
+    assert statuses()["systemd_units"] == statuses()["sysctl"] == statuses()["udev"] == "current"
+    assert statuses()["docker"] == "unknown"
+    sysctl.write_text("net.ipv4.ip_forward = 0\n")
+    assert statuses()["sysctl"] == "drift"
+    rule.unlink()
+    assert statuses()["udev"] == "drift"
+
+
+def test_extended_drift_user_resources(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"username = 'tester'\nhomedir = {str(home)!r}\n"
+                         "vscodium = {'settings': {'editor.fontSize': 14}, 'extensions': ['example.extension']}\n",
+                         encoding="utf-8")
+    target = home / ".config/VSCodium/User/settings.json"
+    target.parent.mkdir(parents=True)
+    target.write_text('{"editor.fontSize": 12}')
+    def status():
+        return {row["setting"]: row["status"] for row in
+                config_drift.audit([inventory], root=tmp_path, home=home, username="tester")}["vscodium"]
+    assert status() == "drift"
+    target.write_text('{"editor.fontSize": 14}')
+    assert status() == "unknown"  # Extension presence is not inferred from settings.
