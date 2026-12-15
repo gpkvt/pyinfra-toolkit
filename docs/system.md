@@ -251,6 +251,25 @@ Deployment verifies each existing volume using cryptsetup luksUUID and lsblk wit
 
 Preview selected password-prompt records with `python3 scripts/sync-mounts.py --crypttab-name archive` (repeat per mapping; optional `--crypttab-file PATH`). The same flags work with sync-all. Keyfile-backed entries require manual vault configuration and are not imported. Review the UUID against the actual disk before deployment.
 
+## systemd-boot policy
+
+Optional `systemd_boot` stages reviewed settings for an existing UEFI systemd-boot installation. For example:
+
+```python
+systemd_boot = {
+    "loader": {
+        "timeout": 5,  # Positive menu timeout, 1–120 seconds.
+        "console-mode": "keep",  # keep, auto, max, 0, 1 or 2.
+        "editor": False,  # Optional disable of the boot command-line editor; enabling is not managed.
+    },
+    "entries": {"linux-current.conf": {"title": "Linux workstation"}},  # Optional existing stable Type 1 entry title.
+}
+```
+
+The task verifies installed systemd-boot with read-only bootctl and locates independently mounted ESP/XBOOTLDR partitions. It refuses ambiguous or symlinked paths, boot-counting entries, missing files and simultaneous GRUB policy. Only the selected loader directives and existing Type 1 entry titles are changed; no default entry, kernel arguments, initrd, UKI, EFI boot order, Secure Boot or boot binaries are managed. It never installs or updates the loader or reboots. EFI variable overrides may take precedence. Review recovery access and the effective boot menu before rebooting; generated entry titles may later be replaced by kernel updates.
+
+Preview portable loader options with `python3 scripts/sync-systemd.py --boot-loader-file /boot/efi/loader/loader.conf` (use the actual ESP path). The same flag works with sync-all. It never imports machine-generated entry IDs or firmware state. See [loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html).
+
 ## Custom systemd units
 
 `systemd_units` optionally manages reviewed service, timer, socket and path unit files and their drop-ins, under `/etc/systemd/system` or the configured user's `~/.config/systemd/user`. Define a mapping by scope and unit name. `content` is the complete unit file, `dropins` maps filenames ending in `.conf` to file contents. Files are marked as managed; a conflicting existing unmarked file is refused, while an identical reviewed file can be adopted. Omitted files are never removed. Reloads occur only after a changed file; `enabled`, `running` and `restart_on_change` are optional booleans, so unspecified service state is preserved. User lifecycle management requires a running user manager. File-only user configuration can be installed before login. Review unit semantics with systemd-analyze verify and ensure dependencies exist before deployment. Inline Environment and SetCredential directives, detected credentials and continuation lines are refused; keep secrets in separately protected files or supported vault consumers. No automatic import of arbitrary executable or transient state occurs.

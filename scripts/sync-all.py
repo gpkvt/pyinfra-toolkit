@@ -40,6 +40,7 @@ def parser_for_sync():
                         help="Select a persistent sysctl file (repeatable)")
     parser.add_argument("--systemd-config-file", action="append", default=[], metavar="PATH",
                         help="Select a reviewed systemd daemon configuration file (repeatable)")
+    parser.add_argument("--boot-loader-file", metavar="PATH", help="Select reviewed systemd-boot loader.conf")
     parser.add_argument("--system-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed system unit or drop-in")
     parser.add_argument("--user-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
     parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
@@ -93,6 +94,8 @@ def collector_command(name, args, inventory):
             command.extend(("--crypttab-file", args.crypttab_file))
         for mapping in getattr(args, "crypttab_name", []):
             command.extend(("--crypttab-name", mapping))
+    if name == "systemd" and getattr(args, "boot_loader_file", None):
+        command.extend(("--boot-loader-file", args.boot_loader_file))
     if name == "preferences":
         for family, path in args.preference_file:
             command.extend(("--preference-file", family, path))

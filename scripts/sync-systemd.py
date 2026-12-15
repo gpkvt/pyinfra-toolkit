@@ -7,6 +7,7 @@ from sync_common import report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
 from helpers.systemd_settings import SETTINGS, normalize, parse_selected
 from helpers.systemd_units import UNIT, DROPIN, normalize as normalize_units, validate_content
+from helpers.systemd_boot import discover_loader, normalize as normalize_boot
 
 
 def selected_settings(paths):
@@ -111,16 +112,38 @@ def collect_units(root, inventory, source, args):
     return replace_value(source, "systemd_units", updated)
 
 
+def collect_boot(root, inventory, source, args):
+    """Import explicitly selected loader presentation policy, never boot IDs."""
+    path = getattr(args, "boot_loader_file", None)
+    if path is None:
+        return source
+    if path.name != "loader.conf" or path.is_symlink() or any(parent.is_symlink() for parent in path.parents) or not path.is_file():
+        raise ValueError("Select a regular loader.conf")
+    additions = discover_loader(path.read_text(encoding="utf-8"))
+    if not additions:
+        return source
+    old, _ = assignment(source, "systemd_boot")
+    declarations = configured(root, inventory, source, "systemd_boot")
+    if len(declarations) > 1 or (declarations and old is None):
+        raise ValueError("Select the inventory declaring systemd_boot")
+    desired = normalize_boot(old or {})
+    desired["loader"] = {**additions, **desired.get("loader", {})}
+    report_discovery(args, "systemd-boot: selected portable loader policy; boot IDs and firmware state excluded.")
+    return replace_value(source, "systemd_boot", desired)
+
+
 def collect(root, inventory, source, args):
     """Collect daemon settings and explicitly selected custom unit files."""
     updated = collect_daemon_settings(root, inventory, source, args)
-    return collect_units(root, inventory, updated, args)
+    updated = collect_units(root, inventory, updated, args)
+    return collect_boot(root, inventory, updated, args)
 
 
 def add_options(parser):
     """Require explicit review of administrator files before importing settings."""
     parser.add_argument("--systemd-config-file", action="append", type=Path, default=[], metavar="PATH",
                         help="Select a journald, timesyncd, sleep, coredump or logind configuration file (repeatable)")
+    parser.add_argument("--boot-loader-file", type=Path, help="Select a reviewed systemd-boot loader.conf")
     parser.add_argument("--system-unit-file", action="append", type=Path, default=[], metavar="PATH", help="Select a reviewed system unit or drop-in")
     parser.add_argument("--user-unit-file", action="append", type=Path, default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
 

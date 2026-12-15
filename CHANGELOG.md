@@ -40,6 +40,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage and discover explicitly selected paired BlueZ device aliases and trust flags using the running D-Bus service without accessing pairing keys.
 
+- Stage reviewed existing systemd-boot menu policy and selected stable boot entry titles without changing firmware.
+
 - Stage selected GRUB menu and additive presentation-only kernel argument settings in an owned drop-in without regenerating boot configuration.
 
 - Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.

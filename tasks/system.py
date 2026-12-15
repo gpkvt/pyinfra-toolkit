@@ -159,6 +159,7 @@ from helpers.crypttab_config import normalize as normalize_crypttab, key_paths a
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.rclone_crypt import normalize as normalize_crypt, credentials as crypt_credentials
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
+from helpers.systemd_boot import normalize as normalize_boot
 
 def configure_supplementary_groups(groups):
     """Add requested memberships to an existing account without removing others."""
@@ -215,6 +216,32 @@ def configure_systemd_settings(settings):
 
 
 configure_systemd_settings(host.data.get("systemd_settings", {}))
+
+
+def configure_boot_policy(settings):
+    """Stage selected existing systemd-boot policy after read-only validation."""
+    desired = normalize_boot(settings)
+    if not any(desired.values()):
+        return
+    if host.data.get("portable_preferences", {}).get("grub"):
+        raise ValueError("Select either systemd-boot or GRUB policy, not both")
+    script = Path("helpers/systemd_boot.py").read_text(encoding="utf-8")
+    payload = json.dumps(desired)
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status"])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply"])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect existing systemd-boot configuration")
+        return status == "needed"
+
+    if needed():
+        server.shell(name="Stage reviewed systemd-boot policy", commands=[apply], _stdin=payload, _if=needed, _sudo=True)
+
+
+configure_boot_policy(host.data.get("systemd_boot", {}))
 
 def configure_mounts(settings):
     """Preserve unrelated fstab records and never activate or remove mounts."""

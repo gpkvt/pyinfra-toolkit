@@ -13,7 +13,7 @@ MKDOCS = ROOT / "mkdocs.yml"
 DEPLOY = ROOT / "deploy.py"
 
 
-INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "editor-profiles.yml"}
+INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml", "editor-profiles.yml"}
 
 
 CHECK_COMMANDS = {
@@ -225,5 +225,5 @@ def test_workstation_integration_workflows_are_isolated_and_required():
         for job in workflow["jobs"].values():
             assert not job.get("continue-on-error", False)
             assert all(not step.get("continue-on-error", False) for step in job["steps"])
-            assert any("tests/integration_" in step.get("run", "") for step in job["steps"])
+            assert any("tests/integration_" in step.get("run", "") or "bash .github/ci/systemd-boot-integration.sh" in step.get("run", "") for step in job["steps"])
             assert all("make deploy" not in step.get("run", "") for step in job["steps"])
