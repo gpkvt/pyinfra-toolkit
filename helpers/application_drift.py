@@ -21,6 +21,8 @@ def repository_extensions(repository):
         if raw is None:
             raise ValueError("Missing extension manifest")
         data = json.loads(raw)
+        if not isinstance(data, dict) or not isinstance(data.get("engines", {}), dict):
+            raise ValueError("Invalid extension manifest")
         if "vscode" not in data.get("engines", {}):
             continue
         publisher, name = data.get("publisher"), data.get("name")
