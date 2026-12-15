@@ -416,7 +416,7 @@ def ssh_keys_current(desired, home):
     return True if seen else None
 
 
-def apparmor_current(desired, root):
+def apparmor_current(desired, root, deep=False):
     """Compare selected active enforcement state, not the contents of policy files."""
     if not isinstance(desired, list):
         raise ValueError("Invalid AppArmor selection")
@@ -431,7 +431,20 @@ def apparmor_current(desired, root):
     profiles = json.loads(query("aa-status", "--json"))["profiles"]
     if not isinstance(profiles, dict):
         raise ValueError("Invalid AppArmor response")
-    return all(profiles.get(name) == "enforce" for name in names)
+    if not all(profiles.get(name) == "enforce" for name in names):
+        return False
+    if not deep:
+        return True
+    properties = dict(line.split("=", 1) for line in query(
+        "systemctl", "show", "--property=LoadState,UnitFileState,ActiveState", "apparmor.service"
+    ).splitlines() if "=" in line)
+    if properties.get("LoadState") != "loaded":
+        return None
+    if properties.get("UnitFileState") == "disabled" or properties.get("ActiveState") in {"inactive", "failed"}:
+        return False
+    if properties.get("UnitFileState") != "enabled" or properties.get("ActiveState") != "active":
+        return None
+    return True
 
 
 def extra_current(field, desired, root, home, same_user):
@@ -689,6 +702,59 @@ def backup_audit_current(desired, configured, root, home, username, same_user, r
                                         context=context)
 
 
+SELECTOR_FIELDS = {
+    "ssh_authorized_keys_enabled": ("ssh_authorized_keys",),
+    "apparmor_enabled": ("apparmor_profiles",),
+    "wireguard_enabled": ("wireguard_config",),
+    "vpn_enabled": ("wireguard_interface",),
+    "local_network_cidr": ("wireguard_interface",),
+    "mullvad_browser_dir": ("mullvad_resources", "mullvad_extensions", "mullvad_browser_prefs"),
+    "mullvad_profile_root": ("mullvad_extensions", "mullvad_browser_prefs"),
+    "mullvad_browser_enabled": ("mullvad_resources", "mullvad_extensions", "mullvad_browser_prefs"),
+    "vscodium_enabled": ("vscodium",),
+    "caddy_enabled": tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"caddy_versions"})),
+}
+FIELD_GATES = {field: selector for selector, fields in SELECTOR_FIELDS.items()
+               if selector.endswith("_enabled") for field in fields}
+FIELD_GATES.update({"shell_preferences": "zsh", "tmux_settings": "tmux",
+                    "zshrc_imports": "zsh", "zplug_plugins": "zsh"})
+
+
+def selector_status(field, desired, configured):
+    """Return a gate status without interpreting disabled features as removal requests."""
+    gate = FIELD_GATES.get(field)
+    if gate is not None:
+        value = configured.get(gate, gate.endswith("_enabled"))
+        if value is False:
+            return "not-managed"
+        if value is not True:
+            return "unknown"
+    if field == "ufw" and isinstance(desired, dict) and desired.get("enabled") is False:
+        return "not-managed"
+    return None
+
+
+def context_rows(rows, configured):
+    """Report selectors through their actual selected dependent checks."""
+    statuses = {row["setting"]: row["status"] for row in rows}
+    for row in rows:
+        field = row["setting"]
+        if field not in SELECTOR_FIELDS or field not in configured or configured[field] is UNKNOWN:
+            continue
+        if row["status"] == "not-managed":
+            continue
+        if field.endswith("_enabled") and configured[field] is not True:
+            continue
+        selected = [statuses[name] for name in SELECTOR_FIELDS[field] if statuses.get(name) not in {"not-declared", "not-managed", None}]
+        if "drift" in selected:
+            row["status"] = "drift"
+        elif selected and all(value == "current" for value in selected):
+            row["status"] = "current"
+        elif not selected:
+            row["status"] = "not-managed"
+    return context_rows(rows, configured)
+
+
 def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
@@ -704,6 +770,8 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
             status = "unknown"
         elif desired in ([], {}, None, False, "") and not (field == "docker" and isinstance(desired, dict)) and field not in caddy_drift.CERT_FIELDS | {"zshrc_imports", "zplug_plugins", "docker_power_save"}:
             status = "not-managed"
+        elif gate_status := selector_status(field, desired, configured):
+            status = gate_status
         elif field in USER_FIELDS and not same_user:
             status = "unknown"
         else:
@@ -712,6 +780,10 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                     current = None
                 elif field == "ssh_authorized_keys" and configured.get("ssh_authorized_keys_enabled", True) is not True:
                     current = None
+                elif field == "apparmor_profiles":
+                    current = apparmor_current(desired, root, deep)
+                elif field == "ufw":
+                    current = service_drift.ufw_current(desired, root, query, deep)
                 elif field == "mullvad_resources":
                     current = (mullvad_config.resources_current(desired, configured, root, home, same_user)
                                if configured.get("mullvad_browser_enabled", True) is True else None)

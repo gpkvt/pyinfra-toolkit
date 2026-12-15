@@ -136,7 +136,7 @@ def cron_current(desired, root, username, same_user):
     return None if unknown else True
 
 
-def ufw_current(desired, root, query):
+def ufw_current(desired, root, query, deep=False):
     """Check selected rule identities, authoritative comments and default policies."""
     if root != Path("/"):
         return None
@@ -145,6 +145,10 @@ def ufw_current(desired, root, query):
     expected = {}
     profiles = []
     for name, config in desired.items():
+        if name == "enabled":
+            if config is not True:
+                return None
+            continue
         if not isinstance(name, str) or not name.strip() or not name.isprintable():
             raise ValueError("Invalid firewall rule name")
         if isinstance(config, dict) and set(config) == {"action", "rule"}:
@@ -191,7 +195,89 @@ def ufw_current(desired, root, query):
     for name in profiles:
         if regular_bytes(root / "etc/ufw/applications.d" / name) != UFW_PROFILES[name].encode():
             return False
-    return True
+    return ufw_kernel_current(root, query) if deep else True
+
+
+def filter_rules(text):
+    """Parse ordered rules and policies from a complete iptables-save filter table."""
+    tables = text.splitlines()
+    if tables.count("*filter") != 1:
+        return None
+    start = tables.index("*filter") + 1
+    try:
+        end = tables.index("COMMIT", start)
+    except ValueError:
+        return None
+    policies, rules = {}, {}
+    for line in tables[start:end]:
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith(":"):
+            fields = line[1:].split()
+            if len(fields) != 3 or fields[0] in policies:
+                return None
+            policies[fields[0]] = fields[1]
+        elif line.startswith("-A "):
+            tokens = shlex.split(line)
+            if len(tokens) < 3:
+                return None
+            chain = tokens[1]
+            # iptables-save may insert a redundant protocol match.
+            args = tokens[2:]
+            normalized = []
+            index = 0
+            while index < len(args):
+                if args[index] == "-m" and index + 1 < len(args) and args[index + 1] in {"tcp", "udp"}:
+                    index += 2
+                    continue
+                normalized.append(args[index])
+                index += 1
+            rules.setdefault(chain, []).append(tuple(normalized))
+        else:
+            return None
+    return policies, rules
+
+
+def ufw_kernel_current(root, query):
+    """Compare persisted user-chain order and actual kernel policy, without loading modules."""
+    ipv6 = regular_bytes(root / "etc/default/ufw")
+    if ipv6 is None:
+        return None
+    selection = [line.split("=", 1)[1].strip().strip('"') for line in ipv6.decode().splitlines()
+                 if line.startswith("IPV6=")]
+    if selection not in (["yes"], ["no"]):
+        return None
+    families = [("user.rules", "iptables-save")]
+    if selection == ["yes"]:
+        families.append(("user6.rules", "ip6tables-save"))
+    unknown = False
+    for filename, executable in families:
+        saved = regular_bytes(root / "etc/ufw" / filename)
+        if saved is None:
+            unknown = True
+            continue
+        expected, observed = filter_rules(saved.decode()), filter_rules(query(executable))
+        if expected is None or observed is None:
+            unknown = True
+            continue
+        policies, rules = observed
+        if policies.get("INPUT") != "DROP" or policies.get("OUTPUT") != "ACCEPT":
+            return False
+        for direction in ("input", "output", "forward"):
+            chain = "ufw-user-" + direction
+            if chain not in expected[0]:
+                unknown = True
+                continue
+            if chain not in policies or expected[1].get(chain, []) != rules.get(chain, []):
+                return False
+            parent = "ufw-before-" + direction
+            if ("-j", chain) not in rules.get(parent, []):
+                return False
+            if ("-j", parent) not in rules.get(direction.upper(), []):
+                return False
+    # Custom chains and earlier hooks can alter actual packet decisions.
+    # Matching the selected policy is not proof of global packet reachability.
+    return None if unknown else True
 
 
 def syncthing_current(desired, root, home):
