@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
-from helpers.portable_preferences import FILES, normalize, selected_preferences
+from helpers.portable_preferences import FILES, normalize, selected_preferences, discover_bluetooth_device
 
 
 def merge_missing(current, additions):
@@ -21,7 +21,8 @@ def merge_missing(current, additions):
 
 def collect(root, inventory, source, args):
     """Import only explicitly selected regular files and supported typed settings."""
-    if not args.preference_file:
+    devices = getattr(args, "bluetooth_device", [])
+    if not args.preference_file and not devices:
         report_discovery(args, "Portable preferences: select reviewed files using --preference-file FAMILY PATH.")
         return source
     current, _ = assignment(source, "portable_preferences")
@@ -33,7 +34,7 @@ def collect(root, inventory, source, args):
     additions = {}
     for family, filename in args.preference_file:
         path = Path(filename)
-        if family not in FILES or path.is_symlink() or not path.is_file():
+        if family not in FILES or family == "bluetooth_devices" or path.is_symlink() or not path.is_file():
             raise ValueError("Select a supported family and regular reviewed file")
         values = selected_preferences(family, path.read_text(encoding="utf-8"))
         normalize({family: values})
@@ -42,6 +43,10 @@ def collect(root, inventory, source, args):
             raise ValueError("Conflicting selected preference files")
         additions[family] = merge_missing(previous, values)
         report_discovery(args, f"{family}: {len(values)} supported options discovered; existing values retained.")
+    for adapter, device in devices:
+        values = discover_bluetooth_device(adapter, device)
+        additions["bluetooth_devices"] = merge_missing(additions.get("bluetooth_devices", {}), values)
+        report_discovery(args, "Bluetooth: selected paired device preferences discovered; no pairing keys read.")
     updated = merge_missing(current, {family: values for family, values in additions.items() if values})
     normalize(updated)
     return replace_value(source, "portable_preferences", updated) if updated != current else source
@@ -49,6 +54,8 @@ def collect(root, inventory, source, args):
 
 def add_options(parser):
     """Select reviewed configuration files, never whole profile directories."""
+    parser.add_argument("--bluetooth-device", nargs=2, action="append", default=[], metavar=("ADAPTER", "DEVICE"),
+                        help="Select an already paired BlueZ device by addresses")
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"),
                         help="Select a reviewed file for a supported preference family")
 
