@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "syncthing",
 )
 
 
@@ -47,6 +47,8 @@ def parser_for_sync():
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
     parser.add_argument("--printer-queue", action="append", default=[], help="Select a reviewed IPP Everywhere queue")
     parser.add_argument("--printer-user-options", action="store_true", help="Import explicit user print defaults")
+    parser.add_argument("--syncthing-device", action="append", default=[], metavar="ID", help="Select a trusted remote Syncthing device")
+    parser.add_argument("--syncthing-folder", action="append", default=[], metavar="ID", help="Select a Syncthing folder and its trusted peers")
     return parser
 
 
@@ -85,6 +87,8 @@ def collector_command(name, args, inventory):
         ("systemd", "--user-unit-file", args.user_unit_file),
         ("network", "--profile", args.network_profile),
         ("cups", "--queue", args.printer_queue),
+        ("syncthing", "--device", args.syncthing_device),
+        ("syncthing", "--folder", args.syncthing_folder),
     ):
         if name == collector:
             for value in values:

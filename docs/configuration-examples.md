@@ -85,6 +85,8 @@ For a feature specific to one machine, use that target's data file. This example
 syncthing = {
     "enabled": True,  # Include the Syncthing task.
     "gui_address": "127.0.0.1:8384",  # Keep the web GUI local.
+    "devices": {},  # Trusted remote device IDs and selected settings.
+    "folders": {},  # Selected folder definitions and additive sharing.
 }
 ```
 

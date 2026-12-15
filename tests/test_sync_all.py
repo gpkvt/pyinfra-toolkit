@@ -141,3 +141,19 @@ def test_cups_flags_only_reach_cups_collector(runner, monkeypatch, tmp_path):
     assert [cups[index + 1] for index, value in enumerate(cups) if value == "--queue"] == ["office", "lab"]
     assert "--user-options" in cups and "--dry-run" in cups
     assert cups[cups.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+
+
+def test_syncthing_flags_only_reach_syncthing(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command)
+                        or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "syncthing", "--syncthing-device", "peer",
+                        "--syncthing-folder", "docs"]) == 0
+    assert len(calls) == 2
+    assert "--device" not in calls[0] and "--folder" not in calls[0]
+    command = calls[1]
+    assert command[command.index("--device") + 1] == "peer"
+    assert command[command.index("--folder") + 1] == "docs"
+    assert command[command.index("--inventory") + 1] == str(tmp_path / "group_data/@local.py")
+    assert "--dry-run" in command

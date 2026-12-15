@@ -87,6 +87,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-ssh.py` | SSH client aliases | `--config PATH` (defaults to `~/.ssh/config`). |
 | `sync-usbguard.py` | Active USBGuard policy | `--daemon-config PATH`. |
 | `sync-ufw.py` | Firewall rules | `--remove` includes absent rules in the proposed inventory removals. |
+| `sync-syncthing.py` | Reviewed persistent Syncthing devices and folders | Repeat `--device ID` / `--folder ID`; sync-all forwards `--syncthing-device` / `--syncthing-folder`. No credential or runtime-state import. |
 | `sync-preferences.py` | Reviewed portable audio, Bluetooth, security, greeter and font preferences | Repeat `--preference-file FAMILY PATH`; imports typed supported options only. |
 | `sync-network.py` | Selected persistent NetworkManager settings | Repeat `--profile UUID`; no live activation or secrets. Combined sync uses `--network-profile UUID`. |
 | `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Never activates mounts. |
