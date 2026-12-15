@@ -97,7 +97,14 @@ def test_kde_plugin_sync_is_additive(tmp_path):
 @pytest.mark.parametrize("text", ["[Plugins][$i]\nkdeconnect_pingEnabled=false\n",
                                   "[Plugins]\nkdeconnect_pingEnabled[$i]=false\n"])
 def test_kde_qualified_plugin_directives_require_review(text):
-    with pytest.raises(ValueError, match="Qualified"):
+    with pytest.raises(ValueError, match="manual review"):
         discover_kde_plugins(text)
-    with pytest.raises(ValueError, match="Qualified"):
+    with pytest.raises(ValueError, match="manual review"):
         desired_text("kdeconnect_device", text, {"kdeconnect_ping": True})
+
+
+@pytest.mark.parametrize("header", ["[Other Section]", "[Other][Nested]"])
+def test_kde_ambiguous_group_boundaries_are_refused(header):
+    value = f"[Plugins]\nkdeconnect_pingEnabled=true\n{header}\nkdeconnect_pingEnabled=false\n"
+    with pytest.raises(ValueError, match="group header"):
+        discover_kde_plugins(value)
