@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   integration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -40,8 +40,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y systemd-boot-efi dosfstools
+          cd "$RUNNER_TEMP"
+          apt-get download systemd-boot
+          dpkg-deb -x systemd-boot_*.deb bootctl-tools
+          test -x bootctl-tools/usr/bin/bootctl
       - name: Stage policy on an isolated disposable EFI fixture
         run: |
-          sudo env RUNNER_TEMP="$RUNNER_TEMP" \
+          sudo env PATH="$RUNNER_TEMP/bootctl-tools/usr/bin:$PATH" \
+            RUNNER_TEMP="$RUNNER_TEMP" \
             GITHUB_WORKSPACE="$GITHUB_WORKSPACE" \
             bash .github/ci/systemd-boot-integration.sh

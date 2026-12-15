@@ -120,7 +120,7 @@ def boot_paths():
         if query("findmnt", "-rn", "-o", "TARGET", "--target", raw).strip() != raw:
             raise ValueError("Boot partition is not independently mounted")
         paths.append(path)
-    return tuple(paths)
+    return paths[0], paths[1]
 
 
 def read(path):
