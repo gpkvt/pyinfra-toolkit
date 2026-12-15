@@ -213,3 +213,15 @@ def test_editor_profile_flags_only_reach_editor_profiles(runner, monkeypatch):
     assert "--editor-keybindings" in calls[1]
     assert calls[1][calls[1].index("--editor-profile") + 1] == "Development"
     assert calls[1][calls[1].index("--editor-snippet") + 1] == "python.json"
+
+
+def test_browser_resource_flags_only_reach_collector(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "browser-resources", "--browser-profile", "/tmp/profile",
+                        "--bookmark-folder", "Docs", "--search-engine", "Example"]) == 0
+    assert "--browser-profile" not in calls[0]
+    assert calls[1][calls[1].index("--browser-profile") + 1] == "/tmp/profile"
+    assert calls[1][calls[1].index("--bookmark-folder") + 1] == "Docs"
+    assert calls[1][calls[1].index("--search-engine") + 1] == "Example"
