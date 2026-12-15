@@ -95,7 +95,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-power.py` | Selected persistent TLP policy | Repeat `--tlp-file PATH` in precedence order; does not switch the configured manager. |
 | `sync-browser-resources.py` | Selected saved Mullvad Browser bookmarks and search engines | `--browser-profile PATH`, repeat `--bookmark-folder TITLE_OR_GUID` / `--search-engine NAME`; close browser first. |
 | `sync-editor-profiles.py` | Selected VSCodium keybindings, snippets and existing named profiles | `--editor-keybindings`, repeat `--editor-snippet FILE` / `--editor-profile NAME`; optional `--editor-user-dir PATH`. |
-| `sync-shell.py` | Reviewed Zsh aliases, functions and literal environment values | Repeat `--shell-file PATH`; does not source files or import runtime environment. |
+| `sync-shell.py` | Reviewed Zsh definitions and literal tmux options | Repeat `--shell-file PATH` or `--tmux-file PATH` (also forwarded by sync-all); does not source files or query live sessions. |
 | `sync-desktop.py` | Portable MIME defaults, XDG directories, selected launchers and autostart entries | Repeat `--launcher ID.desktop` or `--autostart ID.desktop` (combined sync: `--desktop-launcher` or `--desktop-autostart`); preserves declared preferences and does not enable the desktop task. |
 | `sync-cosmic.py` | Supported COSMIC settings | `--config-dir DIR` (defaults to `~/.config/cosmic`). |
 | `sync-mullvad-browser.py` | Browser extensions and selected preferences | `--distribution DIR`, `--profile DIR`, `--profile-root DIR`, `--prefs-file PATH`, repeatable `--include-pref KEY`, `--prune` for absent extensions with known URLs. |

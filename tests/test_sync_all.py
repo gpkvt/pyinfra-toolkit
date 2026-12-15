@@ -235,3 +235,13 @@ def test_desktop_autostart_flag_only_reaches_desktop(runner, monkeypatch):
     assert "--autostart" not in calls[0]
     assert calls[1][calls[1].index("--autostart") + 1] == "example.desktop"
     assert "--dry-run" in calls[1]
+
+
+def test_tmux_file_forwarding(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "shell", "--tmux-file", "/tmp/options.conf"]) == 0
+    assert "--tmux-file" not in calls[0]
+    assert calls[1][calls[1].index("--tmux-file") + 1] == "/tmp/options.conf"
+    assert "--dry-run" in calls[1]

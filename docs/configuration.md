@@ -268,7 +268,7 @@ For detailed validation, file paths and safety considerations, see [System confi
 | `zsh` | `tasks/zsh.py` | Truthy enablement value; adds `zsh`, `playerctl` and `zplug` to the core APT package operation, deploys dotfiles and generates `.zshrc`. |
 | `zshrc_imports` | `tasks/zsh.py` | Optional list of additional Zsh configuration files or import statements inserted into the generated `.zshrc`; defaults to an empty list. |
 | `zplug_plugins` | `tasks/zsh.py` | Optional list of zplug plugin definitions; defaults to an empty list. |
-| `tmux` | `tasks/tmux.py` | Truthy enablement value. |
+| `tmux` | `tasks/tmux.py` | Truthy enablement value; optional `tmux_settings` mapping. |
 | `powerline` | `tasks/powerline.py` | Truthy enablement value. |
 | `powerline_fonts` | `tasks/fonts.py` | Boolean-like flag for optional patched fonts. |
 | `cosmic` | `tasks/workstation/cosmic/deploy.py` | COSMIC desktop settings, enabled only through the workstation role. Display/output settings are deliberately excluded. |
@@ -822,6 +822,30 @@ The supported launcher fields above also apply to autostart, plus `Hidden` (lite
 Existing equivalent files are preserved, conflicting unmanaged files are refused, and omitted entries are never removed. Updates run as the user, preserve mode/group and refuse unsafe paths. To undo a managed mask, configure a complete reviewed replacement entry or manually remove the mask after removing its inventory declaration.
 
 Preview explicit user entries with `python3 scripts/sync-desktop.py --autostart example.desktop`, repeating the flag as needed. Add `--write` after review; imports preserve existing declarations and enabled state and never automatically import system-wide startup entries. Unsupported fields and detected credentials are refused. Combined sync forwards `--desktop-autostart ID.desktop`. Local drift diagnostics compare selected autostart files without launching applications.
+
+### Tmux preferences
+
+When `tmux` is enabled, optional `tmux_settings` overrides selected literal options through a dedicated `~/.config/tmux/90-pyinfra-toolkit.conf` fragment sourced at the end of the managed `~/.tmux.conf`.
+
+```python
+tmux_settings = {
+    "mouse": True,  # Enable mouse interaction.
+    "base-index": 1,  # First window number.
+    "pane-base-index": 1,  # First pane number.
+    "pane-border-status": "top",  # Pane border status position.
+    "history-limit": 50000,  # Scrollback lines per new pane.
+    "escape-time": 10,  # Escape key timeout in milliseconds.
+    "status-position": "bottom",  # Main status line placement.
+    "renumber-windows": True,  # Close gaps in window numbering.
+    "focus-events": True,  # Forward focus events to applications.
+}
+```
+
+All keys are optional. Boolean values must be Python booleans. Indexes and history-limit accept integers from 0 to 1000000; escape-time accepts 0 to 10000 milliseconds. Pane-border-status accepts off/top/bottom and status-position accepts top/bottom. See the [tmux manual](https://man7.org/linux/man-pages/man1/tmux.1.html) for option semantics. Other commands, key bindings, plugins and shell expressions are not imported through this mapping.
+
+Omitting individual options preserves the toolkit's original configuration or tmux defaults for those options. Omitting or emptying the entire mapping restores the original main configuration without sourcing the fragment; the old fragment is retained on disk. Subsequent changes to a nonempty fragment do not trigger plugin installation or updates unless the main configuration or packages also change. No active server is reloaded or started by the preference management; settings take effect the next time tmux reads its configuration. Plugins or later interactive changes can still override options.
+
+Preview with `python3 scripts/sync-shell.py --tmux-file ~/.config/tmux/90-pyinfra-toolkit.conf` (repeatable), then add `--write` after review. Select regular user-owned files containing only supported literal set commands and comments, not a complete arbitrary tmux configuration. Existing values win; duplicate or conflicting selected options are refused, no live server is queried, and tmux is never enabled by sync. Combined sync forwards `--tmux-file PATH`.
 
 ### Shell preferences
 

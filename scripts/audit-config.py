@@ -37,7 +37,7 @@ AREAS = (
     ('Power', 'partial', ('power', 'systemd_settings'), ('/etc/tlp.d/*', '/etc/systemd/sleep.conf.d/*', '/etc/systemd/logind.conf.d/*', '/etc/systemd/logind.conf')),
     ('VSCodium', 'partial', ('vscodium',), ('~/.config/VSCodium/User/keybindings.json', '~/.config/VSCodium/User/snippets/*', '~/.config/VSCodium/User/profiles/*')),
     ('Mullvad Browser', 'partial', ('mullvad_browser_prefs', 'mullvad_extensions'), ('~/.mullvad/mullvadbrowser/profiles.ini',)),
-    ('Shell', 'partial', ('zsh', 'zshrc_imports', 'shell_preferences'), ('~/.zshrc', '~/.bashrc', '~/.profile')),
+    ('Shell', 'partial', ('zsh', 'zshrc_imports', 'shell_preferences', 'tmux', 'tmux_settings'), ('~/.zshrc', '~/.bashrc', '~/.profile', '~/.tmux.conf', '~/.config/tmux/*.conf')),
     ('Fonts', 'partial', ('powerline_fonts', 'portable_preferences'), ('~/.config/fontconfig/*', '/etc/fonts/local.conf')),
     ('Rclone', 'partial', ('backup', 'portable_preferences'), ('~/.config/rclone/rclone.conf',)),
     ('KDE Connect', 'partial', ('portable_preferences',), ('~/.config/kdeconnect/*',)),
