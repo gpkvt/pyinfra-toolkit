@@ -288,6 +288,7 @@ The optional `portable_preferences` mapping manages selected typed settings in t
 | sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland/x11-user), General.Numlock (on/off/none), General.InputMethod (empty/qtvirtualkeyboard/ibus/compose), Theme.Current, Theme.CursorTheme, Theme.CursorSize (0–256), Theme.Font, Theme.EnableAvatars, X11.EnableHiDPI, Wayland.EnableHiDPI |
 | greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
 | fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting, autohint, embeddedbitmap (bool), hintstyle, rgba, lcdfilter, sans-serif/serif/monospace (ordered preferred font family lists), aliases (named font to ordered preferred font families) |
+| gtk3, gtk4 | ~/.config/gtk-3.0/settings.ini, ~/.config/gtk-4.0/settings.ini | Settings.gtk-theme-name, gtk-icon-theme-name, gtk-font-name, gtk-cursor-theme-name, gtk-cursor-theme-size, gtk-enable-animations, gtk-cursor-blink, gtk-overlay-scrolling; gtk3 additionally supports gtk-application-prefer-dark-theme (all keys use the Settings. prefix). |
 
 ```python
 portable_preferences = {
@@ -297,8 +298,12 @@ portable_preferences = {
     "pam_limits": {"@audio": {"nofile": {"soft": 4096, "hard": 8192}}},
     "gpg_agent": {"default-cache-ttl": 600},
     "fontconfig": {"hinting": True, "hintstyle": "hintslight", "monospace": ["DejaVu Sans Mono"]},
+    "gtk3": {"Settings.gtk-font-name": "Noto Sans 11", "Settings.gtk-application-prefer-dark-theme": True},
+    "gtk4": {"Settings.gtk-font-name": "Noto Sans 11", "Settings.gtk-cursor-theme-size": 24},
 }
 ```
+
+GTK settings create or merge user settings.ini files, preserving unrelated sections and options. Themes and fonts must already be installed; label values are limited to 128 ASCII letters/digits, spaces, underscores, dots, commas, plus and minus signs, starting with a letter or digit and without surrounding whitespace. Cursor size accepts 0–256 (0 uses the default); animations, cursor blinking, overlay scrolling and the GTK 3 dark-theme preference are booleans. Numeric 0/1 in imported files are accepted as equivalent to false/true. No theme assets, CSS, modules, environment variables, recent files or session state are imported. Standard XDG paths only; desktop settings services, portals and application-specific settings (especially libadwaita and sandboxed apps) may override these defaults. Close relevant settings editors before deployment and reopen applications when needed. See [GTK 3 settings](https://docs.gtk.org/gtk3/class.Settings.html) and [GTK 4 settings](https://docs.gtk.org/gtk4/class.Settings.html).
 
 Additional audio settings: PipeWire `clock.power-of-two-quantum`, `settings.check-quantum`, `settings.check-rate` (booleans). WirePlumber `stream.restore-default-targets`, `linking.pause-playback`, `linking.allow-passthrough`, `device.routes.mute-on-alsa-playback-removed`, `device.routes.mute-on-bluetooth-playback-removed` (booleans); `stream.default-playback-volume`, `stream.default-capture-volume`, `device.routes.default-sink-volume`, `device.routes.default-source-volume` (numeric linear volume 0.0–1.0, not percent); `bluetooth.profile-preference` (quality/latency). Use only options supported by the installed version, particularly newer WirePlumber 0.5 releases. Saved runtime settings may override these defaults; no live volumes, devices or playback are changed. See [PipeWire configuration](https://docs.pipewire.org/page_man_pipewire_conf_5.html) and [WirePlumber settings](https://pipewire.pages.freedesktop.org/wireplumber/daemon/configuration/settings.html).
 
