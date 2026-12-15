@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 from pprint import pformat
 
-from sync_common import add_sync_arguments, destination, finish, repository_root
+from sync_common import add_sync_arguments, destination, finish, repository_root, contains_secret
+from helpers.cosmic_outputs import discover as discover_displays, reviewed, safe_read
 
 
 COMPONENTS = {
@@ -46,6 +47,11 @@ COMPONENTS = {
         "com.system76.CosmicComp/v1/autotile": ("autotile", "bool"),
         "com.system76.CosmicComp/v1/focus_follows_cursor": ("focus_follows_cursor", "bool"),
         "com.system76.CosmicComp/v1/cursor_follows_focus": ("cursor_follows_focus", "bool"),
+        "com.system76.CosmicComp/v1/active_hint": ("active_hint", "bool"),
+        "com.system76.CosmicComp/v1/cursor_shake_to_find": ("cursor_shake_to_find", "bool"),
+        "com.system76.CosmicComp/v1/focus_follows_cursor_delay": ("focus_follows_cursor_delay", "integer"),
+        "com.system76.CosmicComp/v1/decoration_preference": ("decoration_preference", "decoration"),
+        "com.system76.CosmicComp/v1/activation_policy": ("activation_policy", "activation"),
         "com.system76.CosmicComp/v1/autotile_behavior": ("autotile_behavior", "behavior"),
         "com.system76.CosmicComp/v1/edge_snap_threshold": ("edge_snap_threshold", "integer"),
     },
@@ -130,6 +136,10 @@ def convert_value(value, kind):
             return {"XS": "xs", "S": "s", "M": "m", "L": "l", "XL": "xl"}[value]
         except KeyError as error:
             raise ValueError(f"Unsupported COSMIC panel size: {value}") from error
+    if kind == "decoration" and value in {"ClientSide", "ServerSide"}:
+        return value
+    if kind == "activation" and value in {"Focus", "FocusIfActiveWorkspace", "Urgent"}:
+        return value
     if kind == "behavior":
         if value not in {"PerWorkspace", "Global"}:
             raise ValueError(f"Unsupported COSMIC autotile behavior: {value}")
@@ -191,6 +201,11 @@ def update_local_config(source, exported):
     node, existing = find_cosmic_expression(source)
     merged = dict(existing)
     for component, values in exported.items():
+        if component == "display_layouts":
+            previous = merged.get(component, [])
+            existing_groups = reviewed(previous)
+            merged[component] = previous + [entry for entry in values if not set(reviewed([entry])) & existing_groups.keys()]
+            continue
         current = merged.get(component, {})
         if not isinstance(current, dict):
             raise ValueError(f"cosmic.{component} must be a dictionary")
@@ -213,15 +228,24 @@ def main(argv=None):
         default=Path.home() / ".config" / "cosmic",
         help="COSMIC configuration directory (default: ~/.config/cosmic)",
     )
+    parser.add_argument("--display-file", type=Path, help="Explicit saved COSMIC outputs.ron (hardware-specific)")
     add_sync_arguments(parser, default="workstation", aliases=("--workstation-file", "--local-file"))
     args = parser.parse_args(argv)
 
     try:
-        if not args.config_dir.is_dir():
+        if not args.config_dir.is_dir() and args.display_file is None:
             raise ValueError(f"COSMIC config directory does not exist: {args.config_dir}")
         path = destination(args, repository_root())
         original = path.read_bytes().decode("utf-8")
-        exported = export_supported(args.config_dir)
+        exported = export_supported(args.config_dir) if args.config_dir.is_dir() else {}
+        if args.display_file:
+            if args.target != "local" and args.inventory is None:
+                raise ValueError("Select local inventory explicitly for hardware-specific layouts")
+            _, saved = safe_read(args.display_file)
+            layouts = discover_displays(saved.decode("utf-8"))
+            if contains_secret(layouts):
+                raise ValueError("Potential credential in display data")
+            exported["display_layouts"] = layouts
         if not exported:
             if args.verbose:
                 print("No supported COSMIC settings found; local configuration unchanged.")

@@ -51,12 +51,18 @@ cosmic = {  # COSMIC desktop appearance, input, layout and applet settings.
         "enabled": False,  # Applies the selected COSMIC appearance mode.
         "mode": "dark",  # COSMIC theme mode: "dark" or "light".
     },
+    "display_layouts": [],  # Explicit saved hardware-specific output groups; keep in host-local inventory when possible.
     "window_management": {  # COSMIC window focus, tiling and snapping behavior.
         "enabled": False,  # Applies COSMIC window-management preferences.
         "autotile": False,  # Enables automatic tiling of windows.
         "autotile_behavior": "PerWorkspace",  # Controls whether autotiling is shared or tracked per workspace.
         "focus_follows_cursor": False,  # Focuses a window when the pointer enters it.
         "cursor_follows_focus": False,  # Moves the pointer when keyboard focus changes.
+        # "active_hint": True,  # Show active window outline.
+        # "cursor_shake_to_find": True,  # Magnify cursor when shaken.
+        # "focus_follows_cursor_delay": 250,  # Focus delay in milliseconds.
+        # "decoration_preference": "ServerSide",  # Preferred decoration type.
+        # "activation_policy": "Focus",  # Window activation policy.
         "edge_snap_threshold": 10,  # Distance in logical pixels used for edge snapping.
     },
     "input": {  # Raw mouse and touchpad settings in RON syntax.

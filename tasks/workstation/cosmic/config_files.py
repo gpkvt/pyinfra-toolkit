@@ -6,10 +6,40 @@ Each cosmic.config_files entry has a repository-relative "src"
 directory and a destination "dest" relative to the configured user's home.
 """
 
-from pathlib import PurePosixPath
+import json
+from pathlib import Path, PurePosixPath
+import shlex
 
 from pyinfra import host
-from pyinfra.operations import files
+from pyinfra.operations import files, server
+
+from helpers.cosmic_outputs import reviewed
+
+def configure_displays(layouts, home, account):
+    """Read saved display state privately and apply only selected matching layouts."""
+    reviewed(layouts)
+    if not layouts:
+        return
+    if not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
+        raise ValueError("COSMIC display management requires an absolute home")
+    filename = str(PurePosixPath(home) / ".local/state/cosmic-comp/outputs.ron")
+    script = Path("helpers/cosmic_outputs.py").read_text(encoding="utf-8")
+    payload = json.dumps(layouts)
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", filename])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", filename])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, _sudo_user=account,
+                                                 print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"current", "needed"}:
+            raise ValueError("Cannot safely inspect COSMIC saved display layouts")
+        return status == "needed"
+
+    if needed():
+        server.shell(name="Manage selected COSMIC saved output layouts", commands=[apply],
+                     _stdin=payload, _sudo=True, _sudo_user=account, _if=needed)
+
 
 cosmic = host.data.get("cosmic", {})
 
@@ -21,6 +51,8 @@ if cosmic.get("enabled", False):
     home = host.data.get("homedir", "/root").rstrip("/")
     user = host.data.get("username", "root")
     group = host.data.get("usergroup", "root")
+
+    configure_displays(cosmic.get("display_layouts", []), home, user)
 
     for component, entry in entries.items():
         if not isinstance(entry, dict):

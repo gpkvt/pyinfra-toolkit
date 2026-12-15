@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage explicitly reviewed COSMIC saved output groups and additional compositor preferences, with hardware matching and no live display changes.
+
 - Manage credential-free rclone aliases/local remotes and verify selected non-secret existing remote definitions without changing credentials or endpoints.
 
 - Manage and synchronize the KDE Connect local device name and explicit discovery addresses without touching pairing or keys.
