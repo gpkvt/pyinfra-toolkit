@@ -209,12 +209,14 @@ The table describes selected persistent configuration, not a complete simulation
 | `apt_sources` | Generated source definitions and local embedded/imported public keys | Downloaded signing-key identity remains unknown; no network or APT update |
 | `docker` | Verified generated user units, stale project ownership markers, saved Compose/override file metadata, selected Sablier unit mode and local container labels | Partial check: matching evidence remains unknown; stopped/paused/created containers are not failures. Only local socket queries, no Compose rendering, env reads or mutations. Explicit empty mapping still checks for stale units. |
 | `wireguard_config` | Selected saved interface directives and root-owned file metadata; private key and ordered peer directives with explicit `--vault` | Without vault access matching public settings remain unknown. Inaccessible or ambiguous files are unknown; no hooks, tunnel activation or network contact. |
+| `samba`, `mpd` (partial) | Saved share/security/network/idle settings and MPD library/listener/audio settings and client packages | Matching server state stays unknown until lifecycle, permissions and auxiliary files are verified. No service activation, scan or playback. |
+| `wireguard_interface` | Local network membership, boot enablement and conditional running state | No tunnel activation; transitional or unavailable service state remains unknown |
 
 The remaining recognized task inputs below are explicitly reported as unknown when declared (or not-managed for empty/disabled selections). They are not a claim that the corresponding deployment feature is unsupported.
 
 | Settings | Why not compared |
 | --- | --- |
-| `mpd`, `samba`, `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
+| `backup`, `storage`, `hardware`, `limusic`, `failure_notifications` | Service-specific state, secrets or generated files require dedicated readers |
 | `wireguard_enabled`, `vpn_enabled`, `local_network_cidr` | Deployment selectors and network context are not independent persistent settings |
 | `mullvad_extensions`, `mullvad_browser_prefs`, `mullvad_browser_dir`, `mullvad_profile_root`, `mullvad_browser_enabled`, `vscodium_enabled` | Profile discovery, install state and enabling/path context are not independently compared |
 | `ssh_authorized_keys_enabled`, `apparmor_enabled`, `zsh`, `zshrc_imports`, `zplug_plugins`, `powerline`, `powerline_fonts`, `tmux`, `proton` | Task selectors, install state and generated application state require dedicated checks |

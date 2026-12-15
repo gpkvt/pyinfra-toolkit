@@ -1,6 +1,4 @@
 """Deploy an opt-in, on-demand Samba file drop."""
-import ipaddress
-import os
 import shlex
 
 from pyinfra import host
@@ -8,36 +6,11 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 
 from common import command_output_text
+from helpers.media_drift import samba_settings
 
 config = host.data.get("samba", {})
 if config.get("enabled", False):
-    upload_path = config.get("upload", {}).get("path", "/srv/samba/upload")
-    download_path = config.get("download", {}).get("path", "/srv/samba/download")
-    networks = config.get("allowed_networks", [])
-    idle_timeout = config.get("idle_timeout", 1800)
-    interface = config.get("interface", "lo")
-
-    if (
-        not isinstance(idle_timeout, int)
-        or isinstance(idle_timeout, bool)
-        or idle_timeout < 0
-    ):
-        raise ValueError("samba.idle_timeout must be a non-negative integer")
-    if not isinstance(interface, str) or not interface or not all(
-        character.isalnum() or character in "_.:-" for character in interface
-    ):
-        raise ValueError("samba.interface must be a valid Linux interface name")
-    for label, path in (("upload", upload_path), ("download", download_path)):
-        if not isinstance(path, str) or not os.path.isabs(path):
-            raise ValueError(f"samba.{label}.path must be an absolute path")
-    if upload_path == download_path:
-        raise ValueError("Samba upload and download paths must be different")
-    if not isinstance(networks, list) or not networks:
-        raise ValueError("samba.allowed_networks must contain at least one LAN/VPN CIDR")
-    try:
-        networks = [str(ipaddress.ip_network(value, strict=False)) for value in networks]
-    except (TypeError, ValueError) as error:
-        raise ValueError(f"Invalid samba.allowed_networks entry: {error}") from error
+    upload_path, download_path, networks, idle_timeout, interface = samba_settings(config)
 
     def needs_samba_apparmor_hook():
         return command_output_text(host.get_fact(

@@ -31,6 +31,7 @@
   "helpers/git_preferences.py": "helper",
   "helpers/homepage_config.py": "helper",
   "helpers/kdeconnect_preferences.py": "helper",
+  "helpers/media_drift.py": "helper",
   "helpers/mount_config.py": "helper",
   "helpers/mpd_acl.py": "helper",
   "helpers/network_profile_seed.py": "helper",

@@ -15,7 +15,6 @@ are configured. Restrict remote access to a trusted LAN or VPN.
 """
 
 import hashlib
-import ipaddress
 import posixpath
 import shlex
 from functools import lru_cache
@@ -27,6 +26,7 @@ from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 
 from common import command_output_text, deployment_uid
+from helpers.media_drift import mpd_settings
 from tasks.config_preflight import mpd_mapping_errors
 
 
@@ -44,53 +44,9 @@ SOCKET_DRIFT = (
 )
 
 
-def safe_value(value, key):
-    """Reject values that could break MPD's quoted configuration syntax."""
-    if (not isinstance(value, str) or not value or not value.isprintable()
-            or '"' in value or "\\" in value):
-        raise ValueError(f"mpd.server.{key} must be a non-empty, safe string")
-    return value
-
-
 def server_settings(config):
     """Validate settings before preparing any operations."""
-    mode = config.get("mode", "system")
-    if mode not in ("system", "user"):
-        raise ValueError("mpd.server.mode must be system or user")
-    default_music = "/var/lib/mpd/music"
-    if mode == "user":
-        home = safe_value(host.data.get("homedir"), "homedir")
-        if not posixpath.isabs(home) or posixpath.normpath(home) == "/":
-            raise ValueError("mpd.server.homedir must be an absolute non-root path")
-        default_music = posixpath.join(home, "Music")
-    music_directory = safe_value(config.get("music_directory", default_music), "music_directory")
-    if not posixpath.isabs(music_directory):
-        raise ValueError("mpd.server.music_directory must be an absolute path")
-    manage_acl = config.get("manage_acl", False)
-    if mode == "system" and manage_acl and (posixpath.normpath(music_directory) in ("/", "//")
-                       or music_directory.startswith("//") or ".." in music_directory.split("/")):
-        raise ValueError("mpd.server.music_directory must be a non-root absolute path without '..' for ACL management")
-    bind_address = config.get("bind_address", "127.0.0.1")
-    try:
-        if not isinstance(bind_address, str) or "%" in bind_address:
-            raise ValueError
-        address = ipaddress.ip_address(bind_address)
-        if address.is_unspecified or address.is_multicast:
-            raise ValueError
-    except ValueError as error:
-        raise ValueError("mpd.server.bind_address must be a specific unicast IP address") from error
-    port = config.get("port", 6600)
-    if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-        raise ValueError("mpd.server.port must be an integer from 1 to 65535")
-    return {
-        "mode": mode,
-        "music_directory": music_directory,
-        "manage_acl": manage_acl if mode == "system" else False,
-        "bind_address": str(address),
-        "port": port,
-        "socket_address": f"[{address}]:{port}" if address.version == 6 else f"{address}:{port}",
-        "alsa_device": safe_value(config.get("alsa_device", "default"), "alsa_device"),
-    }
+    return mpd_settings(config, host.data.get("homedir"))
 
 
 def checked_read(command, description):
