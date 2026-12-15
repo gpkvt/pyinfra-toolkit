@@ -26,7 +26,7 @@ mounts = {}  # Persistent data mounts under /mnt, /media or /srv; use stable sou
 
 systemd_units = {}  # Reviewed custom system/user service, timer, socket and path files; optional lifecycle state.
 
-systemd_settings = {}  # Optional journald, timesyncd, sleep and coredump drop-in settings.
+systemd_settings = {}  # Optional journald, timesyncd, sleep, coredump and logind drop-in settings.
 homedir = "/home/YOUR_USERNAME"  # Absolute home directory; also roots user data mounts.
 editor = "nano"  # Default command-line editor exported to the user's environment.
 visual_editor = "nano"  # GUI/editor command; falls back to editor when omitted.

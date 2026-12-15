@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import config_drift
+from helpers import config_drift, systemd_settings
 
 
 def test_literal_drift_and_unknown(tmp_path, monkeypatch):
@@ -80,3 +80,36 @@ def test_mutated_literal_is_unknown(tmp_path, monkeypatch):
     monkeypatch.setattr(config_drift, "query", unexpected)
     rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory])}
     assert rows["apt_packages"] == "unknown"
+
+
+def test_systemd_dropin_drift(tmp_path):
+    desired = {"logind": {"HandleLidSwitch": "suspend", "IdleAction": "lock"}}
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"systemd_settings = {desired!r}\n", encoding="utf-8")
+    path = tmp_path / "etc/systemd/logind.conf.d/90-pyinfra-toolkit.conf"
+    path.parent.mkdir(parents=True)
+    def status():
+        rows = config_drift.audit([inventory], root=tmp_path)
+        assert "HandleLidSwitch" not in json.dumps(rows)
+        return {row["setting"]: row["status"] for row in rows}["systemd_settings"]
+    assert status() == "drift"
+    path.write_text(systemd_settings.render("logind", desired["logind"]), encoding="utf-8")
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert status() == "current"
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    path.write_text("[Login]\nHandleLidSwitch=ignore\n", encoding="utf-8")
+    assert status() == "drift"
+    path.unlink()
+    path.symlink_to(path.parent / "missing")
+    assert status() == "unknown"
+    assert config_drift.systemd_settings_current({"logind": {}}, tmp_path) is None
+
+
+def test_systemd_unreadable_dropin_unknown(tmp_path, monkeypatch):
+    path = tmp_path / "etc/systemd/logind.conf.d/90-pyinfra-toolkit.conf"
+    path.parent.mkdir(parents=True)
+    path.touch()
+    def denied(_path):
+        raise PermissionError("synthetic-private-value")
+    monkeypatch.setattr(Path, "read_bytes", denied)
+    assert config_drift.systemd_settings_current({"logind": {"IdleAction": "lock"}}, tmp_path) is None

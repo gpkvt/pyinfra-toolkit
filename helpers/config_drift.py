@@ -6,13 +6,14 @@ from pathlib import Path
 import pwd
 import re
 import shlex
+import stat
 import subprocess
 
-from helpers import desktop_preferences, flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences
+from helpers import desktop_preferences, flatpak_config, git_preferences, mount_config, network_profiles, portable_preferences, systemd_settings
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
-          "network_profiles", "portable_preferences")
+          "network_profiles", "portable_preferences", "systemd_settings")
 USER_FIELDS = {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop"}
 UNKNOWN = object()
 ABSENT = object()
@@ -95,7 +96,8 @@ def desktop_current(desired, home):
     directories = desired.get("user_dirs", {})
     desktop_preferences.validate(mime, directories)
     launchers = desktop_preferences.validate_launchers(desired.get("launchers", {}))
-    if not mime and not directories and not launchers:
+    autostart = desktop_preferences.validate_launchers(desired.get("autostart", {}), autostart=True)
+    if not mime and not directories and not launchers and not autostart:
         return None
     for name, options, discover in (
         ("mimeapps.list", mime, desktop_preferences.discover_mime),
@@ -104,6 +106,8 @@ def desktop_current(desired, home):
         if options and not check_subset(options, discover(read_lines(home / ".config" / name, missing=True))):
             return False
     if launchers and desktop_preferences.launcher_plan(home / ".local/share/applications", launchers):
+        return False
+    if autostart and desktop_preferences.launcher_plan(home / ".config/autostart", autostart, autostart=True):
         return False
     return True
 
@@ -146,6 +150,31 @@ def preferences_current(desired, root, home, same_user):
         if wanted != original:
             return False
     return None if unknown else True
+
+
+def systemd_settings_current(desired, root):
+    """Compare managed drop-in contents, not effective or running daemon settings."""
+    selected = systemd_settings.normalize(desired)
+    checked = False
+    unknown = False
+    for family, options in selected.items():
+        if not options:
+            continue
+        checked = True
+        path = root / 'etc/systemd' / f'{family}.conf.d/90-pyinfra-toolkit.conf'
+        try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                unknown = True
+                continue
+            current = path.read_bytes()
+        except FileNotFoundError:
+            return False
+        except OSError:
+            unknown = True
+            continue
+        if current != systemd_settings.render(family, options).encode('utf-8'):
+            return False
+    return None if unknown or not checked else True
 
 
 def compare(field, desired, root, home, username, same_user):
@@ -199,6 +228,8 @@ def compare(field, desired, root, home, username, same_user):
         return network_current(desired)
     if field == "portable_preferences":
         return preferences_current(desired, root, home, same_user)
+    if field == "systemd_settings":
+        return systemd_settings_current(desired, root)
     raise ValueError("Unsupported drift field")
 
 

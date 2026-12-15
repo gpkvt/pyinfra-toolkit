@@ -152,33 +152,36 @@ def launcher_id(value):
     return value
 
 
-def launcher_key(key):
+def launcher_key(key, autostart=False):
     """Recognize application fields and localized labels only."""
-    return isinstance(key, str) and (key in LAUNCHER_KEYS or bool(re.fullmatch(
+    return isinstance(key, str) and (key in LAUNCHER_KEYS or (autostart and key == "Hidden") or bool(re.fullmatch(
         r"(?:Name|GenericName|Comment|Keywords)\[[A-Za-z0-9_@.-]+\]", key)))
 
 
-def validate_launchers(settings):
+def validate_launchers(settings, *, autostart=False):
     """Accept reviewed application definitions, never executable configuration at import time."""
     if not isinstance(settings, dict):
         raise ValueError("desktop.launchers must be a mapping")
     for identity, entry in settings.items():
         launcher_id(identity)
-        if not isinstance(entry, dict) or not all(launcher_key(key) for key in entry):
+        if not isinstance(entry, dict) or not all(launcher_key(key, autostart) for key in entry):
             raise ValueError("Unsupported desktop launcher field")
-        if entry.get("Type", "Application") != "Application" or not entry.get("Name") or not entry.get("Exec"):
-            raise ValueError("Desktop launcher requires Name and Exec for Type Application")
+        mask = autostart and entry.get("Hidden") == "true" and entry.keys() <= {"Type", "Hidden"}
+        if entry.get("Type", "Application") != "Application" or (not mask and (not entry.get("Name") or not entry.get("Exec"))):
+            raise ValueError("Desktop entry requires Name and Exec for Type Application, except a hidden autostart mask")
+        if autostart and "OnlyShowIn" in entry and "NotShowIn" in entry:
+            raise ValueError("Autostart cannot specify both OnlyShowIn and NotShowIn")
         for key, value in entry.items():
             if not isinstance(value, str) or not value.isprintable() or LAUNCHER_SECRET.search(value):
                 raise ValueError("Invalid or potentially sensitive desktop launcher value")
-            if key in LAUNCHER_BOOLEANS and value not in {"true", "false"}:
+            if (key in LAUNCHER_BOOLEANS or key == "Hidden") and value not in {"true", "false"}:
                 raise ValueError("Desktop launcher boolean must be true or false")
-        if "%" in re.sub(r"%%|%[fFuUick]", "", entry["Exec"]):
+        if "%" in re.sub(r"%%|%[fFuUick]", "", entry.get("Exec", "")):
             raise ValueError("Unsupported desktop launcher Exec field code")
     return settings
 
 
-def parse_launcher(content):
+def parse_launcher(content, *, autostart=False):
     """Read a simple desktop entry without evaluating its command or interpolation."""
     result = {}
     section = False
@@ -190,16 +193,16 @@ def parse_launcher(content):
             section = True
             continue
         key, separator, value = line.partition("=")
-        if not section or not separator or key in result or not launcher_key(key):
+        if not section or not separator or key in result or not launcher_key(key, autostart):
             raise ValueError("Unsupported or ambiguous desktop launcher structure")
         result[key] = value
-    validate_launchers({"selected.desktop": result})
+    validate_launchers({"selected.desktop": result}, autostart=autostart)
     return {"Type": "Application", **result}
 
 
-def launcher_text(entry):
+def launcher_text(entry, *, autostart=False):
     """Render deterministic, non-executable desktop entry content."""
-    validate_launchers({"selected.desktop": entry})
+    validate_launchers({"selected.desktop": entry}, autostart=autostart)
     fields = {"Type": "Application", **entry}
     return LAUNCHER_MARKER + "\n[Desktop Entry]\n" + "".join(f"{key}={value}\n" for key, value in sorted(fields.items()))
 
@@ -231,9 +234,9 @@ def read_launcher(path):
     return info, path.read_bytes()
 
 
-def launcher_plan(directory, settings):
+def launcher_plan(directory, settings, *, autostart=False):
     """Compare all selected launchers before any write, refusing unmanaged conflicts."""
-    validate_launchers(settings)
+    validate_launchers(settings, autostart=autostart)
     if not settings:
         return []
     for parent in (directory, directory.parent, directory.parent.parent):
@@ -242,10 +245,10 @@ def launcher_plan(directory, settings):
     for identity, entry in sorted(settings.items()):
         path = directory / identity
         info, original = read_launcher(path)
-        wanted = launcher_text(entry).encode("utf-8")
+        wanted = launcher_text(entry, autostart=autostart).encode("utf-8")
         if original is not None:
             current = original.decode("utf-8")
-            if parse_launcher(current) == {"Type": "Application", **entry}:
+            if parse_launcher(current, autostart=autostart) == {"Type": "Application", **entry}:
                 continue
             if not current.startswith(LAUNCHER_MARKER + "\n"):
                 raise ValueError("Refusing to overwrite an unmanaged desktop launcher")
@@ -253,9 +256,9 @@ def launcher_plan(directory, settings):
     return changes
 
 
-def reconcile_launchers(directory, settings, apply=False):
+def reconcile_launchers(directory, settings, apply=False, *, autostart=False):
     """Create or update only selected files as their owner; preview never writes."""
-    changes = launcher_plan(directory, settings)
+    changes = launcher_plan(directory, settings, autostart=autostart)
     if not apply or not changes:
         return bool(changes)
     directory.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -285,10 +288,10 @@ def reconcile_launchers(directory, settings, apply=False):
 def launcher_main():
     """Private target status/apply protocol; report no launcher contents."""
     try:
-        mode, directory = sys.argv[1:]
-        if mode not in {"status", "apply"}:
+        mode, directory, *scope = sys.argv[1:]
+        if mode not in {"status", "apply"} or scope not in ([], ["autostart"]):
             raise ValueError("Invalid launcher mode")
-        changed = reconcile_launchers(Path(directory), json.load(sys.stdin), apply=mode == "apply")
+        changed = reconcile_launchers(Path(directory), json.load(sys.stdin), apply=mode == "apply", autostart=bool(scope))
         print("needed" if changed else "current")
     except (OSError, ValueError, TypeError, KeyError):
         print("Cannot safely manage selected desktop launchers; review files privately.", file=sys.stderr)

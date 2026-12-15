@@ -227,6 +227,16 @@ def test_browser_resource_flags_only_reach_collector(runner, monkeypatch):
     assert calls[1][calls[1].index("--search-engine") + 1] == "Example"
 
 
+def test_desktop_autostart_flag_only_reaches_desktop(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "desktop", "--desktop-autostart", "example.desktop"]) == 0
+    assert "--autostart" not in calls[0]
+    assert calls[1][calls[1].index("--autostart") + 1] == "example.desktop"
+    assert "--dry-run" in calls[1]
+
+
 def test_tmux_file_forwarding(runner, monkeypatch):
     calls = []
     monkeypatch.setattr(runner.subprocess, "run",

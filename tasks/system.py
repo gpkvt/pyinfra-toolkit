@@ -49,7 +49,7 @@ Configuration:
         Reviewed custom system and user unit files, drop-ins and optional lifecycle state.
 
     systemd_settings:
-        Selected journald, timesyncd, sleep and coredump settings in managed drop-ins.
+        Selected journald, timesyncd, sleep, coredump and logind settings in managed drop-ins.
 
     supplementary_groups:
         Add these existing supplementary groups to the configured existing user.
@@ -202,6 +202,7 @@ def configure_systemd_settings(settings):
             dest=f"/etc/systemd/{family}.conf.d/90-pyinfra-toolkit.conf",
             user="root", group="root", mode="0644", _sudo=True,
         )
+        # Never restart logind during deployment; doing so could disrupt active sessions.
         if family in {"journald", "timesyncd"}:
             systemd.service(
                 name=f"Apply changed systemd {family} settings to running daemon",

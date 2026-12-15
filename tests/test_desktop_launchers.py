@@ -1,5 +1,10 @@
 """Exercise custom launcher management without touching the actual desktop."""
 
+import json
+from pathlib import Path
+import subprocess
+import sys
+
 import pytest
 
 from helpers.desktop_preferences import launcher_text, parse_launcher, reconcile_launchers, validate_launchers
@@ -82,3 +87,73 @@ def test_drift_reports_missing_and_matching_launchers(tmp_path):
     assert not directory.exists()
     reconcile_launchers(directory, desired, apply=True)
     assert desktop_current(config, tmp_path) is True
+
+
+def test_autostart_mask_and_login_entry(tmp_path):
+    directory = tmp_path / ".config/autostart"
+    desired = {"example.desktop": ENTRY, "vendor.desktop": {"Hidden": "true"}}
+    assert reconcile_launchers(directory, desired, autostart=True)
+    assert not directory.exists()
+    assert reconcile_launchers(directory, desired, apply=True, autostart=True)
+    mask = directory / "vendor.desktop"
+    assert parse_launcher(mask.read_text(encoding="utf-8"), autostart=True) == {"Type": "Application", "Hidden": "true"}
+    before = mask.read_bytes(), mask.stat().st_mtime_ns
+    assert not reconcile_launchers(directory, desired, apply=True, autostart=True)
+    assert (mask.read_bytes(), mask.stat().st_mtime_ns) == before
+    assert desktop_current({"enabled": True, "autostart": desired}, tmp_path) is True
+    mask.unlink()
+    assert desktop_current({"enabled": True, "autostart": desired}, tmp_path) is False
+    assert not mask.exists()
+    assert reconcile_launchers(directory, desired, apply=True, autostart=True)
+    assert not reconcile_launchers(directory, {}, apply=True, autostart=True)
+    assert mask.exists()
+
+
+def test_autostart_preserves_unmanaged_mask_and_refuses_conflict(tmp_path):
+    directory = tmp_path / ".config/autostart"
+    directory.mkdir(parents=True)
+    path = directory / "vendor.desktop"
+    path.write_text("[Desktop Entry]\nHidden=true\n", encoding="utf-8")
+    original = path.read_bytes()
+    assert not reconcile_launchers(directory, {"vendor.desktop": {"Hidden": "true"}}, apply=True, autostart=True)
+    with pytest.raises(ValueError, match="unmanaged"):
+        reconcile_launchers(directory, {"vendor.desktop": ENTRY, "first.desktop": ENTRY}, apply=True, autostart=True)
+    assert path.read_bytes() == original
+    assert not (directory / "first.desktop").exists()
+
+
+@pytest.mark.parametrize("entry", [
+    {"Hidden": "false"}, {"Hidden": True}, {"Type": "Link", "Hidden": "true"},
+    {**ENTRY, "OnlyShowIn": "COSMIC;", "NotShowIn": "GNOME;"},
+    {**ENTRY, "Exec": "app --token=SYNTHETIC_ABC123"},
+])
+def test_invalid_autostart(entry):
+    with pytest.raises(ValueError):
+        validate_launchers({"example.desktop": entry}, autostart=True)
+    with pytest.raises(ValueError):
+        validate_launchers({"example.desktop": {"Hidden": "true"}})
+
+
+def test_managed_autostart_mask_can_be_replaced(tmp_path):
+    directory = tmp_path / ".config/autostart"
+    assert reconcile_launchers(directory, {"example.desktop": {"Hidden": "true"}}, apply=True, autostart=True)
+    path = directory / "example.desktop"
+    path.chmod(0o640)
+    assert reconcile_launchers(directory, {"example.desktop": ENTRY}, apply=True, autostart=True)
+    assert parse_launcher(path.read_text(encoding="utf-8"), autostart=True) == {"Type": "Application", **ENTRY}
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+def test_autostart_protocol_never_executes_entry(tmp_path):
+    directory = tmp_path / ".config/autostart"
+    marker = tmp_path / "must-not-execute"
+    payload = json.dumps({"example.desktop": {"Name": "Example", "Exec": f"touch {marker}"}})
+    script = Path(__file__).resolve().parents[1] / "helpers/desktop_preferences.py"
+    for mode, expected in (("status", "needed"), ("apply", "needed"), ("status", "current"), ("apply", "current")):
+        result = subprocess.run([sys.executable, str(script), mode, str(directory), "autostart"],
+                                input=payload, text=True, capture_output=True, check=True)
+        assert result.stdout.strip() == expected
+        assert not result.stderr and not marker.exists()
+        if mode == "status" and expected == "needed":
+            assert not directory.exists()
+    assert (directory / "example.desktop").is_file()

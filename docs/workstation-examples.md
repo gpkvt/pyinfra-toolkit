@@ -100,7 +100,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Default applications and XDG directories"
 
-    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers, see [custom desktop launchers](configuration.md#custom-desktop-launchers).
+    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers and login-time entries, see [custom desktop launchers](configuration.md#custom-desktop-launchers) and [desktop autostart](configuration.md#desktop-autostart).
 
     ```python
     desktop = {
@@ -110,12 +110,13 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
         "launchers": {  # Optional custom application launcher definitions.
             "example-editor.desktop": {"Name": "Example editor", "Exec": "editor %F", "Terminal": "false"},
         },
+        "autostart": {},  # Optional reviewed login-time entries or masks.
     }
     ```
 
 ??? example "System maintenance"
 
-    Install maintenance utilities for interactive use. Set `unattended_upgrades: True` to install unattended-upgrades and enable daily periodic package-list refresh and upgrades through APT configuration. The distribution and administrator origin policy determines eligible packages (not necessarily security-only on customized systems); review it with `apt-config dump`. The managed drop-in disables automatic reboot, subject to later overrides. Existing APT timers must be enabled for scheduled execution. Omission or false leaves the existing configuration alone; remove the managed drop-in manually to revert. No upgrade command is invoked by this option during deployment.
+    Install maintenance utilities for interactive use. Set `unattended_upgrades: True` to install unattended-upgrades and enable periodic package-list refresh and upgrades through APT configuration. Both `update_package_lists_interval` and `unattended_upgrade_interval` default to `1` day; accept an integer from `0` to `3650` (`0` disables the individual action) or `"always"` (every scheduled invocation). The distribution and administrator origin policy determines eligible packages (not necessarily security-only on customized systems); review it with `apt-config dump`. The managed drop-in disables automatic reboot, subject to later overrides. Existing APT timers must be enabled for scheduled execution. Omission or false leaves the existing configuration alone; remove the managed drop-in manually to revert. No upgrade command is invoked by this option during deployment. Preview the two effective interval settings with `python3 scripts/sync-system.py --target workstation --sync-apt-periodic`; the collector preserves existing desired values and never enables upgrades or imports origin or reboot policy.
 
     ```python
     maintenance = {"enabled": True}

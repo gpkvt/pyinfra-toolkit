@@ -95,7 +95,7 @@ The tracked `group_data/workstation.py.example` defines independent top-level fe
 | `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy. |
 | `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
 | `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
-| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; optional `unattended_upgrades: True` enables periodic upgrades without requesting automatic reboot. |
+| `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; optional `unattended_upgrades: True` enables periodic upgrades without requesting automatic reboot. `update_package_lists_interval` and `unattended_upgrade_interval` set the respective intervals (default `1` day). |
 
 Example role configuration:
 
@@ -797,11 +797,31 @@ desktop = {
 }
 ```
 
-`Name` and `Exec` are required; `Type` defaults to Application. Supported optional fields: GenericName, Comment, TryExec, Icon, Path, Terminal, NoDisplay, StartupNotify, StartupWMClass, Categories, MimeType, Keywords, OnlyShowIn, NotShowIn and localized Name/GenericName/Comment/Keywords. All values are literal Desktop Entry strings (including booleans true/false and semicolon-separated lists). Complex desktop actions, additional sections, DBus activation and arbitrary vendor-specific fields are not imported or managed. The toolkit does not execute launcher commands, install their applications or create autostart entries. Review all commands and exclude credentials.
+`Name` and `Exec` are required; `Type` defaults to Application. Supported optional fields: GenericName, Comment, TryExec, Icon, Path, Terminal, NoDisplay, StartupNotify, StartupWMClass, Categories, MimeType, Keywords, OnlyShowIn, NotShowIn and localized Name/GenericName/Comment/Keywords. All values are literal Desktop Entry strings (including booleans true/false and semicolon-separated lists). Complex desktop actions, additional sections, DBus activation and arbitrary vendor-specific fields are not imported or managed. The launcher setting does not execute commands, install their applications or create autostart entries. Review all commands and exclude credentials.
 
 New files are marked as managed; existing equivalent unmanaged files are left untouched and conflicting unmanaged files are refused. Managed definitions are replaced only on semantic drift; omitted launcher IDs are never removed. Updates run as the configured user, preserve existing mode/group and refuse symlinks, nonregular files and unsafe directories. No session reload is forced. The local drift report also checks selected launchers; unmanaged conflicts are reported as unknown rather than silently overwritten.
 
 Preview selected regular user launchers with `python3 scripts/sync-desktop.py --launcher example-editor.desktop` (repeatable), then add `--write` after review. Existing declarations take precedence; unsupported entries and detected credentials are refused. Combined sync forwards repeatable `--desktop-launcher ID.desktop` to the desktop collector. MIME and user-directory discovery continues as before.
+
+### Desktop autostart
+
+With `desktop.enabled: True`, optional `desktop.autostart` manages reviewed entries in the configured user's `~/.config/autostart/`. Standard XDG paths are used; custom XDG_CONFIG_HOME is not managed. Applications must already be installed.
+
+```python
+desktop = {
+    "enabled": True,  # Enable desktop integration.
+    "autostart": {  # Explicitly reviewed login-time entries.
+        "example.desktop": {"Name": "Example", "Exec": "example-app"},  # Start at login.
+        "unwanted.desktop": {"Hidden": "true"},  # Mask the same system-wide entry.
+    },
+}
+```
+
+The supported launcher fields above also apply to autostart, plus `Hidden` (literal `"true"` or `"false"`). A mask may contain only `Hidden: "true"` and optional `Type: "Application"`; other entries require Name and Exec. OnlyShowIn and NotShowIn cannot be combined. A user mask suppresses a same-named system-wide autostart entry according to the [XDG autostart specification](https://specifications.freedesktop.org/autostart/latest/). The toolkit does not modify system-wide files, execute commands, stop applications or reload sessions. Effects depend on desktop support and take place at a subsequent login. Review commands and masks carefully; do not mask security or session components.
+
+Existing equivalent files are preserved, conflicting unmanaged files are refused, and omitted entries are never removed. Updates run as the user, preserve mode/group and refuse unsafe paths. To undo a managed mask, configure a complete reviewed replacement entry or manually remove the mask after removing its inventory declaration.
+
+Preview explicit user entries with `python3 scripts/sync-desktop.py --autostart example.desktop`, repeating the flag as needed. Add `--write` after review; imports preserve existing declarations and enabled state and never automatically import system-wide startup entries. Unsupported fields and detected credentials are refused. Combined sync forwards `--desktop-autostart ID.desktop`. Local drift diagnostics compare selected autostart files without launching applications.
 
 ### Tmux preferences
 

@@ -432,3 +432,50 @@ def test_apt_diff_only_omits_routine_exclusions(tmp_path, monkeypatch, capsys):
     assert "Skip release-specific: linux-headers-6.12.57-amd64" in output
     assert "Skip unavailable: local-only" in output
     assert inventory.read_text() == source
+
+
+@pytest.mark.parametrize("output", ["UPDATE='1'\nUPDATE='2'", "UPDATE='9999'", "UPDATE='synthetic-private-value'",
+                                    "UNKNOWN='2'", "UPDATE='$(echo 1)'", "UPDATE=''", "UPDATE=2"])
+def test_invalid_apt_periodic_discovery(output):
+    from helpers.apt_periodic import parse  # pylint: disable=import-outside-toplevel
+    with pytest.raises(ValueError):
+        parse(output)
+
+
+def test_apt_periodic_sync_preserves_activation_and_existing_settings(tmp_path, monkeypatch, capsys):
+    system = load("system")
+    inventory = tmp_path / "inventory.py"
+    args = argparse.Namespace(etc=tmp_path, sysctl_file=[], sync_apt_periodic=True, verbose=True)
+    source = "maintenance = {'enabled': True, 'unattended_upgrades': False, 'unattended_upgrade_interval': 7}\n"
+    def read(*command):
+        assert command == ("apt-config", "shell", "UPDATE", "APT::Periodic::Update-Package-Lists",
+                           "UPGRADE", "APT::Periodic::Unattended-Upgrade")
+        return "UPDATE='always'\nUPGRADE='0'\n"
+    monkeypatch.setitem(system["collect"].__globals__, "read_command", read)
+    updated = system["collect"](tmp_path, inventory, source, args)
+    assert assignment(updated, "maintenance")[0] == {
+        "enabled": True, "unattended_upgrades": False, "unattended_upgrade_interval": 7,
+        "update_package_lists_interval": "always",
+    }
+    assert system["collect"](tmp_path, inventory, updated, args) == updated
+    fresh = system["collect"](tmp_path, inventory, "", args)
+    assert assignment(fresh, "maintenance")[0] == {
+        "enabled": False, "unattended_upgrades": False, "update_package_lists_interval": "always",
+        "unattended_upgrade_interval": 0,
+    }
+    assert not inventory.exists()
+    assert "APT periodic:" in capsys.readouterr().out
+    args.sync_apt_periodic = False
+    monkeypatch.setitem(system["collect"].__globals__, "read_command", lambda *_args: pytest.fail("Unexpected discovery"))
+    assert system["collect"](tmp_path, inventory, source, args) == source
+
+
+def test_apt_periodic_sync_respects_other_inventory(tmp_path, monkeypatch):
+    system = load("system")
+    group = tmp_path / "group_data"
+    group.mkdir()
+    (group / "workstation.py").write_text("maintenance = {'enabled': True}\n", encoding="utf-8")
+    args = argparse.Namespace(etc=tmp_path, sysctl_file=[], sync_apt_periodic=True)
+    monkeypatch.setitem(system["collect"].__globals__, "read_command", lambda *_args: pytest.fail("Unexpected discovery"))
+    with pytest.raises(ValueError, match="Select the inventory declaring maintenance"):
+        system["collect"](tmp_path, group / "@local.py", "", args)

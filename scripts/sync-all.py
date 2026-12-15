@@ -35,6 +35,7 @@ def parser_for_sync():
                         help="Select a reviewed udev rule file (repeatable)")
     parser.add_argument("--include-command", action="append", default=[], metavar="PATH",
                         help="Select an approved cron executable (repeatable)")
+    parser.add_argument("--sync-apt-periodic", action="store_true", help="Import explicit APT refresh and upgrade intervals")
     parser.add_argument("--sysctl-file", action="append", default=[], metavar="PATH",
                         help="Select a persistent sysctl file (repeatable)")
     parser.add_argument("--systemd-config-file", action="append", default=[], metavar="PATH",
@@ -50,6 +51,7 @@ def parser_for_sync():
     parser.add_argument("--syncthing-device", action="append", default=[], metavar="ID", help="Select a trusted remote Syncthing device")
     parser.add_argument("--syncthing-folder", action="append", default=[], metavar="ID", help="Select a Syncthing folder and its trusted peers")
     parser.add_argument("--desktop-launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
+    parser.add_argument("--desktop-autostart", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user autostart entry or mask")
     parser.add_argument("--shell-file", action="append", default=[], metavar="PATH", help="Select reviewed shell definitions")
     parser.add_argument("--tmux-file", action="append", default=[], metavar="PATH", help="Select a reviewed tmux option-only fragment")
     parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
@@ -94,6 +96,8 @@ def collector_command(name, args, inventory):
             command.extend(("--editor-user-dir", args.editor_user_dir))
     if name == "browser-resources" and args.browser_profile:
         command.extend(("--browser-profile", args.browser_profile))
+    if name == "system" and getattr(args, "sync_apt_periodic", False):
+        command.append("--sync-apt-periodic")
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")
@@ -111,6 +115,7 @@ def collector_command(name, args, inventory):
         ("syncthing", "--device", args.syncthing_device),
         ("syncthing", "--folder", args.syncthing_folder),
         ("desktop", "--launcher", args.desktop_launcher),
+        ("desktop", "--autostart", args.desktop_autostart),
         ("shell", "--shell-file", args.shell_file),
         ("shell", "--tmux-file", args.tmux_file),
         ("power", "--tlp-file", args.tlp_file),

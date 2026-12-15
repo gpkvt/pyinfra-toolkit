@@ -188,7 +188,7 @@ SYNC_FIELDS = frozenset({
     "apt_packages", "apt_sources", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "hostname", "timezone", "locale",
     "editor", "visual_editor", "keyboard", "sysctl", "hostnames", "udev",
     "cron_jobs", "ssh_config", "cosmic", "usbguard", "ufw", "supplementary_groups", "systemd_settings", "systemd_units", "desktop", "git_settings", "mounts", "network_profiles", "portable_preferences", "peripherals", "syncthing",
-    "vscodium", "mullvad_extensions", "mullvad_browser_prefs", "mullvad_resources", "shell_preferences", "power", "tmux_settings",
+    "vscodium", "mullvad_extensions", "mullvad_browser_prefs", "mullvad_resources", "shell_preferences", "power", "maintenance", "tmux_settings",
 })
 def safe_label(key):
     """Render literal keys while escaping terminal controls and credential values."""

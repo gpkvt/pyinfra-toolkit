@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage and synchronize selected logind lid, power-button and idle policies without restarting active sessions; include managed systemd policy contents in local drift reports.
+
 - Manage selected Mullvad Browser bookmark/search policies and import explicitly reviewed saved resources without modifying profile databases.
 
 - Manage selected VSCodium keybindings, snippets and resources of existing named profiles with additive synchronization.
@@ -23,6 +25,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Manage selected literal tmux options in a separate fragment with preview-first synchronization and no active session reload.
 
 - Manage reviewed custom desktop application launchers with private additive synchronization, conflict protection and local drift detection.
+
+- Manage and synchronize explicitly reviewed XDG user autostart entries and masks without executing applications or changing system-wide files.
 
 - Manage selected Syncthing devices and additive shared folders through private local REST calls, with preview-first synchronization and new folders paused by default.
 
@@ -49,6 +53,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 - Manage selected desktop MIME defaults and home-relative XDG directory preferences with additive synchronization.
 
 - Manage opt-in journald, timesyncd, sleep and core-dump policy drop-ins with selected-file inventory synchronization.
+
+- Configure APT periodic refresh and unattended-upgrade intervals and import selected effective scheduling values without enabling upgrades or changing automatic reboot policy.
 
 - Manage additive supplementary group memberships for an existing account and add a preview-first synchronization collector.
 

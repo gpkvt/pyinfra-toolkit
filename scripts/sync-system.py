@@ -6,7 +6,8 @@ import shlex
 from pathlib import Path
 
 from sync_common import report_discovery
-from sync_inventory import assignment, configured, merge_additions, replace_value, run_sync
+from sync_inventory import assignment, configured, merge_additions, read_command, replace_value, run_sync
+from helpers.apt_periodic import QUERY as PERIODIC_QUERY, parse as parse_periodic, render as render_periodic
 
 
 def read_fields(path, wanted):
@@ -65,6 +66,26 @@ def persistent_settings(etc):
     return values
 
 
+def collect_periodic(root, inventory, source, args):
+    """Import only selected APT scheduling values, without enabling automatic upgrades."""
+    if not getattr(args, "sync_apt_periodic", False):
+        return source
+    old, _ = assignment(source, "maintenance")
+    declarations = configured(root, inventory, source, "maintenance")
+    if len(declarations) > 1 or (declarations and old is None):
+        raise ValueError("Select the inventory declaring maintenance")
+    if old is not None and not isinstance(old, dict):
+        raise ValueError("Invalid maintenance configuration")
+    additions = parse_periodic(read_command(*PERIODIC_QUERY))
+    report_discovery(args, f"APT periodic: {len(additions)} supported scheduling values discovered; existing values retained.")
+    if not additions:
+        return source
+    current = {"enabled": False, "unattended_upgrades": False} if old is None else old
+    updated = {**current, **{key: value for key, value in additions.items() if key not in current}}
+    render_periodic(updated)
+    return replace_value(source, "maintenance", updated)
+
+
 def collect(root, inventory, source, args):
     """Import missing settings from persistent OS configuration."""
     for name, value in persistent_settings(args.etc).items():
@@ -76,12 +97,13 @@ def collect(root, inventory, source, args):
     managed = {key for mapping in configured(root, inventory, source, "sysctl") for key in mapping}
     additions = {key: value for key, value in read_sysctl(args.sysctl_file).items() if key not in managed}
     report_discovery(args, f"Sysctl: {len(additions)} settings to import from selected files.")
-    return merge_additions(source, "sysctl", additions)
+    return collect_periodic(root, inventory, merge_additions(source, "sysctl", additions), args)
 
 
 def options(parser):
-    """Select persistent sysctl files explicitly."""
+    """Select persistent sysctl files and APT scheduling discovery explicitly."""
     parser.add_argument("--etc", type=Path, default=Path("/etc"), help="Read persistent OS configuration from this directory (default: %(default)s)")
+    parser.add_argument("--sync-apt-periodic", action="store_true", help="Import explicit APT refresh and upgrade intervals without enabling upgrades")
     parser.add_argument("--sysctl-file", type=Path, action="append", default=[],
                         help="Import numeric settings from this persistent sysctl file (repeatable; none by default)")
 

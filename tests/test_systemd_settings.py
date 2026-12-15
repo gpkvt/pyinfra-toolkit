@@ -33,6 +33,11 @@ def test_render_and_parse():
     {"timesyncd": {"NTP": "https://user:pass@example.org"}},
     {"sleep": {"AllowSuspend": "maybe"}},
     {"coredump": {"ProcessSizeMax": -1}},
+    {"logind": {"HandleLidSwitch": "nothing"}},
+    {"logind": {"IdleAction": "lock\nOther=yes"}},
+    {"logind": {"IdleActionSec": False}},
+    {"logind": {"KillUserProcesses": True}},
+    {"logind": {"LidSwitchIgnoreInhibited": True}},
 ])
 def test_invalid_settings_schedule_nothing(pyinfra_task_harness, bad):
     harness = pyinfra_task_harness
@@ -47,14 +52,18 @@ def test_invalid_settings_schedule_nothing(pyinfra_task_harness, bad):
 def test_dropins_and_conditional_restart(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
-    settings = {"journald": {"Storage": "persistent"}, "sleep": {"AllowSuspend": True}}
+    settings = {"journald": {"Storage": "persistent"}, "sleep": {"AllowSuspend": True},
+                "logind": {"HandleLidSwitch": "suspend"}}
     harness.load("system.py", {**SYSTEM_DEFAULTS, "systemd_settings": settings})
     puts = [(kw, result) for namespace, operation, kw, result in harness.operation_results
             if (namespace, operation) == ("files", "put")]
     assert {kw["dest"] for kw, _ in puts} == {
         "/etc/systemd/journald.conf.d/90-pyinfra-toolkit.conf",
         "/etc/systemd/sleep.conf.d/90-pyinfra-toolkit.conf",
+        "/etc/systemd/logind.conf.d/90-pyinfra-toolkit.conf",
     }
+    assert {kw["service"] for namespace, operation, kw in harness.calls
+            if (namespace, operation) == ("systemd", "service")} == {"systemd-journald.service"}
     restart = next(kw for namespace, operation, kw in harness.calls
                    if (namespace, operation) == ("systemd", "service"))
     assert restart["service"] == "systemd-journald.service"
@@ -97,3 +106,29 @@ def test_conflicting_files_refused(tmp_path):
     second.write_text("[Journal]\nStorage=volatile\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Conflicting"):
         module.selected_settings([first, second])
+
+
+@pytest.mark.parametrize("action", ["ignore", "poweroff", "reboot", "halt", "kexec", "suspend", "hibernate",
+                                    "hybrid-sleep", "suspend-then-hibernate", "lock"])
+def test_logind_actions_roundtrip(action):
+    options = {"HandleLidSwitch": action, "IdleAction": action, "IdleActionSec": 300}
+    assert parse_selected("logind", render("logind", options)) == {**options, "IdleActionSec": "300"}
+
+
+def test_logind_import_is_additive(tmp_path):
+    module = load_module("scripts/sync-systemd.py", "tested_sync_logind")
+    folder = tmp_path / "logind.conf.d"
+    folder.mkdir()
+    path = folder / "20-custom.conf"
+    path.write_text("[Login]\nHandleLidSwitch=ignore\nIdleAction=lock\nIdleActionSec=30min\nUnknown=synthetic-private-value\n",
+                    encoding="utf-8")
+    inventory = tmp_path / "inventory.py"
+    source = "systemd_settings = {'logind': {'HandleLidSwitch': 'suspend'}}\n"
+    args = SimpleNamespace(systemd_config_file=[path], verbose=False, diff=True)
+    updated = module.collect(tmp_path, inventory, source, args)
+    assert assignment(updated, "systemd_settings")[0] == {
+        "logind": {"HandleLidSwitch": "suspend", "IdleAction": "lock", "IdleActionSec": "30min"},
+    }
+    assert "synthetic-private-value" not in updated
+    assert module.collect(tmp_path, inventory, updated, args) == updated
+    assert not inventory.exists()
