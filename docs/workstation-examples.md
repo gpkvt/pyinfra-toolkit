@@ -76,7 +76,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Storage inspection"
 
-    Install smartmontools and nvme-cli for manual diagnostics. Set `smartd: True` to start and enable the distribution's smartmontools service for supported SATA/SAS/NVMe drives. Existing smartd configuration controls polling and notifications; this does not rewrite it or configure external alert delivery. Monitoring can wake disks. Omission or false leaves existing service state alone.
+    Install smartmontools and nvme-cli for manual diagnostics. Set `smartd: True` to start and enable the distribution's smartmontools service for supported SATA/SAS/NVMe drives. Existing smartd configuration controls its polling and notifications; this does not rewrite it. Optionally configure selected independent SMART/NVMe health checks with `health_checks` (see [storage monitoring](configuration.md#storage-health-monitoring)). Monitoring can wake disks. Omission or false leaves existing smartd service state alone.
 
     ```python
     storage = {"enabled": True}

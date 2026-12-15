@@ -91,10 +91,10 @@ The modules below are included by `deploy.py` only when the matching top-level f
 
 | Module | Responsibility | Configuration |
 | --- | --- | --- |
-| `tasks/workstation/backup.py` | Deploys Borgmatic (default) or Restic with a dedicated exclusion file, cache filtering, compression, retention and manual integrity maintenance for local/rclone/Proton Drive repositories. Does not initialize, schedule or run backups. | `backup.enabled` |
+| `tasks/workstation/backup.py` | Deploys Borgmatic (default) or Restic with a dedicated exclusion file, cache filtering, compression, retention and manual integrity maintenance for local/rclone/Proton Drive repositories. Does not initialize repositories automatically. Optional Restic schedules, snapshot freshness checks and failure handlers are supported. | `backup.enabled`, `backup.schedule`, `backup.freshness_max_age_hours`, `backup.failure_unit` |
 | `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `power.enabled`, `power.manager` |
 | `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `hardware.enabled`, `hardware.cpu_vendor` (`intel`, `amd` or unset) |
-| `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; does not configure polling or alerting. | `storage.enabled` |
+| `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; optionally manages selected whole-disk SMART/NVMe health checks and systemd failure handlers. | `storage.enabled`, `storage.health_checks` |
 | `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `peripherals.enabled`, `printing`, `scanning` |
 | `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `desktop.enabled`, optional `packages` list |
 | `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `maintenance.enabled` |

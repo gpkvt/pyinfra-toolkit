@@ -17,8 +17,13 @@ locale = "en_US.UTF-8"  # System locale; the locale must be available on the tar
 username = "YOUR_USERNAME"  # Primary non-root account used by user-level tasks.
 usergroup = "YOUR_USERNAME"  # Primary group used for ownership of user files.
 supplementary_groups = []  # Add memberships in existing groups; review privileges and never remove unrelated memberships.
-portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SSH, PAM limits, GnuPG, greeter, Fontconfig, KDE Connect and non-secret rclone settings.
+portable_preferences = {}  # Optional supported PipeWire, WirePlumber, BlueZ, SSH, PAM limits, GnuPG, greeter, Fontconfig, GTK 3/4, KDE Connect and non-secret rclone settings.
+# Public HTTP remote example: portable_preferences['rclone'] = {'public': {'type': 'http', 'url': 'https://example.test/public/', 'create': True}}  # Create an absent public read-only HTTPS remote.
 # KDE Connect example: portable_preferences['kdeconnect'] = {'General.name': 'Workstation'}  # Local device name; no pairing data.
+# GTK example: portable_preferences['gtk3'] = {'Settings.gtk-font-name': 'Noto Sans 11'}  # User GTK 3 application font; use gtk4 separately for GTK 4.
+# Audio example: portable_preferences['wireplumber'] = {'linking.pause-playback': True}  # Pause media when its sink disappears.
+# Font example: portable_preferences['fontconfig'] = {'aliases': {'Arial': ['Liberation Sans']}}  # Preferred substitution for a named family.
+# KDE plugins example: portable_preferences['kdeconnect_plugins'] = {'0123456789abcdef0123456789abcdef': {'kdeconnect_clipboard': False}}  # Existing paired device; reviewed plugin state.
 
 network_profiles = {}  # Selected persistent NetworkManager profiles by UUID; Wi-Fi secrets belong in the vault.
 
@@ -481,6 +486,8 @@ backup = {  # Optional Borgmatic or Restic backup configuration.
     # "read_data_frequency": "1 month",  # Full data check interval (30 days); 0 disables.
     # "schedule": {"backup": "daily", "maintenance": "weekly"},  # Optional systemd timer calendars; false disables a managed timer.
     # "schedule_persistent": False,  # Catch up on missed runs when true (may run immediately after timer start).
+    # "freshness_max_age_hours": 36,  # Maximum age of a matching Restic snapshot; use schedule["freshness"] for recurring checks.
+    # "failure_unit": "backup-alert.service",  # Optional existing systemd service for scheduled job failures; provision notification delivery separately.
     # "restore_verify_paths": [],  # Explicit absolute sample files to restore privately and verify.
     # "compression": "auto",  # Repository v2 zstd compression: auto, max or off.
     # "configure_rclone": False,  # Seed a Proton Drive remote from encrypted backup_secrets.protondrive secrets.
