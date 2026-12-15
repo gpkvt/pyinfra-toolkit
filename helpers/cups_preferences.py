@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -56,7 +57,7 @@ def normalize(settings):
 def read_command(*args):
     """Use a local CUPS connection, no input, and keep potentially sensitive output private."""
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=30,
-                          stdin=subprocess.DEVNULL).stdout
+                          stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}).stdout
 
 
 def queue_rows(output):

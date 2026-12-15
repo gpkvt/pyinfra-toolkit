@@ -55,7 +55,7 @@ The inventory collectors read the machine where the command runs. `--target` sel
 | `--dry-run` | Preview only. This is also the default when neither mode is supplied. |
 | `--write` | Write the proposed changes to the destination inventory file. A subsequent deployment is a separate command. |
 | `--target local` | Select `group_data/@local.py`. This is the usual default. |
-| `--target workstation` | Select `group_data/workstation.py`. COSMIC and desktop preferences default to this destination. |
+| `--target workstation` | Select `group_data/workstation.py`. COSMIC, desktop preferences and CUPS default to this destination. |
 | `--inventory PATH` | Override the destination with an existing regular Python data file. |
 | `--diff` / `--no-diff` | Show grouped, sanitized changes by default or display concise counts. |
 | `--verbose` / `--no-verbose` | Show discovery diagnostics by default or hide routine diagnostic detail. |
@@ -67,7 +67,7 @@ Preview persistent system settings and user-installed Flatpaks without routine d
 uv run python scripts/sync-all.py --only system --only flatpak --no-verbose
 ```
 
-After reviewing the diff, repeat the same selection with `--write`. Without explicit destinations, combined sync uses workstation data for COSMIC and desktop preferences and local data for the other collectors. Combined sync stops writes after the first failed collector. A previous collector may already have written its changes.
+After reviewing the diff, repeat the same selection with `--write`. Without explicit destinations, combined sync uses workstation data for COSMIC, desktop preferences and CUPS and local data for the other collectors. Combined sync stops writes after the first failed collector. A previous collector may already have written its changes.
 
 ```bash
 uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --write
