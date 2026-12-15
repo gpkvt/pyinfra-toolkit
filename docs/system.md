@@ -287,6 +287,7 @@ The optional `portable_preferences` mapping manages selected typed settings in t
 | gdm | /etc/gdm3/custom.conf | daemon.WaylandEnable (bool) |
 | sddm | /etc/sddm.conf.d/90-pyinfra-toolkit.conf | General.DisplayServer (x11/wayland), Theme.Current (installed theme name) |
 | greetd | /etc/greetd/config.toml | terminal.vt (integer 1–63) |
+| kdeconnect_plugins | ~/.config/kdeconnect/DEVICE_ID/config | Existing paired device ID to reviewed plugin IDs and boolean enablement; see [KDE Connect preferences](configuration.md#kde-connect-preferences). |
 | fontconfig | ~/.config/fontconfig/conf.d/90-pyinfra-toolkit.conf | antialias, hinting (bool), hintstyle, rgba, sans-serif/serif/monospace (ordered preferred font family lists) |
 
 ```python

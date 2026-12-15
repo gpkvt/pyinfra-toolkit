@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
-from helpers.portable_preferences import FILES, normalize, selected_preferences
+from helpers.portable_preferences import FILES, normalize, selected_preferences, kde_device_id, discover_kde_plugins
 
 
 def merge_missing(current, additions):
@@ -35,7 +35,13 @@ def collect(root, inventory, source, args):
         path = Path(filename)
         if family not in FILES or path.is_symlink() or not path.is_file():
             raise ValueError("Select a supported family and regular reviewed file")
-        values = selected_preferences(family, path.read_text(encoding="utf-8"))
+        if family == "kdeconnect_plugins":
+            if path.name != "config" or not kde_device_id(path.parent.name):
+                raise ValueError("Select the saved config file in a KDE Connect device-ID directory")
+            plugins = discover_kde_plugins(path.read_text(encoding="utf-8"))
+            values = {path.parent.name: plugins} if plugins else {}
+        else:
+            values = selected_preferences(family, path.read_text(encoding="utf-8"))
         normalize({family: values})
         previous = additions.get(family, {})
         if any(key in previous and previous[key] != value for key, value in values.items()):

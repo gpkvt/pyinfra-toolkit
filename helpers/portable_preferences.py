@@ -26,6 +26,7 @@ FILES = {
     "greetd": ("system", "/etc/greetd/config.toml", "toml"),
     "rclone": ("user", ".config/rclone/rclone.conf", "rclone"),
     "kdeconnect": ("user", ".config/kdeconnect/config", "ini"),
+    "kdeconnect_plugins": ("user", ".config/kdeconnect", "kdeconnect_plugins"),
     "fontconfig": ("user", ".config/fontconfig/conf.d/90-pyinfra-toolkit.conf", "xml"),
 }
 SECTIONS = {"pipewire": "context.properties", "wireplumber": "wireplumber.settings"}
@@ -252,6 +253,45 @@ def merge_rclone(original, settings):
     return "\n".join(merge_ini((original or "").splitlines(), updates)).lstrip("\n") + "\n"
 
 
+KDE_PLUGIN_IDS = {
+    "kdeconnect_battery", "kdeconnect_ping", "kdeconnect_findmyphone",
+    "kdeconnect_notifications", "kdeconnect_mpriscontrol", "kdeconnect_clipboard",
+}
+
+
+def kde_device_id(value):
+    """Recognize portable KDE Connect device IDs, not arbitrary paths."""
+    return isinstance(value, str) and bool(re.fullmatch(r"[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", value))
+
+
+def normalize_kde_plugins(settings):
+    """Accept only explicit booleans for selected well-known plugins."""
+    if not isinstance(settings, dict):
+        raise ValueError("KDE Connect plugin preferences must be a mapping")
+    for device, plugins in settings.items():
+        if not kde_device_id(device) or not isinstance(plugins, dict) or set(plugins) - KDE_PLUGIN_IDS:
+            raise ValueError("Unsupported KDE Connect device or plugin selection")
+        if not all(isinstance(value, bool) for value in plugins.values()):
+            raise ValueError("KDE Connect plugin states must be booleans")
+    return settings
+
+
+def kde_plugin_options(plugins):
+    """Convert reviewed plugin IDs to KDE's stored Enabled keys."""
+    return {f"Plugins.{name}Enabled": value for name, value in plugins.items()}
+
+
+def discover_kde_plugins(text):
+    """Import only selected known plugin flags, never device secrets."""
+    schema = kde_plugin_options(dict.fromkeys(KDE_PLUGIN_IDS, False))
+    _, entries = ini_positions(text.splitlines(), schema)
+    result = {}
+    for key, (_, value) in entries.items():
+        if value in {"true", "false"}:
+            result[key.removeprefix("Plugins.").removesuffix("Enabled")] = value == "true"
+    return result
+
+
 def normalize(settings):
     """Validate all desired families before any deployment read."""
     if not isinstance(settings, dict) or set(settings) - FILES.keys():
@@ -259,6 +299,9 @@ def normalize(settings):
     for family, options in settings.items():
         if family == "rclone":
             normalize_rclone(options)
+            continue
+        if family == "kdeconnect_plugins":
+            normalize_kde_plugins(options)
             continue
         if family == "pam_limits":
             normalize_limits(options)
@@ -526,6 +569,12 @@ def selected_preferences(family, text):
 
 def desired_text(family, original, options):
     """Merge existing files privately or render a dedicated ownership-marked fragment."""
+    if family == "kdeconnect_device":
+        previous = (original or "").splitlines()
+        updated = merge_ini(previous, kde_plugin_options(options))
+        if updated == previous:
+            return original
+        return "\n".join(updated).lstrip("\n") + "\n"
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
@@ -559,9 +608,47 @@ def safe_info(path, directory=False):
     return info
 
 
+def kde_device_paths(root, options):
+    """Confirm existing trusted records without reading or exporting certificate values."""
+    if safe_info(root, directory=True) is None:
+        raise ValueError("KDE Connect configuration directory is missing; pair devices first")
+    trusted = root / "trusted_devices"
+    if safe_info(trusted) is None:
+        raise ValueError("KDE Connect trusted-device registry is missing")
+    with trusted.open(encoding="utf-8") as handle:
+        groups = {line.strip()[1:-1] for line in handle if line.startswith("[") and line.strip().endswith("]")}
+    paths = {}
+    for device, plugins in options.items():
+        if not plugins:
+            continue
+        if device not in groups or safe_info(root / device, directory=True) is None:
+            raise ValueError("KDE Connect device must already be paired with a saved configuration directory")
+        paths[root / device / "config"] = plugins
+    return paths
+
+
+def reconcile_kde_plugins(root, options, apply):
+    """Preflight every selected file; never pair, contact or unpair a device."""
+    if not any(options.values()):
+        return False
+    paths = kde_device_paths(root, options)
+    changes = {path: plugins for path, plugins in paths.items() if reconcile_file(path, "kdeconnect_device", plugins)}
+    if apply:
+        for path, plugins in changes.items():
+            reconcile_file(path, "kdeconnect_device", plugins, apply=True)
+    return bool(changes)
+
+
 def reconcile(path, family, options, apply=False):
     """Compare privately, preserving existing mode and group; atomically update on drift."""
     normalize({family: options})
+    if family == "kdeconnect_plugins":
+        return reconcile_kde_plugins(path, options, apply)
+    return reconcile_file(path, family, options, apply)
+
+
+def reconcile_file(path, family, options, apply=False):
+    """Apply one validated file preference, without reinterpreting a device ID."""
     for parent in path.parents:
         if parent.is_symlink():
             raise ValueError("Unsafe configuration ancestor")
@@ -574,12 +661,12 @@ def reconcile(path, family, options, apply=False):
     if not apply:
         return True
     if parent is None:
-        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family == "rclone" else 0o755, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o755, parents=True, exist_ok=True)
         safe_info(path.parent, directory=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-settings-", delete=False) as handle:
         temporary = Path(handle.name)
         try:
-            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family == "rclone" else 0o644))
+            os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else (0o600 if family.startswith("gpg") or family in {"rclone", "kdeconnect_device"} else 0o644))
             if info and os.fstat(handle.fileno()).st_gid != info.st_gid:
                 os.fchown(handle.fileno(), -1, info.st_gid)
             handle.write(updated.encode())
