@@ -10,6 +10,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Manage reviewed SANE scanner client settings and preview portable discovery.
 
+- Provision opt-in vault-backed rclone crypt remotes, including guarded whole-file encrypted configuration updates.
+
 - Check CUPS queue and user preference drift at execution time, after printing packages and the service are available, allowing fresh-install provisioning.
 
 - Manage and synchronize selected GTK 3/4 themes, fonts, cursors and UI behavior through preserving user settings.ini merges with semantic no-op detection.
