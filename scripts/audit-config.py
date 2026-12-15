@@ -42,7 +42,7 @@ AREAS = (
     ('Fonts', 'partial', ('powerline_fonts', 'portable_preferences.fontconfig'), ('~/.config/fontconfig/*', '/etc/fonts/local.conf')),
     ('GTK appearance', 'partial', ('portable_preferences.gtk3', 'portable_preferences.gtk4'), ('~/.config/gtk-3.0/settings.ini', '~/.config/gtk-4.0/settings.ini')),
     ('Rclone', 'partial', ('backup.configure_rclone', 'portable_preferences.rclone'), ('~/.config/rclone/rclone.conf',)),
-    ('KDE Connect', 'partial', ('portable_preferences.kdeconnect', 'portable_preferences.kdeconnect_plugins'), ('~/.config/kdeconnect/*',)),
+    ('KDE Connect', 'partial', ('portable_preferences.kdeconnect', 'portable_preferences.kdeconnect_plugins', 'portable_preferences.kdeconnect_plugin_settings'), ('~/.config/kdeconnect/*',)),
     ('Git', 'partial', ('git_settings',), ('~/.gitconfig', '~/.config/git/config')),
     ('Firewall', 'managed', ('ufw',), ('/etc/ufw/user.rules',)),
     ('USBGuard', 'managed', ('usbguard',), ('/etc/usbguard/rules.conf',)),

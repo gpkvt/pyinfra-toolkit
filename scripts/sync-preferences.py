@@ -3,9 +3,11 @@
 
 from pathlib import Path
 
+from helpers import kdeconnect_preferences
+
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, replace_value, run_sync
-from helpers.portable_preferences import FILES, normalize, selected_preferences, kde_device_id, discover_kde_plugins, discover_bluetooth_device
+from helpers.portable_preferences import FILES, normalize, selected_preferences, kde_device_id, discover_kde_plugins, discover_bluetooth_device, kde_device_paths
 
 
 def merge_missing(current, additions):
@@ -17,6 +19,20 @@ def merge_missing(current, additions):
         elif isinstance(value, dict) and isinstance(result[key], dict):
             result[key] = merge_missing(result[key], value)
     return result
+
+
+def conflicts(current, additions):
+    """Refuse conflicting overlapping leaves; allow multiple plugin files per device."""
+    for key, value in additions.items():
+        if key not in current:
+            continue
+        previous = current[key]
+        if isinstance(value, dict) and isinstance(previous, dict):
+            if conflicts(previous, value):
+                return True
+        elif value != previous:
+            return True
+    return False
 
 
 def collect(root, inventory, source, args):
@@ -36,7 +52,15 @@ def collect(root, inventory, source, args):
         path = Path(filename)
         if family not in FILES or family == "bluetooth_devices" or path.is_symlink() or not path.is_file():
             raise ValueError("Select a supported family and regular reviewed file")
-        if family == "kdeconnect_plugins":
+        if family == "kdeconnect_plugin_settings":
+            plugin, device = path.parent.name, path.parent.parent.name
+            if (path.name != "config" or plugin not in kdeconnect_preferences.SCHEMAS
+                    or not kde_device_id(device) or any(parent.is_symlink() for parent in path.parents)):
+                raise ValueError("Select an existing KDE Connect device plugin configuration")
+            kde_device_paths(path.parent.parent.parent, {device: {plugin: True}})
+            settings = kdeconnect_preferences.discover(plugin, path.read_text(encoding="utf-8"))
+            values = {device: {plugin: settings}} if settings else {}
+        elif family == "kdeconnect_plugins":
             if path.name != "config" or not kde_device_id(path.parent.name) or any(parent.is_symlink() for parent in path.parents):
                 raise ValueError("Select the saved config file in a KDE Connect device-ID directory")
             plugins = discover_kde_plugins(path.read_text(encoding="utf-8"))
@@ -45,7 +69,7 @@ def collect(root, inventory, source, args):
             values = selected_preferences(family, path.read_text(encoding="utf-8"))
         normalize({family: values})
         previous = additions.get(family, {})
-        if any(key in previous and previous[key] != value for key, value in values.items()):
+        if conflicts(previous, values):
             raise ValueError("Conflicting selected preference files")
         additions[family] = merge_missing(previous, values)
         report_discovery(args, f"{family}: {len(values)} supported options discovered; existing values retained.")
