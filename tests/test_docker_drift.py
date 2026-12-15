@@ -102,7 +102,8 @@ def test_image_evidence_detects_local_image_drift():
             "\t".join(map(json.dumps, (CID, "forgejo:17", IMAGE))),
         (*docker_drift.DOCKER, "image", "inspect", "--format", "{{.Id}}", "--", "forgejo:17"): IMAGE,
     }
-    query = lambda *args: responses[args]
+    def query(*args):
+        return responses[args]
     desired = {"forgejo": {"image": "docker.io/library/forgejo:17"}}
     assert docker_drift.images_current({CID: ("forgejo", "forgejo")}, desired, query) is True
     responses[(*docker_drift.DOCKER, "image", "inspect", "--format", "{{.Id}}", "--", "forgejo:17")] = OTHER_IMAGE
@@ -114,18 +115,18 @@ def test_image_evidence_detects_local_image_drift():
 def test_sablier_provider_saved_config(tmp_path):
     from pathlib import Path  # pylint: disable=import-outside-toplevel
     repository = Path(__file__).resolve().parents[1]
-    project = tmp_path / ".docker/sablier"
-    project.mkdir(parents=True)
+    provider_dir = tmp_path / ".docker/sablier"
+    provider_dir.mkdir(parents=True)
     for name, template, variables in (
         ("sablier.yaml", "templates/sablier/sablier.yaml.j2", {"provider_strategy": "pause", "default_duration": "15m"}),
         ("docker-compose.yml", "templates/docker/sablier/docker-compose.yml.j2", {"sablier_version": "latest", "homedir": str(tmp_path)}),
     ):
-        target = project / name
+        target = provider_dir / name
         target.write_text(docker_drift.simple_template(repository, template, variables), encoding="utf-8")
         target.chmod(0o640)
     def read(*args):
         assert args == (*docker_drift.DOCKER, "ps", "--all", "--filter",
-                        "label=com.docker.compose.project.working_dir=" + str(project),
+                        "label=com.docker.compose.project.working_dir=" + str(provider_dir),
                         "--filter", "label=com.docker.compose.service=sablier", "--format", "{{.State}}")
         return "running\n"
     assert docker_drift.provider_current({"enabled": True}, tmp_path, repository, read) is None
