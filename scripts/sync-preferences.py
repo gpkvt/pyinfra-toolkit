@@ -36,7 +36,7 @@ def collect(root, inventory, source, args):
         if family not in FILES or path.is_symlink() or not path.is_file():
             raise ValueError("Select a supported family and regular reviewed file")
         if family == "kdeconnect_plugins":
-            if path.name != "config" or not kde_device_id(path.parent.name):
+            if path.name != "config" or not kde_device_id(path.parent.name) or any(parent.is_symlink() for parent in path.parents):
                 raise ValueError("Select the saved config file in a KDE Connect device-ID directory")
             plugins = discover_kde_plugins(path.read_text(encoding="utf-8"))
             values = {path.parent.name: plugins} if plugins else {}
