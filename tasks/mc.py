@@ -17,7 +17,7 @@ if not hasattr(builtins, "homedir"):
 
 def configure_mc(settings, home, account):
     """Compare privately at execution time, after installing the skin."""
-    script = Path("helpers/portable_preferences.py").read_text(encoding="utf-8")
+    script = (Path(__file__).resolve().parents[1] / "helpers/portable_preferences.py").read_text(encoding="utf-8")
     target = str(Path(home) / ".config/mc/ini")
     payload = json.dumps(settings)
     check = shlex.join(["/usr/bin/python3", "-c", script, "status", "mc", target])
