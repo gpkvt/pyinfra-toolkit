@@ -31,3 +31,13 @@ def test_caddy_saved_policy(tmp_path):
     assert caddy_drift.current("dehydrated_zones", data, home, config_drift.UNKNOWN) is False
     assert caddy_drift.current("docker_sablier", {**data, "docker": config_drift.UNKNOWN},
                                home, config_drift.UNKNOWN) is None
+
+
+def test_pinned_caddy_versions(tmp_path):
+    path = tmp_path / ".docker/caddy/build/Dockerfile"
+    path.parent.mkdir(parents=True)
+    path.write_text("FROM caddy:2.11.2-builder AS builder\n"
+                    "RUN xcaddy build v2.11.2 --with github.com/sablierapp/sablier-caddy-plugin@v1.0.2\n",
+                    encoding="utf-8")
+    assert caddy_drift.versions_current({"version": "2.11.2", "sablier_plugin": "v1.0.2"}, tmp_path) is None
+    assert caddy_drift.versions_current({"version": "2.11.3"}, tmp_path) is False

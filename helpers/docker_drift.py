@@ -175,7 +175,7 @@ def projects_current(desired, sablier, home, query):
     if images_current(identities, desired, query) is False:
         return False
     # Presence, image IDs and labels do not establish equivalence of generated Compose,
-    # image content, mounts, ports or secret-backed environment.
+    # upstream image freshness, mounts, ports or secret-backed environment.
     return None
 
 
@@ -212,7 +212,8 @@ def image_reference(value):
         value = "docker.io/library/" + value
     elif "." not in first and ":" not in first and first != "localhost":
         value = "docker.io/" + value
-    value = value.removeprefix("index.docker.io/")
+    if value.startswith("index.docker.io/"):
+        value = "docker.io/" + value.removeprefix("index.docker.io/")
     if "/" in value and value.split("/", 1)[0] in {"docker.io", "registry-1.docker.io"}:
         value = "docker.io/" + value.split("/", 1)[1]
         if value.count("/") == 1:

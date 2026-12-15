@@ -131,3 +131,27 @@ def test_sablier_provider_saved_config(tmp_path):
     assert docker_drift.provider_current({"enabled": True}, tmp_path, repository, read) is None
     assert docker_drift.provider_current({"enabled": True, "provider_strategy": "stop"}, tmp_path, repository, read) is False
     assert docker_drift.provider_current({"enabled": False}, tmp_path, repository, read) is None
+
+
+def test_battery_policy_and_disabled_gate(tmp_path):
+    from pathlib import Path  # pylint: disable=import-outside-toplevel
+    repository = Path(__file__).resolve().parents[1]
+    config = {"docker": {"forgejo": {}}, "docker_power_save": ["forgejo"]}
+    folder = tmp_path / "etc/docker"
+    folder.mkdir(parents=True)
+    target = folder / "battery-containers.conf"
+    target.write_text("BATTERY_CONTAINERS=(\n    forgejo\n)\n", encoding="utf-8")
+    for name, relative in (
+        ("docker-power-manager", "usr/local/sbin/docker-power-manager"),
+        ("docker-power-monitor", "usr/local/sbin/docker-power-monitor"),
+        ("docker-power-monitor.service", "etc/systemd/system/docker-power-monitor.service"),
+    ):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((repository / "files/docker-battery-saver" / name).read_bytes())
+    def forbidden(*args):
+        pytest.fail(f"Unexpected query: {args}")
+    assert docker_drift.power_policy_current(config, tmp_path, repository, forbidden) is None
+    target.write_text("BATTERY_CONTAINERS=(\n)\n", encoding="utf-8")
+    assert docker_drift.power_policy_current(config, tmp_path, repository, forbidden) is False
+    assert docker_drift.power_policy_current({**config, "docker_power_monitor": False}, tmp_path, repository, forbidden) is None
