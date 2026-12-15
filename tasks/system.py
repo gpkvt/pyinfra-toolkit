@@ -146,8 +146,8 @@ from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
-from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
 from common import command_output_text
+from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
 from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
@@ -328,14 +328,14 @@ def new_network_profile(identity, entry):
         record = private.get(identity, {}) if isinstance(private, dict) else {}
         password = record.get("psk") if isinstance(record, dict) else None
     payload = create_keyfile(identity, entry, password)
-    filename = f"/etc/NetworkManager/system-connections/pyinfra-{identity}.nmconnection"
+    profile_path = f"/etc/NetworkManager/system-connections/pyinfra-{identity}.nmconnection"
     script = Path("helpers/network_profile_seed.py").read_text(encoding="utf-8")
-    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", filename])
+    status_command = shlex.join(["/usr/bin/python3", "-c", script, "status", profile_path])
     success, output = host.run_shell_command(status_command, _stdin=payload, _sudo=True, print_input=False, print_output=False)
     status = output.stdout.strip() if success else "invalid"
     if status not in {"needed", "current"}:
         raise ValueError("Cannot safely seed NetworkManager profile; review existing file privately")
-    return filename, payload, script, status
+    return profile_path, payload, script, status
 
 
 def configure_network_profiles(settings):
@@ -364,13 +364,13 @@ def configure_network_profiles(settings):
             server.shell(name=f"Update persistent NetworkManager profile {identity}",
                          commands=[shlex.join(["nmcli", "connection", "modify", "uuid", identity, *details])], _sudo=True)
             continue
-        filename, payload, script, status = details
+        profile_path, payload, script, status = details
         if status == "needed":
             server.shell(name=f"Create private NetworkManager profile {identity}",
-                         commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply", filename])],
+                         commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply", profile_path])],
                          _stdin=payload, _sudo=True)
         server.shell(name=f"Load new NetworkManager profile {identity}",
-                     commands=[shlex.join(["nmcli", "connection", "load", filename])], _sudo=True)
+                     commands=[shlex.join(["nmcli", "connection", "load", profile_path])], _sudo=True)
 
 
 configure_network_profiles(host.data.get("network_profiles", {}))

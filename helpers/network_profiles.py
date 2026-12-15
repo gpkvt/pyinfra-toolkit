@@ -100,6 +100,9 @@ def normalize(settings):
         elif "ssid" in entry or "security" in entry:
             raise ValueError("SSID and security are creation-only fields")
         result[identity] = {**entry, "settings": values}
+    names = [entry["name"] for entry in result.values() if entry.get("create")]
+    if len(set(names)) != len(names):
+        raise ValueError("New NetworkManager profile names must be unique")
     return result
 
 

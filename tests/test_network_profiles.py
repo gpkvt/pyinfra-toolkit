@@ -78,3 +78,28 @@ def test_import_excludes_live_state_and_retains_settings(tmp_path, monkeypatch):
     assert "create" not in result
     assert module.collect(tmp_path, inventory, updated, args) == updated
     assert not inventory.exists()
+
+def test_duplicate_new_profile_names_rejected():
+    other = "12345678-1234-4234-8234-123456789abd"
+    with pytest.raises(ValueError, match="names must be unique"):
+        normalize({UUID: {**ENTRY, "create": True}, other: {**ENTRY, "create": True}})
+
+
+def test_wifi_creation_uses_private_stdin(pyinfra_task_harness, monkeypatch):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    monkeypatch.setattr("builtins.secrets", {"network_secrets": {UUID: {"psk": "SYNTHETIC_ABC123"}}})
+    suffix = " && printf '\\nPYINFRA_NM_OK\\n'"
+    harness.explicit_facts[("Command", PROFILES_QUERY + suffix)] = "PYINFRA_NM_OK"
+    def private_status(command, **kwargs):
+        assert "SYNTHETIC_ABC123" not in command
+        assert "psk=SYNTHETIC_ABC123" in kwargs["_stdin"]
+        assert not kwargs["print_input"] and not kwargs["print_output"]
+        return True, SimpleNamespace(stdout="needed")
+    harness.host.run_shell_command = private_status
+    profile = {"name": "Example wifi", "kind": "wifi", "create": True, "ssid": "Example", "security": "wpa-psk"}
+    harness.load("system.py", {**DEFAULTS, "network_profiles": {UUID: profile}})
+    create = next(kw for ns, op, kw in harness.calls if (ns, op) == ("server", "shell") and kw["name"].startswith("Create private"))
+    assert "psk=SYNTHETIC_ABC123" in create["_stdin"]
+    assert all("SYNTHETIC_ABC123" not in str(kw.get("commands")) for _, _, kw in harness.calls)
+    assert not any("connection up" in str(kw.get("commands")) for _, _, kw in harness.calls)
