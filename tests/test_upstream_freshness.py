@@ -67,7 +67,7 @@ def test_single_manifest_ids_and_exact_raw_bytes():
         return raw
     assert upstream.image_current(IMAGE, {LOCAL, digest(raw)}, query) == "current"
     assert upstream.image_current(IMAGE, {OTHER}, query) == "different"
-    assert upstream.image_current(IMAGE.split(":")[0] + "@" + OTHER, {LOCAL},
+    assert upstream.image_current(IMAGE.split(":", maxsplit=1)[0] + "@" + OTHER, {LOCAL},
                                   lambda *_: pytest.fail("No network")) == "pinned"
 
 
