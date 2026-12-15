@@ -3,6 +3,8 @@
 # pylint: disable=protected-access
 
 import builtins
+from configparser import ConfigParser
+from pathlib import Path
 import sys
 from types import SimpleNamespace
 
@@ -565,11 +567,12 @@ def test_ssh_keypair_validation_runs_for_incomplete_pairs_and_skips_complete_pai
 
 def test_caddy_renewal_uses_persistent_owner_timer():
     """The supported renewal path catches up after missed runs."""
-    from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    timer = (root / "templates/caddy/dehydrated-renew.timer.j2").read_text(encoding="utf-8")
-    assert "Persistent=true" in timer
-    assert "Unit=caddy-renew.service" in timer
+    timer = ConfigParser()
+    timer.read_string((root / "templates/caddy/dehydrated-renew.timer.j2").read_text(encoding="utf-8"))
+    assert timer.getboolean("Timer", "Persistent")
+    assert timer["Timer"]["Unit"] == "caddy-renew.service"
+    assert timer["Install"]["WantedBy"] == "timers.target"
 
 
 @pytest.mark.parametrize(
