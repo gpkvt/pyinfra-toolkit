@@ -216,3 +216,16 @@ def test_gtk_deploy_owner_scoped_read_only_preparation(pyinfra_task_harness, sta
 def test_gtk_import_rejects_non_glib_literals(raw):
     key = "gtk-cursor-theme-size" if raw in {"2_4", "٢٤"} else "gtk-enable-animations"
     assert selected_preferences("gtk3", f"[Settings]\n{key}={raw}\n") == {}
+
+
+def test_gtk_glib_string_whitespace_and_escape_semantics(tmp_path):
+    path = tmp_path / "settings.ini"
+    options = {"Settings.gtk-font-name": "Noto Sans 11", "Settings.gtk-cursor-theme-size": 24}
+    original = "[Settings]\ngtk-font-name=Noto\\sSans 11\ngtk-cursor-theme-size=24 \n"
+    path.write_text(original, encoding="utf-8")
+    assert not reconcile(path, "gtk3", options, apply=True)
+    assert path.read_text(encoding="utf-8") == original
+    path.write_text("[Settings]\ngtk-font-name=Noto Sans 11 \ngtk-cursor-theme-size=24 \n", encoding="utf-8")
+    assert reconcile(path, "gtk3", options, apply=True)
+    assert path.read_text(encoding="utf-8") == "[Settings]\ngtk-font-name=Noto Sans 11\ngtk-cursor-theme-size=24 \n"
+    assert not reconcile(path, "gtk3", options, apply=True)
