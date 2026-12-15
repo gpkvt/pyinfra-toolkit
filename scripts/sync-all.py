@@ -41,6 +41,8 @@ def parser_for_sync():
                         help="Select a reviewed systemd daemon configuration file (repeatable)")
     parser.add_argument("--system-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed system unit or drop-in")
     parser.add_argument("--user-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
+    parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
+    parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
     return parser
 
 
@@ -55,6 +57,11 @@ def collector_command(name, args, inventory):
     ]
     if args.show_secrets:
         command.append("--show-secrets")
+    if name == "flatpak":
+        if args.sync_overrides:
+            command.append("--sync-overrides")
+        for remote, key in args.remote_key:
+            command.extend(("--remote-key", remote, key))
     if name == "apt":
         if args.sync_sources:
             command.append("--sync-sources")

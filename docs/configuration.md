@@ -703,3 +703,22 @@ caddy_config = {}  # Manual non-Docker routes.
 Set `hostname`, `caddy` or `dehydrated` to `False` independently; set `sablier: {"enabled": False}` for always-running services. Use `docker_caddy_defaults` for shared directives, and `caddy_replace: True` with a custom Caddy dictionary for full replacement. Firefly III supports `fints_domain`, `fints_port` and corresponding `fints_hostname`, `fints_caddy`, `fints_dehydrated` overrides. Its opt-in `fints_bank_sync` setting is `"off"` (default), `"booked"` (preview provisional entries) or `"effective"` (import provisional entries); both enabled modes use the reported provisional net amount directly as the final balance, as supplied by ING; see [Firefly III in Docker services](docker.md) for bank snapshot and ledger behavior. AdGuard Home uses `web_port`; WG-Easy uses `ui_port`. Certificate discovery respects the existing zone allowlist and blacklist.
 
 **Migration:** copy existing Docker domains and published ports into their service entries; move custom Caddy directives into the corresponding `caddy` dictionaries, then remove duplicate Docker domains from manual `hostnames` and `caddy_config`. Keep unrelated entries. Back up your ignored inventory and review a dry run before deployment. Existing persistent container data and certificate files are not deleted.
+
+### Flatpak remotes and overrides
+
+The Flatpak task manages the invoking user's installation. `flatpak_remotes` maps remote names to `url` (HTTPS repository endpoint, not a .flatpakrepo descriptor) and `gpg_key_file` (an existing reviewed public GPG key on the target). New remotes are added with signature verification enabled. Existing conflicting URLs or unsigned definitions are refused; keys of existing remotes are not replaced or verified against the supplied file. No remote is removed. For packages from a newly added remote, explicitly set `flatpak_package_remotes` to map application/runtime IDs to the remote name; otherwise existing remote discovery is used, preferring Flathub. The key must already exist and be readable to the invoking user.
+
+```python
+flatpak_overrides = {
+    "org.example.App": {
+        "shared": {"network": False},
+        "sockets": {"wayland": True, "x11": False},
+        "devices": {"dri": True},
+        "filesystems": {"xdg-download:ro": True},
+    },
+}
+```
+
+Only explicit user overrides are compared and applied, not the application manifest's default permissions. Supported groups are shared (network, ipc), sockets (x11, wayland, fallback-x11, pulseaudio, system-bus, session-bus, ssh-auth, pcsc, cups, gpg-agent), devices (dri, all, kvm, shm), and portable filesystem identifiers (home, host, host-os, host-etc, xdg directories and home-relative paths). Filesystem grants may include :ro or :create; :rw is the default. False denies the named permission. Omitted entries and unrelated override sections are preserved. Grants can weaken sandbox isolation; review them before deployment. Restart applications manually if necessary. Global overrides, arbitrary D-Bus rules and environment variables are not managed.
+
+`python3 scripts/sync-flatpak.py --sync-overrides` previews supported explicit overrides of installed user applications. Use repeatable `--remote-key NAME /path/to/reviewed-public-key.gpg` to import selected existing signed remotes with the provided public key path. This does not export trust keys, credentials or runtime state. Both options are forwarded by sync-all; existing declarations are preserved. See the [Flatpak command reference](https://docs.flatpak.org/en/latest/flatpak-command-reference.html).

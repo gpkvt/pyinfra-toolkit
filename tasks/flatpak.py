@@ -3,13 +3,18 @@
 Install and manage Flatpak applications and updates using pyinfra.
 
 This module ensures Flatpak is installed, installs configured
-applications and checks for updates.
+applications and checks for updates. Optional signed remotes, explicit package
+remote selection and selected user permission overrides are supported.
 """
+
+import shlex
 
 from pyinfra.operations import flatpak, server, apt
 from pyinfra import host, logger
 from pyinfra.api import FactBase, operation
 from pyinfra.facts.server import Command
+
+from helpers.flatpak_config import APP, REMOTE, normalize, normalize_remotes, discover, flags, remote_rows, remote_additions
 
 if not hasattr(__import__('builtins'), 'homedir'):
     from common import initialize
@@ -85,11 +90,56 @@ def select_flatpak_remote(package_id, remote_applications):
     )
 
 
+def read_settings(command):
+    """Distinguish a successful empty result from a failed discovery command."""
+    output = host.get_fact(Command, command=command + " && printf '\\nPYINFRA_FLATPAK_OK\\n'", _sudo=False)
+    if not isinstance(output, str) or not output.rstrip().endswith("PYINFRA_FLATPAK_OK"):
+        raise ValueError("Cannot read Flatpak configuration")
+    return output.rstrip().removesuffix("PYINFRA_FLATPAK_OK").rstrip()
+
+
+def configure_remotes(desired):
+    """Add missing signed remotes without modifying existing definitions."""
+    if not desired:
+        return
+    actual = remote_rows(read_settings("flatpak remotes --user --columns=name,url,options"))
+    new_remotes = remote_additions(actual, desired)
+    for name, entry in sorted(new_remotes.items()):
+        server.shell(name=f"Add signed Flatpak remote {name}", commands=[shlex.join([
+            "flatpak", "remote-add", "--user", "--if-not-exists",
+            "--gpg-import=" + entry["gpg_key_file"], name, entry["url"],
+        ])], _sudo=False)
+
+
+def configure_overrides(desired):
+    """Reconcile only explicitly configured permission entries."""
+    for app, groups in sorted(desired.items()):
+        if not any(groups.values()):
+            continue
+        actual = discover(read_settings(f"flatpak override --user --show {shlex.quote(app)}"))
+        changes = flags(actual, groups)
+        if changes:
+            server.shell(name=f"Configure Flatpak overrides for {app}", commands=[shlex.join([
+                "flatpak", "override", "--user", *changes, app,
+            ])], _sudo=False)
+
+
+remote_config = normalize_remotes(host.data.get("flatpak_remotes", {}))
+overrides = normalize(host.data.get("flatpak_overrides", {}))
+package_remotes = host.data.get("flatpak_package_remotes", {})
+if not isinstance(package_remotes, dict) or not all(
+    isinstance(app, str) and APP.fullmatch(app) and isinstance(remote, str) and REMOTE.fullmatch(remote)
+    for app, remote in package_remotes.items()
+):
+    raise ValueError("Invalid flatpak_package_remotes mapping")
+
 # Ensure Flatpak is installed.
 apt.packages(
     name="Install flatpak",
     packages=["flatpak"],
 )
+
+configure_remotes(remote_config)
 
 # Resolve each configured application or runtime to one explicit remote. This prevents Flatpak from
 # prompting when duplicate refs exist and makes Flathub the consistent default.
@@ -101,12 +151,12 @@ if flatpak_packages:
     )))
     missing = dict.fromkeys(package for package in flatpak_packages if package not in installed)
     available_by_remote = (
-        host.get_fact(FlatpakRemoteApplications, _sudo=False) if missing else {}
+        host.get_fact(FlatpakRemoteApplications, _sudo=False) if any(package not in package_remotes for package in missing) else {}
     )
 
     packages_by_remote = {}
     for package in missing:
-        remote = select_flatpak_remote(package, available_by_remote)
+        remote = package_remotes.get(package) or select_flatpak_remote(package, available_by_remote)
         packages_by_remote.setdefault(remote, []).append(package)
 
     for remote, packages in sorted(packages_by_remote.items()):
@@ -121,6 +171,8 @@ if flatpak_packages:
             _ignore_errors=True,
         )
 
+
+configure_overrides(overrides)
 
 # Update user Flatpak applications and runtimes only.
 server.shell(

@@ -6,6 +6,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [15.12.2026]
 
+- Manage signed user Flatpak remotes and selected explicit sandbox overrides with reviewed additive synchronization.
+
 - Add opt-in TLP charge thresholds and power policies, smartd monitoring, and periodic unattended APT upgrades without automatic reboot.
 
 - Manage explicitly reviewed custom systemd system/user units and drop-ins, with optional lifecycle state and change-triggered daemon reloads.

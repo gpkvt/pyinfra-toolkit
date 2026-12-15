@@ -13,7 +13,7 @@ from sync_common import repository_root
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (
     ('APT', 'managed', ('apt_packages', 'apt_sources'), ('/etc/apt/sources.list.d/*',)),
-    ('Flatpak', 'partial', ('flatpak_packages',), ('~/.local/share/flatpak/overrides/*', '/var/lib/flatpak/overrides/*')),
+    ('Flatpak', 'partial', ('flatpak_packages', 'flatpak_remotes', 'flatpak_overrides'), ('~/.local/share/flatpak/overrides/*', '/var/lib/flatpak/overrides/*')),
     ('NetworkManager', 'unmanaged', (), ('/etc/NetworkManager/system-connections/*',)),
     ('systemd units', 'partial', ('cron_jobs', 'systemd_units'), ('/etc/systemd/system/*.service', '/etc/systemd/system/*.timer', '/etc/systemd/system/*.d/*', '~/.config/systemd/user/*')),
     ('Mounts', 'partial', ('mounts',), ('/etc/fstab',)),
