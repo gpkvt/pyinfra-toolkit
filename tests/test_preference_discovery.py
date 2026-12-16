@@ -7,6 +7,7 @@ import pytest
 
 from conftest import load_module
 import preference_discovery as discovery
+import sync_common
 import sync_inventory
 from helpers import portable_preferences as prefs
 
@@ -168,3 +169,31 @@ def test_bluetooth_opt_in_uses_one_read_only_snapshot(monkeypatch, tmp_path):
     assert calls == [True] and unpaired not in result
     objects.clear()
     assert module.collect(tmp_path, tmp_path / "inventory.py", result, args) == result
+
+
+def test_kde_boolean_privacy_policy_is_not_a_credential(layout, tmp_path, monkeypatch, capsys):
+    home, _ = layout
+    module = load_module("scripts/sync-preferences.py", "kde_privacy_sync")
+    device = "a" * 32
+    saved(home, ".config/kdeconnect/trusted_devices", f"[{device}]\ncertificate=fixture-private-8192\n")
+    saved(home, f".config/kdeconnect/{device}/kdeconnect_clipboard/config", "[General]\nsendPassword=false\n")
+    group = tmp_path / "group_data"
+    group.mkdir()
+    inventory = group / "@local.py"
+    inventory.write_text("other = True\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.setattr(sync_inventory, "repository_root", lambda: tmp_path)
+    argv = ["--no-discover-preferences", "--discover-kdeconnect"]
+    sync_inventory.run_sync(module.collect, argv=argv, options=module.add_options)
+    output = capsys.readouterr()
+    assert "sendPassword: False" in output.out and "fixture-private-8192" not in output.out + output.err
+    assert inventory.read_text(encoding="utf-8") == "other = True\n"
+    sync_inventory.run_sync(module.collect, argv=[*argv, "--write"], options=module.add_options)
+    assert sync_inventory.assignment(inventory.read_text(encoding="utf-8"), "portable_preferences")[0] == {
+        "kdeconnect_plugin_settings": {device: {"kdeconnect_clipboard": {"sendPassword": False}}}}
+    path = ("portable_preferences", "kdeconnect_plugin_settings", device, "kdeconnect_clipboard", "sendPassword")
+    assert sync_common.display_value(path, False) == "False"
+    assert sync_common.display_value(path, "fixture-secret-8192") == "[redacted]"
+    assert sync_common.display_value(("portable_preferences", "sendPassword"), False) == "[redacted]"
+    bad = {"kdeconnect_plugin_settings": {device: {"kdeconnect_clipboard": {"sendPassword": "fixture-secret-8192"}}}}
+    assert sync_common.sensitive_changes("", f"portable_preferences = {bad!r}")
