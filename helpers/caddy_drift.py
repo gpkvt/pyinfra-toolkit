@@ -30,19 +30,58 @@ def normalized_lines(text):
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
-def current(field, configured, home, unknown):
+def hostname_policy_current(manual, generated, root):
+    """Compare the marked Docker hosts block and mappings merged into manual entries."""
+    if root is None:
+        return None
+    raw = storage_drift.regular_bytes(root / "etc/hosts")
+    if raw is None:
+        return False
+    expected = {address: names for address, names in generated.items() if address not in manual}
+    inside = False
+    blocks = 0
+    block = []
+    ordinary = {}
+    for line in raw.decode("utf-8").splitlines():
+        if line.strip() == "# BEGIN PYINFRA DOCKER HOSTS":
+            if inside or blocks:
+                return False
+            inside = True
+            blocks += 1
+        elif line.strip() == "# END PYINFRA DOCKER HOSTS":
+            if not inside:
+                return False
+            inside = False
+        elif inside:
+            block.append(line)
+        else:
+            fields = line.split("#", 1)[0].split()
+            if len(fields) >= 2:
+                ordinary.setdefault(fields[0], set()).update(fields[1:])
+    if inside or bool(blocks) != bool(expected):
+        return False
+    if block != [address + "\t" + " ".join(names) for address, names in sorted(expected.items())]:
+        return False
+    return all(set(names) <= ordinary.get(address, set()) for address, names in generated.items() if address in manual)
+
+
+def current(field, configured, home, unknown, root=None):
     """Compare saved generated policy without touching the service or DNS."""
     data = {key: configured[key] for key in CONTEXT if key in configured}
-    if any(value is unknown for value in data.values()) or data.get("caddy_enabled", True) is not True:
+    if any(value is unknown for value in data.values()):
+        return None
+    if field != "docker_hostname_ip" and data.get("caddy_enabled", True) is not True:
         return None
     if any(not isinstance(data.get(key, {}), dict) for key in ("docker", "hostnames", "caddy_config", "docker_caddy_defaults", "docker_sablier")):
         return None
     if any(not isinstance(options, dict) for options in data.get("docker", {}).values()):
         return None
     try:
-        _, _, sites, cert_hosts, owners = docker_config.resolve_docker_config(data)
+        manual, generated, sites, cert_hosts, owners = docker_config.resolve_docker_config(data)
     except (AttributeError, TypeError, ValueError):
         return None
+    if field == "docker_hostname_ip":
+        return hostname_policy_current(manual, generated, root)
     path = home / ".docker/caddy"
     actual = storage_drift.regular_bytes(path / "config-files/Caddyfile")
     # Without desired routes, deployment only acts if the container exists.
