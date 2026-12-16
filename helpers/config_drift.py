@@ -828,7 +828,22 @@ def context_rows(rows, configured):
     return rows
 
 
-def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False):
+def unknown_error_reason(error):
+    """Classify failures without exposing exception messages, paths or command output."""
+    if isinstance(error, PermissionError):
+        return "permission-denied"
+    if isinstance(error, subprocess.TimeoutExpired):
+        return "query-timeout"
+    if isinstance(error, FileNotFoundError):
+        return "file-or-command-unavailable"
+    if isinstance(error, subprocess.SubprocessError):
+        return "query-failed"
+    if isinstance(error, OSError):
+        return "read-failed"
+    return "invalid-or-unsupported-data"
+
+
+def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False, reasons=False):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
     username = pwd.getpwuid(os.getuid()).pw_name if username is None else username
@@ -836,17 +851,21 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
     same_user = configured.get("username") == username and configured.get("homedir") == str(home)
     rows = []
     for field in FIELDS:
+        reason = None
         desired = configured.get(field, ABSENT)
         if desired is ABSENT:
             status = "not-declared"
         elif desired is UNKNOWN:
             status = "unknown"
+            reason = "unresolved-declaration"
         elif desired in ([], {}, None, False, "") and not (field == "docker" and isinstance(desired, dict)) and field not in caddy_drift.CERT_FIELDS | {"zshrc_imports", "zplug_plugins", "docker_power_save"}:
             status = "not-managed"
         elif gate_status := selector_status(field, desired, configured):
             status = gate_status
+            reason = "unresolved-selector"
         elif field in USER_FIELDS and not same_user:
             status = "unknown"
+            reason = "account-mismatch-or-unresolved"
         else:
             try:
                 if field in {"shell_preferences", "tmux_settings", "vscodium", "mullvad_resources"} and configured.get({"shell_preferences": "zsh", "tmux_settings": "tmux", "vscodium": "vscodium_enabled", "mullvad_resources": "mullvad_browser_enabled"}[field]) is False:
@@ -917,7 +936,16 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 else:
                     current = compare(field, desired, root, home, username, same_user)
                 status = "current" if current is True else "drift" if current is False else "unknown"
-            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
                 status = "unknown"
-        rows.append({"setting": field, "status": status})
-    return context_rows(rows, configured)
+                reason = unknown_error_reason(error)
+        row = {"setting": field, "status": status}
+        if reasons and status == "unknown":
+            row["reason"] = reason or "incomplete-evidence"
+        rows.append(row)
+    rows = context_rows(rows, configured)
+    if reasons:
+        for row in rows:
+            if row["status"] != "unknown":
+                row.pop("reason", None)
+    return rows
