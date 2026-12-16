@@ -2257,8 +2257,7 @@ impl cosmic::Application for AppModel {
                                     if let (Some(id), Some(status)) = (
                                         setting["id"].as_str(),
                                         setting["description_status"].as_str(),
-                                    )
-                                        && status != "documented"
+                                    ) && status != "documented"
                                         && (self.show_setting_references
                                             || matches!(status, "cached" | "generated"))
                                     {
@@ -2272,18 +2271,15 @@ impl cosmic::Application for AppModel {
                                             } else {
                                                 "Description details"
                                             })
-                                            .on_press(Message::ToggleDescriptionDetails(
-                                                id.into(),
-                                            )),
+                                            .on_press(Message::ToggleDescriptionDetails(id.into())),
                                         );
                                         if open {
                                             control = control.push(widget::text::caption(
                                                 description_status_label(status),
                                             ));
-                                            for source in description_sources(
-                                                setting,
-                                                "description_sources",
-                                            ) {
+                                            for source in
+                                                description_sources(setting, "description_sources")
+                                            {
                                                 control = control.push(widget::text::caption(
                                                     format!("Source consulted: {source}"),
                                                 ));
@@ -2292,17 +2288,19 @@ impl cosmic::Application for AppModel {
                                                 setting,
                                                 "description_conflicts",
                                             ) {
-                                                control = control.push(widget::text::caption(format!("Conflicting documented default: {source}")));
+                                                control =
+                                                    control.push(widget::text::caption(format!(
+                                                        "Conflicting documented default: {source}"
+                                                    )));
                                             }
                                             if let Some(failure) =
                                                 setting["description_last_failure"].as_str()
                                             {
-                                                control = control.push(widget::text::caption(
-                                                    format!(
+                                                control =
+                                                    control.push(widget::text::caption(format!(
                                                         "Last attempt: {}",
                                                         description_status_label(failure)
-                                                    ),
-                                                ));
+                                                    )));
                                             }
                                             if can_regenerate_description(setting) {
                                                 control = control.push(
