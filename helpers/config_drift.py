@@ -678,8 +678,15 @@ def compare(field, desired, root, home, username, same_user):
 
 
 
+def samba_session_markers(root):
+    """Distinguish a stopped service from an active or transitioning on-demand session."""
+    return tuple((root / name).exists() for name in (
+        "run/samba-started", "run/pyinfra-samba/state.json", "run/samba-idle.state",
+    ))
+
+
 def samba_audit_current(desired, root, repository, deep=False):
-    """Combine static policy and on-demand lifecycle without starting Samba."""
+    """Combine static policy and stopped on-demand lifecycle without starting Samba."""
     current = media_drift.samba_current(desired, root)
     if current is False or not isinstance(desired, dict) or desired.get("enabled") is not True:
         return current
@@ -687,22 +694,27 @@ def samba_audit_current(desired, root, repository, deep=False):
         return None
     if not all(isinstance(desired.get(key, ""), str) for key in ("workgroup", "server_string")):
         return None
-    if media_drift.samba_aux_current(desired, root, repository, apt_current) is False:
+    auxiliary = media_drift.samba_aux_current(desired, root, repository, apt_current)
+    if auxiliary is False:
         return False
     if root != Path("/"):
         return None
-    if deep and media_drift.samba_upload_current(desired, query) is False:
+    permissions = media_drift.samba_upload_current(desired, query) if deep else None
+    if permissions is False:
         return False
-    if media_drift.samba_apparmor_current(root, query) is False:
+    apparmor = media_drift.samba_apparmor_current(root)
+    if apparmor is False:
         return False
-    marker = (root / "run/samba-started").exists()
+    markers = samba_session_markers(root)
+    marker, session, idle = markers
+    if not marker and (session or idle):
+        return None
     states = []
     for name in ("smbd.service", "samba-idle.timer"):
         states.append(dict(line.split("=", 1) for line in query(
             "systemctl", "show", "--property=UnitFileState,ActiveState", "--", name
         ).splitlines() if "=" in line))
-    # Avoid mistaking a concurrent on-demand start/stop for a broken firewall.
-    if marker != (root / "run/samba-started").exists():
+    if markers != samba_session_markers(root):
         return None
     lifecycle = media_drift.samba_lifecycle_current(marker, states[0], states[1])
     if lifecycle is False:
@@ -710,8 +722,12 @@ def samba_audit_current(desired, root, repository, deep=False):
     if (marker and states[0].get("ActiveState") == "active") or (
             not marker and states[0].get("ActiveState") == "inactive"):
         firewall = media_drift.samba_firewall_current(desired, marker, query)
-        if marker == (root / "run/samba-started").exists() and firewall is False:
+        if markers != samba_session_markers(root):
+            return None
+        if firewall is False:
             return False
+        if all(value is True for value in (current, auxiliary, permissions, apparmor, lifecycle, firewall)):
+            return True
     return None
 
 
