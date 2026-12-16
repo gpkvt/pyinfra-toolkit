@@ -18,10 +18,12 @@ def test_acl_preserves_unrelated_effective_permissions():
     assert all(updated[key] == value for key, value in entries.items())
     masked = dict(updated)
     masked[acl.USER, 10002] = 7
-    with pytest.raises(ValueError, match="another principal"):
-        acl.grant(masked, 10001, 7)
+    widened = acl.grant(masked, 10001, 7)
     info = SimpleNamespace(st_uid=10000, st_gid=10003)
     assert acl.effective_access(masked, info, 10002, []) == 5
+    assert acl.effective_access(widened, info, 10002, []) == 5
+    assert widened[acl.USER, 10001] == 7
+    assert masked[acl.USER, 10002] == 7
 
 
 @pytest.fixture(name="isolated_library_parent")
@@ -86,3 +88,62 @@ def test_acl_rejects_symlink_root_and_hardlink_requiring_access(isolated_library
     with pytest.raises(ValueError, match="multiply linked"):
         acl.reconcile_library(str(library), uid, [])
     assert acl.read_acl(str(outside), acl.ACCESS) is None
+
+
+def test_mask_expansion_preserves_effective_permissions_for_every_mask():
+    info = SimpleNamespace(st_uid=10000, st_gid=10003)
+    for mask in range(8):
+        for raw in range(8):
+            for needed in (1, 4, 5):
+                entries = acl.base_acl(0o750)
+                entries[acl.MASK, acl.UNDEFINED] = mask
+                entries[acl.GROUP_OBJ, acl.UNDEFINED] = raw
+                entries[acl.USER, 10001] = 7
+                entries[acl.USER, 10002] = raw
+                entries[acl.GROUP, 10004] = raw
+                effective = acl.effective_access(entries, info, 10001, [])
+                updated = acl.grant(entries, 10001, needed | effective)
+                assert acl.effective_access(updated, info, 10001, []) == needed | effective
+                for uid, groups in ((10000, []), (10002, []), (10005, [10003]), (10005, [10004]),
+                                    (10005, [10003, 10004]), (10005, [])):
+                    assert acl.effective_access(updated, info, uid, groups) == acl.effective_access(entries, info, uid, groups)
+                assert acl.grant(updated, 10001, needed | effective) == updated
+
+
+def test_reconcile_masked_access_and_default_acls(isolated_library_parent):
+    uid = os.getuid() + 10001
+    other = uid + 1
+    group = uid + 2
+    library = isolated_library_parent / "music"
+    library.mkdir()
+    song = library / "song"
+    song.write_bytes(b"music")
+    entries = acl.base_acl(0o770)
+    entries[acl.MASK, acl.UNDEFINED] = 0
+    entries[acl.USER, other] = 7
+    entries[acl.GROUP, group] = 7
+    os.setxattr(library, acl.ACCESS, acl.encode_acl(entries))
+    os.setxattr(library, acl.DEFAULT, acl.encode_acl(entries))
+    os.setxattr(song, acl.ACCESS, acl.encode_acl(entries))
+    paths = [(library, acl.ACCESS, 5), (library, acl.DEFAULT, 5), (song, acl.ACCESS, 4)]
+    before = {(path, attribute): os.getxattr(path, attribute) for path, attribute, _ in paths}
+    assert acl.reconcile_library(str(library), uid, [])
+    assert all(os.getxattr(path, attribute) == raw for (path, attribute), raw in before.items())
+    assert acl.reconcile_library(str(library), uid, [], apply=True)
+    for path, attribute, needed in paths:
+        actual = acl.read_acl(path, attribute)
+        assert actual[acl.USER, uid] & actual[acl.MASK, acl.UNDEFINED] == needed
+        for key in ((acl.USER, other), (acl.GROUP, group), (acl.GROUP_OBJ, acl.UNDEFINED)):
+            assert actual[key] & actual[acl.MASK, acl.UNDEFINED] == 0
+            # Retain masked bits that would remain masked even after widening.
+            assert actual[key] == 7 & ~needed
+        assert actual[acl.OWNER, acl.UNDEFINED] == entries[acl.OWNER, acl.UNDEFINED]
+        assert actual[acl.OTHER, acl.UNDEFINED] == entries[acl.OTHER, acl.UNDEFINED]
+    inherited = library / "new-song"
+    inherited.write_bytes(b"new")
+    new_acl = acl.read_acl(inherited, acl.ACCESS)
+    assert new_acl[acl.USER, uid] & new_acl[acl.MASK, acl.UNDEFINED] == 4
+    assert all(new_acl[key] & new_acl[acl.MASK, acl.UNDEFINED] == 0
+               for key in ((acl.USER, other), (acl.GROUP, group), (acl.GROUP_OBJ, acl.UNDEFINED)))
+    assert not acl.reconcile_library(str(library), uid, [], apply=True)
+    assert song.read_bytes() == b"music"
