@@ -1,4 +1,4 @@
-"""Render COSMIC values identically for deployment and read-only audits."""
+"""Render the selected COSMIC configuration values for deployment."""
 
 import json
 
@@ -289,17 +289,6 @@ def workspaces_values(config):
                 ron_config,
         }
     return {}
-
-
-RENDERERS = {
-    "appearance": appearance_values,
-    "window_management": window_management_values,
-    "input": input_values,
-    "shortcuts": shortcuts_values,
-    "panel": panel_values,
-    "dock": dock_values,
-    "workspaces": workspaces_values,
-}
 
 
 def config_files(config):

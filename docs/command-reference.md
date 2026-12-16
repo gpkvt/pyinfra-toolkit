@@ -225,7 +225,7 @@ Access lists snapshots/archives, integrity checks repository consistency, and da
 
 ### Explicit public upstream freshness
 
-Run this separately from the native configuration check. It performs anonymous, bounded metadata requests for selected Limusic, Proton Drive, official MDMesh, Caddy build-input and managed rclone releases. It compares pinned releases only through the ordinary configuration audit; pinned values are not upgrade requests.
+Run this separately from the native configuration check. It performs anonymous, bounded metadata requests for selected Limusic, Proton Drive, official MDMesh, Caddy build-input and managed rclone releases. Explicit release pins are reported as pinned, not treated as upgrade requests. The native configuration check previews deployment changes.
 
 ```bash
 python3 scripts/audit-freshness.py --json
@@ -234,7 +234,7 @@ python3 scripts/audit-freshness.py --public-image docker.io/library/postgres:16 
 
 Image and plugin names must be explicitly reviewed and supplied as public references. Unselected inventory repositories are never queried. The report checks only references on configured projects with recognized generated units and local containers, plus Sablier when the generated provider artifacts match; it compares exact remote index/manifest digests or platform-specific configuration digests to immutable local image IDs (both classic and containerd image stores) using optional `/usr/bin/skopeo` (anonymous, TLS-verified metadata inspection). Skopeo uses the local registry mapping configuration. No image layers are pulled, no containers are started, and custom/private registries are unsupported. For plugins, only plain selected GitHub declarations at standard Zplug/TPM paths are supported; the local origin and default-branch HEAD are read from ordinary Git metadata, without invoking Git or sourcing shell configuration. Custom plugin paths, pinned/detached branches, shallow/packed ambiguity, and unsupported sources remain unknown. The report does not inspect working-tree modifications.
 
-Results are `current`, `different`, `pinned`, or `unknown`; different does not prove that the local revision is older. No release assets, package updates, plugins or fonts are installed. Rclone uses only the root-owned managed binary's version subcommand; no backup or remote-storage operation. Network access is explicit in this command and never occurs during the ordinary drift audit. Rate limiting, unavailable tools and unsupported metadata remain unknown.
+Results are `current`, `different`, `pinned`, or `unknown`; different does not prove that the local revision is older. No release assets, package updates, plugins or fonts are installed. Rclone uses only the root-owned managed binary's version subcommand; no backup or remote-storage operation. This report performs explicit upstream metadata queries; it does not install updates. The native configuration check uses normal deployment facts, which may independently include read-only network queries. Rate limiting, unavailable tools and unsupported metadata remain unknown.
 
 ### CUPS printing preferences
 

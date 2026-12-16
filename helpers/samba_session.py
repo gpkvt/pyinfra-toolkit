@@ -27,7 +27,7 @@ class SessionError(ValueError):
 
 
 def settings(config, networks, timeout, interface):
-    """Validate public policy shared by deployment, audit and session controller."""
+    """Validate public policy shared by deployment and the session controller."""
     mode = config.get("network_mode", "auto")
     ssid = config.get("ap_ssid", "Samba-Dropbox")
     adapter = config.get("ap_interface")
