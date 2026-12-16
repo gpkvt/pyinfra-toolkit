@@ -297,6 +297,7 @@ def provider_current(options, home, repository, query):
     if strategy not in ("stop", "pause") or not isinstance(version, str) or not version.strip() or not isinstance(duration, str):
         return None
     project = home / ".docker/sablier"
+    unknown = False
     for filename, template, values in (
         ("sablier.yaml", "templates/sablier/sablier.yaml.j2", {"provider_strategy": strategy, "default_duration": duration}),
         ("docker-compose.yml", "templates/docker/sablier/docker-compose.yml.j2", {"sablier_version": version.strip(), "homedir": str(home)}),
@@ -307,6 +308,7 @@ def provider_current(options, home, repository, query):
         expected = simple_template(repository, template, values)
         if expected is not None and regular_bytes(path).decode("utf-8").splitlines() != expected.splitlines():
             return False
+        unknown |= expected is None
     rows = query(*DOCKER, "ps", "--all", "--filter", "label=com.docker.compose.project.working_dir=" + str(project),
                  "--filter", "label=com.docker.compose.service=sablier", "--format", "{{.State}}").splitlines()
     if not rows:
@@ -316,7 +318,7 @@ def provider_current(options, home, repository, query):
     if rows[0] in {"created", "exited", "dead"}:
         return False
     # Provider infrastructure must run, unlike the on-demand application containers.
-    return None  # Local image freshness and all Caddy/application policies remain partial.
+    return None if unknown or rows[0] != "running" else True
 
 
 def power_policy_current(configured, root, repository, query):
