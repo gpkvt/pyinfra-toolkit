@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from helpers import github_repositories
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / ".github" / "ci" / "task_coverage.json"
@@ -300,6 +302,13 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                 return True, SimpleNamespace(stdout="needed")
 
             monkeypatch.setattr(pyinfra_task_harness.host, "run_shell_command", editor_status)
+        elif relative_path == "tasks/github_repositories.py":
+            config = {"example/project": {}}
+            data = {"github_repositories": config, "homedir": "/home/tester", "username": "tester"}
+            source = (ROOT / "helpers/github_repositories.py").read_text(encoding="utf-8")
+            command = github_repositories.target_command(source, "status", "/home/tester", "tester", config)
+            pyinfra_task_harness.explicit_facts["Command", command] = json.dumps({"example/project": "missing"})
+            pyinfra_task_harness.enable_strict_facts()
         elif relative_path == "tasks/cron.py":
             data = {
                 "username": "tester",
