@@ -62,6 +62,7 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/flatpak.py",
     "tasks/fonts.py",
     "tasks/git.py",
+    "tasks/github_repositories.py",
     "tasks/hosts.py",
     "tasks/mc.py",
     "tasks/mpd.py",
@@ -150,6 +151,9 @@ if flatpak:
 
 if host.data.ssh_config:
     include_selected("tasks/ssh_config.py")
+
+if host.data.get("github_repositories"):
+    include_selected("tasks/github_repositories.py")
 
 if (
     host.data.get("wireguard_config")
