@@ -51,8 +51,8 @@ def test_generated_hostname_address_is_independent_of_caddy(tmp_path):
     block = "# BEGIN PYINFRA DOCKER HOSTS\n192.0.2.5\tforgejo.example.test\n# END PYINFRA DOCKER HOSTS\n"
     path.write_text("127.0.0.1 localhost\n" + block, encoding="utf-8")
 
-    def current(config=data):
-        return caddy_drift.current("docker_hostname_ip", config, tmp_path, config_drift.UNKNOWN, tmp_path)
+    def current(config=None):
+        return caddy_drift.current("docker_hostname_ip", data if config is None else config, tmp_path, config_drift.UNKNOWN, tmp_path)
 
     before = path.read_bytes()
     assert current() is True
