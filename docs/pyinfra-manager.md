@@ -182,6 +182,7 @@ runs formatting, Clippy, Rust tests and a locked release build on demand or
 when its own workflow file changes. It verifies the executable without
 publishing an artifact or running a deployment. Run `make -C apps/pyinfra-manager type-check` locally
 for the type check alone; `make manager-check` also runs Clippy and Rust tests.
+Both Manager workflows install native dependencies using only the hosted Ubuntu runner's signed distribution APT sources. Unrelated third-party repositories are not queried; a missing distribution source file or failed package update/install remains a blocking error. No runner source files or signature checks are modified.
 The root `make check` continues to run the Python repository checks only.
 
 ## Page feedback
