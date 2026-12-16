@@ -1,8 +1,10 @@
 """Exercise local audit discovery without inspecting the real workstation."""
 
 import importlib.util
+from io import StringIO
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -192,6 +194,7 @@ def test_privileged_audit_keeps_originating_identity_and_selected_fields(tmp_pat
     inventory.write_text("sudoers_rules = ['synthetic-policy']\n", encoding="utf-8")
     monkeypatch.setattr(module.os, "geteuid", lambda: 0)
     monkeypatch.setenv("SUDO_UID", "1234")
+    monkeypatch.setattr(module.sys, "stdin", StringIO("{}"))
 
     def account(uid):
         assert uid == 1234
@@ -201,7 +204,7 @@ def test_privileged_audit_keeps_originating_identity_and_selected_fields(tmp_pat
         assert paths == [inventory]
         assert kwargs["username"] == "tester" and kwargs["home"] == tmp_path
         assert kwargs["privileged_fields"] == ["sudoers_rules"]
-        assert kwargs["secrets"] is None and kwargs["reasons"] is True
+        assert kwargs["secrets"] == {} and kwargs["reasons"] is True
         return [{"setting": "sudoers_rules", "status": "current"}]
 
     monkeypatch.setattr(module.pwd, "getpwuid", account)
@@ -209,3 +212,42 @@ def test_privileged_audit_keeps_originating_identity_and_selected_fields(tmp_pat
     assert module.main(["--inventory", str(inventory), "--drift", "--json", "--explain",
                         "--privileged-field", "sudoers_rules"]) == 0
     assert json.loads(capsys.readouterr().out) == [{"setting": "sudoers_rules", "status": "current"}]
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_privileged_retry_preserves_other_results_and_transfers_only_selected_credentials(tmp_path, monkeypatch, failure):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("mullvad_browser_dir = '/usr/lib/mullvad-browser/distribution'\n", encoding="utf-8")
+    initial = [
+        {"setting": "wireguard_config", "status": "unknown", "reason": "permission-denied"},
+        {"setting": "mullvad_browser_prefs", "status": "unknown", "reason": "permission-denied"},
+        {"setting": "mullvad_browser_dir", "status": "unknown", "reason": "incomplete-evidence"},
+        {"setting": "tmux", "status": "unknown", "reason": "permission-denied"},
+        {"setting": "hostname", "status": "current"},
+    ]
+    secrets = {"wireguard": {"fixture": "synthetic-wg-secret"}, "docker": {"private": "do-not-transfer"}}
+
+    def run(command, **kwargs):
+        assert command[:10] == ["/usr/bin/sudo", "-n", "--", "/usr/bin/timeout", "--kill-after=5s", "60",
+                               "/usr/bin/python3", "-E", "-s", "-B"]
+        assert command[-4:] == ["--privileged-field", "mullvad_browser_prefs", "--privileged-field", "wireguard_config"]
+        assert "synthetic-wg-secret" not in repr(command) and "do-not-transfer" not in repr(kwargs)
+        assert json.loads(kwargs["input"]) == {"wireguard": secrets["wireguard"]}
+        assert kwargs["check"] and kwargs["capture_output"]
+        if failure:
+            raise subprocess.CalledProcessError(1, command, stderr="synthetic-wg-secret")
+        return subprocess.CompletedProcess(command, 0, json.dumps([
+            {"setting": "wireguard_config", "status": "current"},
+            {"setting": "mullvad_browser_prefs", "status": "current"},
+        ]))
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    result = module.privileged_retry([inventory], initial, secrets, False, 60)
+    statuses = {row["setting"]: row["status"] for row in result}
+    assert statuses["wireguard_config"] == ("unknown" if failure else "current")
+    assert statuses["mullvad_browser_dir"] == ("unknown" if failure else "current")
+    assert statuses["tmux"] == "unknown" and statuses["hostname"] == "current"
+    assert "synthetic-wg-secret" not in repr(result)
+    if failure:
+        assert result[0]["reason"] == "privileged-pass-failed"
