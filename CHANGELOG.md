@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Fix local drift audits that skipped user configuration when an otherwise literal home directory was referenced by backup settings; safely resolve simple same-file account string expressions.
+
 - Add a read-only Nagios configuration drift plugin with standard exit codes, performance data and an audit timeout.
 
 - Run both documentation build targets through the project Python interpreter to avoid stale or system MkDocs launchers.

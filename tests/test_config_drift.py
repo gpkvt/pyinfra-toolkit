@@ -396,3 +396,85 @@ def test_caddy_disabled_does_not_disable_sablier(tmp_path, monkeypatch):
     rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester")}
     assert rows["caddy_enabled"] == "not-managed"
     assert rows["docker_sablier"] == "drift"
+
+
+@pytest.mark.parametrize("home_expression", ["literal", "f-string", "concat"])
+def test_account_references_allow_user_and_backup_checks(tmp_path, monkeypatch, home_expression):
+    home = tmp_path / "tester"
+    home.mkdir()
+    inventory = tmp_path / "inventory.py"
+    expressions = {
+        "literal": repr(str(home)),
+        "f-string": 'f' + repr(str(tmp_path) + '/{username}'),
+        "concat": repr(str(tmp_path) + '/') + ' + username',
+    }
+    inventory.write_text(
+        f"username = 'tester'\nhomedir = {expressions[home_expression]}\n"
+        "supplementary_groups = ['audio']\n"
+        "backup = {'enabled': True, 'sources': [homedir, f'{homedir}/documents']}\n"
+        "raise RuntimeError('must never execute')\n", encoding="utf-8"
+    )
+    before = inventory.read_bytes(), inventory.stat().st_mtime_ns
+    replies = {("id", "-Gn", "--", "tester"): "tester audio\n"}
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+
+    def backup_check(desired, configured, root, selected_home, username, same_user, repository, secrets):
+        assert desired["sources"] == [str(home), str(home / "documents")]
+        assert configured["homedir"] == str(home)
+        assert root == tmp_path and selected_home == home
+        assert username == "tester" and same_user
+        assert repository is None and secrets is None
+        return True
+
+    monkeypatch.setattr(config_drift, "backup_audit_current", backup_check)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit(
+        [inventory], root=tmp_path, home=home, username="tester"
+    )}
+    assert rows["supplementary_groups"] == rows["backup"] == "current"
+    assert (inventory.read_bytes(), inventory.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize("source", [
+    "username = 'tester'\nhomedir = get_home()\n",
+    "username = 'tester'\nhomedir = '/home/tester'\nhomedir = '/other'\n",
+    "homedir = '/home/' + username\nusername = 'tester'\n",
+    "username = 'tester'\nhomedir = f'/home/{username!r}'\n",
+    "username = 'tester'\nhomedir = f'/home/{username:>20}'\n",
+    "username = 'tester'\nhomedir = '/home/tester'\ndel homedir\n",
+    "username = 'tester'\nhomedir = ['not', 'a', 'string']\n",
+])
+def test_unresolved_identity_never_guesses_or_runs_queries(tmp_path, monkeypatch, source):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(source + "supplementary_groups = ['audio']\n"
+                         "backup = {'sources': [homedir]}\n", encoding="utf-8")
+    configured = config_drift.declarations([inventory])
+    assert configured["homedir"] is config_drift.UNKNOWN
+    assert configured["backup"] is config_drift.UNKNOWN
+    def forbidden(*_args):
+        pytest.fail("Unresolved identity must not query user configuration")
+    monkeypatch.setattr(config_drift, "query", forbidden)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit(
+        [inventory], root=tmp_path, home=tmp_path, username="tester"
+    )}
+    assert rows["supplementary_groups"] == rows["backup"] == "unknown"
+
+
+def test_references_do_not_cross_inventory_files_or_hide_duplicates(tmp_path):
+    first, second = tmp_path / "first.py", tmp_path / "second.py"
+    first.write_text("username = 'tester'\nhomedir = '/home/tester'\n", encoding="utf-8")
+    second.write_text("backup = {'sources': [homedir]}\n", encoding="utf-8")
+    result = config_drift.declarations([first, second])
+    assert result["homedir"] == "/home/tester"
+    assert result["backup"] is config_drift.UNKNOWN
+    first.write_text("username = 'tester'\nhomedir = '/home/tester'\n"
+                     "backup = {'sources': [homedir]}\n", encoding="utf-8")
+    second.write_text("homedir = '/another/home'\n", encoding="utf-8")
+    result = config_drift.declarations([first, second])
+    assert result["homedir"] is result["backup"] is config_drift.UNKNOWN
+
+
+def test_resolved_dictionary_keys_remain_unambiguous(tmp_path):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("username = 'tester'\nhomedir = '/home/tester'\n"
+                         "backup = {homedir: 1, '/home/tester': 2}\n", encoding="utf-8")
+    assert config_drift.declarations([inventory])["backup"] is config_drift.UNKNOWN

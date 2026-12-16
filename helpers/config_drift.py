@@ -1,6 +1,8 @@
 """Read-only local drift checks; report fixed categories, never configuration values."""
 
 import ast
+from collections import Counter
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -55,27 +57,84 @@ def checked_literal(node):
     return ast.literal_eval(node)
 
 
+class IdentityExpressions(ast.NodeTransformer):
+    """Substitute only previously resolved, immutable account strings."""
+
+    def __init__(self, identities):
+        self.identities = identities
+
+    def visit_Name(self, node):
+        if isinstance(node.ctx, ast.Load) and node.id in self.identities:
+            return ast.Constant(self.identities[node.id])
+        return node
+
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        if isinstance(node.op, ast.Add) and all(
+            isinstance(part, ast.Constant) and isinstance(part.value, str)
+            for part in (node.left, node.right)
+        ):
+            return ast.Constant(node.left.value + node.right.value)
+        return node
+
+    def visit_JoinedStr(self, node):
+        parts = []
+        for part in node.values:
+            if isinstance(part, ast.FormattedValue) and part.conversion == -1 and part.format_spec is None:
+                part = self.visit(part.value)
+            if not isinstance(part, ast.Constant) or not isinstance(part.value, str):
+                raise ValueError("Unsupported string interpolation")
+            parts.append(part.value)
+        return ast.Constant("".join(parts))
+
+
 def declarations(paths):
-    """Select unambiguous literal declarations; never execute Python or include files."""
+    """Resolve literal declarations and simple account references without executing inventory."""
     result = {}
-    selected = set(FIELDS) | {"username", "homedir"} | set(borgmatic_config.CONTEXT)
+    identity_fields = {"username", "homedir"}
+    selected = set(FIELDS) | identity_fields | set(borgmatic_config.CONTEXT)
+    trees = []
     for path in paths:
         if path.is_symlink() or not path.is_file():
             raise ValueError("Inventory must be a regular file")
-        syntax = ast.parse(path.read_text(encoding="utf-8"))
-        for key in selected:
-            nodes = [node for node in ast.walk(syntax)
-                     if isinstance(node, ast.Name) and node.id == key]
+        trees.append(ast.parse(path.read_text(encoding="utf-8")))
+    identity_stores = Counter(
+        node.id for syntax in trees for node in ast.walk(syntax)
+        if isinstance(node, ast.Name) and node.id in identity_fields
+        and isinstance(node.ctx, (ast.Store, ast.Del))
+    )
+    for syntax in trees:
+        identities = {}
+        references = {key: [] for key in selected}
+        for node in ast.walk(syntax):
+            if isinstance(node, ast.Name) and node.id in references:
+                references[node.id].append(node)
+        assignments = {
+            node.targets[0].id: node for node in syntax.body
+            if isinstance(node, ast.Assign) and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        }
+        # A file is executed independently by inventory loading. Resolve only
+        # earlier assignments within this file, not names from other files.
+        ordered = sorted((assignments[name].lineno if name in assignments else 0, name) for name in selected)
+        for _, key in ordered:
+            nodes = references[key]
             if not any(isinstance(node.ctx, (ast.Store, ast.Del)) for node in nodes):
                 continue
-            matches = [node for node in syntax.body if isinstance(node, ast.Assign)
-                       and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-                       and node.targets[0].id == key]
-            if key in result or len(nodes) != 1 or len(matches) != 1:
+            # Account strings are immutable: ordinary reads cannot mutate them.
+            # Keep the existing stricter rule for all other managed declarations.
+            unambiguous = identity_stores[key] == 1 if key in identity_fields else len(nodes) == 1
+            if key in result or key not in assignments or not unambiguous:
                 result[key] = UNKNOWN
                 continue
             try:
-                result[key] = checked_literal(matches[0].value)
+                expression = IdentityExpressions(identities).visit(deepcopy(assignments[key].value))
+                value = checked_literal(expression)
+                if key in identity_fields:
+                    if not isinstance(value, str):
+                        raise ValueError("Invalid account identity")
+                    identities[key] = value
+                result[key] = value
             except (ValueError, TypeError, SyntaxError):
                 result[key] = UNKNOWN
     return result
