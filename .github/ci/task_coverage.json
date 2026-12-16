@@ -57,6 +57,7 @@
   "helpers/storage_drift.py": "helper",
   "helpers/storage_health.py": "helper",
   "helpers/syncthing_config.py": "helper",
+  "helpers/system_policy_drift.py": "helper",
   "helpers/systemd_boot.py": "helper",
   "helpers/systemd_settings.py": "helper",
   "helpers/systemd_units.py": "helper",
