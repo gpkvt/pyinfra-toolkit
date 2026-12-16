@@ -196,7 +196,7 @@ def mpd_saved_current(settings, root, home, username, same_user):
 
 
 def mpd_current(config, root, home, username, same_user, packages_current):
-    """Check selected packages and saved settings; server runtime and ACLs remain unknown."""
+    """Check selected packages and saved settings, separately from runtime evidence."""
     if not isinstance(config, dict):
         return None
     server, client = config.get("server", {}), config.get("client", {})
@@ -206,14 +206,15 @@ def mpd_current(config, root, home, username, same_user, packages_current):
         if not isinstance(server.get("manage_acl", False), bool):
             return None
         settings = mpd_settings(server, str(home))
-        if mpd_saved_current(settings, root, home, username, same_user) is False:
+        saved = mpd_saved_current(settings, root, home, username, same_user)
+        if saved is False:
             return False
         packages = ["mpd", "mpc"]
         if settings["manage_acl"]:
             packages.append("python3")
         if client.get("enabled"):
             packages.append("ncmpcpp")
-        return None if packages_current(packages) else False
+        return saved if packages_current(packages) else False
     if client.get("enabled"):
         return packages_current(["mpc", "ncmpcpp"])
     return None
@@ -282,32 +283,81 @@ def samba_lifecycle_current(marker_present, service, timer):
     return None
 
 
+def mpd_nonempty_database(path):
+    """Check the deployment's database presence criterion without reading media data."""
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        return None
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size > 0
+
+
+def mpd_activation_current(home):
+    """Compare the exact two-file digest recorded after desktop MPD restarts."""
+    paths = (home / ".config/pyinfra-mpd/mpd.conf",
+             home / ".config/systemd/user/pyinfra-mpd.service")
+    lines = []
+    for path in paths:
+        raw = regular_bytes(path)
+        if raw is None:
+            return False
+        # GNU sha256sum escapes backslashes and newlines in filenames.
+        filename = os.fsencode(path)
+        escaped = b"\\" in filename or b"\n" in filename or b"\r" in filename
+        if escaped:
+            filename = filename.replace(b"\\", b"\\\\").replace(b"\n", b"\\n").replace(b"\r", b"\\r")
+        prefix = b"\\" if escaped else b""
+        lines.append(prefix + hashlib.sha256(raw).hexdigest().encode("ascii") + b"  " + filename)
+    expected = b"\n".join(lines) + b"\n"
+    return regular_bytes(home / ".local/state/pyinfra-mpd/service.config.sha256") == expected
+
+
 def mpd_aux_current(settings, root, home, same_user, repository, lifecycle):
-    """Inspect saved scan markers and selected systemd state without accessing music."""
+    """Compare scan/activation markers and explicit lifecycle without accessing music."""
     desktop = settings["mode"] == "user"
     if desktop and not same_user:
         return None
-    if desktop and repository is not None:
-        source = regular_bytes(repository / "templates/mpd/user.service.j2")
-        if source is not None and regular_bytes(home / ".config/systemd/user/pyinfra-mpd.service") != source:
+    unknown = False
+    if desktop:
+        source = regular_bytes(repository / "templates/mpd/user.service.j2") if repository is not None else None
+        if source is None:
+            unknown = True
+        elif regular_bytes(home / ".config/systemd/user/pyinfra-mpd.service") != source:
             return False
-    if settings["manage_acl"] and repository is not None:
-        source = regular_bytes(repository / "helpers/mpd_acl.py")
-        if source is not None and regular_bytes(root / "usr/local/lib/pyinfra-mpd/library-acl.py") != source:
+    if settings["manage_acl"]:
+        source = regular_bytes(repository / "helpers/mpd_acl.py") if repository is not None else None
+        if source is None:
+            unknown = True
+        elif regular_bytes(root / "usr/local/lib/pyinfra-mpd/library-acl.py") != source:
             return False
     marker = (home / ".local/state/pyinfra-mpd/library.scan" if desktop
               else root / "var/lib/pyinfra-mpd/library.scan")
     expected = hashlib.sha256(settings["music_directory"].encode()).hexdigest().encode() + b"\n"
     if regular_bytes(marker) != expected:
         return False
-    if lifecycle is not None:
-        policy = {"enabled": not desktop, "running": not desktop}
-        for name in ("mpd.service", "mpd.socket"):
-            if lifecycle("system", name, policy, root) is False:
-                return False
-        if desktop and lifecycle("user", "pyinfra-mpd.service", {"enabled": True, "running": True}, root) is False:
+    database = home / ".local/state/pyinfra-mpd/tag_cache" if desktop else root / "var/lib/mpd/tag_cache"
+    current = mpd_nonempty_database(database)
+    if current is False:
+        return False
+    unknown |= current is None
+    if desktop and not mpd_activation_current(home):
+        return False
+    if lifecycle is None:
+        return None
+    policy = {"enabled": not desktop, "running": not desktop}
+    for name in ("mpd.service", "mpd.socket"):
+        current = lifecycle("system", name, policy, root)
+        if current is False:
             return False
-    return None
+        unknown |= current is None
+    if desktop:
+        current = lifecycle("user", "pyinfra-mpd.service", {"enabled": True, "running": True}, root)
+        if current is False:
+            return False
+        unknown |= current is None
+    return None if unknown else True
 
 
 LOCAL_FILESYSTEMS = {"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs", "tmpfs"}

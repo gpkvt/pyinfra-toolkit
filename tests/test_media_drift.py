@@ -1,12 +1,13 @@
 """Read-only Samba and MPD comparisons against the actual deployment templates."""
 
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
 from jinja2 import Environment, FileSystemLoader
 
-from helpers import media_drift
+from helpers import config_drift, media_drift
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=False)
@@ -85,18 +86,32 @@ def test_samba_on_demand_lifecycle():
 
 def test_mpd_scan_marker_and_lifecycle(tmp_path):
     """Inspect a saved marker and explicit lifecycle, without querying MPD."""
-    import hashlib  # pylint: disable=import-outside-toplevel
     settings = media_drift.mpd_settings({"music_directory": "/srv/music"}, None)
     marker = tmp_path / "var/lib/pyinfra-mpd/library.scan"
     marker.parent.mkdir(parents=True)
     assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, None) is False
     marker.write_text(hashlib.sha256(b"/srv/music").hexdigest() + "\n", encoding="utf-8")
+    database = tmp_path / "var/lib/mpd/tag_cache"
+    database.parent.mkdir(parents=True)
+    assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, None) is False
+    database.write_bytes(b"fixture database")
     def lifecycle(scope, unit, entry, root):
         assert scope == "system" and root == tmp_path
         assert entry == {"enabled": True, "running": True}
         return unit != "mpd.socket"
     assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, lifecycle) is False
     assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, None) is None
+
+    def current(scope, unit, entry, root):
+        assert scope == "system" and root == tmp_path
+        assert unit in {"mpd.service", "mpd.socket"}
+        assert entry == {"enabled": True, "running": True}
+        return True
+
+    assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, current) is True
+    assert database.read_bytes() == b"fixture database"
+    database.write_bytes(b"")
+    assert media_drift.mpd_aux_current(settings, tmp_path, tmp_path, True, None, current) is False
 
 
 def test_deep_local_mount_policy_refuses_network_and_nested_mounts():
@@ -146,3 +161,98 @@ def test_auto_samba_audit_detects_missing_or_stale_session_table():
     tables["nftables"] = []
     assert media_drift.samba_firewall_current(config, True, query) is False
     assert media_drift.samba_firewall_current(config, False, query) is None
+
+
+def test_mpd_desktop_positive_evidence_requires_activation_marker(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    desired = {"server": {"enabled": True, "mode": "user"}, "client": {"enabled": True}}
+    settings = media_drift.mpd_settings(desired["server"], str(home))
+    state = home / ".local/state/pyinfra-mpd"
+    state.mkdir(parents=True)
+    config = render(home, ".config/pyinfra-mpd/mpd.conf", "mpd/user-mpd.conf.j2",
+                    state_directory=str(state), **settings)
+    unit = render(home, ".config/systemd/user/pyinfra-mpd.service", "mpd/user.service.j2")
+    user_marker = tmp_path / "etc/pyinfra-mpd-user-mode"
+    user_marker.parent.mkdir()
+    user_marker.write_text("tester\n", encoding="utf-8")
+    for name in ("mpd.service", "mpd.socket"):
+        render(tmp_path, f"etc/systemd/system/{name}.d/98-pyinfra-desktop.conf", "mpd/desktop-guard.conf.j2")
+    (state / "library.scan").write_text(hashlib.sha256(settings["music_directory"].encode()).hexdigest() + "\n",
+                                       encoding="utf-8")
+    (state / "tag_cache").write_bytes(b"fixture database")
+    marker = state / "service.config.sha256"
+    expected = {
+        ("system", "mpd.service"): {"enabled": False, "running": False},
+        ("system", "mpd.socket"): {"enabled": False, "running": False},
+        ("user", "pyinfra-mpd.service"): {"enabled": True, "running": True},
+    }
+    states = dict.fromkeys(expected, True)
+
+    def lifecycle(scope, name, policy, root):
+        assert root == tmp_path and policy == expected[scope, name]
+        return states[scope, name]
+
+    def packages_current(packages):
+        assert packages == ["mpd", "mpc", "ncmpcpp"]
+        return True
+
+    monkeypatch.setattr(config_drift, "apt_current", packages_current)
+    monkeypatch.setattr(config_drift, "unit_lifecycle_current", lifecycle)
+
+    def current(repository=ROOT):
+        return config_drift.mpd_audit_current(desired, tmp_path, home, "tester", True, repository)
+
+    assert current() is False
+    marker.write_text("".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path}\n"
+                              for path in (config, unit)), encoding="utf-8")
+    before = marker.read_bytes(), marker.stat().st_mtime_ns
+    assert current() is True
+    assert current(None) is None
+    states["user", "pyinfra-mpd.service"] = None
+    assert current() is None
+    states["user", "pyinfra-mpd.service"] = False
+    assert current() is False
+    states["user", "pyinfra-mpd.service"] = True
+    assert (marker.read_bytes(), marker.stat().st_mtime_ns) == before
+    config.write_text("changed", encoding="utf-8")
+    assert current() is False
+
+
+@pytest.mark.parametrize(("deep", "aux", "acl", "expected"), [
+    (False, True, None, None),
+    (True, True, True, True),
+    (True, True, None, None),
+    (True, None, True, None),
+    (True, None, False, False),
+    (True, False, None, False),
+])
+def test_mpd_managed_acl_needs_positive_deep_evidence(monkeypatch, deep, aux, acl, expected):
+    desired = {"server": {"enabled": True, "manage_acl": True, "music_directory": "/srv/music"}}
+    root, home = Path("/"), Path("/home/tester")
+
+    def saved(config, selected_root, selected_home, username, same_user, packages_current):
+        assert (config, selected_root, selected_home, username, same_user, packages_current) == (
+            desired, root, home, "tester", True, config_drift.apt_current,
+        )
+        return True
+
+    def auxiliary(settings, selected_root, selected_home, same_user, repository, lifecycle):
+        assert settings["manage_acl"] and settings["music_directory"] == "/srv/music"
+        assert (selected_root, selected_home, same_user, repository, lifecycle) == (
+            root, home, True, ROOT, config_drift.unit_lifecycle_current,
+        )
+        return aux
+
+    calls = []
+
+    def acl_current(settings, repository, query):
+        assert settings["manage_acl"] and repository == ROOT and query is config_drift.query
+        calls.append(True)
+        return acl
+
+    monkeypatch.setattr(media_drift, "mpd_current", saved)
+    monkeypatch.setattr(media_drift, "mpd_aux_current", auxiliary)
+    monkeypatch.setattr(media_drift, "mpd_acl_current", acl_current)
+    result = config_drift.mpd_audit_current(desired, root, home, "tester", True, ROOT, deep=deep)
+    assert result is expected
+    assert bool(calls) is (deep and aux is not False)
