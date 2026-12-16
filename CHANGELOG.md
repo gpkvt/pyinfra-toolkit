@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Allow MPD drift checks to report current when saved configuration, packages, scan state and selected service lifecycle are verified; check the desktop activation digest and retain unknown for unverified managed ACLs.
+
 - Compare selected saved COSMIC component values using shared deployment rendering, inspect additive custom files, and report explicitly disabled features as not managed rather than unknown. Recognize AppArmor and UFW permission failures without exposing command output.
 
 - Verify optional printer/scanner support packages, CUPS service and selected queues, and saved preferences in the local drift audit without probing devices.
