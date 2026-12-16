@@ -420,7 +420,7 @@ class Session:
             self.command("systemctl", "start", "samba-idle.timer")
             state["ready"] = True
             self._save(state)
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration):
             self.stop()
             raise
 
@@ -531,7 +531,7 @@ def main():
     session = Session()
     try:
         safe_directory(session.runtime, 0o700)
-        with os.fdopen(os.open(session.runtime / "lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "w") as lock:
+        with os.fdopen(os.open(session.runtime / "lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "w", encoding="utf-8") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if args.action == "start":
                 policy = json.loads(Path("/etc/samba/pyinfra-network.json").read_text(encoding="utf-8"))
