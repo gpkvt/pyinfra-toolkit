@@ -36,7 +36,7 @@ UNSUPPORTED_FIELDS = (
 APPLICATION_FIELDS = ("hardware", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux")
 INFRASTRUCTURE_FIELDS = ("docker_install", "docker_power_monitor", "docker_power_save", "caddy_versions", "failure_notifications")
 FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + APPLICATION_FIELDS + INFRASTRUCTURE_FIELDS + UNSUPPORTED_FIELDS
-USER_FIELDS = (caddy_drift.ROUTE_FIELDS - {"docker_hostname_ip"}) | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
+USER_FIELDS = (caddy_drift.ROUTE_FIELDS - {"docker_hostname_ip"}) | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings", "github_repositories",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
                "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "caddy_versions"}
 UNKNOWN = object()
