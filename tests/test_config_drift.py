@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import config_drift, systemd_settings, wireguard_config
+from helpers import apt_periodic, config_drift, systemd_settings, wireguard_config
 
 
 def test_literal_drift_and_unknown(tmp_path, monkeypatch):
@@ -619,7 +619,7 @@ def test_maintenance_verifies_packages_and_opt_in_policy(tmp_path, monkeypatch, 
         path.parent.mkdir(parents=True)
         path.write_text('Unattended-Upgrade::Automatic-Reboot "true";\n', encoding="utf-8")
         assert config_drift.maintenance_current(desired, tmp_path) is False
-        path.write_text(config_drift.apt_periodic.render(desired), encoding="utf-8")
+        path.write_text(apt_periodic.render(desired), encoding="utf-8")
         before = path.read_bytes(), path.stat().st_mtime_ns
         assert config_drift.maintenance_current(desired, tmp_path) is True
         assert (path.read_bytes(), path.stat().st_mtime_ns) == before
