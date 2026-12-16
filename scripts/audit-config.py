@@ -301,6 +301,20 @@ def read_privileged_payload(path, selected, uid):
     return payload
 
 
+def optional_audit_secrets(args, paths):
+    """Load available comparison credentials without discarding independent evidence."""
+    if args.user_credential_stdin:
+        return read_user_credentials()
+    try:
+        if args.encrypted_credentials:
+            return selected_audit_secrets(decrypt_credentials(args.encrypted_credentials), paths)
+        if args.vault:
+            return audit_secrets(args.vault, paths)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        print("Audit warning: vault-unavailable", file=sys.stderr)
+    return None
+
+
 def main(argv=None):
     """Print fixed labels only, with optional machine-readable output."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -323,13 +337,13 @@ def main(argv=None):
                         help=argparse.SUPPRESS)
     parser.add_argument('--privileged-socket', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.system_account and (not args.drift or os.geteuid() != 0 or args.vault or args.privileged
-                                or args.privileged_field or args.user_credential_stdin):
+    if args.system_account and (not args.drift or os.geteuid() != 0 or any(
+            (args.vault, args.privileged, args.privileged_field, args.user_credential_stdin))):
         parser.error('System audit requires a root-managed drift invocation without sudo or GPG')
     if args.encrypted_credentials and not args.system_account:
         parser.error('Encrypted audit credentials require --system-account')
     if args.user_credential_stdin and (os.geteuid() == 0 or not all((args.drift, args.json, args.explain))
-                                       or args.vault or args.privileged or args.privileged_field):
+                                       or any((args.vault, args.privileged, args.privileged_field))):
         parser.error('User audit credential input is reserved for the unprivileged audit process')
     if args.privileged_socket and not args.privileged_field:
         parser.error('Privileged socket requires selected privileged fields')
@@ -368,18 +382,7 @@ def main(argv=None):
         elif args.health:
             rows = recorded_health(declarations(paths), Path('/'), query)
         elif args.drift:
-            secrets = None
-            if args.vault or args.encrypted_credentials:
-                try:
-                    if args.encrypted_credentials:
-                        secrets = selected_audit_secrets(decrypt_credentials(args.encrypted_credentials), paths)
-                    else:
-                        secrets = audit_secrets(args.vault, paths)
-                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-                    # A failed optional unlock must not discard independent local evidence.
-                    print("Audit warning: vault-unavailable", file=sys.stderr)
-            if args.user_credential_stdin:
-                secrets = read_user_credentials()
+            secrets = optional_audit_secrets(args, paths)
             options = {'reasons': True} if args.explain or args.privileged else {}
             if args.privileged_field:
                 uid = os.environ.get("SUDO_UID", "")
