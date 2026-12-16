@@ -24,6 +24,7 @@
   "helpers/config_drift.py": "helper",
   "helpers/cosmic_config.py": "helper",
   "helpers/cosmic_outputs.py": "helper",
+  "helpers/cosmic_preferences.py": "helper",
   "helpers/cron_config.py": "helper",
   "helpers/crypttab_config.py": "helper",
   "helpers/cups_preferences.py": "helper",
