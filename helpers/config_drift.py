@@ -13,9 +13,9 @@ import stat
 import subprocess
 
 from helpers import application_drift, borgmatic_config, caddy_drift
-from helpers import browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
+from helpers import browser_resources, cosmic_outputs, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
-from helpers import scanner_preferences, shell_preferences, storage_drift, system_policy_drift, systemd_settings, systemd_units, tmux_preferences, wireguard_config
+from helpers import shell_preferences, storage_drift, system_policy_drift, systemd_settings, systemd_units, tmux_preferences, wireguard_config
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
@@ -422,46 +422,9 @@ def vscodium_current(desired, home, repository=None):
 
 
 def peripherals_current(desired, home, same_user, root):
-    """Check selected printer queues and per-user options without installing or probing scanners."""
-    if not isinstance(desired, dict) or not isinstance(desired.get("enabled", False), bool):
-        raise ValueError("Invalid peripherals configuration")
-    if not desired.get("enabled", False):
-        return None
-    unknown = bool(desired.get("scanning") or desired.get("printing") and not desired.get("cups"))
-    checked = False
-    if desired.get("scanning") and desired.get("scanner"):
-        settings = scanner_preferences.normalize(desired["scanner"])
-        backends = list(settings.get("backends", []))
-        net = bool(settings.get("hosts")) or "connect_timeout" in settings
-        if net and "net" not in backends:
-            backends.append("net")
-        if backends:
-            original = regular_text(root / "etc/sane.d/dll.conf", missing=True) or ""
-            if scanner_preferences.append_lines(original, backends) != original:
-                return False
-        if net:
-            original = regular_text(root / "etc/sane.d/net.conf", missing=True) or ""
-            if scanner_preferences.merge_net(original, settings) != original:
-                return False
-        checked = bool(backends)
-        unknown = not checked or bool(desired.get("printing") and not desired.get("cups"))
-    if desired.get("printing") and desired.get("cups"):
-        settings = cups_preferences.normalize(desired["cups"])
-        if settings["queues"]:
-            if root != Path("/"):
-                unknown = True
-            else:
-                checked = True
-                if cups_preferences.reconcile(settings, "queues", home / ".cups/lpoptions", run=query):
-                    return False
-        if settings["options"] or settings["default"] is not None:
-            if not same_user:
-                unknown = True
-            else:
-                checked = True
-                if cups_preferences.reconcile(settings, "user", home / ".cups/lpoptions"):
-                    return False
-    return None if unknown or not checked else True
+    """Compare selected peripheral packages, service and saved configuration."""
+    return system_policy_drift.peripherals_current(desired, home, same_user, root, apt_current,
+                                                  unit_lifecycle_current, regular_text)
 
 
 def ssh_keys_current(desired, home):
@@ -818,7 +781,10 @@ def selector_status(field, desired, configured):
     if isinstance(desired, dict):
         if field == "ufw" and desired.get("enabled") is False:
             return "not-managed"
-        if field in {"power", "maintenance"} and desired.get("enabled", False) is False:
+        if field in {"power", "maintenance", "peripherals"} and desired.get("enabled", False) is False:
+            return "not-managed"
+        if (field == "peripherals" and desired.get("enabled") is True
+                and all(desired.get(key, False) is False for key in ("printing", "scanning"))):
             return "not-managed"
     return None
 
