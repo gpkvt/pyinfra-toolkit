@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Add opt-in GitHub repository checkouts with home-relative destinations, initial branch/tag and HTTPS/SSH selection, read-only dry runs and drift verification without updating or deleting existing work.
+
 - Verify the stopped on-demand Samba configuration with positive deep upload ownership, saved helper and hook evidence, masked lifecycle and absence of stale session firewall tables; do not activate Samba.
 
 - Aggregate positive Docker project and local Restic evidence; separate local configuration drift from image freshness and backup operation health while retaining unknown for missing credentials or unsupported runtime policy.
