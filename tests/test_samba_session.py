@@ -90,7 +90,7 @@ class FakeHost:
             state["profile"].unlink(missing_ok=True)
             state["profile"] = None
             return self.response()
-        pytest.fail(f"Unexpected NetworkManager command: {args}")
+        raise AssertionError(f"Unexpected NetworkManager command: {args}")
 
     def systemctl(self, args, allowed):
         state = self.state
@@ -115,7 +115,7 @@ class FakeHost:
         if args[0] == "stop" and (args[1] in ("smbd.service", "samba-idle.timer") or args[1].startswith("pyinfra-samba-dhcp-")):
             state["units"].discard(args[1])
             return self.response()
-        pytest.fail(f"Unexpected systemd command: {args}")
+        raise AssertionError(f"Unexpected systemd command: {args}")
 
     def packet_filter(self, exe, args, allowed):
         assert args[0] == "-w"
@@ -151,7 +151,7 @@ class FakeHost:
             return self.response()
         if args == ("-j", "list", "counter", "inet", state["guard"], "smb_traffic"):
             return self.response(json.dumps({"nftables": [{"counter": {"bytes": 42}}]}))
-        pytest.fail(f"Unexpected nft command: {args}")
+        raise AssertionError(f"Unexpected nft command: {args}")
 
     def __call__(self, *args, data=None, allowed=(0,)):
         self.calls.append((args, data))
@@ -188,7 +188,7 @@ class FakeHost:
         if args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
             address = "0.0.0.0" if self.state["wrong_listener"] else "192.168.4.10" if self.lan else "10.77.0.1"
             return self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
-        pytest.fail(f"Unexpected command: {args}")
+        raise AssertionError(f"Unexpected command: {args}")
 
 
 def make_session(tmp_path, lan=False):
