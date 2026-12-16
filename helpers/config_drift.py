@@ -13,9 +13,9 @@ import stat
 import subprocess
 
 from helpers import application_drift, borgmatic_config, caddy_drift
-from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
+from helpers import browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
-from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences, wireguard_config
+from helpers import scanner_preferences, shell_preferences, storage_drift, system_policy_drift, systemd_settings, systemd_units, tmux_preferences, wireguard_config
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
@@ -170,6 +170,11 @@ def apt_current(desired):
     """Check installed dpkg status, not merely package records in the database."""
     if not isinstance(desired, list) or not all(isinstance(item, str) and re.fullmatch(r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?", item) for item in desired):
         raise ValueError("Unsupported APT package expression")
+    return check_subset(desired, installed_apt_packages())
+
+
+def installed_apt_packages():
+    """Read installed package identities once per comparison."""
     installed = set()
     for line in query("dpkg-query", "-W", "-f=${Package}\\t${Architecture}\\t${db:Status-Status}\\n").splitlines():
         fields = line.split("\t")
@@ -178,7 +183,7 @@ def apt_current(desired):
         package, architecture, status = fields
         if status == "installed":
             installed.update((package, f"{package}:{architecture}"))
-    return check_subset(desired, installed)
+    return installed
 
 
 def desktop_current(desired, home):
@@ -520,6 +525,21 @@ def apparmor_current(desired, root, deep=False):
     return True
 
 
+def editor_current(desired, path, name):
+    """Compare the selected persisted editor setting."""
+    return system_policy_drift.editor_current(desired, path, name, regular_text)
+
+
+def power_current(desired, root):
+    """Compare power package, policy and service state."""
+    return system_policy_drift.power_current(desired, root, installed_apt_packages, matches_text, unit_lifecycle_current)
+
+
+def maintenance_current(desired, root):
+    """Compare maintenance packages and policy."""
+    return system_policy_drift.maintenance_current(desired, root, apt_current, matches_text)
+
+
 def extra_current(field, desired, root, home, same_user):
     """Compare reviewed persistent file and preference families with deployment semantics."""
     if field in {"power", "maintenance", "cosmic", "usbguard"} and not isinstance(desired, dict):
@@ -535,10 +555,8 @@ def extra_current(field, desired, root, home, same_user):
             raise ValueError("Invalid locale")
         return literal_assignments(root / "etc/default/locale").get("LANG") == desired
     if field in {"editor", "visual_editor"}:
-        if not isinstance(desired, str):
-            raise ValueError("Invalid editor")
         name = "EDITOR" if field == "editor" else "VISUAL"
-        return literal_assignments(root / "etc/environment").get(name) == desired
+        return editor_current(desired, root / "etc/environment", name)
     if field == "keyboard":
         if not isinstance(desired, dict) or set(desired) - {"layout", "model", "variant", "options"}:
             raise ValueError("Invalid keyboard")
@@ -600,14 +618,9 @@ def extra_current(field, desired, root, home, same_user):
         # Custom policy paths are accounted for separately by audit().
         return not browser_resources.reconcile(path, desired)
     if field == "power":
-        if not desired.get("enabled", False) or desired.get("manager", "power-profiles-daemon") != "tlp":
-            return None
-        policy = tlp_preferences.tlp_policy(desired.get("tlp_settings", {}))
-        return matches_text(root / "etc/tlp.d/90-pyinfra-toolkit.conf", policy) if policy else None
+        return power_current(desired, root)
     if field == "maintenance":
-        if not desired.get("enabled", False) or not desired.get("unattended_upgrades", False):
-            return None
-        return matches_text(root / "etc/apt/apt.conf.d/99-pyinfra-unattended-upgrades", apt_periodic.render(desired))
+        return maintenance_current(desired, root)
     if field == "peripherals":
         return peripherals_current(desired, home, same_user, root)
     if field == "cosmic":
@@ -802,8 +815,11 @@ def selector_status(field, desired, configured):
             return "not-managed"
         if value is not True:
             return "unknown"
-    if field == "ufw" and isinstance(desired, dict) and desired.get("enabled") is False:
-        return "not-managed"
+    if isinstance(desired, dict):
+        if field == "ufw" and desired.get("enabled") is False:
+            return "not-managed"
+        if field in {"power", "maintenance"} and desired.get("enabled", False) is False:
+            return "not-managed"
     return None
 
 
