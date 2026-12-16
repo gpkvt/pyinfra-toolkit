@@ -339,6 +339,7 @@ def apt_sources_current(desired, root, query=None):
                 return False
         elif directives(raw.decode("utf-8")) != directives(expected):
             return False
+        key_unknown = False
         observed = set()
         selectors = {value.rstrip("!").upper() for value in repo.get("signed_by_fingerprints", [])}
         for key in keys:
@@ -360,17 +361,18 @@ def apt_sources_current(desired, root, query=None):
             if selectors or ("public_data" not in key and fingerprints is not None):
                 actual = flatpak_config.public_fingerprints(path, query) if query is not None else None
                 if actual is None:
-                    unknown = True
+                    key_unknown = True
                 else:
                     if fingerprints is not None and actual != {value.upper() for value in fingerprints}:
                         return False
                     observed.update(actual)
             elif "public_data" not in key:
-                unknown = True
+                key_unknown = True
         if selectors and not selectors <= observed:
             # Inaccessible evidence must not be mistaken for a missing key.
-            if not unknown:
+            if not key_unknown:
                 return False
+        unknown |= key_unknown
     return None if unknown or not checked else True
 
 
