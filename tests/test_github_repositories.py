@@ -1,9 +1,12 @@
 """Exercise GitHub checkout provisioning with disposable local repositories."""
 
 import json
+import os
 from pathlib import Path
+import pwd
 import shlex
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -20,8 +23,8 @@ def git(path, *args):
     return subprocess.run([gr.GIT, "-C", str(path), *args], check=True, capture_output=True, text=True)
 
 
-@pytest.fixture
-def isolated_git(monkeypatch, tmp_path):
+@pytest.fixture(name="isolated_git")
+def fixture_isolated_git(monkeypatch, tmp_path):
     """Create a local origin without GitHub access or the user's Git settings."""
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -184,3 +187,35 @@ def test_empty_configuration_does_not_inspect_or_install(pyinfra_task_harness):
     pyinfra_task_harness.enable_strict_facts()
     pyinfra_task_harness.load("github_repositories.py", {"github_repositories": {}})
     assert not pyinfra_task_harness.calls and not pyinfra_task_harness.fact_requests
+
+
+def test_status_protocol_is_read_only(tmp_path, capsys):
+    username = pwd.getpwuid(os.geteuid()).pw_name
+    assert gr.main(["status", str(tmp_path), username, json.dumps(CONFIG)]) == 0
+    assert json.loads(capsys.readouterr().out) == {REPO: "missing"}
+    assert not list(tmp_path.iterdir())
+    assert gr.main(["status", str(tmp_path), username + "-wrong", json.dumps(CONFIG)]) == 1
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("state,expected", [("missing", True), ("current", False), ("conflict", None)])
+def test_execution_guard_rechecks_live_checkout(pyinfra_task_harness, monkeypatch, state, expected):
+    harness = pyinfra_task_harness
+    source = (ROOT / "helpers/github_repositories.py").read_text(encoding="utf-8")
+    command = gr.target_command(source, "status", "/home/tester", "tester", CONFIG)
+    harness.explicit_facts["Command", command] = json.dumps({REPO: "missing"})
+    harness.enable_strict_facts()
+    harness.load("github_repositories.py", {"github_repositories": CONFIG, "homedir": "/home/tester", "username": "tester"})
+    clone = harness.calls[-1][2]
+
+    def read(actual, **kwargs):
+        assert actual == command
+        assert kwargs == {"_sudo": False, "print_input": False, "print_output": False}
+        return True, SimpleNamespace(stdout=json.dumps({REPO: state}))
+
+    monkeypatch.setattr(harness.host, "run_shell_command", read)
+    if expected is None:
+        with pytest.raises(ValueError, match="conflicts"):
+            clone["_if"]()
+    else:
+        assert clone["_if"]() is expected
