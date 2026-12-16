@@ -50,10 +50,10 @@ def plan_rows(output):
         identity = operation.get("op_hash")
         definite = operation.get("hosts_with_change")
         conditional = operation.get("hosts_with_conditional_change")
-        if (not isinstance(identity, str) or not identity or identity in seen
-                or definite not in ([], [TARGET]) or conditional not in ([], [TARGET])
-                or definite and conditional):
-            raise ValueError("Invalid operation or unexpected target")
+        if not isinstance(identity, str) or not identity or identity in seen:
+            raise ValueError("Invalid operation identity")
+        if definite not in ([], [TARGET]) or conditional not in ([], [TARGET]) or (definite and conditional):
+            raise ValueError("Invalid operation target or change classification")
         seen.add(identity)
         rows.append("change" if definite else "conditional" if conditional else "unchanged")
     return rows
