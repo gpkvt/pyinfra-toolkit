@@ -11,6 +11,11 @@ import sys
 
 STATUSES = ('current', 'drift', 'unknown', 'not-declared', 'not-managed')
 ROOT = Path(__file__).resolve().parents[1]
+REASONS = {
+    'unresolved-declaration', 'unresolved-selector', 'account-mismatch-or-unresolved',
+    'permission-denied', 'query-timeout', 'file-or-command-unavailable', 'query-failed',
+    'read-failed', 'invalid-or-unsupported-data', 'incomplete-evidence',
+}
 
 
 class PluginParser(argparse.ArgumentParser):
@@ -21,14 +26,21 @@ class PluginParser(argparse.ArgumentParser):
         self.exit(3)
 
 
-def summarize(rows):
+def summarize(rows, verbose=False):
     """Validate the audit protocol and summarize only fixed setting identifiers."""
     groups = {status: [] for status in STATUSES}
     seen = set()
     if not isinstance(rows, list) or not rows:
         raise ValueError('Empty or invalid audit report')
     for row in rows:
-        if not isinstance(row, dict) or set(row) != {'setting', 'status'}:
+        if not isinstance(row, dict):
+            raise ValueError('Invalid audit row')
+        expected = {'setting', 'status'}
+        if verbose and row.get('status') == 'unknown':
+            expected.add('reason')
+            if not isinstance(row.get('reason'), str) or row['reason'] not in REASONS:
+                raise ValueError('Invalid audit reason')
+        if set(row) != expected:
             raise ValueError('Invalid audit row')
         setting, status = row['setting'], row['status']
         if (not isinstance(setting, str) or not re.fullmatch(r'[a-z][a-z0-9_]*', setting)
@@ -54,7 +66,15 @@ def summarize(rows):
             if len(groups[status]) > 10:
                 summary += f' (+{len(groups[status]) - 10} more)'
     metrics = ' '.join(f'{name}={count};;;;' for name, count in counts.items())
-    return code, f'{label} - {summary} | {metrics}'
+    output = f'{label} - {summary} | {metrics}'
+    if verbose:
+        details = [
+            f"{row['setting']}: {row['status']}" + (f" ({row['reason']})" if 'reason' in row else '')
+            for row in rows if row['status'] in {'drift', 'unknown'}
+        ]
+        if details:
+            output += '\n' + '\n'.join(details)
+    return code, output
 
 
 def main(argv=None):
@@ -63,6 +83,7 @@ def main(argv=None):
     parser.add_argument('--inventory', action='append', type=Path, help='Applicable inventory file; repeat as needed')
     parser.add_argument('--deep', action='store_true', help='Enable extended local drift checks')
     parser.add_argument('--timeout', type=int, default=60, help='Overall audit timeout in seconds (1–86400; default: 60)')
+    parser.add_argument('--verbose', action='store_true', help='Append all problem settings and sanitized reason codes')
     args = parser.parse_args(argv)
     if not 1 <= args.timeout <= 86400:
         parser.error('Timeout must be 1–86400 seconds')
@@ -71,10 +92,12 @@ def main(argv=None):
         command.extend(('--inventory', str(path.absolute())))
     if args.deep:
         command.append('--deep')
+    if args.verbose:
+        command.append('--explain')
     try:
         result = subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
                                 check=True, encoding='utf-8', timeout=args.timeout)
-        code, output = summarize(json.loads(result.stdout))
+        code, output = summarize(json.loads(result.stdout), verbose=args.verbose)
     except subprocess.TimeoutExpired:
         code, output = 3, 'UNKNOWN - configuration audit timed out'
     except (OSError, ValueError, subprocess.CalledProcessError):

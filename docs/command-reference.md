@@ -202,6 +202,7 @@ Run the read-only local drift audit as a Nagios-compatible monitoring plugin:
 python3 scripts/check-config.py
 python3 scripts/check-config.py --inventory group_data/@local.py --inventory group_data/workstation.py
 python3 scripts/check-config.py --deep --timeout 120
+python3 scripts/check-config.py --verbose
 ```
 
 The check uses the existing drift engine, defaults to the checkout's existing local and workstation inventory files, and reports one line to stdout with Nagios performance data. For example:
@@ -220,6 +221,8 @@ Exit codes:
 | 3 | UNKNOWN | No settings verified, invalid arguments, invalid audit output, audit failure or timeout. |
 
 Undeclared and unmanaged settings do not cause alerts. Performance data counts all five report categories; at most ten setting names per problem category are shown. Counts are audit rows, not individual files or changes.
+
+Use `--verbose` to append every drift or unknown setting on separate lines, preserving the original first line, exit code and performance data. For JSON diagnostics, use `python3 scripts/audit-config.py --drift --explain --json`; `--explain` adds a fixed `reason` code to unknown rows only. Without these flags, the output schema is unchanged. Reasons distinguish unresolved declarations or feature selectors, mismatched/unresolved account identity, observed permission/read/query failures (including missing files or commands and query timeouts), invalid or unsupported data, and incomplete evidence. `incomplete-evidence` includes partial checks, unavailable credentials and helper-level uncertainty; it does not assert a specific underlying cause. Exception messages, paths, credentials and actual configuration values are never included in the reason output.
 
 Configure Nagios/Icinga to invoke the script using an absolute path and an interpreter with the toolkit's dependencies installed. Run as the configured desktop account, with only the permissions needed to read the selected configuration; do not grant unrestricted sudo to the monitoring account. User-specific or privileged checks may remain unknown when the monitoring account cannot inspect them. The plugin never requests vault decryption or performs a deployment. Use the separate interactive drift audit with `--vault` for credential-dependent comparisons. The default timeout is 60 seconds; choose a monitoring service timeout longer than the plugin timeout. `--deep` is optional and may require more time. The same coverage and literal-inventory limitations as the ordinary audit apply; OK is not a comprehensive machine health guarantee.
 

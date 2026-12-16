@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Add opt-in sanitized reason codes for unknown drift results and verbose Nagios diagnostics without changing default output or alert semantics.
+
 - Fix local drift audits that skipped user configuration when an otherwise literal home directory was referenced by backup settings; safely resolve simple same-file account string expressions.
 
 - Add a read-only Nagios configuration drift plugin with standard exit codes, performance data and an audit timeout.

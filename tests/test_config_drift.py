@@ -478,3 +478,51 @@ def test_resolved_dictionary_keys_remain_unambiguous(tmp_path):
     inventory.write_text("username = 'tester'\nhomedir = '/home/tester'\n"
                          "backup = {homedir: 1, '/home/tester': 2}\n", encoding="utf-8")
     assert config_drift.declarations([inventory])["backup"] is config_drift.UNKNOWN
+
+
+def test_unknown_diagnostic_reasons_are_opt_in_and_private(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("username = 'tester'\nhomedir = '/different/home'\n"
+                         "apt_packages = ['curl']\nflatpak_packages = ['org.example.App']\n"
+                         "hostname = 'fixture'\ntimezone = 'Etc/UTC'\n"
+                         "git_settings = computed()\neditor = 'nano'\n"
+                         "visual_editor = 'nano'\nsudoers_rules = ['fixture']\n"
+                         "power = {'enabled': True}\n", encoding="utf-8")
+    secret = "synthetic-diagnostic-private-452"
+
+    def query(*args):
+        if args == ("hostnamectl", "--static"):
+            raise PermissionError(secret)
+        if args == ("timedatectl", "show", "-p", "Timezone", "--value"):
+            raise FileNotFoundError(secret)
+        if args == ("dpkg-query", "-W", "-f=${Package}\\t${Architecture}\\t${db:Status-Status}\\n"):
+            return "curl\tamd64\tinstalled\n"
+        raise AssertionError("Unexpected query")
+
+    def denied(path, missing=False):
+        assert missing
+        if path == tmp_path / "etc/environment":
+            raise ValueError(secret)
+        if path == tmp_path / "etc/sudoers.d/99-local":
+            raise OSError(secret)
+        pytest.fail("Unexpected file read")
+
+    monkeypatch.setattr(config_drift, "query", query)
+    monkeypatch.setattr(config_drift, "regular_text", denied)
+    options = {"root": tmp_path, "home": tmp_path, "username": "tester"}
+    rows = config_drift.audit([inventory], **options, reasons=True)
+    by_setting = {row["setting"]: row for row in rows}
+    expected = {
+        "hostname": "permission-denied",
+        "timezone": "file-or-command-unavailable",
+        "flatpak_packages": "account-mismatch-or-unresolved",
+        "git_settings": "unresolved-declaration",
+        "editor": "invalid-or-unsupported-data",
+        "visual_editor": "invalid-or-unsupported-data",
+        "sudoers_rules": "read-failed",
+        "power": "incomplete-evidence",
+    }
+    assert {row["setting"]: row["reason"] for row in rows if row["status"] == "unknown"} == expected
+    assert by_setting["apt_packages"]["status"] == "current"
+    assert secret not in json.dumps(rows)
+    assert [{key: value for key, value in row.items() if key != "reason"} for row in rows] == config_drift.audit([inventory], **options)
