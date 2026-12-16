@@ -19,7 +19,7 @@ def parse_states(result, selected):
     except (TypeError, ValueError):
         raise ValueError("Cannot safely inspect GitHub checkout destinations") from None
     if not isinstance(states, dict) or set(states) != set(selected) or any(
-            state not in ("missing", "current", "conflict") for state in states.values()):
+            state not in ("missing", "current", "conflict", "unavailable") for state in states.values()):
         raise ValueError("Invalid GitHub checkout status")
     conflicts = [name for name, state in states.items() if state == "conflict"]
     if conflicts:
@@ -32,7 +32,10 @@ def needs_checkout(command, name):
     success, output = host.run_shell_command(command, _sudo=False, print_input=False, print_output=False)
     if not success:
         raise ValueError("Cannot safely recheck GitHub checkout destination")
-    return parse_states(output.stdout, [name])[name] == "missing"
+    state = parse_states(output.stdout, [name])[name]
+    if state == "unavailable":
+        raise ValueError("Git is unavailable after package installation")
+    return state == "missing"
 
 
 def provision(config, home, username):
@@ -43,11 +46,11 @@ def provision(config, home, username):
     source = (Path(__file__).resolve().parents[1] / "helpers/github_repositories.py").read_text(encoding="utf-8")
     command = github_repositories.target_command(source, "status", home, username, config)
     states = parse_states(host.get_fact(Command, command=command, _sudo=False), selected)
-    missing = [name for name in selected if states[name] == "missing"]
-    if not missing:
+    pending = [name for name in selected if states[name] in {"missing", "unavailable"}]
+    if not pending:
         return
     apt.packages(name="Install Git for repository checkouts", packages=["git"], _sudo=True)
-    for name in missing:
+    for name in pending:
         selected_config = {name: config[name]}
         check = github_repositories.target_command(source, "status", home, username, selected_config)
         server.shell(
