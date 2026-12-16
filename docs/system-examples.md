@@ -174,12 +174,14 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "On-demand Samba"
 
-    Replace the interface and network with the trusted LAN or VPN. Use the deployed Samba commands to start and stop sharing. See [Samba](samba.md).
+    Configure trusted LAN CIDRs and optionally a preferred adapter. Automatic mode creates an isolated WPA2 hotspot when offline; use fixed mode for an explicitly selected VPN. Use the deployed Samba commands to start and stop sharing. See [Samba](samba.md).
 
     ```python
     samba = {
         "enabled": True,
+        "network_mode": "auto",
         "interface": "enp3s0",
+        "ap_ssid": "Samba-Dropbox",
         "allowed_networks": ["192.168.50.0/24"],
         "idle_timeout": 1800,
         "upload": {"path": "/srv/samba/upload"},

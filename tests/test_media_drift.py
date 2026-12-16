@@ -1,5 +1,6 @@
 """Read-only Samba and MPD comparisons against the actual deployment templates."""
 
+import json
 from pathlib import Path
 
 import pytest

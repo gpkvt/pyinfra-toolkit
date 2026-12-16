@@ -115,12 +115,16 @@ mpd = {
 # On-demand Samba file exchange. Disabled until explicitly enabled.
 samba = {
     "enabled": False,  # Install and configure Samba; it remains stopped until samba-start.
-    "interface": "lo",  # Network interface Samba listens on, in addition to loopback; e.g. "enp3s0".
+    "network_mode": "auto",  # Detect trusted LAN/Wi-Fi, or create a temporary AP; fixed retains explicit LAN/VPN binding.
+    "interface": "lo",  # Preferred LAN adapter in auto mode (lo means any); exact binding in fixed mode.
+    "ap_interface": None,  # Optional specific disconnected Wi-Fi adapter, e.g. "wlan0"; None auto-selects.
+    "ap_ssid": "Samba-Dropbox",  # Temporary WPA2 Wi-Fi name; a new password is generated for each session.
+    "ap_network": "10.77.0.0/24",  # Private non-overlapping IPv4 /24 for local-only hotspot and DHCP.
     "allowed_networks": [
         # "192.168.1.0/24",  # Trusted LAN CIDR.
         # "10.20.0.0/24",  # Trusted VPN CIDR.
     ],  # Required, non-empty IPv4/IPv6 CIDR list when enabled.
-    "idle_timeout": 1800,  # Seconds without SMB traffic before automatic shutdown; 0 disables the monitor.
+    "idle_timeout": 1800,  # Seconds without SMB traffic before shutdown; 0 disables idle shutdown, not auto network safety checks.
     "workgroup": "WORKGROUP",  # SMB workgroup name.
     "server_string": "On-demand file exchange",  # Description displayed by SMB clients.
     "upload": {
