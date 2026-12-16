@@ -81,6 +81,7 @@
   "scripts/install.sh": "utility",
   "scripts/mkdocs_changelog.py": "utility",
   "scripts/preference_discovery.py": "utility",
+  "scripts/provision-audit-credentials.py": "utility",
   "scripts/publish-release.sh": "utility",
   "scripts/stop-paused-containers.sh": "utility",
   "scripts/sync-all.py": "utility",
