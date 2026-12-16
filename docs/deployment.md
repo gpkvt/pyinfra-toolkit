@@ -117,6 +117,7 @@ The optional modules are included only when the relevant configuration and runti
 | Cron | Non-empty `cron_jobs` | `tasks/cron.py` |
 | Flatpak | Flatpak executable detected during initialization | `tasks/flatpak.py` |
 | SSH client | Truthy `ssh_config` | `tasks/ssh_config.py` |
+| GitHub checkouts | Non-empty `github_repositories` | `tasks/github_repositories.py` |
 | WireGuard config | Truthy `wireguard_config` and `secrets.wireguard`; `wireguard_enabled` defaults true | `tasks/wireguard.py` |
 | VPN activation | `local_network_cidr` and `wireguard_interface`; `vpn_enabled` defaults true | `tasks/vpn.py` |
 | Syncthing | Truthy `syncthing`; nested `enabled` defaults true | `tasks/syncthing.py` |
