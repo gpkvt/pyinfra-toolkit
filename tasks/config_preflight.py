@@ -137,10 +137,11 @@ def feature_errors(inventory):
             value = data.get(feature, {})
             problems = mapping_errors(value, feature)
             if feature == "cosmic" and isinstance(value, dict):
-                try:
-                    config_files(value)
-                except ValueError as error:
-                    problems.append(str(error))
+                if "cosmic_config_files" in value:
+                    try:
+                        config_files(value)
+                    except ValueError as error:
+                        problems.append(str(error))
                 for component in COSMIC_COMPONENTS:
                     if component in value:
                         problems.extend(mapping_errors(
