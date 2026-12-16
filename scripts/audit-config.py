@@ -17,7 +17,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from sync_common import repository_root
-from audit_system import decrypt_credentials, read_user_credentials, system_audit
+from audit_system import decrypt_credentials, read_user_credentials, system_audit, trusted_path
 from audit_protocol import validate_rows
 from helpers import backup_verify
 from helpers.config_drift import PRIVILEGED_FIELDS, UNKNOWN, audit as audit_drift, context_rows, declarations, query
@@ -183,8 +183,10 @@ def privileged_payload(selected, secrets):
     """Pass only explicitly unlocked credentials needed by the selected system checks."""
     payload = {}
     if isinstance(secrets, dict):
-        if "wireguard_config" in selected and isinstance(secrets.get("wireguard"), dict):
-            payload["wireguard"] = secrets["wireguard"]
+        for field, key in (("wireguard_config", "wireguard"), ("crypttab", "crypttab_secrets"),
+                           ("failure_notifications", "notification_secrets")):
+            if field in selected and isinstance(secrets.get(key), dict):
+                payload[key] = secrets[key]
         if "backup" in selected and isinstance(secrets.get("backup_secrets"), dict):
             passphrase = secrets["backup_secrets"].get("borgmatic_passphrase")
             if isinstance(passphrase, str):
@@ -359,6 +361,8 @@ def main(argv=None):
     try:
         if not paths:
             raise ValueError('No inventory files')
+        if args.system_account:
+            paths = [trusted_path(path) for path in paths]
         if args.verify_backup:
             rows = [backup_verify.verify(declarations(paths), audit_secrets(args.vault, paths), args.verify_backup,
                                          args.allow_remote, args.verify_timeout)]
