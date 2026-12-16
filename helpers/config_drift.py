@@ -116,7 +116,8 @@ def declarations(paths):
         }
         # A file is executed independently by inventory loading. Resolve only
         # earlier assignments within this file, not names from other files.
-        for key in sorted(selected, key=lambda name: assignments[name].lineno if name in assignments else 0):
+        ordered = sorted((assignments[name].lineno if name in assignments else 0, name) for name in selected)
+        for _, key in ordered:
             nodes = references[key]
             if not any(isinstance(node.ctx, (ast.Store, ast.Del)) for node in nodes):
                 continue
