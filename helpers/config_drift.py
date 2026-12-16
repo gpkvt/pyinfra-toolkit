@@ -862,8 +862,11 @@ def selector_status(field, desired, configured):
             return "not-managed"
         if value is not True:
             return "unknown"
-    if field in {"ufw", "power", "maintenance"} and isinstance(desired, dict) and desired.get("enabled", False if field != "ufw" else None) is False:
-        return "not-managed"
+    if isinstance(desired, dict):
+        if field == "ufw" and desired.get("enabled") is False:
+            return "not-managed"
+        if field in {"power", "maintenance"} and desired.get("enabled", False) is False:
+            return "not-managed"
     return None
 
 
