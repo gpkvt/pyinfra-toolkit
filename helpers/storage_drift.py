@@ -274,6 +274,7 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
     if any(lines.count(line) != 1 for line in wanted):
         return False
     source = regular_bytes(repository_root / "helpers/restic_freshness.py") if hours is not None and repository_root is not None else None
+    unknown = hours is not None and source is None
     if hours is None or source is not None:
         expected = backup_config.restic_wrapper(args, str(directory), sources, policy, samples, hours,
                                                 source.decode("utf-8") if source is not None else None)
@@ -281,6 +282,7 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
             if target != "protondrive":
                 return None
             expected = expected.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(str(home / '.config/rclone/rclone.conf'))}\n", 1)
+            unknown = True  # Private remote credentials need separate verification.
         if raw != expected.encode():
             return False
     if secrets is not None and "restic_password" in secrets:
@@ -290,21 +292,25 @@ def backup_current(config, root, home, username, same_user, query, packages_curr
         password = regular_bytes(directory / "password")
         if password is None or not hmac.compare_digest(password.removesuffix(b"\n"), value.encode()):
             return False
+    else:
+        unknown = True  # Password contents require explicit vault access.
     for action, calendar in schedule.items():
         timer = f"pyinfra-restic-{username}-{action}.timer"
         definitions = None if calendar is False else backup_config.schedule_units(
             username, str(directory), action, calendar, persistent, failure
         )
-        if schedule_current(root, timer, definitions, query, "# Managed by pyinfra-toolkit") is False:
+        current = schedule_current(root, timer, definitions, query, "# Managed by pyinfra-toolkit")
+        if current is False:
             return False
+        unknown |= current is None
     packages = ["restic"]
     if target != "local" and install_rclone:
         packages.extend(["curl", "unzip", "ca-certificates"])
     if not packages_current(packages):
         return False
-    # Repository accessibility, remote tokens and snapshot freshness require
-    # workload/remote access; matching saved policy alone remains unknown.
-    return None
+    # Repository access and job freshness are separate operational checks.
+    # Remote rclone setup is not established by the local wrapper.
+    return None if unknown or target != "local" else True
 
 
 def last_job_result(root, unit, definition, query, smart=False):
