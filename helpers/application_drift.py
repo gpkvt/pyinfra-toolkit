@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import stat
 
-from helpers import editor_profiles, shell_preferences, storage_drift
+from helpers import cosmic_outputs, cosmic_preferences, editor_profiles, shell_preferences, storage_drift
 
 
 def repository_extensions(repository):
@@ -342,3 +342,78 @@ def proton_current(config, root, packages_current, query):
     if config.get("drive_cli", True) and config.get("drive_cli_version", "latest").strip() == "latest":
         return None
     return True if packages else None
+
+
+def cosmic_current(desired, home, repository=None):
+    """Compare saved values and additive source files without contacting COSMIC."""
+    if not isinstance(desired, dict) or not isinstance(desired.get("enabled", False), bool):
+        raise ValueError("Invalid COSMIC configuration")
+    if not desired.get("enabled", False):
+        return None
+    expected = {}
+    unknown = bool(set(desired) - set(cosmic_preferences.RENDERERS) - {
+        "enabled", "config_files", "display_layouts", "display_seed_edids",
+    })
+    for name, render in cosmic_preferences.RENDERERS.items():
+        config = desired.get(name, {})
+        if not isinstance(config, dict) or not isinstance(config.get("enabled", False), bool):
+            raise ValueError("Invalid COSMIC component")
+        if not config.get("enabled", False):
+            continue
+        try:
+            values = render(config)
+        except AttributeError as error:
+            raise ValueError("Invalid COSMIC component values") from error
+        for relative, value in values.items():
+            if not isinstance(value, str):
+                raise ValueError("Invalid COSMIC value")
+            expected[Path(".config/cosmic") / relative] = (value + "\n").encode("utf-8")
+    entries = desired.get("config_files", {})
+    if not isinstance(entries, dict):
+        raise ValueError("Invalid COSMIC configuration directories")
+    uncertain = set()
+    conflicts = set()
+    for entry in entries.values():
+        if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) and entry[key]
+                                                   for key in ("src", "dest")):
+            raise ValueError("Invalid COSMIC configuration directory")
+        source, target = Path(entry["src"]), Path(entry["dest"])
+        if any(path.is_absolute() or ".." in path.parts for path in (source, target)):
+            raise ValueError("Unsafe COSMIC configuration directory")
+        directory = repository / source if repository is not None else None
+        files = tree_files(directory) if directory is not None else None
+        if not files:
+            uncertain.add(target)
+            continue
+        for filename in files:
+            relative = target / filename.relative_to(directory)
+            content = storage_drift.regular_bytes(filename)
+            if content is None or relative in expected and expected[relative] != content:
+                conflicts.add(relative)
+            else:
+                expected[relative] = content
+    checked = False
+    for relative, value in expected.items():
+        if relative in conflicts or any(relative.is_relative_to(target) for target in uncertain):
+            continue
+        if storage_drift.regular_bytes(home / relative) != value:
+            return False
+        checked = True
+    layouts = desired.get("display_layouts", [])
+    cosmic_outputs.reviewed(layouts)
+    fingerprints = desired.get("display_seed_edids")
+    if fingerprints is not None:
+        cosmic_outputs.validate_seed(layouts, fingerprints)
+    if layouts:
+        relative = Path(".local/state/cosmic-comp/outputs.ron")
+        if relative in expected or relative in conflicts or any(relative.is_relative_to(target) for target in uncertain):
+            unknown = True
+        else:
+            try:
+                _, source = cosmic_outputs.safe_read(home / relative)
+            except FileNotFoundError:
+                return False
+            if cosmic_outputs.merge(source.decode("utf-8"), layouts).encode("utf-8") != source:
+                return False
+            checked = True
+    return None if unknown or uncertain or conflicts or not checked else True
