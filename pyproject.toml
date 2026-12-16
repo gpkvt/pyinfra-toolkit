@@ -26,9 +26,9 @@ dev = [
 init-hook = "import os, sys; sys.path[:0] = [os.getcwd(), os.path.join(os.getcwd(), 'scripts'), os.path.join(os.getcwd(), 'apps/pyinfra-manager/backend')]"
 
 [tool.pylint.imports]
-# Keep import classification independent of the checkout directory name.
+# The installed pyinfra dependency must remain third-party even in a checkout
+# named pyinfra. Preserve default classification for local test helpers.
 known-third-party = ["enchant", "pyinfra"]
-known-first-party = ["conftest"]
 
 [tool.pylint.messages_control]
 # Complexity is checked separately by make lint-advisory, not a merge gate.
