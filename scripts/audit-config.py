@@ -4,6 +4,8 @@
 import argparse
 import ast
 import json
+import os
+import pwd
 import socket
 import stat
 import subprocess
@@ -12,7 +14,7 @@ from pathlib import Path
 
 from sync_common import repository_root
 from helpers import backup_verify
-from helpers.config_drift import UNKNOWN, audit as audit_drift, declarations, query
+from helpers.config_drift import PRIVILEGED_FIELDS, UNKNOWN, audit as audit_drift, declarations, query
 from helpers.storage_drift import recorded_health
 
 # A marker is a hint, not proof of customization or a desired state.
@@ -178,7 +180,12 @@ def main(argv=None):
     parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')
     parser.add_argument('--deep', action='store_true', help='Opt in to bounded local-only Samba upload and MPD ACL inspection')
     parser.add_argument('--explain', action='store_true', help='Include fixed diagnostic reason codes for unknown drift results')
+    parser.add_argument('--privileged-field', action='append', choices=sorted(PRIVILEGED_FIELDS),
+                        help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.privileged_field and (not args.drift or not args.json or not args.explain or args.vault
+                                  or os.geteuid() != 0):
+        parser.error('Privileged field inspection requires an explicit sudo audit without vault access')
     if args.explain and not args.drift:
         parser.error('--explain requires --drift')
     if args.deep and not args.drift:
@@ -206,10 +213,17 @@ def main(argv=None):
         elif args.drift:
             secrets = audit_secrets(args.vault, paths) if args.vault else None
             options = {'reasons': True} if args.explain else {}
+            if args.privileged_field:
+                uid = os.environ.get("SUDO_UID", "")
+                if not uid.isascii() or not uid.isdecimal() or int(uid) <= 0:
+                    raise ValueError("No originating non-root account")
+                account = pwd.getpwuid(int(uid))
+                options.update(home=Path(account.pw_dir), username=account.pw_name,
+                               privileged_fields=args.privileged_field)
             rows = audit_drift(paths, secrets=secrets, repository=repository_root(), deep=args.deep, **options)
         else:
             rows = audit(inventory_keys(paths), Path('/'), Path.home())
-    except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, SyntaxError, subprocess.SubprocessError):
         parser.exit(1, 'Audit failed: select readable, valid inventory files.\n')
     if args.json:
         print(json.dumps(rows, indent=2))
