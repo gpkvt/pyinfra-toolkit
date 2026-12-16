@@ -63,6 +63,8 @@ def user_credentials(secrets):
 
 def read_user_credentials():
     """Read the isolated user child's credential pipe, never a terminal or argv."""
+    if sys.stdin.isatty():
+        raise ValueError("User audit credentials require a pipe")
     data = sys.stdin.buffer.read(MAX_CREDENTIAL_BYTES + 1)
     if len(data) > MAX_CREDENTIAL_BYTES:
         raise ValueError("Oversized audit credential")
@@ -145,11 +147,13 @@ def system_audit(paths, account_name, secrets, deep, timeout, repository, script
         raise ValueError("System audit requires an administrator-managed root invocation")
     repository = trusted_path(repository)
     script = trusted_path(script)
-    if script.parent.parent != repository:
+    if not repository.is_dir() or not script.is_file() or script.parent.parent != repository:
         raise ValueError("System audit must use the installed checkout")
     trusted_path(Path(sys.executable).absolute().parent)
     trusted_path(Path(sys.executable).resolve())
     paths = [trusted_path(path) for path in paths]
+    if not all(path.is_file() for path in paths):
+        raise ValueError("System audit requires regular inventory files")
     configured = config_drift.declarations(paths)
     account = pwd.getpwnam(account_name)
     if (account.pw_uid <= 0 or account.pw_name != configured.get("username")
