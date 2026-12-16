@@ -125,7 +125,7 @@ def project_policy(name, options, sablier, unit, home):
 
 
 def projects_current(desired, sablier, home, query, repository=None, timezone="UTC", secrets=None):
-    """Detect verified ownership/configuration drift; matching partial evidence stays unknown."""
+    """Combine verified project ownership, artifacts and selected local runtime policy."""
     if not isinstance(desired, dict) or not isinstance(sablier, dict):
         raise ValueError("Invalid Docker mapping")
     if not all(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", name)
@@ -136,6 +136,7 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
         return False
     policies = {}
     runtime = {}
+    unknown = bool(set(desired) - docker_config.managed_service_names())
     for name in sorted(set(desired) & docker_config.managed_service_names()):
         options = desired[name]
         if name == "mdmesh" and not options.get("domain"):
@@ -144,6 +145,7 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
         if name not in units:
             # A foreign or ambiguous unit is not proof of missing toolkit state.
             if path.exists() or path.is_symlink():
+                unknown = True
                 continue
             return False
         if not file_metadata(path, 0o644) or not file_metadata(home / ".docker" / name / "docker-compose.yml", 0o640):
@@ -156,9 +158,13 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
                                      or not all(isinstance(item, str) and item for item in selected)):
             raise ValueError("Invalid Docker Sablier service selection")
         credentials = None if secrets is None else secrets.get(name, {})
+        _, _, stop_dependencies = docker_config.sablier_policy(name, options, sablier)
+        unknown |= not stop_dependencies and "app_services" not in options
         try:
-            if service_artifacts_current(name, options, home, repository, timezone, credentials, enabled, group, selected) is False:
+            artifacts = service_artifacts_current(name, options, home, repository, timezone, credentials, enabled, group, selected)
+            if artifacts is False:
                 return False
+            unknown |= artifacts is None
             template = read_template(repository, f"templates/docker/{name}/docker-compose.yml.j2")
             expected_services = docker_service_config.service_names(template) if template is not None else None
             if template is not None:
@@ -168,6 +174,7 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
                     runtime[name] = policy
         except (OSError, ValueError, TypeError, KeyError):
             expected_services = None
+        unknown |= expected_services is None or name not in runtime
         policies[name] = enabled, group, selected, expected_services
     if not policies:
         return None
@@ -190,13 +197,15 @@ def projects_current(desired, sablier, home, query, repository=None, timezone="U
                 return False
             if (not enabled or selected is not None and service not in selected) and label == "true":
                 return False
-    if images_current(identities, desired, query) is False:
+    images = images_current(identities, desired, query)
+    if images is False:
         return False
-    if docker_runtime_drift.container_policies(identities, runtime, query, secrets is not None) is False:
+    actual = docker_runtime_drift.container_policies(identities, runtime, query, secrets is not None)
+    if actual is False:
         return False
-    # Exact saved artifacts and selected runtime fields are not proof of complete
-    # Compose normalization or upstream image freshness.
-    return None
+    complete_runtime = all(name in runtime and service in runtime[name][0]
+                           for name, service in identities.values())
+    return True if not unknown and images is True and actual is True and complete_runtime else None
 
 
 # Explicit image settings passed through by these deployment tasks. Defaults
