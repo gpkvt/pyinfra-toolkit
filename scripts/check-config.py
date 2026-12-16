@@ -63,7 +63,7 @@ def main(argv=None):
     parser.add_argument('--deep', action='store_true', help='Enable extended local drift checks')
     parser.add_argument('--privileged', action='store_true',
                         help='Explicitly retry restricted system checks with cached sudo authorization; trusted checkout only')
-    parser.add_argument('--vault', type=Path, help='Use the account's existing noninteractive GPG configuration; never prompt')
+    parser.add_argument('--vault', type=Path, help='Use existing noninteractive GPG configuration; never prompt')
     parser.add_argument('--system-account', help='Root-managed split audit for the configured non-root account')
     parser.add_argument('--encrypted-credentials', type=Path, help='Root-owned machine-encrypted systemd audit credential')
     parser.add_argument('--timeout', type=int, default=60, help='Overall audit timeout in seconds (1–86400; default: 60)')
