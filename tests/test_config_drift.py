@@ -852,7 +852,9 @@ def test_cosmic_audit_additive_custom_files_and_conflicting_targets(tmp_path):
     }
     current = config_drift.application_drift.cosmic_current
     assert current(desired, home, repository) is True
-    assert current(desired, home) is None
+    diagnostics = []
+    assert current(desired, home, diagnostics=diagnostics) is None
+    assert diagnostics == ["source-files-unavailable"]
     (source / "extra").write_text("extra", encoding="utf-8")
     assert current(desired, home, repository) is False
     (target / "extra").write_text("extra", encoding="utf-8")
@@ -860,7 +862,9 @@ def test_cosmic_audit_additive_custom_files_and_conflicting_targets(tmp_path):
     (target / "is_dark").write_text("false\n", encoding="utf-8")
     assert current(desired, home, repository) is False
     (source / "is_dark").write_text("false\n", encoding="utf-8")
-    assert current(desired, home, repository) is None
+    diagnostics = []
+    assert current(desired, home, repository, diagnostics) is None
+    assert diagnostics == ["conflicting-source-files"]
     assert (target / "unmanaged").read_text(encoding="utf-8") == "keep"
 
 
