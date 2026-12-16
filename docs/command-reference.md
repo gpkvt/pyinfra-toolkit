@@ -194,6 +194,35 @@ Optional `python3 scripts/audit-config.py --drift --deep --json` enables recursi
 Optional `python3 scripts/audit-config.py --health --json` reports retained outcomes of selected scheduled Restic and SMART jobs separately from configuration drift. It compares the saved managed service definition before reading systemd status, refuses overrides or pending daemon reloads, and never starts a job, contacts a repository or reads disk health directly. Successful results are historical, not proof of present integrity; unavailable evidence (including an unrun job or an unavailable SMART measurement) is unknown. Use the existing explicit backup freshness and restore verification actions to validate live repository contents.
 
 
+### Nagios configuration check
+
+Run the read-only local drift audit as a Nagios-compatible monitoring plugin:
+
+```bash
+python3 scripts/check-config.py
+python3 scripts/check-config.py --inventory group_data/@local.py --inventory group_data/workstation.py
+python3 scripts/check-config.py --deep --timeout 120
+```
+
+The check uses the existing drift engine, defaults to the checkout's existing local and workstation inventory files, and reports one line to stdout with Nagios performance data. For example:
+
+```text
+CRITICAL - 24 current, 2 drift, 1 unknown; drift: hostname, ufw; unknown: backup | current=24;;;; drift=2;;;; unknown=1;;;; not_declared=30;;;; not_managed=5;;;;
+```
+
+Exit codes:
+
+| Code | State | Meaning |
+| --- | --- | --- |
+| 0 | OK | At least one setting is verified, all checked managed settings match, and none are unknown. |
+| 1 | WARNING | Some settings match, but other settings cannot be verified. |
+| 2 | CRITICAL | At least one confirmed mismatch, even if other settings are unknown. |
+| 3 | UNKNOWN | No settings verified, invalid arguments, invalid audit output, audit failure or timeout. |
+
+Undeclared and unmanaged settings do not cause alerts. Performance data counts all five report categories; at most ten setting names per problem category are shown. Counts are audit rows, not individual files or changes.
+
+Configure Nagios/Icinga to invoke the script using an absolute path and an interpreter with the toolkit's dependencies installed. Run as the configured desktop account, with only the permissions needed to read the selected configuration; do not grant unrestricted sudo to the monitoring account. User-specific or privileged checks may remain unknown when the monitoring account cannot inspect them. The plugin never requests vault decryption or performs a deployment. Use the separate interactive drift audit with `--vault` for credential-dependent comparisons. The default timeout is 60 seconds; choose a monitoring service timeout longer than the plugin timeout. `--deep` is optional and may require more time. The same coverage and literal-inventory limitations as the ordinary audit apply; OK is not a comprehensive machine health guarantee.
+
 ### Explicit live backup verification
 
 Run the following only when you intend to access the selected backup repository. The command uses the literal inventory and explicitly unlocked host vault. Restic runs as the configured backup account; Borgmatic's Borg check requires root (using the account database's home directory). Choose the encrypted vault path explicitly.

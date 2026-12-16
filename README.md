@@ -14,7 +14,7 @@ Declarative Linux infrastructure and workstation automation powered by [pyinfra]
 - Networking, services and Docker application deployment, including [MPD server and clients](docs/configuration.md#music-player-daemon-mpd)
 - Desktop, workstation and developer environments
 - Inventory synchronization, including automatic portable preference discovery and selected MPD/SMART monitoring settings (preview all with `python3 scripts/sync-all.py`)
-- Read-only [configuration coverage audit](docs/command-reference.md#audit-local-configuration-coverage)
+- Read-only [configuration coverage audit](docs/command-reference.md#audit-local-configuration-coverage) and [Nagios configuration check](docs/command-reference.md#nagios-configuration-check)
 - GPG-encrypted secrets management
 - Native COSMIC deployment manager
 
