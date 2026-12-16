@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import apt_periodic, config_drift, systemd_settings, wireguard_config
+from helpers import apt_periodic, config_drift, cups_preferences, systemd_settings, wireguard_config
 
 
 def test_literal_drift_and_unknown(tmp_path, monkeypatch):
@@ -190,9 +190,8 @@ def test_extended_drift_user_resources(tmp_path):
 
 
 def test_scanner_drift_does_not_probe_devices(tmp_path, monkeypatch):
-    def prohibited(*_args, **_kwargs):
-        raise AssertionError("Unexpected device probe")
-    monkeypatch.setattr(config_drift, "query", prohibited)
+    replies = {DPKG_DRIFT_QUERY: "sane-utils\tamd64\tinstalled\nsimple-scan\tamd64\tinstalled\n"}
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
     folder = tmp_path / "etc/sane.d"
     folder.mkdir(parents=True)
     wanted = {"enabled": True, "scanning": True, "scanner": {"hosts": ["scanner.example"], "connect_timeout": 10}}
@@ -653,3 +652,89 @@ def test_invalid_system_policy_refuses_queries(tmp_path, monkeypatch, field, des
     monkeypatch.setattr(config_drift, "query", unexpected)
     with pytest.raises(ValueError):
         config_drift.extra_current(field, desired, tmp_path, tmp_path, False)
+
+
+@pytest.mark.parametrize(("printing", "scanning", "packages", "state", "expected"), [
+    (False, True, ["sane-utils", "simple-scan"], None, True),
+    (False, True, ["sane-utils"], None, False),
+    (True, False, ["cups", "cups-client", "system-config-printer"],
+     "LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n", True),
+    (True, False, ["cups", "cups-client", "system-config-printer"],
+     "LoadState=loaded\nUnitFileState=disabled\nActiveState=inactive\n", False),
+    (True, False, ["cups", "cups-client", "system-config-printer"],
+     "LoadState=not-found\n", None),
+    (True, True, ["cups", "cups-client", "system-config-printer", "sane-utils", "simple-scan"],
+     "LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n", True),
+    (True, True, ["cups", "cups-client", "system-config-printer", "sane-utils"], None, False),
+])
+def test_peripheral_packages_and_cups_service(tmp_path, monkeypatch, printing, scanning, packages, state, expected):
+    replies = {DPKG_DRIFT_QUERY: "".join(f"{name}\tall\tinstalled\n" for name in packages)}
+    if state is not None:
+        replies[("systemctl", "show", "--property=LoadState,UnitFileState,ActiveState",
+                 "--", "cups.service")] = state
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    desired = {"enabled": True, "printing": printing, "scanning": scanning}
+    assert config_drift.peripherals_current(desired, tmp_path, True, Path("/")) is expected
+
+
+def test_airscan_requires_selected_package_and_backend(tmp_path, monkeypatch):
+    replies = {DPKG_DRIFT_QUERY: "sane-utils\tamd64\tinstalled\nsimple-scan\tamd64\tinstalled\n"}
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    desired = {"enabled": True, "scanning": True, "scanner": {"backends": ["airscan"]}}
+    assert config_drift.peripherals_current(desired, tmp_path, True, tmp_path) is False
+    replies[DPKG_DRIFT_QUERY] += "sane-airscan\tall\tinstalled\n"
+    path = tmp_path / "etc/sane.d/dll.conf"
+    path.parent.mkdir(parents=True)
+    path.write_text("# airscan\n", encoding="utf-8")
+    assert config_drift.peripherals_current(desired, tmp_path, True, tmp_path) is False
+    path.write_text("airscan\n", encoding="utf-8")
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert config_drift.peripherals_current(desired, tmp_path, True, tmp_path) is True
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+def test_peripheral_queues_and_user_options_are_read_only(tmp_path, monkeypatch):
+    replies = {DPKG_DRIFT_QUERY: "cups\tall\tinstalled\ncups-client\tall\tinstalled\nsystem-config-printer\tall\tinstalled\n",
+               ("systemctl", "show", "--property=LoadState,UnitFileState,ActiveState", "--", "cups.service"):
+                   "LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n"}
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    cups = {("lpstat", "-h", "localhost", "-v"): "device for printer: ipp://printer.example/ipp/print\n"}
+    monkeypatch.setattr(cups_preferences, "read_command", lambda *args: cups[args])
+    path = tmp_path / ".cups/lpoptions"
+    path.parent.mkdir()
+    path.write_text("Default printer sides=two-sided-long-edge\n", encoding="utf-8")
+    desired = {"enabled": True, "printing": True, "cups": {
+        "queues": {"printer": "ipp://printer.example/ipp/print"},
+        "default": "printer", "options": {"printer": {"sides": "two-sided-long-edge"}},
+    }}
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert config_drift.peripherals_current(desired, tmp_path, True, Path("/")) is True
+    assert config_drift.peripherals_current(desired, tmp_path, False, Path("/")) is None
+    assert config_drift.peripherals_current(desired, tmp_path, True, tmp_path) is None
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    for actual in ("", "device for printer: ipp://other.example/ipp/print\n"):
+        cups[("lpstat", "-h", "localhost", "-v")] = actual
+        assert config_drift.peripherals_current(desired, tmp_path, True, Path("/")) is False
+    cups[("lpstat", "-h", "localhost", "-v")] = "device for printer: ipp://printer.example/ipp/print\n"
+    path.write_text("Default printer sides=one-sided\n", encoding="utf-8")
+    assert config_drift.peripherals_current(desired, tmp_path, True, Path("/")) is False
+
+
+@pytest.mark.parametrize(("desired", "expected"), [
+    ({"enabled": False, "printing": True}, "not-managed"),
+    ({"enabled": True}, "not-managed"),
+    ({"enabled": True, "printing": "yes"}, "unknown"),
+    ({"enabled": True, "scanning": True, "scanner": {"backends": ["invalid"]}}, "unknown"),
+    ({"enabled": True, "printing": True, "cups": {"invalid": True}}, "unknown"),
+])
+def test_unmanaged_and_invalid_peripherals_do_not_probe(tmp_path, monkeypatch, desired, expected):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"peripherals = {desired!r}\n", encoding="utf-8")
+
+    def unexpected(*_args):
+        raise AssertionError("Unexpected package, service or device query")
+
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    monkeypatch.setattr(cups_preferences, "read_command", unexpected)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path)}
+    assert rows["peripherals"] == expected
