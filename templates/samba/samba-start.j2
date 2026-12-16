@@ -2,7 +2,9 @@
 set -euo pipefail
 
 {% if network_mode | default('fixed') == 'auto' %}sudo systemctl start pyinfra-samba-session.service
-if ! sudo /usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py show; then
+show_args=()
+[[ ! -t 1 ]] || show_args+=(--show-password)
+if ! sudo /usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py show "${show_args[@]}"; then
     sudo systemctl stop pyinfra-samba-session.service
     exit 1
 fi

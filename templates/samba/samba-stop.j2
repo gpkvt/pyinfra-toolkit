@@ -3,7 +3,9 @@ set -euo pipefail
 
 if sudo test -e /run/pyinfra-samba/state.json || sudo systemctl is-active --quiet pyinfra-samba-session.service; then
     sudo systemctl stop pyinfra-samba-session.service
-    sudo /usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py stop
+    if sudo test -e /run/pyinfra-samba/state.json; then
+        sudo /usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py recover
+    fi
     exit 0
 fi
 {% if network_mode | default('fixed') == 'auto' %}if ! sudo test -e /run/samba-started; then

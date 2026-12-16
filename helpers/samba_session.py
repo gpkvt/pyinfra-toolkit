@@ -11,7 +11,6 @@ import re
 import secrets
 import stat
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -23,6 +22,10 @@ INTERFACE = re.compile(r"[A-Za-z0-9_.-]{1,15}")
 PRIVATE = tuple(ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
+class SessionError(ValueError):
+    """A controlled, safe-to-display diagnostic from session management."""
+
+
 def settings(config, networks, timeout, interface):
     """Validate public policy shared by deployment, audit and session controller."""
     mode = config.get("network_mode", "auto")
@@ -30,19 +33,19 @@ def settings(config, networks, timeout, interface):
     adapter = config.get("ap_interface")
     network = config.get("ap_network", "10.77.0.0/24")
     if mode not in ("auto", "fixed"):
-        raise ValueError("samba.network_mode must be auto or fixed")
+        raise SessionError("samba.network_mode must be auto or fixed")
     if not isinstance(ssid, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}", ssid) or ssid != ssid.rstrip():
-        raise ValueError("samba.ap_ssid must be a simple 1–32 character Wi-Fi name")
+        raise SessionError("samba.ap_ssid must be a simple 1–32 character Wi-Fi name")
     if adapter is not None and (not isinstance(adapter, str) or not INTERFACE.fullmatch(adapter) or adapter == "lo"):
-        raise ValueError("samba.ap_interface must be a valid Wi-Fi interface name")
+        raise SessionError("samba.ap_interface must be a valid Wi-Fi interface name")
     try:
         subnet = ipaddress.ip_network(network)
     except (TypeError, ValueError):
-        raise ValueError("samba.ap_network must be a private IPv4 /24") from None
+        raise SessionError("samba.ap_network must be a private IPv4 /24") from None
     if subnet.version != 4 or subnet.prefixlen != 24 or not any(subnet.subnet_of(parent) for parent in PRIVATE):
-        raise ValueError("samba.ap_network must be a private IPv4 /24")
+        raise SessionError("samba.ap_network must be a private IPv4 /24")
     if mode == "auto" and not INTERFACE.fullmatch(interface):
-        raise ValueError("samba.interface must be a simple Linux interface name in auto mode")
+        raise SessionError("samba.interface must be a simple Linux interface name in auto mode")
     return {"network_mode": mode, "ap_ssid": ssid, "ap_interface": adapter, "ap_network": str(subnet),
             "allowed_networks": networks, "idle_timeout": timeout, "interface": interface}
 
@@ -64,9 +67,9 @@ def execute(*argv, data=None, allowed=(0,)):
                                 env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
                                 check=False)
     except (OSError, subprocess.SubprocessError):
-        raise ValueError(f"{argv[0]} could not be executed; inspect the local service") from None
+        raise SessionError(f"{argv[0]} could not be executed; inspect the local service") from None
     if result.returncode not in allowed:
-        raise ValueError(f"{argv[0]} failed (exit {result.returncode}); inspect the local service")
+        raise SessionError(f"{argv[0]} failed (exit {result.returncode}); inspect the local service")
     return result
 
 
@@ -76,21 +79,22 @@ def parse_devices(text):
     for line in text.splitlines():
         fields = line.split(":")
         if len(fields) != 3:
-            raise ValueError("Unexpected NetworkManager device response")
+            raise SessionError("Unexpected NetworkManager device response")
         interface, kind, state = fields
         if kind not in ("ethernet", "wifi"):
             continue
         if not INTERFACE.fullmatch(interface) or interface in devices:
-            raise ValueError("Ambiguous physical network interface")
+            raise SessionError("Ambiguous physical network interface")
         devices[interface] = (kind, state)
     return devices
 
 
-def local_addresses(links, interface):
+def local_addresses(links, interface, require_carrier=True):
     """Return usable globally scoped local addresses and attached subnet prefixes."""
     result = []
+    required = {"UP", "LOWER_UP"} if require_carrier else {"UP"}
     for link in links:
-        if link["ifname"] != interface or not {"UP", "LOWER_UP"} <= set(link.get("flags", [])):
+        if link["ifname"] != interface or not required <= set(link.get("flags", [])):
             continue
         for address in link.get("addr_info", []):
             if address.get("scope") != "global" or address.get("tentative") or address.get("dadfailed"):
@@ -119,20 +123,20 @@ def select_network(policy, devices, links, ap_capable):
     for interface in sorted(devices, key=lambda value: (value != policy["interface"], value)):
         _, status = devices[interface]
         addresses = local_addresses(links, interface)
-        if status.startswith("connected") or addresses:
+        if status.startswith("connected") or (status == "unmanaged" and addresses):
             occupied = True
             bindings = trusted_bindings(addresses, allowed)
             if bindings:
                 return {"mode": "lan", "interface": interface, "bindings": bindings}
-        elif status not in ("disconnected", "unavailable", "unmanaged"):
+        elif addresses or status not in ("disconnected", "unavailable", "unmanaged"):
             occupied = True
     if occupied:
-        raise ValueError("A physical network is connected or busy but no trusted LAN is usable; refusing to disconnect it")
+        raise SessionError("A physical network is connected or busy but no trusted LAN is usable; refusing to disconnect it")
     for interface, (kind, status) in sorted(devices.items()):
         if kind == "wifi" and status == "disconnected" and policy["ap_interface"] in (None, interface) and ap_capable(interface):
             subnet = ipaddress.ip_network(policy["ap_network"])
             return {"mode": "ap", "interface": interface, "bindings": [(str(subnet.network_address + 1), str(subnet))]}
-    raise ValueError("No disconnected AP-capable Wi-Fi adapter; check radio, NetworkManager and samba.ap_interface")
+    raise SessionError("No disconnected AP-capable Wi-Fi adapter; check radio, NetworkManager and samba.ap_interface")
 
 
 def check_overlap(subnet, links, routes):
@@ -141,11 +145,11 @@ def check_overlap(subnet, links, routes):
         for address in link.get("addr_info", []):
             if address.get("family") == "inet":
                 if subnet.overlaps(ipaddress.ip_interface(f'{address["local"]}/{address["prefixlen"]}').network):
-                    raise ValueError("Samba AP subnet overlaps an existing address; configure samba.ap_network")
+                    raise SessionError("Samba AP subnet overlaps an existing address; configure samba.ap_network")
     for route in routes:
         destination = route.get("dst", "default")
         if destination not in ("default", "0.0.0.0/0") and subnet.overlaps(ipaddress.ip_network(destination, strict=False)):
-            raise ValueError("Samba AP subnet overlaps an existing route; configure samba.ap_network")
+            raise SessionError("Samba AP subnet overlaps an existing route; configure samba.ap_network")
 
 
 def nft_rules(state):
@@ -195,15 +199,23 @@ def profile_text(state, ssid, password):
 
 def safe_directory(path, mode):
     """Use only owned non-writable directories; never follow a path supplied by a user."""
-    path.mkdir(mode=mode, parents=True, exist_ok=True)
+    if any(parent.is_symlink() for parent in path.parents):
+        raise SessionError("Unsafe Samba runtime directory ancestor")
+    try:
+        path.mkdir(mode=mode, parents=True)
+    except FileExistsError:
+        pass
+    else:
+        path.chmod(mode)
     info = path.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
-        raise ValueError("Unsafe Samba runtime directory")
+        raise SessionError("Unsafe Samba runtime directory")
 
 
 def write_new(path, text, mode=0o600):
     """Create a new file without following links or overwriting another owner."""
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode), "w", encoding="utf-8") as handle:
+        os.fchmod(handle.fileno(), mode)
         handle.write(text)
 
 
@@ -219,169 +231,220 @@ class Session:
         self.marker = root / "run/samba-started"
         self.idle = root / "run/samba-idle.state"
 
-    def read(self, *args):
+    def _read(self, *args):
         return self.command(*args).stdout
 
-    def save(self, state):
+    def _save(self, state):
         """Atomically persist intent before making any externally visible mutation."""
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.runtime, delete=False) as handle:
             json.dump(state, handle)
             name = handle.name
         os.replace(name, self.journal)
 
-    def state(self):
+    def _state(self):
         return json.loads(self.journal.read_text(encoding="utf-8")) if self.journal.exists() else None
 
-    def devices(self):
-        return parse_devices(self.read("nmcli", "-t", "--escape", "no", "-f", "DEVICE,TYPE,STATE", "device", "status"))
+    def _devices(self):
+        return parse_devices(self._read("nmcli", "-t", "--escape", "no", "-f", "DEVICE,TYPE,STATE", "device", "status"))
 
-    def links(self):
-        return json.loads(self.read("ip", "-j", "address", "show"))
+    def _links(self):
+        return json.loads(self._read("ip", "-j", "address", "show"))
 
-    def capable(self, interface):
-        return self.read("nmcli", "-g", "WIFI-PROPERTIES.AP", "device", "show", interface).strip() == "yes"
+    def _active_uuid(self, interface):
+        """Identify the exact active profile; never disconnect by device name."""
+        lines = self._read("nmcli", "-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active").splitlines()
+        matches = [line.partition(":")[0] for line in lines if line.partition(":")[2] == interface]
+        if len(matches) > 1:
+            raise SessionError("Ambiguous active network connection")
+        return matches[0] if matches else None
 
-    def active(self, unit):
+    def _capable(self, interface):
+        return self._read("nmcli", "-g", "WIFI-PROPERTIES.AP", "device", "show", interface).strip() == "yes"
+
+    def _active(self, unit):
         return self.command("systemctl", "is-active", "--quiet", unit, allowed=(0, 3, 4)).returncode == 0
 
-    def profile(self, state):
+    def _profile(self, state):
         return self.root / "run/NetworkManager/system-connections" / f'pyinfra-samba-{state["token"]}.nmconnection'
 
-    def tables(self):
+    def _tables(self):
         return {(item["table"]["family"], item["table"]["name"])
-                for item in json.loads(self.read("nft", "-j", "list", "tables"))["nftables"] if "table" in item}
+                for item in json.loads(self._read("nft", "-j", "list", "tables"))["nftables"] if "table" in item}
 
-    def rule_present(self, executable, rule):
+    def _rule_present(self, executable, rule):
         return self.command(executable, "-w", "-C", CHAIN, *rule, allowed=(0, 1)).returncode == 0
 
-    def add_firewall(self, state):
+    def _add_firewall(self, state):
         """Append session rules without changing persistent UFW or bypassing earlier denies."""
         for executable, rule in firewall_rules(state):
-            self.read(executable, "-w", "-S", CHAIN)
-            if not self.rule_present(executable, rule):
+            self._read(executable, "-w", "-S", CHAIN)
+            if not self._rule_present(executable, rule):
                 self.command(executable, "-w", "-A", CHAIN, *rule)
 
-    def remove_firewall(self, state):
+    def _remove_firewall(self, state):
         """Remove only exact tagged rules, tolerating a UFW reload that removed them."""
         for executable, rule in firewall_rules(state):
-            chains = self.read(executable, "-w", "-S")
+            chains = self._read(executable, "-w", "-S")
             if f"-N {CHAIN}" in chains.splitlines():
-                while self.rule_present(executable, rule):
+                while self._rule_present(executable, rule):
                     self.command(executable, "-w", "-D", CHAIN, *rule)
 
-    def activate_ap(self, state, policy):
+    def _activate_ap(self, state, policy):
         """Start a local-only AP and dedicated DHCP without forwarding or DNS."""
         interface = state["interface"]
         # Recheck after guard installation, immediately before touching NetworkManager.
-        if self.devices().get(interface) != ("wifi", "disconnected"):
-            raise ValueError("Wi-Fi adapter became busy; refusing to interrupt it")
-        if not self.capable(interface):
-            raise ValueError("Wi-Fi AP support disappeared")
-        profile = self.profile(state)
+        if self._devices().get(interface) != ("wifi", "disconnected"):
+            raise SessionError("Wi-Fi adapter became busy; refusing to interrupt it")
+        if not self._capable(interface):
+            raise SessionError("Wi-Fi AP support disappeared")
+        profile = self._profile(state)
         safe_directory(profile.parent, 0o700)
+        if profile.exists() or profile.is_symlink():
+            raise SessionError("Unexpected existing Samba AP profile")
+        state["profile"] = True
+        self._save(state)
         write_new(profile, profile_text(state, policy["ap_ssid"], secrets.token_urlsafe(18)))
         self.command("nmcli", "connection", "load", str(profile))
-        if self.devices().get(interface) != ("wifi", "disconnected"):
-            raise ValueError("Wi-Fi adapter became busy before activation")
+        if self._devices().get(interface) != ("wifi", "disconnected"):
+            raise SessionError("Wi-Fi adapter became busy before activation")
         self.command("nmcli", "--wait", "25", "connection", "up", "uuid", state["uuid"], "ifname", interface)
         address, subnet = state["bindings"][0]
-        if address not in {str(item.ip) for item in local_addresses(self.links(), interface)}:
-            raise ValueError("NetworkManager did not assign the selected AP address")
+        if (self._active_uuid(interface) != state["uuid"] or
+                address not in {str(item.ip) for item in local_addresses(self._links(), interface, require_carrier=False)}):
+            raise SessionError("NetworkManager did not activate the selected AP and address")
+        # Reject any unexpected move of the credential-bearing profile to persistent storage.
+        loaded = self._read("nmcli", "-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show").splitlines()
+        if f'{state["uuid"]}:{profile}' not in loaded:
+            raise SessionError("NetworkManager did not retain the AP profile in /run")
         network = ipaddress.ip_network(subnet)
+        state["dhcp_started"] = True
+        self._save(state)
         self.command("systemd-run", "--collect", "--unit=" + state["dhcp"], "--property=Type=exec", "--",
                      "/usr/sbin/dnsmasq", "--conf-file=/dev/null", "--keep-in-foreground", "--port=0",
                      "--interface=" + interface, "--bind-interfaces", "--except-interface=lo",
                      f"--dhcp-range={network.network_address + 20},{network.network_address + 200},255.255.255.0,1h",
                      "--dhcp-option=3", "--dhcp-option=6", "--leasefile-ro", "--pid-file=", "--quiet-dhcp")
-        if not self.active(state["dhcp"]):
-            raise ValueError("The isolated Samba DHCP service failed to start")
+        if not self._active(state["dhcp"]):
+            raise SessionError("The isolated Samba DHCP service failed to start")
 
-    def verify_sockets(self, state):
+    def _verify_network(self, state):
+        """Detect changed network identity, lost addresses or stopped DHCP."""
+        interface = state["interface"]
+        ap = state["mode"] == "ap"
+        wanted = state["uuid"] if ap else state["connection"]
+        if self._active_uuid(interface) != wanted:
+            raise SessionError("The active network changed; stop and restart Samba")
+        current = local_addresses(self._links(), interface, require_carrier=not ap)
+        for address, network in state["bindings"]:
+            if not any(str(item.ip) == address and ipaddress.ip_network(network).subnet_of(item.network) for item in current):
+                raise SessionError("The Samba network address or subnet changed")
+        if ap and (not self._active(state["dhcp"]) or not self._profile(state).is_file()):
+            raise SessionError("The Samba access point or DHCP service is no longer available")
+
+    def _verify_session(self, state):
+        """Fail closed if session ownership, network or firewall has been lost."""
+        if not self._active("smbd.service"):
+            raise SessionError("Samba is no longer running")
+        if ("inet", state["table"]) not in self._tables() or not all(self._rule_present(exe, rule) for exe, rule in firewall_rules(state)):
+            raise SessionError("Session firewall changed; stop and restart Samba")
+        self._verify_network(state)
+
+    def _verify_sockets(self, state):
         """Refuse a daemon that did not bind exactly the selected non-loopback addresses."""
         expected = {address for address, _ in state["bindings"]}
         found = set()
-        for line in self.read("ss", "-H", "-ltn", "sport", "=", ":445").splitlines():
+        for line in self._read("ss", "-H", "-ltn", "sport", "=", ":445").splitlines():
             field = line.split()[3].rsplit(":", 1)[0].strip("[]")
             try:
                 address = ipaddress.ip_address(field.split("%", 1)[0])
             except ValueError:
-                raise ValueError("Unexpected Samba listener; refusing unrestricted SMB") from None
+                raise SessionError("Unexpected Samba listener; refusing unrestricted SMB") from None
             if not address.is_loopback:
                 found.add(str(address))
         if found != expected:
-            raise ValueError("Samba did not bind only to the selected addresses")
+            raise SessionError("Samba did not bind only to the selected addresses")
 
     def start(self, policy):
         """Select a trusted network, install guards first, then activate the session."""
-        if self.journal.exists() or self.marker.exists() or self.active("smbd.service"):
-            raise ValueError("An existing Samba session must be stopped before automatic start")
-        if self.include.exists() or self.include.is_symlink() or self.idle.exists() or self.active("samba-idle.timer"):
-            raise ValueError("Stale or unrelated Samba runtime state; review before starting")
-        if not self.read("ufw", "status").startswith("Status: active"):
-            raise ValueError("Automatic Samba networking requires active UFW")
-        devices, links = self.devices(), self.links()
-        selected = select_network(policy, devices, links, self.capable)
+        if self.journal.exists() or self.marker.exists() or self._active("smbd.service"):
+            raise SessionError("An existing Samba session must be stopped before automatic start")
+        if self.include.exists() or self.include.is_symlink() or self.idle.exists() or self._active("samba-idle.timer"):
+            raise SessionError("Stale or unrelated Samba runtime state; review before starting")
+        if not self._read("ufw", "status").startswith("Status: active"):
+            raise SessionError("Automatic Samba networking requires active UFW")
+        devices, links = self._devices(), self._links()
+        selected = select_network(policy, devices, links, self._capable)
         if selected["mode"] == "ap":
-            check_overlap(ipaddress.ip_network(policy["ap_network"]), links, json.loads(self.read("ip", "-j", "-4", "route", "show", "table", "all")))
+            check_overlap(ipaddress.ip_network(policy["ap_network"]), links, json.loads(self._read("ip", "-j", "-4", "route", "show", "table", "all")))
         identity = uuid.uuid4()
         state = {**selected, "token": identity.hex, "uuid": str(identity),
                  "table": "pyinfra_samba_" + identity.hex, "dhcp": "pyinfra-samba-dhcp-" + identity.hex + ".service",
                  "ssid": policy["ap_ssid"], "timeout": policy["idle_timeout"], "service": False, "timer": False,
-                 "include": False, "ready": False}
-        if ("inet", state["table"]) in self.tables():
-            raise ValueError("Samba session firewall table already exists")
-        self.save(state)
+                 "include": False, "profile": False, "dhcp_started": False, "ready": False,
+                 "connection": self._active_uuid(selected["interface"]) if selected["mode"] == "lan" else None}
+        if ("inet", state["table"]) in self._tables():
+            raise SessionError("Samba session firewall table already exists")
+        if state["mode"] == "ap" and self._devices().get(state["interface"]) != ("wifi", "disconnected"):
+            raise SessionError("Wi-Fi adapter became busy; retry without disconnecting it")
+        self._save(state)
         try:
             self.command("nft", "-f", "-", data=nft_rules(state))
-            self.add_firewall(state)
+            self._add_firewall(state)
             if state["mode"] == "ap":
-                self.activate_ap(state, policy)
+                self._activate_ap(state, policy)
             else:
-                current = trusted_bindings(local_addresses(self.links(), state["interface"]),
+                current = trusted_bindings(local_addresses(self._links(), state["interface"]),
                                            [ipaddress.ip_network(net) for net in policy["allowed_networks"]])
                 if current != state["bindings"]:
-                    raise ValueError("LAN changed during Samba startup; retry")
+                    raise SessionError("LAN changed during Samba startup; retry")
+                self._verify_network(state)
             safe_directory(self.include.parent, 0o755)
             state["include"] = True
-            self.save(state)
+            self._save(state)
             addresses = sorted({address for address, _ in state["bindings"]})
             write_new(self.include, "# Managed by pyinfra-toolkit Samba session\ninterfaces = lo " + " ".join(addresses) + "\n", 0o644)
-            actual = self.read("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf").split()
+            actual = self._read("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf").split()
             if set(actual) != {"lo", *addresses}:
-                raise ValueError("Samba runtime interface configuration was not loaded; redeploy")
+                raise SessionError("Samba runtime interface configuration was not loaded; redeploy")
             state["service"] = True
-            self.save(state)
+            self._save(state)
             self.command("systemctl", "unmask", "--quiet", "smbd.service")
             self.command("systemctl", "disable", "smbd.service")
             self.command("systemctl", "start", "smbd.service")
-            self.verify_sockets(state)
+            self._verify_sockets(state)
             write_new(self.marker, "")
-            if state["timeout"]:
-                write_new(self.idle, f"0 {int(time.time())}\n")
-                state["timer"] = True
-                self.save(state)
-                self.command("systemctl", "start", "samba-idle.timer")
+            # Keep the safety monitor running even when idle shutdown is disabled.
+            state["timer"] = True
+            self._save(state)
+            write_new(self.idle, f"0 {int(time.time())}\n")
+            self.command("systemctl", "start", "samba-idle.timer")
             state["ready"] = True
-            self.save(state)
+            self._save(state)
         except (OSError, ValueError, KeyError, TypeError):
             self.stop()
             raise
 
-    def remove_ap(self, state):
-        """Stop the unique DHCP unit and remove only the recorded volatile profile."""
+    def _stop_dhcp(self, state):
+        """Stop the unique transient DHCP unit, not a system DHCP service."""
         unit = state["dhcp"]
         loaded = self.command("systemctl", "show", "-p", "LoadState", "--value", unit, allowed=(0, 1)).stdout.strip()
         if loaded != "not-found":
             self.command("systemctl", "stop", unit)
-        profile = self.profile(state)
-        if profile.exists():
-            if state["uuid"] in self.read("nmcli", "-g", "UUID", "connection", "show").splitlines():
-                self.command("nmcli", "connection", "delete", "uuid", state["uuid"])
-            profile.unlink(missing_ok=True)
+
+    def _delete_profile(self, state):
+        """Deactivate and delete only our exact UUID, even if its keyfile moved."""
+        identity = state["uuid"]
+        if self._active_uuid(state["interface"]) == identity:
+            self.command("nmcli", "--wait", "10", "connection", "down", "uuid", identity)
+        if identity in self._read("nmcli", "-g", "UUID", "connection", "show").splitlines():
+            self.command("nmcli", "connection", "delete", "uuid", identity)
+        if self._active_uuid(state["interface"]) == identity:
+            raise SessionError("The Samba AP is still active")
+        self._profile(state).unlink(missing_ok=True)
 
     def stop(self):
         """Attempt all independent cleanup, retain guard and journal on any failure."""
-        state = self.state()
+        state = self._state()
         if state is None:
             return
         errors = []
@@ -397,14 +460,16 @@ class Session:
         if state["service"]:
             attempt(lambda: self.command("systemctl", "stop", "smbd.service"), "Samba stop")
             attempt(lambda: self.command("systemctl", "mask", "smbd.service"), "Samba mask")
-        attempt(lambda: self.remove_firewall(state), "runtime UFW rules")
-        if state["mode"] == "ap":
-            attempt(lambda: self.remove_ap(state), "hotspot/DHCP")
+        attempt(lambda: self._remove_firewall(state), "runtime UFW rules")
+        if state["dhcp_started"]:
+            attempt(lambda: self._stop_dhcp(state), "hotspot DHCP")
+        if state["profile"]:
+            attempt(lambda: self._delete_profile(state), "hotspot profile")
         if state["include"]:
             attempt(lambda: self.include.unlink(missing_ok=True), "Samba runtime include")
         if errors:
-            raise ValueError("Samba cleanup incomplete: " + ", ".join(errors) + "; retry samba-stop (guard retained)")
-        if ("inet", state["table"]) in self.tables():
+            raise SessionError("Samba cleanup incomplete: " + ", ".join(errors) + "; retry samba-stop (guard retained)")
+        if ("inet", state["table"]) in self._tables():
             self.command("nft", "delete", "table", "inet", state["table"])
         if state["service"]:
             self.marker.unlink(missing_ok=True)
@@ -412,28 +477,41 @@ class Session:
             self.idle.unlink(missing_ok=True)
         self.journal.unlink()
 
+    def recover(self):
+        """Retry cleanup only when the systemd session is inactive or failed."""
+        if self._read("systemctl", "show", "-p", "ActiveState", "--value", UNIT).strip() not in ("inactive", "failed"):
+            raise SessionError("Samba session is transitioning; retry samba-stop")
+        self.stop()
+
     def counter(self):
         """Return the active session's allowed SMB byte count without changing state."""
-        state = self.state()
+        state = self._state()
         if state is None or not state["ready"]:
             return None
-        values = json.loads(self.read("nft", "-j", "list", "counter", "inet", state["table"], "smb_traffic"))["nftables"]
-        return next(item["counter"]["bytes"] for item in values if "counter" in item)
+        self._verify_session(state)
+        values = json.loads(self._read("nft", "-j", "list", "counter", "inet", state["table"], "smb_traffic"))["nftables"]
+        count = next(item["counter"]["bytes"] for item in values if "counter" in item)
+        return count, state["timeout"]
 
     def show(self, reveal=False):
         """Print connection details only to the invoking caller, never the service journal."""
-        state = self.state()
-        if not state or not state["ready"] or not self.active("smbd.service"):
-            raise ValueError("No complete automatic Samba session; run samba-stop before retrying")
-        if ("inet", state["table"]) not in self.tables() or not all(self.rule_present(exe, rule) for exe, rule in firewall_rules(state)):
-            raise ValueError("Session firewall changed; stop and restart Samba")
-        self.verify_sockets(state)
+        state = self._state()
+        if not state or not state["ready"]:
+            raise SessionError("No complete automatic Samba session; run samba-stop before retrying")
+        self._verify_session(state)
+        self._verify_sockets(state)
         if state["mode"] == "ap":
             print(f'Wi-Fi: {state["ssid"]}')
             if reveal:
                 parser = configparser.ConfigParser(interpolation=None)
-                parser.read(self.profile(state), encoding="utf-8")
-                print("Wi-Fi password: " + parser["wifi-security"]["psk"])
+                try:
+                    parser.read(self._profile(state), encoding="utf-8")
+                    password = parser["wifi-security"]["psk"]
+                except (OSError, configparser.Error, KeyError):
+                    raise SessionError("Cannot read the temporary Wi-Fi credential") from None
+                if not re.fullmatch(r"[A-Za-z0-9_-]{24}", password):
+                    raise SessionError("Unexpected temporary Wi-Fi credential format")
+                print("Wi-Fi password: " + password)
             else:
                 print("Run samba-start in a terminal to display the generated Wi-Fi password.")
         for address in sorted({address for address, _ in state["bindings"]}):
@@ -444,7 +522,8 @@ class Session:
 def main():
     """Root-only runtime operations; deployment never invokes this entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "stop", "show", "counter"))
+    parser.add_argument("action", choices=("start", "stop", "recover", "show", "counter"))
+    parser.add_argument("--show-password", action="store_true", help="Display the generated AP password only on request")
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.exit(1, "Samba session management requires root\n")
@@ -457,20 +536,22 @@ def main():
             if args.action == "start":
                 policy = json.loads(Path("/etc/samba/pyinfra-network.json").read_text(encoding="utf-8"))
                 if policy["network_mode"] != "auto":
-                    raise ValueError("Automatic Samba networking is not configured")
+                    raise SessionError("Automatic Samba networking is not configured")
                 session.start(policy)
             elif args.action == "stop":
                 session.stop()
+            elif args.action == "recover":
+                session.recover()
             elif args.action == "show":
-                session.show(sys.stdout.isatty())
+                session.show(args.show_password)
             else:
                 count = session.counter()
                 if count is not None:
-                    print(count)
-    except (OSError, ValueError, KeyError, TypeError, StopIteration, IndexError) as error:
-        # All ValueErrors here have controlled diagnostics; never echo raw OS/JSON or profile values.
-        message = str(error) if type(error) is ValueError else "Cannot safely complete Samba session operation"
-        parser.exit(1, message + "\n")
+                    print(*count)
+    except SessionError as error:
+        parser.exit(1, str(error) + "\n")
+    except (OSError, ValueError, KeyError, TypeError, StopIteration, IndexError):
+        parser.exit(1, "Cannot safely complete Samba session operation\n")
 
 
 if __name__ == "__main__":

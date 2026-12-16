@@ -4,7 +4,14 @@ set -euo pipefail
 TIMEOUT={{ idle_timeout }}
 STATE_FILE=/run/samba-idle.state
 if [[ -f /run/pyinfra-samba/state.json ]]; then
-    CURRENT_BYTES=$(/usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py counter)
+    if ! COUNTER_OUTPUT=$(/usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py counter); then
+        logger -t samba-idle "Automatic Samba network or firewall changed; stopping Samba"
+        /usr/local/sbin/samba-stop
+        exit 0
+    fi
+    [[ -n "$COUNTER_OUTPUT" ]] || exit 0
+    read -r CURRENT_BYTES TIMEOUT <<<"$COUNTER_OUTPUT"
+    (( TIMEOUT > 0 )) || exit 0
 else
     COUNTER_OUTPUT=$(nft list counter inet samba_idle smb_traffic 2>/dev/null || true)
     CURRENT_BYTES=$(awk '{ for (i = 1; i <= NF; i++) if ($i == "bytes") { print $(i + 1); exit } }' <<<"$COUNTER_OUTPUT")

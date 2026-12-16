@@ -393,7 +393,15 @@ def samba_firewall_current(config, running, query):
     """Inspect only exact toolkit session rules; never change firewall or service state."""
     _, _, networks, timeout, interface = samba_settings(config)
     if samba_network_settings(config, networks, timeout, interface)["network_mode"] == "auto":
-        # Dynamic bindings and runtime-only UFW rules require a stable live session snapshot.
+        tables = json.loads(query("nft", "-j", "list", "tables"))
+        if not isinstance(tables, dict) or not isinstance(tables.get("nftables"), list):
+            return None
+        owned = [item["table"] for item in tables["nftables"] if isinstance(item, dict)
+                 and isinstance(item.get("table"), dict) and item["table"].get("family") == "inet"
+                 and re.fullmatch(r"pyinfra_samba_[a-f0-9]{32}", item["table"].get("name", ""))]
+        if len(owned) != int(running):
+            return False
+        # Presence is not proof of correct live bindings or packet reachability.
         return None
     added = query("ufw", "show", "added").splitlines()
     if not any(line.startswith("Added user rules") for line in added):
