@@ -886,3 +886,25 @@ def test_privileged_field_selection_never_invokes_desktop_services(tmp_path, mon
                     {"setting": "mpd", "status": "unknown", "reason": "permission-denied"}]
     with pytest.raises(ValueError):
         config_drift.audit([inventory], privileged_fields=["tmux"])
+
+
+def test_cosmic_nested_file_alias_compares_actual_files(tmp_path):
+    source = tmp_path / "repo/files/panel"
+    source.mkdir(parents=True)
+    (source / "config").write_text("desired\n", encoding="utf-8")
+    home = tmp_path / "home"
+    target = home / ".config/panel"
+    target.mkdir(parents=True)
+    mapping = {"panel": {"src": "files/panel", "dest": ".config/panel"}}
+    desired = {"enabled": True, "cosmic_config_files": mapping}
+    current = config_drift.application_drift.cosmic_current
+    assert current(desired, home, tmp_path / "repo") is False
+    (target / "config").write_text("desired\n", encoding="utf-8")
+    before = (target / "config").stat().st_mtime_ns
+    assert current(desired, home, tmp_path / "repo") is True
+    assert current({**desired, "config_files": mapping}, home, tmp_path / "repo") is True
+    assert (target / "config").stat().st_mtime_ns == before
+    with pytest.raises(ValueError, match="Conflicting"):
+        current({**desired, "config_files": {}}, home, tmp_path / "repo")
+    (target / "config").write_text("different\n", encoding="utf-8")
+    assert current(desired, home, tmp_path / "repo") is False

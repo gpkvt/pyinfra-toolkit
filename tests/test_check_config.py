@@ -147,3 +147,21 @@ def test_monitor_forwards_explicit_privilege_and_vault_options(tmp_path, monkeyp
     monkeypatch.setattr(plugin.subprocess, "run", run)
     assert plugin.main(["--privileged", "--vault", str(vault), "--timeout", "180", "--verbose"]) == 0
     assert capsys.readouterr().out.startswith("OK - 1 current")
+
+
+@pytest.mark.parametrize("status,expected", [("current", 1), ("drift", 2), ("unknown", 3)])
+def test_vault_failure_preserves_status_and_metrics(monkeypatch, capsys, status, expected):
+    plugin = load_plugin()
+
+    def run(command, **kwargs):
+        assert "--vault" in command and kwargs["check"]
+        rows = [{"setting": "hostname", "status": status}]
+        return subprocess.CompletedProcess(command, 0, json.dumps(rows),
+                                           "synthetic-private-error\nAudit warning: vault-unavailable\n")
+
+    monkeypatch.setattr(plugin.subprocess, "run", run)
+    assert plugin.main(["--vault", "vault.gpg"]) == expected
+    output = capsys.readouterr()
+    assert f"{status}=1;;;;" in output.out
+    assert "vault unavailable" in output.out and "synthetic-private-error" not in output.out + output.err
+    assert not output.err

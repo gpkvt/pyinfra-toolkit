@@ -49,6 +49,8 @@ loading secrets or preparing operations. Resolve reported errors before retrying
 
 from collections import defaultdict
 
+from helpers.cosmic_preferences import config_files
+
 
 def print_usage():
     """Display static repository guidance without accessing host data or secrets."""
@@ -135,6 +137,11 @@ def feature_errors(inventory):
             value = data.get(feature, {})
             problems = mapping_errors(value, feature)
             if feature == "cosmic" and isinstance(value, dict):
+                if "cosmic_config_files" in value:
+                    try:
+                        config_files(value)
+                    except ValueError as error:
+                        problems.append(str(error))
                 for component in COSMIC_COMPONENTS:
                     if component in value:
                         problems.extend(mapping_errors(
@@ -148,7 +155,7 @@ def feature_errors(inventory):
         separate = data.get("cosmic_config_files", missing)
         cosmic = data.get("cosmic", {})
         if separate is not missing and (
-            not isinstance(cosmic, dict) or "config_files" not in cosmic
+            not isinstance(cosmic, dict) or not {"config_files", "cosmic_config_files"} & cosmic.keys()
         ):
             errors.append(prefix + "cosmic_config_files is not a standalone setting; move it into cosmic['config_files']")
     return errors

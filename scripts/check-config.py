@@ -106,6 +106,12 @@ def main(argv=None):
         result = subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
                                 check=True, encoding='utf-8', timeout=args.timeout)
         code, output = summarize(json.loads(result.stdout), verbose=args.verbose)
+        if args.vault and "Audit warning: vault-unavailable" in (result.stderr or "").splitlines():
+            summary, separator, metrics = output.partition(" | ")
+            if code == 0:
+                code = 1
+                summary = "WARNING" + summary[len("OK"):]
+            output = summary + "; vault unavailable (credential checks not verified)" + separator + metrics
     except subprocess.TimeoutExpired:
         code, output = 3, 'UNKNOWN - configuration audit timed out'
     except (OSError, ValueError, subprocess.CalledProcessError):

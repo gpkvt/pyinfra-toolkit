@@ -14,6 +14,7 @@ from pyinfra import host
 from pyinfra.operations import files, server
 
 from helpers.cosmic_outputs import reviewed, validate_seed
+from helpers.cosmic_preferences import config_files
 
 def configure_displays(layouts, home_directory, account, fingerprints=None):
     """Read saved display state privately and apply only selected matching layouts."""
@@ -46,9 +47,7 @@ def configure_displays(layouts, home_directory, account, fingerprints=None):
 cosmic = host.data.get("cosmic", {})
 
 if cosmic.get("enabled", False):
-    entries = cosmic.get("config_files", {})
-    if not isinstance(entries, dict):
-        raise ValueError("cosmic.config_files must be a mapping")
+    entries = config_files(cosmic)
 
     home = host.data.get("homedir", "/root").rstrip("/")
     user = host.data.get("username", "root")

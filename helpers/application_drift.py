@@ -349,7 +349,7 @@ def cosmic_current(desired, home, repository=None, diagnostics=None):
         return None
     expected = {}
     unknown = bool(set(desired) - set(cosmic_preferences.RENDERERS) - {
-        "enabled", "config_files", "display_layouts", "display_seed_edids",
+        "enabled", "config_files", "cosmic_config_files", "display_layouts", "display_seed_edids",
     })
     for name, render in cosmic_preferences.RENDERERS.items():
         config = desired.get(name, {})
@@ -365,9 +365,7 @@ def cosmic_current(desired, home, repository=None, diagnostics=None):
             if not isinstance(value, str):
                 raise ValueError("Invalid COSMIC value")
             expected[Path(".config/cosmic") / relative] = (value + "\n").encode("utf-8")
-    entries = desired.get("config_files", {})
-    if not isinstance(entries, dict):
-        raise ValueError("Invalid COSMIC configuration directories")
+    entries = cosmic_preferences.config_files(desired)
     uncertain = set()
     conflicts = set()
     for entry in entries.values():
