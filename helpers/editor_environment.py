@@ -26,7 +26,10 @@ def validate(desired):
 def merge(text, desired):
     """Keep unrelated lines verbatim and collapse selected assignments to one."""
     validate(desired)
-    lines = text.splitlines(keepends=True)
+    if re.search(r"\r(?!\n)|\x00", text):
+        raise ValueError("Unsupported environment line endings or NUL")
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
     positions = {name: [] for name in desired}
     for index, line in enumerate(lines):
         match = ASSIGNMENT.match(line)
