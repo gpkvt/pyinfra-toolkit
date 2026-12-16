@@ -1,5 +1,6 @@
 """Clone selected GitHub repositories once as the configured user."""
 
+from functools import partial
 import json
 from pathlib import Path
 
@@ -11,14 +12,8 @@ from common import command_output_text
 from helpers import github_repositories
 
 
-def provision(config, home, username):
-    """Read all checkout states before scheduling only missing clones."""
-    selected = github_repositories.entries(config)
-    if not selected:
-        return
-    source = (Path(__file__).resolve().parents[1] / "helpers/github_repositories.py").read_text(encoding="utf-8")
-    command = github_repositories.target_command(source, "status", home, username, config)
-    result = host.get_fact(Command, command=command, _sudo=False)
+def parse_states(result, selected):
+    """Reject missing, malformed or conflicting evidence without scheduling writes."""
     try:
         states = json.loads(command_output_text(result))
     except (TypeError, ValueError):
@@ -29,15 +24,38 @@ def provision(config, home, username):
     conflicts = [name for name, state in states.items() if state == "conflict"]
     if conflicts:
         raise ValueError("GitHub checkout conflicts; existing data preserved: " + ", ".join(sorted(conflicts)))
+    return states
+
+
+def needs_checkout(command, name):
+    """Recheck live state rather than a cached fact immediately before cloning."""
+    success, output = host.run_shell_command(command, _sudo=False, print_input=False, print_output=False)
+    if not success:
+        raise ValueError("Cannot safely recheck GitHub checkout destination")
+    return parse_states(output.stdout, [name])[name] == "missing"
+
+
+def provision(config, home, username):
+    """Read all checkout states before scheduling only missing clones."""
+    selected = github_repositories.entries(config)
+    if not selected:
+        return
+    source = (Path(__file__).resolve().parents[1] / "helpers/github_repositories.py").read_text(encoding="utf-8")
+    command = github_repositories.target_command(source, "status", home, username, config)
+    states = parse_states(host.get_fact(Command, command=command, _sudo=False), selected)
     missing = [name for name in selected if states[name] == "missing"]
     if not missing:
         return
     apt.packages(name="Install Git for repository checkouts", packages=["git"], _sudo=True)
     for name in missing:
+        selected_config = {name: config[name]}
+        check = github_repositories.target_command(source, "status", home, username, selected_config)
         server.shell(
             name=f"Check out GitHub repository {name}",
-            commands=[github_repositories.target_command(source, "apply", home, username, {name: config[name]})],
+            commands=[github_repositories.target_command(source, "apply", home, username, selected_config)],
             _sudo=False,
+            _timeout=930,
+            _if=partial(needs_checkout, check, name),
         )
 
 
