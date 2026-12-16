@@ -177,3 +177,28 @@ def test_deployment_refuses_failed_editor_inspection(pyinfra_task_harness):
         harness.load("system.py", {"hostname": None, "timezone": None, "locale": None, "editor": None,
                                    "visual_editor": "new", "keyboard": {}, "sysctl": {}, "udev": {}, "usbguard": {}})
     assert not harness.calls and not harness.fact_requests
+
+
+
+@pytest.mark.parametrize("explicit_none", [False, True])
+def test_deployment_preserves_visual_editor_fallback(pyinfra_task_harness, explicit_none):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.host.data.pop("visual_editor", None)
+    data = {"hostname": None, "timezone": None, "locale": None, "editor": "new",
+            "keyboard": {}, "sysctl": {}, "udev": {}, "usbguard": {}}
+    expected = {"EDITOR": "new"}
+    if explicit_none:
+        data["visual_editor"] = None
+    else:
+        expected["VISUAL"] = "new"
+
+    def status(command, **kwargs):
+        assert shlex.split(command)[3:] == ["status", "/etc/environment"]
+        assert json.loads(kwargs["_stdin"]) == expected
+        assert kwargs["_sudo"] and not kwargs["print_input"] and not kwargs["print_output"]
+        return True, SimpleNamespace(stdout="current")
+
+    harness.host.run_shell_command = status
+    harness.load("system.py", data)
+    assert not harness.calls and not harness.fact_requests
