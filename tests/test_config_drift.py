@@ -497,7 +497,7 @@ def test_unknown_diagnostic_reasons_are_opt_in_and_private(tmp_path, monkeypatch
             raise FileNotFoundError(secret)
         if args == ("dpkg-query", "-W", "-f=${Package}\\t${Architecture}\\t${db:Status-Status}\\n"):
             return "curl\tamd64\tinstalled\n"
-        pytest.fail("Unexpected query")
+        raise AssertionError("Unexpected query")
 
     def denied(path, missing=False):
         assert missing
