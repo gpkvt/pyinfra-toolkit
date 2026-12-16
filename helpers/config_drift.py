@@ -170,6 +170,11 @@ def apt_current(desired):
     """Check installed dpkg status, not merely package records in the database."""
     if not isinstance(desired, list) or not all(isinstance(item, str) and re.fullmatch(r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?", item) for item in desired):
         raise ValueError("Unsupported APT package expression")
+    return check_subset(desired, installed_apt_packages())
+
+
+def installed_apt_packages():
+    """Read installed package identities once per comparison."""
     installed = set()
     for line in query("dpkg-query", "-W", "-f=${Package}\\t${Architecture}\\t${db:Status-Status}\\n").splitlines():
         fields = line.split("\t")
@@ -178,7 +183,7 @@ def apt_current(desired):
         package, architecture, status = fields
         if status == "installed":
             installed.update((package, f"{package}:{architecture}"))
-    return check_subset(desired, installed)
+    return installed
 
 
 def desktop_current(desired, home):
@@ -520,6 +525,68 @@ def apparmor_current(desired, root, deep=False):
     return True
 
 
+def editor_current(desired, path, name):
+    """Compare one literal editor assignment, without parsing unrelated variables."""
+    if not isinstance(desired, str) or not re.fullmatch(r"[a-zA-Z0-9_.+-]+", desired):
+        raise ValueError("Invalid editor")
+    values = []
+    for line in (regular_text(path, missing=True) or "").splitlines():
+        stripped = line.strip()
+        if not re.match(r"(?:export\s+)?" + name + r"(?=\s|=|$)", stripped):
+            continue
+        key, separator, raw = stripped.partition("=")
+        if not separator or key.strip() != name:
+            raise ValueError("Unsupported editor assignment")
+        raw = raw.strip()
+        if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ('"', "'"):
+            raw = raw[1:-1]
+        if not re.fullmatch(r"[a-zA-Z0-9_./+-]+", raw):
+            raise ValueError("Unsupported editor value")
+        values.append(raw)
+    if len(values) > 1:
+        raise ValueError("Ambiguous editor assignment")
+    return values == [desired]
+
+
+def power_current(desired, root):
+    """Verify selected package, absence of its alternative, policy and service."""
+    if not isinstance(desired.get("enabled", False), bool):
+        raise ValueError("Invalid power selector")
+    if not desired.get("enabled", False):
+        return None
+    manager = desired.get("manager", "power-profiles-daemon")
+    if manager not in ("power-profiles-daemon", "tlp"):
+        raise ValueError("Invalid power manager")
+    policy = tlp_preferences.tlp_policy(desired.get("tlp_settings", {}))
+    if policy and manager != "tlp":
+        raise ValueError("TLP settings require TLP")
+    conflicting = "tlp" if manager == "power-profiles-daemon" else "power-profiles-daemon"
+    installed = installed_apt_packages()
+    if manager not in installed or conflicting in installed:
+        return False
+    if policy and not matches_text(root / "etc/tlp.d/90-pyinfra-toolkit.conf", policy):
+        return False
+    return unit_lifecycle_current("system", manager + ".service", {"enabled": True, "running": True}, root)
+
+
+def maintenance_current(desired, root):
+    """Check all requested utilities and the optional managed upgrade policy."""
+    if not isinstance(desired.get("enabled", False), bool):
+        raise ValueError("Invalid maintenance selector")
+    if not desired.get("enabled", False):
+        return None
+    automatic = desired.get("unattended_upgrades", False)
+    if not isinstance(automatic, bool):
+        raise ValueError("Invalid unattended upgrades selector")
+    policy = apt_periodic.render(desired)
+    packages = ["needrestart", "debian-goodies", "apt-file"]
+    if automatic:
+        packages.append("unattended-upgrades")
+    if not apt_current(packages):
+        return False
+    return not automatic or matches_text(root / "etc/apt/apt.conf.d/99-pyinfra-unattended-upgrades", policy)
+
+
 def extra_current(field, desired, root, home, same_user):
     """Compare reviewed persistent file and preference families with deployment semantics."""
     if field in {"power", "maintenance", "cosmic", "usbguard"} and not isinstance(desired, dict):
@@ -535,10 +602,8 @@ def extra_current(field, desired, root, home, same_user):
             raise ValueError("Invalid locale")
         return literal_assignments(root / "etc/default/locale").get("LANG") == desired
     if field in {"editor", "visual_editor"}:
-        if not isinstance(desired, str):
-            raise ValueError("Invalid editor")
         name = "EDITOR" if field == "editor" else "VISUAL"
-        return literal_assignments(root / "etc/environment").get(name) == desired
+        return editor_current(desired, root / "etc/environment", name)
     if field == "keyboard":
         if not isinstance(desired, dict) or set(desired) - {"layout", "model", "variant", "options"}:
             raise ValueError("Invalid keyboard")
@@ -600,14 +665,9 @@ def extra_current(field, desired, root, home, same_user):
         # Custom policy paths are accounted for separately by audit().
         return not browser_resources.reconcile(path, desired)
     if field == "power":
-        if not desired.get("enabled", False) or desired.get("manager", "power-profiles-daemon") != "tlp":
-            return None
-        policy = tlp_preferences.tlp_policy(desired.get("tlp_settings", {}))
-        return matches_text(root / "etc/tlp.d/90-pyinfra-toolkit.conf", policy) if policy else None
+        return power_current(desired, root)
     if field == "maintenance":
-        if not desired.get("enabled", False) or not desired.get("unattended_upgrades", False):
-            return None
-        return matches_text(root / "etc/apt/apt.conf.d/99-pyinfra-unattended-upgrades", apt_periodic.render(desired))
+        return maintenance_current(desired, root)
     if field == "peripherals":
         return peripherals_current(desired, home, same_user, root)
     if field == "cosmic":
@@ -802,7 +862,7 @@ def selector_status(field, desired, configured):
             return "not-managed"
         if value is not True:
             return "unknown"
-    if field == "ufw" and isinstance(desired, dict) and desired.get("enabled") is False:
+    if field in {"ufw", "power", "maintenance"} and isinstance(desired, dict) and desired.get("enabled", False if field != "ufw" else None) is False:
         return "not-managed"
     return None
 
