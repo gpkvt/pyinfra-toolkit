@@ -4,10 +4,11 @@ from argparse import BooleanOptionalAction
 from pathlib import Path
 import stat
 import sys
+import xml.etree.ElementTree as ET
 
 from sync_common import report_detail, report_discovery, safe_label
 from sync_inventory import read_selected_text
-from helpers import kdeconnect_preferences
+from helpers import fontconfig_preferences, kdeconnect_preferences
 from helpers import portable_preferences as prefs
 
 
@@ -92,6 +93,40 @@ def merge_values(current, additions):
     return result
 
 
+def validate_source(family, text):
+    """Refuse ambiguous syntax that the selected-field parser cannot safely represent."""
+    if family in prefs.SECTIONS:
+        active = False
+        seen = False
+        section = prefs.SECTIONS[family]
+        for line in text.splitlines():
+            stripped = line.split("#", 1)[0].strip()
+            if stripped.partition("=")[0].strip() == section:
+                if active or seen or stripped != section + " = {":
+                    raise ValueError("Ambiguous audio section")
+                seen = active = True
+                continue
+            if active:
+                if stripped == "}":
+                    active = False
+                elif stripped and ("=" not in stripped or "{" in stripped or "}" in stripped):
+                    raise ValueError("Unsupported nested or multiline audio setting")
+        if active:
+            raise ValueError("Unclosed audio section")
+    elif family == "fontconfig":
+        try:
+            root = ET.fromstring(text)
+        except ET.ParseError:
+            raise ValueError("Invalid Fontconfig XML") from None
+        if root.tag != "fontconfig":
+            raise ValueError("Unsupported Fontconfig root")
+        names = [edit.get("name") for match in root.findall("match")
+                 if not match.findall("test") for edit in match.findall("edit")
+                 if edit.get("name") in fontconfig_preferences.FONT_EDITS]
+        if len(names) != len(set(names)):
+            raise ValueError("Ambiguous Fontconfig defaults")
+
+
 def discover_family(family, home, etc, args):
     """Import a family atomically from readable supported saved sources."""
     result = {}
@@ -101,6 +136,7 @@ def discover_family(family, home, etc, args):
             if present(path) is None:
                 continue
             text = read_selected_text(path)
+            validate_source(family, text)
             values = prefs.selected_preferences(family, text)
             prefs.normalize({family: values})
             result = merge_values(result, values)

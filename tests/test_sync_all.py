@@ -264,3 +264,18 @@ def test_mpd_and_storage_flags_only_reach_selected_collectors(runner, monkeypatc
     assert storage[storage.index("--storage-unit-dir") + 1] == "/tmp/units"
     assert mpd[mpd.index("--inventory") + 1] == str(tmp_path / "group_data/@local.py")
     assert storage[storage.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
+
+
+def test_preference_discovery_flags_only_reach_preferences(runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "preferences", "--no-discover-preferences",
+                        "--preference-family", "gtk3", "--exclude-preference-family", "mc",
+                        "--discover-kdeconnect", "--discover-bluetooth"]) == 0
+    assert len(calls) == 2
+    for flag in ("--no-discover-preferences", "--preference-family", "--exclude-preference-family",
+                 "--discover-kdeconnect", "--discover-bluetooth"):
+        assert flag not in calls[0] and flag in calls[1]
+    assert calls[1][calls[1].index("--preference-family") + 1] == "gtk3"
+    assert calls[1][calls[1].index("--exclude-preference-family") + 1] == "mc"
