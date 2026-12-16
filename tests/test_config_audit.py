@@ -318,8 +318,10 @@ def test_vault_selection_does_not_require_pyinfra(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pyinfra", None)
 
     def decrypt(command, **kwargs):
-        assert command == ["gpg", "--no-symkey-cache", "--decrypt", str(vault)]
+        assert command == ["gpg", "--no-options", "--batch", "--no-tty", "--pinentry-mode", "error",
+                           "--decrypt", str(vault)]
         assert kwargs["check"] and kwargs["capture_output"]
+        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == 30
         return subprocess.CompletedProcess(command, 0, json.dumps({
             "shared": {"wireguard": {"peer": "fixture"}, "unrelated": "not-selected"},
             "hosts": {"fixture": {"wireguard": {"peer": "selected"}}},
