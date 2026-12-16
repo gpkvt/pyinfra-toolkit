@@ -6,6 +6,10 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Add a separate read-only report of recorded Restic and SMART job outcomes.
 
+## [16.12.2026]
+
+- Add preview-first inventory collectors for selected managed MPD server settings and SMART service/timer policies, including sync-all forwarding.
+
 ## [15.12.2026]
 
 - Recognize containerd image manifest/index identities as well as classic configuration IDs during public upstream freshness checks; verify selected child manifests against their descriptors.

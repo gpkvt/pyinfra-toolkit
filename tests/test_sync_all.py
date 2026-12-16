@@ -34,7 +34,7 @@ def test_preview_runs_all_inventory_collectors(runner, monkeypatch, tmp_path):
     for command, kwargs in calls:
         assert "--dry-run" in command and "--write" not in command
         assert "--diff" in command and "--verbose" in command
-        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem in {"sync-cosmic", "sync-desktop", "sync-cups", "sync-scanners", "sync-power"} else inventory
+        expected_inventory = inventory.with_name("workstation.py") if Path(command[1]).stem in {"sync-cosmic", "sync-desktop", "sync-cups", "sync-scanners", "sync-power", "sync-storage"} else inventory
         assert command[command.index("--inventory") + 1] == str(expected_inventory)
         assert kwargs == {"check": False}
     assert (inventory.read_bytes(), inventory.stat().st_mtime_ns) == before
@@ -245,3 +245,22 @@ def test_tmux_file_forwarding(runner, monkeypatch):
     assert "--tmux-file" not in calls[0]
     assert calls[1][calls[1].index("--tmux-file") + 1] == "/tmp/options.conf"
     assert "--dry-run" in calls[1]
+
+
+def test_mpd_and_storage_flags_only_reach_selected_collectors(runner, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner.subprocess, "run",
+                        lambda command, **_kwargs: calls.append(command) or subprocess.CompletedProcess(command, 0))
+    assert runner.main(["--only", "apt", "--only", "mpd", "--only", "storage",
+                        "--mpd-config", "/tmp/mpd.conf", "--storage-check", "first",
+                        "--storage-check", "second", "--storage-unit-dir", "/tmp/units"]) == 0
+    assert len(calls) == 3
+    apt, mpd, storage = calls[0], calls[1], calls[2]
+    assert "--mpd-config" not in apt and "--storage-check" not in apt
+    assert mpd[mpd.index("--mpd-config") + 1] == "/tmp/mpd.conf"
+    assert "--storage-check" not in mpd and "--storage-unit-dir" not in mpd
+    assert "--mpd-config" not in storage
+    assert [storage[index + 1] for index, value in enumerate(storage) if value == "--storage-check"] == ["first", "second"]
+    assert storage[storage.index("--storage-unit-dir") + 1] == "/tmp/units"
+    assert mpd[mpd.index("--inventory") + 1] == str(tmp_path / "group_data/@local.py")
+    assert storage[storage.index("--inventory") + 1] == str(tmp_path / "group_data/workstation.py")
