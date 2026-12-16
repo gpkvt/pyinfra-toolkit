@@ -79,6 +79,10 @@ def test_clone_only_and_audit_preserve_local_work(isolated_git, monkeypatch):
         return next(row["status"] for row in rows if row["setting"] == "github_repositories")
 
     assert status() == "current"
+    other_rows = config_drift.audit([inventory], root=home, home=home, username="other", reasons=True)
+    assert next(row for row in other_rows if row["setting"] == "github_repositories") == {
+        "setting": "github_repositories", "status": "unknown", "reason": "account-mismatch-or-unresolved",
+    }
     git(path, "remote", "set-url", "origin", "https://github.com/other/project.git")
     assert status() == "drift"
     with pytest.raises(ValueError, match="conflicts"):
