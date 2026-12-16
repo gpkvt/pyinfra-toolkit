@@ -169,11 +169,11 @@ def selected_audit_secrets(document, paths):
 
 
 def audit_secrets(path, paths):
-    """Use an already available GPG key or agent cache; never request a passphrase."""
+    """Honor configured GPG credentials while preventing interactive passphrase entry."""
     if path.suffix != ".gpg" or path.is_symlink() or any(parent.is_symlink() for parent in path.parents) or not path.is_file():
         raise ValueError("Select an existing encrypted vault")
-    result = subprocess.run(["gpg", "--no-options", "--batch", "--no-tty", "--pinentry-mode", "error",
-                             "--decrypt", str(path.resolve())],
+    result = subprocess.run(["gpg", "--batch", "--no-tty", "--pinentry-mode", "loopback",
+                             "--output", "-", "--decrypt", str(path.resolve())],
                             stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=30)
     return selected_audit_secrets(json.loads(result.stdout), paths)
 

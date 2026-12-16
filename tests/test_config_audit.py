@@ -4,8 +4,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -318,8 +320,8 @@ def test_vault_selection_does_not_require_pyinfra(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pyinfra", None)
 
     def decrypt(command, **kwargs):
-        assert command == ["gpg", "--no-options", "--batch", "--no-tty", "--pinentry-mode", "error",
-                           "--decrypt", str(vault)]
+        assert command == ["gpg", "--batch", "--no-tty", "--pinentry-mode", "loopback",
+                           "--output", "-", "--decrypt", str(vault)]
         assert kwargs["check"] and kwargs["capture_output"]
         assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == 30
         return subprocess.CompletedProcess(command, 0, json.dumps({
@@ -395,3 +397,42 @@ def test_privileged_credentials_include_only_selected_system_families():
     assert module.privileged_payload({"crypttab", "failure_notifications"}, data) == {
         "crypttab_secrets": data["crypttab_secrets"], "notification_secrets": data["notification_secrets"],
     }
+
+
+def test_vault_honors_configured_noninteractive_gpg(tmp_path, monkeypatch):
+    """Use a disposable keyring to reproduce password-free deployment decryption."""
+    if not shutil.which("gpg") or not shutil.which("gpgconf"):
+        pytest.skip("GnuPG tools unavailable for isolated integration test")
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+    vault = tmp_path / "vault.gpg"
+    document = {"wireguard": {"peer": "synthetic-audit-credential-824"}}
+    # Keep agent socket paths short and never contact the real account's agent.
+    with tempfile.TemporaryDirectory(prefix="audit-gpg-") as directory:
+        home = Path(directory)
+        monkeypatch.setenv("GNUPGHOME", directory)
+        monkeypatch.delenv("GPG_AGENT_INFO", raising=False)
+        password = home / "passphrase"
+        password.write_text("synthetic-vault-passphrase-824\n", encoding="utf-8")
+        password.chmod(0o600)
+        config = home / "gpg.conf"
+        stop_agent = ["gpgconf", "--homedir", directory, "--kill", "gpg-agent"]
+        try:
+            subprocess.run(
+                ["gpg", "--no-options", "--batch", "--no-tty", "--pinentry-mode", "loopback",
+                 "--passphrase-file", str(password), "--symmetric", "--output", str(vault)],
+                input=json.dumps(document).encode(), check=True, capture_output=True, timeout=30,
+            )
+            original = vault.read_bytes()
+            subprocess.run(stop_agent, check=True, capture_output=True, timeout=15)
+            config.write_text(f"batch\nno-tty\npinentry-mode loopback\npassphrase-file {password}\n",
+                              encoding="utf-8")
+            assert module.audit_secrets(vault, [inventory]) == document
+            subprocess.run(stop_agent, check=True, capture_output=True, timeout=15)
+            config.unlink()
+            with pytest.raises(subprocess.CalledProcessError):
+                module.audit_secrets(vault, [inventory])
+            assert vault.read_bytes() == original
+        finally:
+            subprocess.run(stop_agent, check=True, capture_output=True, timeout=15)
