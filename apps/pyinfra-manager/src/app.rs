@@ -1998,10 +1998,6 @@ impl cosmic::Application for AppModel {
                             .on_press_maybe((!busy).then_some(Message::ValidateSettings)),
                     );
                 body = body
-                    .push(widget::text(
-                        "Compare supported local inventory declarations without deploying.",
-                    ));
-                body = body
                     .push(widget::text::heading("Optional local AI analysis"))
                     .push(widget::text(model_label(&self.model_status)))
                     .push(

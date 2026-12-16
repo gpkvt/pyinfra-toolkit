@@ -185,7 +185,7 @@ def test_flatpak_uninstall_operation_reports_only_real_removals(
     # The generator is also evaluated by pyinfra --dry; no shell command may
     # be invoked at this stage, even when cleanup would remove packages.
     assert not list(operation())
-    assert calls == []
+    assert not calls
     monkeypatch.setattr(module.state, "is_executing", True)
     assert not list(operation())
     assert len(calls) == 1
