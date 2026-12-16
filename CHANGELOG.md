@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Aggregate positive Docker project and local Restic evidence; separate local configuration drift from image freshness and backup operation health while retaining unknown for missing credentials or unsupported runtime policy.
+
 - Verify APT URL-backed keyrings against explicit complete public fingerprint sets or configured signing restrictions using read-only GPG metadata; unpinned URL keys remain unknown.
 
 - Add an explicit administrator-only privileged retry for permission-denied local system drift checks without elevating the normal desktop audit; explicit vault access remains in the normal user process.
