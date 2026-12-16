@@ -1,5 +1,6 @@
 """Verify the native plan protocol and real isolated dry-runs."""
 
+import errno
 import importlib.util
 import json
 from pathlib import Path
@@ -32,7 +33,7 @@ def document(operations, results=None):
 @pytest.mark.parametrize("operations,expected,counts", [
     ([operation("one")], 0, (0, 0, 1)),
     ([operation("one", ["@local"]), operation("two")], 1, (1, 0, 1)),
-    ([operation("one", conditional=["@local"])], 1, (0, 1, 0)),
+    ([operation("one", conditional=["@local"])], 0, (0, 1, 0)),
     ([operation("one", ["@local"]), operation("two", conditional=["@local"])], 1, (1, 1, 0)),
 ])
 def test_native_plan_status_and_privacy(operations, expected, counts):
@@ -44,7 +45,9 @@ def test_native_plan_status_and_privacy(operations, expected, counts):
     for metric, count in zip(("changes", "conditional_changes", "unchanged"), counts):
         assert f"{metric}={count};;;;" in output
     assert "synthetic-private-" not in output
-    assert ("Operation " in output) == bool(expected)
+    assert ("Operation " in output) == bool(counts[0] or counts[1])
+    strict_code, _ = plugin.summarize(rows, strict=True)
+    assert strict_code == int(bool(counts[0] or counts[1]))
 
 
 @pytest.mark.parametrize("payload", [
@@ -67,10 +70,11 @@ def test_invalid_or_incomplete_plan_is_not_ok(payload):
 
 
 @pytest.mark.parametrize("result,expected", [
-    ((0, document([operation("one")])), 0),
-    ((0, document([operation("one", ["@local"])])), 1),
-    ((1, "synthetic-private-failure-527"), 2),
-    ((0, "synthetic-private-invalid-527"), 3),
+    ((0, document([operation("one")]), ""), 0),
+    ((0, document([operation("one", conditional=["@local"])]), ""), 0),
+    ((0, document([operation("one", ["@local"])]), ""), 1),
+    ((1, "synthetic-private-failure-527", "synthetic-private-stderr-527"), 2),
+    ((0, "synthetic-private-invalid-527", ""), 3),
     (subprocess.TimeoutExpired("synthetic-private-command-527", 5), 3),
     (OSError("synthetic-private-exception-527"), 3),
 ])
@@ -102,14 +106,14 @@ def test_process_input_and_environment_are_isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(plugin, "ROOT", tmp_path)
     monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/apt.py")
     monkeypatch.setenv("PYINFRA_YES", "1")
-    code, output = plugin.run_plan([
+    code, output, errors = plugin.run_plan([
         sys.executable, "-c",
         "import os, sys; assert not sys.stdin.read(); "
         "assert 'PYINFRA_TOOLKIT_TASKS' not in os.environ; "
         "assert 'PYINFRA_YES' not in os.environ; "
-        "assert os.environ['PYINFRA_PROGRESS'] == 'off'; print('fixture')",
+        "assert os.environ['PYINFRA_PROGRESS'] == 'off'; print('fixture'); print('private stderr', file=sys.stderr)",
     ], 5)
-    assert code == 0 and output == "fixture\n"
+    assert code == 0 and output == "fixture\n" and errors == "private stderr\n"
     with pytest.raises(subprocess.TimeoutExpired):
         plugin.run_plan([sys.executable, "-c", "import time; time.sleep(60)"], 0.1)
 
@@ -148,3 +152,70 @@ def test_real_pyinfra_plan_does_not_modify_target(tmp_path, monkeypatch, capsys)
     assert plugin.main(args) == 1
     assert target.read_text(encoding="utf-8") == "changed\n"
     assert "synthetic-private-" not in capsys.readouterr().out
+
+
+def test_safe_names_use_source_not_runtime_values(tmp_path, monkeypatch):
+    plugin = load_plugin()
+    monkeypatch.setattr(plugin, "ROOT", tmp_path)
+    tasks = tmp_path / "tasks"
+    tasks.mkdir()
+    (tasks / "example.py").write_text("shell(name='Refresh configuration')\n", encoding="utf-8")
+    (tmp_path / "inventory.py").write_text("shell(name='synthetic-private-inventory-527')\n", encoding="utf-8")
+    operations = [
+        dict(operation("one", ["@local"]), names=["tasks/example.py | Refresh configuration"]),
+        dict(operation("two", conditional=["@local"]),
+             names=["tasks/example.py | synthetic-private-dynamic-527", "synthetic-private-inventory-527"]),
+        dict(operation("three", ["@local"]), names=["tasks/unknown.py | synthetic-private-unknown-527"]),
+    ]
+    rows = plugin.plan_rows(document(operations), plugin.public_operation_names())
+    code, output = plugin.summarize(rows, verbose=True)
+    assert code == 1
+    assert "tasks/example.py | Refresh configuration" in output
+    assert "Operation 2: conditional — tasks/example.py" in output
+    assert "Operation 3: change" in output
+    assert "synthetic-private-" not in output
+
+
+@pytest.mark.parametrize("evidence,expected", [
+    ("SyntaxError: synthetic-private-527", "Python syntax error"),
+    ("OSError: No such directory: synthetic-private-527", "missing source directory"),
+    ("gpg: decryption failed: synthetic-private-527", "vault decryption failed"),
+    ("sudo: a password is required synthetic-private-527", "permission or authentication failure"),
+    ("synthetic-private-527", "review the normal dry-run privately"),
+])
+def test_failure_diagnostics_do_not_expose_raw_output(evidence, expected):
+    plugin = load_plugin()
+    for stdout, stderr in ((evidence, ""), ("", evidence)):
+        result = plugin.failure_reason(stdout, stderr)
+        assert expected in result
+        assert "synthetic-private-" not in result
+
+
+def test_broken_launcher_is_diagnosed(tmp_path, monkeypatch, capsys):
+    plugin = load_plugin()
+    monkeypatch.setattr(plugin, "ROOT", tmp_path)
+    for name in ("inventory.py", "deploy.py"):
+        (tmp_path / name).touch()
+    launcher = tmp_path / "pyinfra"
+    launcher.write_text("#!/nonexistent/synthetic-private-interpreter-527\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    assert plugin.main(["--pyinfra", str(launcher)]) == 3
+    output = capsys.readouterr().out
+    assert "launcher or interpreter missing" in output
+    assert "synthetic-private-" not in output
+    assert "permission denied" in plugin.launch_failure(OSError(errno.EACCES, "synthetic-private-527"))
+
+
+def test_strict_cli_warns_on_conditional_plan(tmp_path, monkeypatch, capsys):
+    plugin = load_plugin()
+    monkeypatch.setattr(plugin, "ROOT", tmp_path)
+    for name in ("inventory.py", "deploy.py"):
+        (tmp_path / name).touch()
+    monkeypatch.setattr(plugin, "run_plan", lambda *_: (
+        0, document([operation("one", conditional=["@local"])]), "",
+    ))
+    args = ["--pyinfra", "/usr/bin/pyinfra"]
+    assert plugin.main(args) == 0
+    assert capsys.readouterr().out.startswith("OK")
+    assert plugin.main([*args, "--strict"]) == 1
+    assert capsys.readouterr().out.startswith("WARNING")
