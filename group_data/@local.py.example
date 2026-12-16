@@ -182,6 +182,14 @@ apt_sources = {}  # Third-party APT repositories; sync-apt.py --sync-sources can
 #
 # }
 git_settings = {}  # Optional non-secret Git settings and ordinary command aliases (e.g. user.name, alias.st).
+github_repositories = {}  # Clone missing GitHub repositories into the configured home; never update or remove existing work.
+# github_repositories = {
+#     "owner/repository": {  # GitHub owner/repository identifier (no credentials or URL).
+#         "path": "git/repository",  # Home-relative destination; defaults to git/<repository>.
+#         "branch": "main",  # Initial branch or tag; omit to use the remote default.
+#         "ssh": False,  # Use HTTPS by default; True uses the existing SSH credentials.
+#     },
+# }
 
 flatpak_overrides = {}  # Explicit per-application user sandbox permission overrides; review grants carefully.
 flatpak_remotes = {}  # Signed HTTPS remotes with a reviewed public GPG key file on the target.
