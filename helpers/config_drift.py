@@ -13,7 +13,7 @@ import stat
 import subprocess
 
 from helpers import application_drift, borgmatic_config, caddy_drift
-from helpers import browser_resources, cosmic_outputs, desktop_preferences, editor_profiles
+from helpers import browser_resources, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
 from helpers import shell_preferences, storage_drift, system_policy_drift, systemd_settings, systemd_units, tmux_preferences, wireguard_config
 
@@ -587,15 +587,7 @@ def extra_current(field, desired, root, home, same_user):
     if field == "peripherals":
         return peripherals_current(desired, home, same_user, root)
     if field == "cosmic":
-        if not desired.get("enabled", False) or not desired.get("display_layouts"):
-            return None
-        path = home / ".local/state/cosmic-comp/outputs.ron"
-        source = regular_text(path, missing=True)
-        if source is None or cosmic_outputs.merge(source, desired["display_layouts"]) != source:
-            return False
-        # Other COSMIC components are not inferred from output-state files.
-        return None if any(isinstance(v, dict) and v.get("enabled") for k, v in desired.items()
-                           if k not in {"display_layouts", "display_seed_edids"}) or desired.get("config_files") else True
+        return application_drift.cosmic_current(desired, home)
     if field == "usbguard":
         if not desired.get("enabled", False):
             return None
@@ -779,9 +771,14 @@ def selector_status(field, desired, configured):
         if value is not True:
             return "unknown"
     if isinstance(desired, dict):
-        if field == "ufw" and desired.get("enabled") is False:
+        if field in {"ufw", "syncthing"} and desired.get("enabled", True) is False:
             return "not-managed"
-        if field in {"power", "maintenance", "peripherals"} and desired.get("enabled", False) is False:
+        if field in {"power", "maintenance", "peripherals", "backup", "hardware", "storage",
+                     "desktop", "limusic", "cosmic", "samba", "usbguard"} and desired.get("enabled", False) is False:
+            return "not-managed"
+        if field == "mpd" and all(isinstance(desired.get(role, {}), dict)
+                                  and desired.get(role, {}).get("enabled", False) is False
+                                  for role in ("server", "client")):
             return "not-managed"
         if (field == "peripherals" and desired.get("enabled") is True
                 and all(desired.get(key, False) is False for key in ("printing", "scanning"))):
@@ -818,6 +815,11 @@ def unknown_error_reason(error):
         return "query-timeout"
     if isinstance(error, FileNotFoundError):
         return "file-or-command-unavailable"
+    if isinstance(error, subprocess.CalledProcessError) and isinstance(error.cmd, (list, tuple)) and error.cmd:
+        if error.cmd[0] == "aa-status" and error.returncode == 4:
+            return "permission-denied"
+        if error.cmd[0] == "ufw" and isinstance(error.stderr, str) and "you need to be root" in error.stderr.lower():
+            return "permission-denied"
     if isinstance(error, subprocess.SubprocessError):
         return "query-failed"
     if isinstance(error, OSError):
@@ -866,6 +868,8 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                                if configured.get("mullvad_browser_enabled", True) is True else None)
                 elif field == "vscodium":
                     current = vscodium_current(desired, home, repository) if configured.get("vscodium_enabled", True) is True else None
+                elif field == "cosmic":
+                    current = application_drift.cosmic_current(desired, home, repository)
                 elif field == "hardware":
                     current = application_drift.hardware_current(desired, apt_current)
                 elif field == "limusic":

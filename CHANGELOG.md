@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Compare selected saved COSMIC component values using shared deployment rendering, inspect additive custom files, and report explicitly disabled features as not managed rather than unknown. Recognize AppArmor and UFW permission failures without exposing command output.
+
 - Verify optional printer/scanner support packages, CUPS service and selected queues, and saved preferences in the local drift audit without probing devices.
 
 - Extend local power and maintenance drift checks to selected installed packages, service state and optional policy files; isolate editor comparisons from unrelated environment entries.
