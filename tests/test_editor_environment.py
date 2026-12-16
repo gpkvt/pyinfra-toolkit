@@ -23,6 +23,7 @@ from helpers.system_policy_drift import editor_current
     ("export VISUAL=new\n", "VISUAL=new\n"),
     ("OTHER=keep\r\nVISUAL=old", "OTHER=keep\r\nVISUAL=new"),
     ("", "VISUAL=new\n"),
+    ("OTHER=before\u2028VISUAL=keep\n", "OTHER=before\u2028VISUAL=keep\nVISUAL=new\n"),
 ])
 def test_merge_repairs_duplicates_and_preserves_unmanaged_lines(source, expected):
     assert editor_environment.merge(source, {"VISUAL": "new"}) == expected
@@ -46,7 +47,7 @@ def test_reconcile_preserves_file_and_metadata_on_noop(tmp_path):
     assert os.getxattr(path, "user.pyinfra_test") == b"metadata"
     assert not editor_environment.reconcile(path, {"VISUAL": "new"}, apply=True)
     assert (path.stat().st_ino, path.stat().st_mtime_ns) == (after.st_ino, after.st_mtime_ns)
-    assert editor_current("new", path, "VISUAL", lambda path, **_kwargs: path.read_text())
+    assert editor_current("new", path, "VISUAL", lambda target, **_kwargs: target.read_text())
 
 
 def test_missing_environment_status_does_not_create_file(tmp_path):
@@ -87,12 +88,13 @@ def test_invalid_selection_never_changes_file(tmp_path, desired):
     assert path.read_text() == "VISUAL=old\n"
 
 
-def test_malformed_selected_directive_refused(tmp_path):
+@pytest.mark.parametrize("source", ["VISUAL old\nEDITOR=keep\n", "VISUAL=old\rEDITOR=keep\n", "OTHER=\x00value\n"])
+def test_malformed_selected_directive_refused(tmp_path, source):
     path = tmp_path / "environment"
-    path.write_text("VISUAL old\nEDITOR=keep\n", encoding="utf-8")
+    path.write_bytes(source.encode())
     with pytest.raises(ValueError):
         editor_environment.reconcile(path, {"VISUAL": "new"}, apply=True)
-    assert path.read_text() == "VISUAL old\nEDITOR=keep\n"
+    assert path.read_bytes() == source.encode()
 
 
 def test_metadata_copy_failure_leaves_original_intact(tmp_path, monkeypatch):
@@ -129,12 +131,12 @@ def test_deployment_checks_and_applies_only_when_needed(tmp_path, pyinfra_task_h
     harness.enable_strict_facts()
 
     def status(command, **kwargs):
-        args = shlex.split(command)
-        assert args[0:2] == ["/usr/bin/python3", "-c"]
-        assert args[3:] == ["status", "/etc/environment"]
+        command_args = shlex.split(command)
+        assert command_args[0:2] == ["/usr/bin/python3", "-c"]
+        assert command_args[3:] == ["status", "/etc/environment"]
         assert kwargs["_sudo"] and not kwargs["print_input"] and not kwargs["print_output"]
         assert json.loads(kwargs["_stdin"]) == {"VISUAL": "new"}
-        result = subprocess.run([sys.executable, "-c", args[2], "status", str(path)],
+        result = subprocess.run([sys.executable, "-c", command_args[2], "status", str(path)],
                                 input=kwargs["_stdin"], capture_output=True, text=True, check=False)
         return result.returncode == 0, SimpleNamespace(stdout=result.stdout)
 
