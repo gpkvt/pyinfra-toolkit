@@ -36,7 +36,7 @@ The check operates on pyinfra's loaded group and host mappings, not guessed file
 
 ### Feature types
 
-The mandatory preflight also validates every workstation feature's top-level dictionary, its Boolean `enabled` flag when present, and the COSMIC component dictionaries. A trailing comma after a closing dictionary brace creates a tuple, which is rejected with a diagnostic naming the host, key and actual type. Omitted features and empty dictionaries remain valid. For custom COSMIC directories, use `cosmic["config_files"]`; a separate `cosmic_config_files` helper variable must be attached to that dictionary. The check does not rewrite inventory or print values.
+The mandatory preflight also validates every workstation feature's top-level dictionary, its Boolean `enabled` flag when present, and the COSMIC component dictionaries. A trailing comma after a closing dictionary brace creates a tuple, which is rejected with a diagnostic naming the host, key and actual type. Omitted features and empty dictionaries remain valid. For custom COSMIC directories, use `cosmic["config_files"]`; a separate `cosmic_config_files` helper variable must be attached to that dictionary. The nested spelling `cosmic["cosmic_config_files"]` is accepted as a compatibility alias by deployment and drift checks; prefer `config_files`. Different definitions of both nested keys are rejected. The check does not rewrite inventory or print values.
 
 ## Common settings
 
