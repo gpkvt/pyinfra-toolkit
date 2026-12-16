@@ -2257,68 +2257,67 @@ impl cosmic::Application for AppModel {
                                     if let (Some(id), Some(status)) = (
                                         setting["id"].as_str(),
                                         setting["description_status"].as_str(),
-                                    ) {
-                                        if status != "documented"
-                                            && (self.show_setting_references
-                                                || matches!(status, "cached" | "generated"))
-                                        {
-                                            let open = self
-                                                .description_details_open
-                                                .iter()
-                                                .any(|key| key == id);
-                                            control = control.push(
-                                                widget::button::text(if open {
-                                                    "Hide description details"
-                                                } else {
-                                                    "Description details"
-                                                })
-                                                .on_press(Message::ToggleDescriptionDetails(
-                                                    id.into(),
-                                                )),
-                                            );
-                                            if open {
+                                    )
+                                        && status != "documented"
+                                        && (self.show_setting_references
+                                            || matches!(status, "cached" | "generated"))
+                                    {
+                                        let open = self
+                                            .description_details_open
+                                            .iter()
+                                            .any(|key| key == id);
+                                        control = control.push(
+                                            widget::button::text(if open {
+                                                "Hide description details"
+                                            } else {
+                                                "Description details"
+                                            })
+                                            .on_press(Message::ToggleDescriptionDetails(
+                                                id.into(),
+                                            )),
+                                        );
+                                        if open {
+                                            control = control.push(widget::text::caption(
+                                                description_status_label(status),
+                                            ));
+                                            for source in description_sources(
+                                                setting,
+                                                "description_sources",
+                                            ) {
                                                 control = control.push(widget::text::caption(
-                                                    description_status_label(status),
+                                                    format!("Source consulted: {source}"),
                                                 ));
-                                                for source in description_sources(
-                                                    setting,
-                                                    "description_sources",
-                                                ) {
-                                                    control = control.push(widget::text::caption(
-                                                        format!("Source consulted: {source}"),
-                                                    ));
-                                                }
-                                                for source in description_sources(
-                                                    setting,
-                                                    "description_conflicts",
-                                                ) {
-                                                    control = control.push(widget::text::caption(format!("Conflicting documented default: {source}")));
-                                                }
-                                                if let Some(failure) =
-                                                    setting["description_last_failure"].as_str()
-                                                {
-                                                    control = control.push(widget::text::caption(
-                                                        format!(
-                                                            "Last attempt: {}",
-                                                            description_status_label(failure)
-                                                        ),
-                                                    ));
-                                                }
-                                                if can_regenerate_description(setting) {
-                                                    control = control.push(
-                                                        widget::button::standard(
-                                                            "Regenerate description",
-                                                        )
-                                                        .on_press_maybe(
-                                                            (!busy && self.model_status == "ready")
-                                                                .then(|| {
-                                                                    Message::RegenerateDescription(
-                                                                        id.into(),
-                                                                    )
-                                                                }),
-                                                        ),
-                                                    );
-                                                }
+                                            }
+                                            for source in description_sources(
+                                                setting,
+                                                "description_conflicts",
+                                            ) {
+                                                control = control.push(widget::text::caption(format!("Conflicting documented default: {source}")));
+                                            }
+                                            if let Some(failure) =
+                                                setting["description_last_failure"].as_str()
+                                            {
+                                                control = control.push(widget::text::caption(
+                                                    format!(
+                                                        "Last attempt: {}",
+                                                        description_status_label(failure)
+                                                    ),
+                                                ));
+                                            }
+                                            if can_regenerate_description(setting) {
+                                                control = control.push(
+                                                    widget::button::standard(
+                                                        "Regenerate description",
+                                                    )
+                                                    .on_press_maybe(
+                                                        (!busy && self.model_status == "ready")
+                                                            .then(|| {
+                                                                Message::RegenerateDescription(
+                                                                    id.into(),
+                                                                )
+                                                            }),
+                                                    ),
+                                                );
                                             }
                                         }
                                     }
@@ -3043,18 +3042,18 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::ToggleJsonEditor(id) => {
-                if self.json_inputs.remove(&id).is_none() {
-                    if let Some(setting) = self.settings.iter().find(|setting| {
+                if self.json_inputs.remove(&id).is_none()
+                    && let Some(setting) = self.settings.iter().find(|setting| {
                         setting["id"].as_str() == Some(&id)
                             && setting["editable"].as_bool() == Some(true)
                             && matches!(setting["kind"].as_str(), Some("mapping" | "json"))
-                    }) {
-                        let value = self.setting_edits.get(&id).cloned().unwrap_or_else(|| {
-                            serde_json::to_string_pretty(&setting["value"]).unwrap_or_default()
-                        });
-                        self.json_inputs
-                            .insert(id, cosmic::widget::text_editor::Content::with_text(&value));
-                    }
+                    })
+                {
+                    let value = self.setting_edits.get(&id).cloned().unwrap_or_else(|| {
+                        serde_json::to_string_pretty(&setting["value"]).unwrap_or_default()
+                    });
+                    self.json_inputs
+                        .insert(id, cosmic::widget::text_editor::Content::with_text(&value));
                 }
             }
             Message::JsonInput(id, action) => {
