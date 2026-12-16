@@ -35,7 +35,9 @@ def executable():
 def public_operation_names():
     """Index literal operation labels in trusted toolkit task source, not inventory."""
     labels = {}
-    for path in [ROOT / "deploy.py", *(ROOT / "tasks").rglob("*.py")]:
+    for path in (ROOT / "tasks").rglob("*.py"):
+        if path.is_symlink():
+            continue
         try:
             relative = path.relative_to(ROOT).as_posix()
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -62,8 +64,6 @@ def safe_operation_name(operation, labels):
         source, separator, label = name.partition(" | ")
         if separator and source in labels:
             safe.add(name if label in labels[source] else source)
-        elif name in labels.get("deploy.py", set()):
-            safe.add(name)
     return ", ".join(sorted(safe))
 
 
