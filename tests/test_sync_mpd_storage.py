@@ -45,7 +45,7 @@ def storage_files(root, name="disk", device="/dev/disk/by-id/ata-fixture"):
 
 
 @pytest.mark.parametrize("mode", ["system", "user"])
-def test_mpd_preview_write_and_repeat(checkout, monkeypatch, mode):
+def test_mpd_preview_write_and_repeat(checkout, monkeypatch, capsys, mode):
     module = load_module("scripts/sync-mpd.py", "mpd_collector")
     monkeypatch.setattr(sync_inventory, "repository_root", lambda: checkout)
     inventory = checkout / "group_data/@local.py"
@@ -55,6 +55,8 @@ def test_mpd_preview_write_and_repeat(checkout, monkeypatch, mode):
     args = ["--mpd-config", str(path)]
     sync_inventory.run_sync(module.collect, argv=args, options=module.options)
     assert inventory.read_bytes() == source
+    preview = capsys.readouterr().out
+    assert "mpd:" in preview and "/srv/music" in preview and "6601" in preview
     sync_inventory.run_sync(module.collect, argv=[*args, "--write"], options=module.options)
     saved, _ = sync_inventory.assignment(inventory.read_text(encoding="utf-8"), "mpd")
     expected = {"enabled": False, "mode": mode, "music_directory": "/srv/music",
@@ -103,7 +105,7 @@ def test_mpd_refuses_unmanaged_secret_directives_and_cross_inventory(checkout, m
         module.collect(checkout, inventory, original.decode(), args)
 
 
-def test_storage_preview_write_and_disabled_policy(checkout, monkeypatch):
+def test_storage_preview_write_and_disabled_policy(checkout, monkeypatch, capsys):
     module = load_module("scripts/sync-storage.py", "storage_collector")
     monkeypatch.setattr(sync_inventory, "repository_root", lambda: checkout)
     inventory = checkout / "group_data/workstation.py"
@@ -112,6 +114,8 @@ def test_storage_preview_write_and_disabled_policy(checkout, monkeypatch):
     before = inventory.read_bytes()
     sync_inventory.run_sync(module.collect, argv=args, options=module.options)
     assert inventory.read_bytes() == before
+    preview = capsys.readouterr().out
+    assert "storage:" in preview and "/dev/disk/by-id/ata-fixture" in preview and "notify.service" in preview
     sync_inventory.run_sync(module.collect, argv=[*args, "--write"], options=module.options)
     saved, _ = sync_inventory.assignment(inventory.read_text(encoding="utf-8"), "storage")
     assert saved == {"enabled": False, "health_checks": {"disk": expected}}
@@ -182,3 +186,28 @@ def test_duplicate_nested_settings_and_invalid_role_are_refused(checkout):
     ):
         with pytest.raises(ValueError):
             module.collect(checkout, inventory, source, args)
+
+
+def test_new_collectors_share_sensitive_write_boundary(checkout, monkeypatch, capsys):
+    module = load_module("scripts/sync-mpd.py", "mpd_secret_boundary")
+    monkeypatch.setattr(sync_inventory, "repository_root", lambda: checkout)
+    inventory = checkout / "group_data/@local.py"
+    path = mpd_file(checkout, "system")
+    secret = "ghp_syntheticFixture9234"
+    path.write_text(path.read_text(encoding="utf-8").replace("/srv/music", "/srv/" + secret), encoding="utf-8")
+    before = inventory.read_bytes()
+    with pytest.raises(SystemExit) as exc:
+        sync_inventory.run_sync(module.collect, argv=["--mpd-config", str(path), "--write"], options=module.options)
+    assert exc.value.code == 1
+    assert inventory.read_bytes() == before
+    assert secret not in capsys.readouterr().out
+    module = load_module("scripts/sync-storage.py", "storage_secret_boundary")
+    inventory = checkout / "group_data/workstation.py"
+    storage_files(checkout, device="/dev/disk/by-id/" + secret)
+    before = inventory.read_bytes()
+    with pytest.raises(SystemExit) as exc:
+        sync_inventory.run_sync(module.collect, argv=["--storage-unit-dir", str(checkout),
+                                                      "--storage-check", "disk", "--write"], options=module.options)
+    assert exc.value.code == 1
+    assert inventory.read_bytes() == before
+    assert secret not in capsys.readouterr().out
