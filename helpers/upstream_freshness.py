@@ -266,7 +266,7 @@ def project_images(configured, home, repository, query):
     containers = docker_discovery.container_rows(query)
     identities = {}
     for name in projects:
-        for service, _, _, identity in containers.get(str(home / ".docker" / name), []):
+        for service, identity in containers.get(str(home / ".docker" / name), []):
             if identity in identities:
                 raise ValueError("Duplicate local container identity")
             identities[identity] = (name, service)

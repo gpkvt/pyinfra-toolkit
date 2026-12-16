@@ -14,9 +14,6 @@ STOP = re.compile(r"ExecStop=/usr/bin/docker compose -f docker-compose\.yml(?: -
 LIST_FORMAT = "\t".join((
     '{{json (.Label "com.docker.compose.project.working_dir")}}',
     '{{json (.Label "com.docker.compose.service")}}',
-    '{{json (.Label "sablier.enable")}}',
-    '{{json (.Label "sablier.group")}}',
-    '{{json .State}}',
     '{{json .ID}}',
 ))
 
@@ -70,7 +67,7 @@ def file_metadata(path, mode):
 
 
 def container_rows(query):
-    """Inspect only selected public label/state columns on the standard local Docker socket."""
+    """Read project and service labels and container IDs on the standard local Docker socket."""
     output = query("docker", "--host=unix:///var/run/docker.sock", "ps", "--all", "--no-trunc", "--filter",
                    "label=com.docker.compose.project.working_dir", "--format", LIST_FORMAT)
     result = {}
@@ -78,14 +75,14 @@ def container_rows(query):
         if not line.strip():
             continue
         row = [json.loads(value) for value in line.split("\t")]
-        if len(row) != 6 or not all(isinstance(value, str) for value in row):
+        if len(row) != 3 or not all(isinstance(value, str) for value in row):
             raise ValueError("Invalid local Docker response")
-        directory, service, enabled, group, state, identity = row
+        directory, service, identity = row
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
             raise ValueError("Invalid local container identity")
-        if not directory or not service or state not in {"created", "running", "paused", "restarting", "removing", "exited", "dead"}:
+        if not directory or not service:
             raise ValueError("Incomplete local Docker response")
-        result.setdefault(directory, []).append((service, enabled, group, identity))
+        result.setdefault(directory, []).append((service, identity))
     return result
 
 

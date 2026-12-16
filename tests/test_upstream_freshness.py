@@ -144,14 +144,40 @@ def test_projects_only_inspect_selected_managed_containers(tmp_path, monkeypatch
     managed = "a" * 64
     unrelated = "b" * 64
     monkeypatch.setattr(docker_discovery, "managed_units", lambda selected: {"miniflux": None, "forgejo": None} if selected == home else {})
-    monkeypatch.setattr(docker_discovery, "container_rows", lambda _query: {
-        str(home / ".docker/miniflux"): [("db", "", "", managed)],
-        str(home / ".docker/forgejo"): [("forgejo", "", "", unrelated)],
-    })
+    # Exercise the actual discovery parser and enforce the minimal read-only query.
+    fields = ('{{json (.Label "com.docker.compose.project.working_dir")}}',
+              '{{json (.Label "com.docker.compose.service")}}', '{{json .ID}}')
+    listing = "\n".join("\t".join(map(json.dumps, row)) for row in (
+        (str(home / ".docker/miniflux"), "db", managed),
+        (str(home / ".docker/forgejo"), "forgejo", unrelated),
+    ))
+    replies = {
+        (*docker_discovery.DOCKER, "ps", "--all", "--no-trunc", "--filter",
+         "label=com.docker.compose.project.working_dir", "--format", "\t".join(fields)): listing,
+        (*docker_discovery.DOCKER, "inspect", "--type", "container", "--format",
+         docker_discovery.IMAGE_FORMAT, "--", managed): "\t".join(map(json.dumps, (managed, "postgres:16", LOCAL))),
+    }
+
     def query(*args):
-        assert args == (*docker_discovery.DOCKER, "inspect", "--type", "container", "--format",
-                        docker_discovery.IMAGE_FORMAT, "--", managed)
-        return "\t".join(map(json.dumps, (managed, "postgres:16", LOCAL)))
+        return replies[args]
     projects = upstream.project_images({"docker": {"miniflux": {}}}, home, tmp_path, query)
     assert projects == {"miniflux": {"db": {(IMAGE, LOCAL)}}}
     assert upstream.local_images(projects) == {IMAGE: {LOCAL}}
+
+
+@pytest.mark.parametrize("row", [
+    ("/home/fixture/.docker/miniflux", "db"),
+    ("/home/fixture/.docker/miniflux", "db", "short-id"),
+    ("", "db", "a" * 64),
+    ("/home/fixture/.docker/miniflux", "", "a" * 64),
+    ("/home/fixture/.docker/miniflux", "db", None),
+])
+def test_container_discovery_rejects_incomplete_identity(row):
+    """Missing or invalid identity evidence must never be treated as a match."""
+    with pytest.raises(ValueError):
+        docker_discovery.container_rows(lambda *_: "\t".join(map(json.dumps, row)))
+
+
+def test_container_discovery_empty_listing():
+    """An empty daemon response contains no managed containers."""
+    assert not docker_discovery.container_rows(lambda *_: "")
