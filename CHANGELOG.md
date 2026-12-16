@@ -8,7 +8,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
-- Make configuration audit decryption noninteractive and support administrator-managed split user/system monitoring with machine-encrypted systemd credentials, strict child-report validation, and no sudo or GPG calls during the split audit.
+- Make configuration audit decryption noninteractive and support administrator-managed split user/system monitoring with machine-encrypted systemd credentials, strict child-report validation, and no sudo or GPG vault decryption during the split audit.
 
 - Preserve ordinary drift results when optional vault unlocking fails, remove the pyinfra import dependency from vault selection, and support the nested COSMIC custom-file alias consistently in deployment and audit with conflict validation.
 
