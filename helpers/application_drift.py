@@ -341,7 +341,7 @@ def proton_current(config, root, packages_current, query):
     return True if packages else None
 
 
-def cosmic_current(desired, home, repository=None):
+def cosmic_current(desired, home, repository=None, diagnostics=None):
     """Compare saved values and additive source files without contacting COSMIC."""
     if not isinstance(desired, dict) or not isinstance(desired.get("enabled", False), bool):
         raise ValueError("Invalid COSMIC configuration")
@@ -404,7 +404,7 @@ def cosmic_current(desired, home, repository=None):
     if layouts:
         relative = Path(".local/state/cosmic-comp/outputs.ron")
         if relative in expected or relative in conflicts or any(relative.is_relative_to(target) for target in uncertain):
-            unknown = True
+            conflicts.add(relative)
         else:
             try:
                 _, source = cosmic_outputs.safe_read(home / relative)
@@ -413,4 +413,13 @@ def cosmic_current(desired, home, repository=None):
             if cosmic_outputs.merge(source.decode("utf-8"), layouts).encode("utf-8") != source:
                 return False
             checked = True
+    if diagnostics is not None:
+        if conflicts:
+            diagnostics.append("conflicting-source-files")
+        elif uncertain:
+            diagnostics.append("source-files-unavailable")
+        elif unknown:
+            diagnostics.append("unsupported-component")
+        elif not checked:
+            diagnostics.append("no-selected-evidence")
     return None if unknown or uncertain or conflicts or not checked else True
