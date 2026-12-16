@@ -11,6 +11,7 @@ import tempfile
 NAMES = {"EDITOR", "VISUAL"}
 VALUE = re.compile(r"[a-zA-Z0-9_.+-]+")
 ASSIGNMENT = re.compile(r"[ \t]*(?:export[ \t]+)?(EDITOR|VISUAL)[ \t]*=")
+SELECTED_PREFIX = re.compile(r"[ \t]*(?:export[ \t]+)?(EDITOR|VISUAL)(?=[ \t=]|$)")
 
 
 def validate(desired):
@@ -31,6 +32,10 @@ def merge(text, desired):
         match = ASSIGNMENT.match(line)
         if match and match[1] in desired:
             positions[match[1]].append(index)
+        elif not match:
+            prefix = SELECTED_PREFIX.match(line.rstrip("\r\n"))
+            if prefix and prefix[1] in desired:
+                raise ValueError("Malformed selected editor assignment")
     updates = {}
     additions = []
     for name, value in desired.items():
