@@ -45,7 +45,7 @@ ABSENT = object()
 # commands, user service managers, arbitrary inventory, or GPG as root.
 PRIVILEGED_FIELDS = frozenset({"sudoers_rules", "usbguard", "apparmor_profiles", "ufw",
                               "wireguard_config", "samba", "mpd", "mullvad_browser_prefs",
-                              "docker_power_save", "docker_power_monitor"})
+                              "docker_power_save", "docker_power_monitor", "backup"})
 
 
 def checked_literal(node):
@@ -851,8 +851,12 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
         if privileged_fields is not None and field == "mpd":
             server = desired.get("server", {}) if isinstance(desired, dict) else {}
             if not isinstance(server, dict) or server.get("mode", "system") != "system":
-                rows.append({"setting": field, "status": "unknown", **({"reason": "incomplete-evidence"} if reasons else {})})
+                rows.append({"setting": field, "status": "unknown", **({"reason": "permission-denied"} if reasons else {})})
                 continue
+        if privileged_fields is not None and field == "backup" and (
+                not isinstance(desired, dict) or desired.get("backend", "borgmatic") != "borgmatic"):
+            rows.append({"setting": field, "status": "unknown", **({"reason": "permission-denied"} if reasons else {})})
+            continue
         if desired is ABSENT:
             status = "not-declared"
         elif desired is UNKNOWN:
