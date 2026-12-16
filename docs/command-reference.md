@@ -235,6 +235,7 @@ For continuous monitoring without a sudo password, pinentry, agent cache or unlo
 Use the existing authorized credential provisioning channel to supply the vault JSON (or only the supported credential families for this host) to `scripts/provision-audit-credentials.py` on a private stdin pipe. This administrator-side **one-time provisioning or rotation** utility selects the configured host and supported audit families, compares an existing encrypted credential privately, and only writes changed ciphertext with `--write`. It requires a working machine credential store, systemd-creds, and an authorized plaintext source in memory. It refuses terminal input and does not decrypt GPG, request passwords or print secrets. Do not feed plaintext through sudo I/O logging, shell arguments, environment variables, temporary plaintext files or monitoring logs. Do not provision a symmetric GPG passphrase in inventory.
 
 ```bash
+cd /opt/pyinfra-audit
 install -d -m 0700 /etc/credstore.encrypted
 # In an authorized root provisioning pipeline, invoke this with JSON on stdin.
 # Omitting --write previews whether an update is needed.
@@ -242,9 +243,9 @@ install -d -m 0700 /etc/credstore.encrypted
     --output /etc/credstore.encrypted/pyinfra-audit.cred --write
 ```
 
-The encrypted credential is bound to the machine's systemd host key. It is not the GPG vault and contains only the supplied JSON; use a trusted provisioning source, restrict access to root, and rotate it whenever the expected secrets change. Existing encrypted GPG vaults cannot be decrypted without authorization; no audit creates, guesses or stores their passphrase.
+The encrypted credential is bound to the machine's systemd host key. It is not the GPG vault and contains only the selected host's supported comparison credentials; unrelated entries, including Proton Drive backup login credentials, are omitted. Use a trusted provisioning source, restrict access to root, and rotate it whenever the expected secrets change. Existing encrypted GPG vaults cannot be decrypted without authorization; no audit creates, guesses or stores their passphrase.
 
-Run the following command from an **already root-authorized scheduler or service**, using a root-owned Python installation with the toolkit's dependencies and substituting the actual inventory account. No invocation of sudo, GPG or pinentry occurs:
+Run the following command from an **already root-authorized scheduler or service**, using a root-owned Python installation with the toolkit's dependencies and substituting the actual inventory account. No sudo or GPG vault decryption/pinentry occurs:
 
 ```bash
 cd /opt/pyinfra-audit
@@ -254,7 +255,7 @@ cd /opt/pyinfra-audit
     --deep --timeout 180 --verbose
 ```
 
-The normal checks run after dropping to the configured account's UID, GID and supplementary groups, with its home and runtime directory. Only the Docker, rclone crypt and Restic password comparison credentials needed by that account are supplied over a private subprocess pipe. Restricted system checks run in the administrator process and never query desktop MPD or user Restic as root. The root-owned snapshot and the literal account/home must match; unsafe paths, identity mismatches and invalid child reports fail closed. Independent system evidence is retained if the user process fails. If the machine credential cannot be decrypted, independent checks continue with a fixed warning. A missing user service manager, missing source files, unsupported settings and other unavailable evidence still report unknown. The same mode works without `--encrypted-credentials` if no expected secret comparison is needed.
+The normal checks run after dropping to the configured account's UID, GID and supplementary groups, with its home and runtime directory. Only the Docker, rclone crypt and Restic password comparison credentials for the selected host are supplied over a private subprocess pipe. Restricted system checks run in the administrator process and never query desktop MPD or user Restic as root. The root-owned snapshot and the literal account/home must match; unsafe paths, identity mismatches and invalid child reports fail closed. Independent system evidence is retained if the user process fails. If the machine credential cannot be decrypted, independent checks continue with a fixed warning. A missing user service manager, missing source files, unsupported settings and other unavailable evidence still report unknown. The same mode works without `--encrypted-credentials` if no expected secret comparison is needed.
 
 For interactive invocation from the normal account, an administrator may install a separate root-owned, fixed-argument wrapper around the command above and authorize **only that wrapper, with no arguments**, using a dedicated sudoers rule. The wrapper must clear the environment, use the fixed root-owned checkout, account and encrypted credential, and accept no caller-controlled configuration or paths. Use `sudo -n -- /usr/local/sbin/pyinfra-check-config` only after that wrapper is installed and explicitly authorized. Never authorize `python3`, `timeout`, or the user-writable repository via NOPASSWD. Root scheduling needs no sudoers exception at all.
 
