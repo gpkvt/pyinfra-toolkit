@@ -163,6 +163,7 @@ def test_flatpak_unrecognized_result_does_not_report_removal(pyinfra_task_harnes
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
     module = harness.load("flatpak.py", {"flatpak_packages": []})
+    monkeypatch.setattr(module.state, "is_executing", True)
     result = types.SimpleNamespace(stdout=1, stderr="unexpected")
     warnings = []
     monkeypatch.setattr(harness.host, "run_shell_command", lambda *_args, **_kwargs: result)
@@ -176,9 +177,21 @@ def test_flatpak_output_fallback_for_nonstandard_result(pyinfra_task_harness, mo
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
     module = harness.load("flatpak.py", {"flatpak_packages": []})
+    monkeypatch.setattr(module.state, "is_executing", True)
     result = 123
     warnings = []
     monkeypatch.setattr(harness.host, "run_shell_command", lambda *_args, **_kwargs: result)
     monkeypatch.setattr(module.logger, "warning", lambda *args: warnings.append(args))
     assert not list(module.uninstall_unused_packages.__wrapped__())
     assert warnings and warnings[-1][-1] == "123"
+
+
+def test_flatpak_failed_cleanup_does_not_report_success(pyinfra_task_harness, monkeypatch):
+    module = pyinfra_task_harness.load("flatpak.py", {"flatpak_packages": []})
+    monkeypatch.setattr(module.state, "is_executing", True)
+    monkeypatch.setattr(
+        module.host, "run_shell_command",
+        lambda *_args, **_kwargs: (False, types.SimpleNamespace(stdout="REMOVED")),
+    )
+    with pytest.raises(RuntimeError, match="cleanup failed"):
+        list(module.uninstall_unused_packages.__wrapped__())

@@ -207,6 +207,7 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
     local = types.SimpleNamespace(include=included.append)
     pyinfra = types.ModuleType("pyinfra")
     pyinfra.host = host
+    pyinfra.state = types.SimpleNamespace(is_executing=False)
     pyinfra.local = local
     pyinfra.logger = types.SimpleNamespace(
         debug=lambda *args, **kwargs: None,
