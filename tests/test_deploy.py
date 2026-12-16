@@ -247,3 +247,20 @@ def test_invalid_mpd_role_aborts_before_initialization(monkeypatch):
     with pytest.raises(PyinfraError, match=r"mpd\.client\.enabled: expected bool"):
         run_deploy(monkeypatch, {"mpd": {"client": {"enabled": "true"}}}, events=events)
     assert not events
+
+
+def test_github_checkout_task_is_optional_and_selectable(monkeypatch):
+    task = "tasks/github_repositories.py"
+    assert task not in run_deploy(monkeypatch, {})
+    config = {"github_repositories": {"example/project": {}}}
+    assert task in run_deploy(monkeypatch, config)
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", task)
+    assert run_deploy(monkeypatch, config) == [task]
+    assert not run_deploy(monkeypatch, {})
+
+
+def test_invalid_github_checkout_fails_before_initialization(monkeypatch):
+    events = []
+    with pytest.raises(PyinfraError, match="GitHub"):
+        run_deploy(monkeypatch, {"github_repositories": {"example/project": {"path": "../outside"}}}, events=events)
+    assert not events
