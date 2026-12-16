@@ -36,11 +36,16 @@ UNSUPPORTED_FIELDS = (
 APPLICATION_FIELDS = ("hardware", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux")
 INFRASTRUCTURE_FIELDS = ("docker_install", "docker_power_monitor", "docker_power_save", "caddy_versions", "failure_notifications")
 FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + APPLICATION_FIELDS + INFRASTRUCTURE_FIELDS + UNSUPPORTED_FIELDS
-USER_FIELDS = caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
+USER_FIELDS = (caddy_drift.ROUTE_FIELDS - {"docker_hostname_ip"}) | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
                "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "caddy_versions"}
 UNKNOWN = object()
 ABSENT = object()
+# Only fixed read-only checks that need system access. Never execute desktop
+# commands, user service managers, arbitrary inventory, or GPG as root.
+PRIVILEGED_FIELDS = frozenset({"sudoers_rules", "usbguard", "apparmor_profiles", "ufw",
+                              "wireguard_config", "samba", "mpd", "mullvad_browser_prefs",
+                              "docker_power_save", "docker_power_monitor", "backup"})
 
 
 def checked_literal(node):
@@ -617,7 +622,7 @@ def compare(field, desired, root, home, username, same_user):
     if field == "syncthing":
         return service_drift.syncthing_current(desired, root, home)
     if field == "apt_sources":
-        return service_drift.apt_sources_current(desired, root)
+        return service_drift.apt_sources_current(desired, root, query)
     if field == "hostname":
         return isinstance(desired, str) and query("hostnamectl", "--static").strip() == desired
     if field == "timezone":
@@ -673,8 +678,15 @@ def compare(field, desired, root, home, username, same_user):
 
 
 
+def samba_session_markers(root):
+    """Distinguish a stopped service from an active or transitioning on-demand session."""
+    return tuple((root / name).exists() for name in (
+        "run/samba-started", "run/pyinfra-samba/state.json", "run/samba-idle.state",
+    ))
+
+
 def samba_audit_current(desired, root, repository, deep=False):
-    """Combine static policy and on-demand lifecycle without starting Samba."""
+    """Combine static policy and stopped on-demand lifecycle without starting Samba."""
     current = media_drift.samba_current(desired, root)
     if current is False or not isinstance(desired, dict) or desired.get("enabled") is not True:
         return current
@@ -682,22 +694,27 @@ def samba_audit_current(desired, root, repository, deep=False):
         return None
     if not all(isinstance(desired.get(key, ""), str) for key in ("workgroup", "server_string")):
         return None
-    if media_drift.samba_aux_current(desired, root, repository, apt_current) is False:
+    auxiliary = media_drift.samba_aux_current(desired, root, repository, apt_current)
+    if auxiliary is False:
         return False
     if root != Path("/"):
         return None
-    if deep and media_drift.samba_upload_current(desired, query) is False:
+    permissions = media_drift.samba_upload_current(desired, query) if deep else None
+    if permissions is False:
         return False
-    if media_drift.samba_apparmor_current(root, query) is False:
+    apparmor = media_drift.samba_apparmor_current(root)
+    if apparmor is False:
         return False
-    marker = (root / "run/samba-started").exists()
+    markers = samba_session_markers(root)
+    marker, session, idle = markers
+    if not marker and (session or idle):
+        return None
     states = []
     for name in ("smbd.service", "samba-idle.timer"):
         states.append(dict(line.split("=", 1) for line in query(
             "systemctl", "show", "--property=UnitFileState,ActiveState", "--", name
         ).splitlines() if "=" in line))
-    # Avoid mistaking a concurrent on-demand start/stop for a broken firewall.
-    if marker != (root / "run/samba-started").exists():
+    if markers != samba_session_markers(root):
         return None
     lifecycle = media_drift.samba_lifecycle_current(marker, states[0], states[1])
     if lifecycle is False:
@@ -705,8 +722,12 @@ def samba_audit_current(desired, root, repository, deep=False):
     if (marker and states[0].get("ActiveState") == "active") or (
             not marker and states[0].get("ActiveState") == "inactive"):
         firewall = media_drift.samba_firewall_current(desired, marker, query)
-        if marker == (root / "run/samba-started").exists() and firewall is False:
+        if markers != samba_session_markers(root):
+            return None
+        if firewall is False:
             return False
+        if all(value is True for value in (current, auxiliary, permissions, apparmor, lifecycle, firewall)):
+            return True
     return None
 
 
@@ -754,7 +775,7 @@ SELECTOR_FIELDS = {
     "mullvad_profile_root": ("mullvad_extensions", "mullvad_browser_prefs"),
     "mullvad_browser_enabled": ("mullvad_resources", "mullvad_extensions", "mullvad_browser_prefs"),
     "vscodium_enabled": ("vscodium",),
-    "caddy_enabled": tuple(sorted((caddy_drift.ROUTE_FIELDS - {"docker_sablier"}) | caddy_drift.CERT_FIELDS | {"caddy_versions"})),
+    "caddy_enabled": tuple(sorted((caddy_drift.ROUTE_FIELDS - {"docker_sablier", "docker_hostname_ip"}) | caddy_drift.CERT_FIELDS | {"caddy_versions"})),
 }
 FIELD_GATES = {field: selector for selector, fields in SELECTOR_FIELDS.items()
                if selector.endswith("_enabled") for field in fields}
@@ -828,16 +849,44 @@ def unknown_error_reason(error):
     return "invalid-or-unsupported-data"
 
 
-def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False, reasons=False):
+def caddy_policy_current(field, configured, desired, home, root, repository):
+    """Combine saved route configuration and independent Sablier provider evidence."""
+    current = caddy_drift.current(field, configured, home, UNKNOWN, root)
+    if (field == "docker_sablier" and isinstance(configured.get("docker"), dict)
+            and configured["docker"] and isinstance(desired, dict) and desired.get("enabled") is True):
+        provider = docker_drift.provider_current(desired, home, repository, query)
+        if current is False or provider is False:
+            return False
+        if configured.get("caddy_enabled", True) is False:
+            return provider
+        return True if current is True and provider is True else None
+    return current
+
+
+def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False, reasons=False,
+          privileged_fields=None):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
     username = pwd.getpwuid(os.getuid()).pw_name if username is None else username
     configured = declarations(paths)
     same_user = configured.get("username") == username and configured.get("homedir") == str(home)
     rows = []
+    if privileged_fields is not None and not set(privileged_fields) <= PRIVILEGED_FIELDS:
+        raise ValueError("Unsupported privileged audit fields")
     for field in FIELDS:
+        if privileged_fields is not None and field not in privileged_fields:
+            continue
         reason = None
         desired = configured.get(field, ABSENT)
+        if privileged_fields is not None and field == "mpd":
+            server = desired.get("server", {}) if isinstance(desired, dict) else {}
+            if not isinstance(server, dict) or server.get("mode", "system") != "system":
+                rows.append({"setting": field, "status": "unknown", **({"reason": "permission-denied"} if reasons else {})})
+                continue
+        if privileged_fields is not None and field == "backup" and (
+                not isinstance(desired, dict) or desired.get("backend", "borgmatic") != "borgmatic"):
+            rows.append({"setting": field, "status": "unknown", **({"reason": "permission-denied"} if reasons else {})})
+            continue
         if desired is ABSENT:
             status = "not-declared"
         elif desired is UNKNOWN:
@@ -870,7 +919,10 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "vscodium":
                     current = vscodium_current(desired, home, repository) if configured.get("vscodium_enabled", True) is True else None
                 elif field == "cosmic":
-                    current = application_drift.cosmic_current(desired, home, repository)
+                    diagnostics = []
+                    current = application_drift.cosmic_current(desired, home, repository, diagnostics)
+                    if diagnostics:
+                        reason = diagnostics[0]
                 elif field == "hardware":
                     current = application_drift.hardware_current(desired, apt_current)
                 elif field == "limusic":
@@ -894,10 +946,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "caddy_versions":
                     current = caddy_drift.versions_current(desired, home) if configured.get("caddy_enabled", True) is True else None
                 elif field in caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS:
-                    current = caddy_drift.current(field, configured, home, UNKNOWN)
-                    if (field == "docker_sablier" and current is not False and isinstance(configured.get("docker"), dict)
-                            and configured["docker"] and docker_drift.provider_current(desired, home, repository, query) is False):
-                        current = False
+                    current = caddy_policy_current(field, configured, desired, home, root, repository)
                 elif field == "docker":
                     current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query,
                                                             repository=repository, timezone=configured.get("timezone", "UTC"),

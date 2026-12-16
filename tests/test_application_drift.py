@@ -87,13 +87,13 @@ def test_standard_plugin_presence_and_custom_path(tmp_path, monkeypatch):
     (tmp_path / ".tmux/plugins").mkdir(parents=True)
     assert application_drift.tmux_plugins_current(source, tmp_path) is False
     write(tmp_path, ".tmux/plugins/plugin/plugin.tmux", "never execute")
-    assert application_drift.tmux_plugins_current(source, tmp_path) is None
+    assert application_drift.tmux_plugins_current(source, tmp_path) is True
     monkeypatch.setenv("TMUX_PLUGIN_MANAGER_PATH", "/other")
     assert application_drift.tmux_plugins_current(source, tmp_path) is None
     (tmp_path / ".zplug/repos").mkdir(parents=True)
     assert application_drift.zplug_presence(["'example/plugin'"], tmp_path) is False
     write(tmp_path, ".zplug/repos/example/plugin/init.zsh", "never execute")
-    assert application_drift.zplug_presence(["'example/plugin'"], tmp_path) is None
+    assert application_drift.zplug_presence(["'example/plugin'"], tmp_path) is True
     assert application_drift.zplug_presence(["'example/plugin', from:oh-my-zsh"], tmp_path) is None
 
 
@@ -104,3 +104,36 @@ def test_powerline_font_presence_from_saved_extraction(tmp_path):
     assert application_drift.powerline_fonts_current(home, tmp_path) is False
     write(home, ".local/share/fonts/test.ttf", "installed")
     assert application_drift.powerline_fonts_current(home, tmp_path) is None
+
+
+def test_latest_proton_cli_checks_local_installation_not_upstream(tmp_path):
+    desired = {"mail": False, "bridge": False, "vpn": False, "pass": False, "drive_cli": True}
+    marker = write(tmp_path, "usr/local/share/pyinfra/proton-drive-version", "v1.2.3\n")
+    executable = write(tmp_path, "usr/local/bin/proton-drive", "never execute")
+    executable.chmod(0o755)
+
+    def packages(names):
+        assert names == ["curl", "libsecret-1-0"]
+        return True
+
+    def unexpected(*_args):
+        pytest.fail("No live or upstream query required")
+
+    assert application_drift.proton_current(desired, tmp_path, packages, unexpected) is True
+    assert application_drift.proton_current({**desired, "drive_cli_version": "v2.0"}, tmp_path, packages, unexpected) is False
+    marker.unlink()
+    assert application_drift.proton_current(desired, tmp_path, packages, unexpected) is False
+
+
+def test_limusic_local_artifacts(tmp_path):
+    desired = {"enabled": True}
+    image = write(tmp_path, ".local/opt/limusic/limusic.AppImage", "never execute")
+    image.chmod(0o755)
+    write(tmp_path, ".local/opt/limusic/.release", "v1.2.3\n")
+    icon = write(tmp_path, ".local/share/icons/limusic.png", "")
+    icon.write_bytes(b"\x89PNG\r\n\x1a\nfixture")
+    launcher = write(tmp_path, ".local/share/applications/limusic.desktop",
+                     f'[Desktop Entry]\nExec="{image}" %U\nTryExec={image}\nIcon={icon}\n')
+    assert application_drift.limusic_current(desired, tmp_path) is True
+    launcher.write_text("invalid", encoding="utf-8")
+    assert application_drift.limusic_current(desired, tmp_path) is False

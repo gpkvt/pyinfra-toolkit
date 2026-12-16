@@ -98,7 +98,8 @@ def test_restic_wrapper_exact_comparison_and_password(tmp_path, pyinfra_task_har
         raise AssertionError(args)
     def status(secrets):
         return storage_drift.backup_current(config, tmp_path, home, "tester", True, forbidden, packages, secrets=secrets)
-    assert status({"restic_password": "SYNTHETIC_RESTIC_PASSWORD"}) is None
+    assert status({"restic_password": "SYNTHETIC_RESTIC_PASSWORD"}) is True
+    assert status(None) is None
     assert status({"restic_password": "different"}) is False
     wrapper.write_text(script.replace("umask 077", "umask 000"), encoding="utf-8")
     assert status(None) is False

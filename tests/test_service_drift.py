@@ -156,3 +156,26 @@ def test_ufw_kernel_order_and_hooks(tmp_path):
     assert sd.ufw_kernel_current(tmp_path, query) is False
     live = live.replace("--dport 23", "--dport 22").replace("-A INPUT -j ufw-before-input\n", "")
     assert sd.ufw_kernel_current(tmp_path, query) is False
+
+
+def test_apt_url_key_requires_authoritative_fingerprints(tmp_path):
+    directory = tmp_path / "etc/apt/sources.list.d"
+    directory.mkdir(parents=True)
+    key = tmp_path / "etc/apt/keyrings/repo.gpg"
+    key.parent.mkdir()
+    key.write_bytes(b"fixture-public-key")
+    repo = {"repository": {"url": "https://example.test", "distribution": "stable", "components": ["main"]},
+            "key": {"path": "/etc/apt/keyrings/repo.gpg", "url": "https://example.test/key",
+                    "fingerprints": ["A" * 40, "B" * 40]}}
+    (directory / "repo.list").write_text("deb [signed-by=/etc/apt/keyrings/repo.gpg] https://example.test stable main\n",
+                                       encoding="utf-8")
+    records = ["pub:::::::::", "fpr:::::::::" + "A" * 40, "sub:::::::::", "fpr:::::::::" + "B" * 40]
+
+    def read(*args):
+        assert args == (*sd.flatpak_config.KEY_QUERY, str(key))
+        return "\n".join(records)
+
+    assert sd.apt_sources_current({"repo": repo}, tmp_path, read) is True
+    records.extend(["pub:::::::::", "fpr:::::::::" + "C" * 40])
+    assert sd.apt_sources_current({"repo": repo}, tmp_path, read) is False
+    assert sd.apt_sources_current({"repo": repo}, tmp_path) is None

@@ -149,7 +149,7 @@ def plugin_presence(directory, names):
             return None
         if not path.is_dir() or not any(path.iterdir()):
             return False
-    return None  # Directory presence is not proof of plugin integrity or freshness.
+    return True  # Installed selection, not upstream integrity or freshness.
 
 
 def tmux_plugins_current(source, home):
@@ -221,12 +221,12 @@ def shell_current(field, configured, home, username, root, repository, packages_
     if field == "powerline_fonts":
         return powerline_fonts_current(home, root)
     if field == "tmux":
+        results = []
         if not packages_current(["tmux", "tmux-plugin-manager", "python3-libtmux", "urlview"]):
             return False
-        if static_files_current(repository, home, [
+        results.append(static_files_current(repository, home, [
             ("files/tmux/tmux-powerline-config.sh", ".config/tmux-powerline/config.sh"),
-        ]) is False:
-            return False
+        ]))
         actual = storage_drift.regular_bytes(home / ".tmux.conf")
         if actual is None:
             return False
@@ -239,9 +239,9 @@ def shell_current(field, configured, home, username, root, repository, packages_
         if actual != expected:
             return False
         for family in ("segments", "themes"):
-            if static_tree_current(repository, home, "files/tmux/" + family, ".tmux/tmux-powerline/" + family) is False:
-                return False
-        return tmux_plugins_current(source.decode("utf-8"), home)
+            results.append(static_tree_current(repository, home, "files/tmux/" + family, ".tmux/tmux-powerline/" + family))
+        results.append(tmux_plugins_current(source.decode("utf-8"), home))
+        return False if False in results else None if None in results else True
     if not packages_current(["zsh", "playerctl", "zplug"]):
         return False
     # getent reads the local account database; it never invokes a login shell.
@@ -251,21 +251,20 @@ def shell_current(field, configured, home, username, root, repository, packages_
             return None
         if rows[0].split(":")[-1] != "/bin/zsh":
             return False
-    for name in ("zshrc_imports", "zplug_plugins"):
-        if shell_selection_current(name, configured.get(name, []), home) is False:
-            return False
+    results = [shell_selection_current(name, configured.get(name, []), home)
+               for name in ("zshrc_imports", "zplug_plugins")]
     if configured.get("shell_preferences"):
         raw = storage_drift.regular_bytes(home / ".zshrc")
         if raw is None or shell_preferences.render(configured["shell_preferences"]).strip() not in raw.decode("utf-8"):
             return False
-    if static_tree_current(repository, home, "files/dotfiles/zsh", ".dotfiles/zsh") is False:
-        return False
-    if static_files_current(repository, home, [
+    results.append(static_tree_current(repository, home, "files/dotfiles/zsh", ".dotfiles/zsh"))
+    results.append(static_files_current(repository, home, [
         ("files/hyfetch-song", ".local/bin/hyfetch-song"),
         ("files/hyfetch.conf", ".config/neowofetch/config.conf"),
-    ]) is False:
-        return False
-    return zplug_presence(configured.get("zplug_plugins", []), home)
+    ]))
+    # Deployment writes zplug declarations; the login shell installs plugins.
+    # Do not require a login or interpret arbitrary zplug source options.
+    return False if False in results else None if None in results or root != Path("/") else True
 
 
 def hardware_current(config, packages_current):
@@ -307,7 +306,7 @@ def limusic_current(config, home):
     image = str(directory / "limusic.AppImage")
     quoted = '"' + image.replace("\\", "\\\\").replace('"', '\\"') + '" %U'
     wanted = {f"Exec={quoted}", f"TryExec={image}", f"Icon={home / '.local/share/icons/limusic.png'}"}
-    return None if wanted <= set(launcher.decode("utf-8").splitlines()) else False
+    return wanted <= set(launcher.decode("utf-8").splitlines())
 
 
 def proton_current(config, root, packages_current, query):
@@ -339,12 +338,10 @@ def proton_current(config, root, packages_current, query):
             return False
     if packages and not packages_current(packages):
         return False
-    if config.get("drive_cli", True) and config.get("drive_cli_version", "latest").strip() == "latest":
-        return None
     return True if packages else None
 
 
-def cosmic_current(desired, home, repository=None):
+def cosmic_current(desired, home, repository=None, diagnostics=None):
     """Compare saved values and additive source files without contacting COSMIC."""
     if not isinstance(desired, dict) or not isinstance(desired.get("enabled", False), bool):
         raise ValueError("Invalid COSMIC configuration")
@@ -407,7 +404,7 @@ def cosmic_current(desired, home, repository=None):
     if layouts:
         relative = Path(".local/state/cosmic-comp/outputs.ron")
         if relative in expected or relative in conflicts or any(relative.is_relative_to(target) for target in uncertain):
-            unknown = True
+            conflicts.add(relative)
         else:
             try:
                 _, source = cosmic_outputs.safe_read(home / relative)
@@ -416,4 +413,13 @@ def cosmic_current(desired, home, repository=None):
             if cosmic_outputs.merge(source.decode("utf-8"), layouts).encode("utf-8") != source:
                 return False
             checked = True
+    if diagnostics is not None:
+        if conflicts:
+            diagnostics.append("conflicting-source-files")
+        elif uncertain:
+            diagnostics.append("source-files-unavailable")
+        elif unknown:
+            diagnostics.append("unsupported-component")
+        elif not checked:
+            diagnostics.append("no-selected-evidence")
     return None if unknown or uncertain or conflicts or not checked else True

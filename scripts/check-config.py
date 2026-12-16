@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REASONS = {
     'unresolved-declaration', 'unresolved-selector', 'account-mismatch-or-unresolved',
     'permission-denied', 'query-timeout', 'file-or-command-unavailable', 'query-failed',
-    'read-failed', 'invalid-or-unsupported-data', 'incomplete-evidence',
+    'read-failed', 'invalid-or-unsupported-data', 'incomplete-evidence', 'privileged-pass-failed',
+    'conflicting-source-files', 'source-files-unavailable', 'unsupported-component', 'no-selected-evidence',
 }
 
 
@@ -82,6 +83,9 @@ def main(argv=None):
     parser = PluginParser(description=__doc__)
     parser.add_argument('--inventory', action='append', type=Path, help='Applicable inventory file; repeat as needed')
     parser.add_argument('--deep', action='store_true', help='Enable extended local drift checks')
+    parser.add_argument('--privileged', action='store_true',
+                        help='Explicitly retry restricted system checks with cached sudo authorization; trusted checkout only')
+    parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted vault for credential-backed checks')
     parser.add_argument('--timeout', type=int, default=60, help='Overall audit timeout in seconds (1–86400; default: 60)')
     parser.add_argument('--verbose', action='store_true', help='Append all problem settings and sanitized reason codes')
     args = parser.parse_args(argv)
@@ -92,6 +96,10 @@ def main(argv=None):
         command.extend(('--inventory', str(path.absolute())))
     if args.deep:
         command.append('--deep')
+    if args.privileged:
+        command.extend(('--privileged', '--privileged-timeout', str(args.timeout)))
+    if args.vault:
+        command.extend(('--vault', str(args.vault.absolute())))
     if args.verbose:
         command.append('--explain')
     try:

@@ -1,6 +1,7 @@
 """Verify Nagios status, privacy and subprocess behavior without probing the host."""
 
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -113,7 +114,6 @@ def test_verbose_lists_all_problem_rows_and_preserves_summary(monkeypatch, capsy
     def run(command, **kwargs):
         assert command[-1] == '--explain'
         assert kwargs['stdin'] == subprocess.DEVNULL
-        import json  # pylint: disable=import-outside-toplevel
         return subprocess.CompletedProcess(command, 0, json.dumps(rows))
 
     monkeypatch.setattr(plugin.subprocess, 'run', run)
@@ -133,3 +133,17 @@ def test_verbose_rejects_untrusted_reasons(reason):
     plugin = load_plugin()
     with pytest.raises(ValueError):
         plugin.summarize([{'setting': 'hostname', 'status': 'unknown', 'reason': reason}], verbose=True)
+
+
+def test_monitor_forwards_explicit_privilege_and_vault_options(tmp_path, monkeypatch, capsys):
+    plugin = load_plugin()
+    vault = tmp_path / "secrets.gpg"
+
+    def run(command, **kwargs):
+        assert command[-6:] == ["--privileged", "--privileged-timeout", "180", "--vault", str(vault), "--explain"]
+        assert kwargs["timeout"] == 180 and kwargs["stdin"] == subprocess.DEVNULL
+        return subprocess.CompletedProcess(command, 0, '[{"setting": "sudoers_rules", "status": "current"}]')
+
+    monkeypatch.setattr(plugin.subprocess, "run", run)
+    assert plugin.main(["--privileged", "--vault", str(vault), "--timeout", "180", "--verbose"]) == 0
+    assert capsys.readouterr().out.startswith("OK - 1 current")

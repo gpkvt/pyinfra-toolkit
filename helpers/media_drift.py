@@ -1,6 +1,7 @@
 """Shared settings and read-only Samba and MPD saved configuration comparisons."""
 
 import configparser
+import grp
 import ipaddress
 import json
 import hashlib
@@ -141,8 +142,7 @@ def samba_current(config, root):
     raw = regular_bytes(root / "usr/local/sbin/samba-idle-check")
     if raw is None or [line for line in raw.decode("utf-8").splitlines() if line.startswith("TIMEOUT=")] != [f"TIMEOUT={timeout}"]:
         return False
-    # AppArmor, permissions, nftables and intentionally on-demand lifecycle are not verified here.
-    return None
+    return True  # Other policy and lifecycle checks are aggregated separately.
 
 
 def mpd_saved_current(settings, root, home, username, same_user):
@@ -226,7 +226,7 @@ def samba_aux_current(config, root, repository, packages_current):
     policy = samba_network_settings(config, networks, timeout, interface)
     if not packages_current(samba_packages(policy)):
         return False
-    for directory, mode in ((upload, 0o1770), (download, 0o755)):
+    for directory, mode, group in ((upload, 0o1770, "nogroup"), (download, 0o755, "root")):
         path = root / directory.lstrip("/")
         if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
             return None
@@ -234,14 +234,23 @@ def samba_aux_current(config, root, repository, packages_current):
             info = path.stat()
         except FileNotFoundError:
             return False
-        if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != 0:
+        if (not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != mode
+                or info.st_uid != 0 or info.st_gid != grp.getgrnam(group).gr_gid):
             return False
     raw = regular_bytes(root / "etc/samba/pyinfra-network.json")
     if raw is None or json.loads(raw.decode("utf-8")) != policy:
         return False
     helper = regular_bytes(root / "usr/local/lib/pyinfra-samba/session.py")
-    if helper is None or (repository is not None and helper != regular_bytes(repository / "helpers/samba_session.py")):
+    source = regular_bytes(repository / "helpers/samba_session.py") if repository is not None else None
+    if helper is None or (source is not None and helper != source):
         return False
+    unknown = source is None
+    for relative, mode in (("etc/samba/smb.conf", 0o644), ("etc/samba/allowed-networks", 0o600),
+                           ("etc/samba/pyinfra-network.json", 0o600), ("etc/samba/idle-nftables.conf", 0o600),
+                           ("usr/local/lib/pyinfra-samba/session.py", 0o644)):
+        info = (root / relative).lstat()
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != 0 or info.st_gid != 0:
+            return False
     rules = ['table inet samba_idle {', 'counter smb_traffic { }', 'chain input {',
              'type filter hook input priority -10; policy accept;']
     for network in networks:
@@ -262,14 +271,19 @@ def samba_aux_current(config, root, repository, packages_current):
         actual = regular_bytes(root / relative)
         if actual is None:
             return False
-        if repository is not None:
-            source = regular_bytes(repository / "templates/samba" / (name + ".j2"))
-            if source is not None:
-                source = re.sub(rb"\{% if network_mode \| default\('fixed'\) == 'auto' %\}(.*?)\{% endif %\}",
-                                lambda match: match[1] if policy["network_mode"] == "auto" else b"", source, flags=re.DOTALL)
-                if actual.rstrip(b"\n") != source.replace(b"{{ idle_timeout }}", str(timeout).encode()).rstrip(b"\n"):
-                    return False
-    return None
+        info = (root / relative).lstat()
+        mode = 0o750 if relative.startswith("usr/local/sbin/") else 0o644
+        if stat.S_IMODE(info.st_mode) != mode or info.st_uid != 0 or info.st_gid != 0:
+            return False
+        source = regular_bytes(repository / "templates/samba" / (name + ".j2")) if repository is not None else None
+        if source is None:
+            unknown = True
+        else:
+            source = re.sub(rb"\{% if network_mode \| default\('fixed'\) == 'auto' %\}(.*?)\{% endif %\}",
+                            lambda match: match[1] if policy["network_mode"] == "auto" else b"", source, flags=re.DOTALL)
+            if actual.rstrip(b"\n") != source.replace(b"{{ idle_timeout }}", str(timeout).encode()).rstrip(b"\n"):
+                return False
+    return None if unknown else True
 
 
 def samba_lifecycle_current(marker_present, service, timer):
@@ -280,6 +294,8 @@ def samba_lifecycle_current(marker_present, service, timer):
         return False
     if timer.get("ActiveState") == "active":
         return False
+    if service.get("UnitFileState") == "masked" and service.get("ActiveState") == "inactive" and timer.get("ActiveState") == "inactive":
+        return True
     return None
 
 
@@ -423,20 +439,31 @@ def mpd_acl_current(settings, repository, query, allowed=safe_local_tree):
     return {"current": True, "needed": False}.get(result.strip())
 
 
-def samba_apparmor_current(root, query):
+def samba_apparmor_current(root):
     """Check the distribution hook requirement and saved systemd configuration."""
     updater = root / "usr/share/samba/update-apparmor-samba-profile"
     if updater.is_symlink() or any(parent.is_symlink() for parent in updater.parents):
         return None
     if not updater.is_file() or not updater.stat().st_mode & 0o111:
-        return None
+        return True
     profile = regular_bytes(root / "etc/apparmor.d/usr.sbin.smbd")
     if profile is None or b"include if exists <samba/smbd-shares>" not in profile:
+        return True
+    # The packaged service can be masked while idle. Inspect the same vendor
+    # and drop-in files used by deployment rather than querying a masked unit.
+    hook = b"ExecStartPre=/usr/share/samba/update-apparmor-samba-profile"
+    candidates = [root / "usr/lib/systemd/system/smbd.service"]
+    if not (root / "lib").is_symlink():
+        candidates.append(root / "lib/systemd/system/smbd.service")
+    directory = root / "etc/systemd/system/smbd.service.d"
+    if directory.is_symlink() or any(parent.is_symlink() for parent in directory.parents):
         return None
-    if root != Path("/"):
-        return None
-    unit = query("systemctl", "cat", "--", "smbd.service")
-    return "ExecStartPre=/usr/share/samba/update-apparmor-samba-profile" in unit.splitlines()
+    candidates.extend(sorted(directory.glob("*.conf")))
+    for path in candidates:
+        source = regular_bytes(path)
+        if source is not None and hook in source.splitlines():
+            return True
+    return False
 
 
 def samba_firewall_current(config, running, query):
@@ -451,8 +478,12 @@ def samba_firewall_current(config, running, query):
                  and re.fullmatch(r"pyinfra_samba_[a-f0-9]{32}", item["table"].get("name", ""))]
         if len(owned) != int(running):
             return False
-        # Presence is not proof of correct live bindings or packet reachability.
-        return None
+        if running:
+            # Presence is not proof of correct live bindings or packet reachability.
+            return None
+        return not any(isinstance(item, dict) and isinstance(item.get("table"), dict)
+                       and item["table"].get("family") == "inet" and item["table"].get("name") == "samba_idle"
+                       for item in tables["nftables"])
     added = query("ufw", "show", "added").splitlines()
     if not any(line.startswith("Added user rules") for line in added):
         return None
@@ -460,7 +491,7 @@ def samba_firewall_current(config, running, query):
     observed = expected.intersection(added)
     if (running and observed != expected) or (not running and observed):
         return False
-    if timeout:
+    if timeout or not running:
         tables = json.loads(query("nft", "-j", "list", "tables"))
         if not isinstance(tables, dict) or not isinstance(tables.get("nftables"), list):
             return None

@@ -28,7 +28,7 @@ def test_samba_saved_policy(tmp_path):
     networks = render(tmp_path, "etc/samba/allowed-networks", "samba/allowed-networks.j2", networks=["192.0.2.0/24"])
     timeout = render(tmp_path, "usr/local/sbin/samba-idle-check", "samba/samba-idle-check.j2", idle_timeout=60)
     original = path.read_bytes()
-    assert media_drift.samba_current(desired, tmp_path) is None
+    assert media_drift.samba_current(desired, tmp_path) is True
     assert path.read_bytes() == original
     path.write_text(original.decode().replace("read only = yes", "read only = no"), encoding="utf-8")
     assert media_drift.samba_current(desired, tmp_path) is False
@@ -81,7 +81,7 @@ def test_samba_on_demand_lifecycle():
     assert media_drift.samba_lifecycle_current(False, {"UnitFileState": "enabled"}, {}) is False
     assert media_drift.samba_lifecycle_current(False, {"UnitFileState": "masked"}, {"ActiveState": "active"}) is False
     assert media_drift.samba_lifecycle_current(False, {"UnitFileState": "masked", "ActiveState": "inactive"},
-                                                {"ActiveState": "inactive"}) is None
+                                                {"ActiveState": "inactive"}) is True
 
 
 def test_mpd_scan_marker_and_lifecycle(tmp_path):
@@ -160,7 +160,7 @@ def test_auto_samba_audit_detects_missing_or_stale_session_table():
     assert media_drift.samba_firewall_current(config, False, query) is False
     tables["nftables"] = []
     assert media_drift.samba_firewall_current(config, True, query) is False
-    assert media_drift.samba_firewall_current(config, False, query) is None
+    assert media_drift.samba_firewall_current(config, False, query) is True
 
 
 def test_mpd_desktop_positive_evidence_requires_activation_marker(tmp_path, monkeypatch):
@@ -256,3 +256,51 @@ def test_mpd_managed_acl_needs_positive_deep_evidence(monkeypatch, deep, aux, ac
     result = config_drift.mpd_audit_current(desired, root, home, "tester", True, ROOT, deep=deep)
     assert result is expected
     assert bool(calls) is (deep and aux is not False)
+
+
+def test_stopped_samba_needs_complete_positive_deep_evidence(monkeypatch):
+    desired = {"enabled": True, "allowed_networks": ["192.0.2.0/24"]}
+    root = Path("/")
+    values = {"permissions": True, "markers": (False, False, False)}
+
+    def saved(config, selected_root):
+        assert config == desired and selected_root == root
+        return True
+
+    def auxiliary(config, selected_root, repository, packages):
+        assert config == desired and selected_root == root and repository == ROOT and packages is config_drift.apt_current
+        return True
+
+    def upload(config, query):
+        assert config == desired and query is config_drift.query
+        return values["permissions"]
+
+    def apparmor(selected_root):
+        assert selected_root == root
+        return True
+
+    def markers(selected_root):
+        assert selected_root == root
+        return values["markers"]
+
+    replies = {
+        ("systemctl", "show", "--property=UnitFileState,ActiveState", "--", "smbd.service"):
+            "UnitFileState=masked\nActiveState=inactive\n",
+        ("systemctl", "show", "--property=UnitFileState,ActiveState", "--", "samba-idle.timer"):
+            "ActiveState=inactive\n",
+        ("nft", "-j", "list", "tables"): '{"nftables":[]}',
+    }
+
+    monkeypatch.setattr(media_drift, "samba_current", saved)
+    monkeypatch.setattr(media_drift, "samba_aux_current", auxiliary)
+    monkeypatch.setattr(media_drift, "samba_upload_current", upload)
+    monkeypatch.setattr(media_drift, "samba_apparmor_current", apparmor)
+    monkeypatch.setattr(config_drift, "samba_session_markers", markers)
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    assert config_drift.samba_audit_current(desired, root, ROOT, deep=True) is True
+    assert config_drift.samba_audit_current(desired, root, ROOT) is None
+    values["permissions"] = False
+    assert config_drift.samba_audit_current(desired, root, ROOT, deep=True) is False
+    values["permissions"] = True
+    values["markers"] = (False, True, False)
+    assert config_drift.samba_audit_current(desired, root, ROOT, deep=True) is None

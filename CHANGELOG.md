@@ -8,6 +8,16 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Verify the stopped on-demand Samba configuration with positive deep upload ownership, saved helper and hook evidence, masked lifecycle and absence of stale session firewall tables; do not activate Samba.
+
+- Aggregate positive Docker project and local Restic evidence; separate local configuration drift from image freshness and backup operation health while retaining unknown for missing credentials or unsupported runtime policy.
+
+- Verify APT URL-backed keyrings against explicit complete public fingerprint sets or configured signing restrictions using read-only GPG metadata; unpinned URL keys remain unknown.
+
+- Add an explicit administrator-only privileged retry for permission-denied local system drift checks without elevating the normal desktop audit; explicit vault access remains in the normal user process.
+
+- Report matching saved Caddy and Dehydrated policy, Sablier provider state, LiMusic and Proton installations, and selected shell configuration as current independently of upstream freshness; retain unknown for unavailable required evidence.
+
 - Allow MPD drift checks to report current when saved configuration, packages, scan state and selected service lifecycle are verified; check the desktop activation digest and retain unknown for unverified managed ACLs.
 
 - Compare selected saved COSMIC component values using shared deployment rendering, inspect additive custom files, and report explicitly disabled features as not managed rather than unknown. Recognize AppArmor and UFW permission failures without exposing command output.
