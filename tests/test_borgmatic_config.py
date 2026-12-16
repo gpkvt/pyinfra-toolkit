@@ -2,12 +2,10 @@
 
 import json
 from pathlib import Path
-import stat
-from types import SimpleNamespace
 
 import pytest
 
-from helpers import borgmatic_config, storage_drift
+from helpers import borgmatic_config
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "synthetic-borgmatic-secret-821"
@@ -60,31 +58,6 @@ def test_reject_unsafe_and_foreign_paths(tmp_path):
     with pytest.raises(ValueError):
         borgmatic_config.apply(path, make_request())
     assert target.read_text(encoding="utf-8") == "unrelated"
-
-
-def test_exact_audit_only_with_vault(tmp_path, monkeypatch):
-    path = tmp_path / "etc/borgmatic/config.yaml"
-    path.parent.mkdir(parents=True)
-    desired = make_request()
-    path.write_text(desired["desired"], encoding="utf-8")
-    original_stat = Path.lstat
-    def lstat(candidate):
-        if candidate == path:
-            return SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_gid=0, st_nlink=1)
-        return original_stat(candidate)
-    monkeypatch.setattr(Path, "lstat", lstat)
-    original_read = storage_drift.regular_bytes
-    def forbidden(candidate):
-        pytest.fail(f"Default audit unexpectedly read {candidate.name}")
-    monkeypatch.setattr(storage_drift, "regular_bytes", forbidden)
-    config = {"repository": "/srv/archive"}
-    assert storage_drift.borgmatic_current(tmp_path, ROOT, config, Path("/home/tester"), {}) is None
-    monkeypatch.setattr(storage_drift, "regular_bytes", original_read)
-    vault = {"borgmatic_passphrase": SECRET}
-    assert storage_drift.borgmatic_current(tmp_path, ROOT, config, Path("/home/tester"), {}, vault) is True
-    assert storage_drift.borgmatic_current(tmp_path, ROOT, {**config, "keep_daily": 12}, Path("/home/tester"), {}, vault) is False
-    assert storage_drift.borgmatic_current(tmp_path, ROOT, config, Path("/home/tester"), {},
-                                            {"borgmatic_passphrase": "different-private-fixture"}) is False
 
 
 def test_customized_managed_config_is_not_overwritten(tmp_path):

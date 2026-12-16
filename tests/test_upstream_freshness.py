@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from helpers import docker_drift, upstream_freshness as upstream
+from helpers import docker_discovery, upstream_freshness as upstream
 
 IMAGE = "docker.io/library/postgres:16"
 LOCAL = "sha256:" + "a" * 64
@@ -32,7 +32,7 @@ def test_platform_manifest_comparison_no_pull():
         {"digest": OTHER, "platform": {"os": "linux", "architecture": "arm64"}}]}).encode()
     index_id = digest(index)
     fmt = "{{json .Os}}\t{{json .Architecture}}\t{{json .Variant}}"
-    platform = (*docker_drift.DOCKER, "image", "inspect", "--format", fmt, "--", LOCAL)
+    platform = (*docker_discovery.DOCKER, "image", "inspect", "--format", fmt, "--", LOCAL)
     tag = (*inspect, "docker://" + IMAGE)
     selected = (*inspect, "docker://docker.io/library/postgres@" + child_id)
     replies = {
@@ -143,14 +143,14 @@ def test_projects_only_inspect_selected_managed_containers(tmp_path, monkeypatch
     home = tmp_path / "home"
     managed = "a" * 64
     unrelated = "b" * 64
-    monkeypatch.setattr(docker_drift, "managed_units", lambda selected: {"miniflux": None, "forgejo": None} if selected == home else {})
-    monkeypatch.setattr(docker_drift, "container_rows", lambda _query: {
+    monkeypatch.setattr(docker_discovery, "managed_units", lambda selected: {"miniflux": None, "forgejo": None} if selected == home else {})
+    monkeypatch.setattr(docker_discovery, "container_rows", lambda _query: {
         str(home / ".docker/miniflux"): [("db", "", "", managed)],
         str(home / ".docker/forgejo"): [("forgejo", "", "", unrelated)],
     })
     def query(*args):
-        assert args == (*docker_drift.DOCKER, "inspect", "--type", "container", "--format",
-                        docker_drift.IMAGE_FORMAT, "--", managed)
+        assert args == (*docker_discovery.DOCKER, "inspect", "--type", "container", "--format",
+                        docker_discovery.IMAGE_FORMAT, "--", managed)
         return "\t".join(map(json.dumps, (managed, "postgres:16", LOCAL)))
     projects = upstream.project_images({"docker": {"miniflux": {}}}, home, tmp_path, query)
     assert projects == {"miniflux": {"db": {(IMAGE, LOCAL)}}}
