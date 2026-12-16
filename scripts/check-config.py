@@ -3,7 +3,6 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -17,13 +16,6 @@ REASONS = {
     'permission-denied', 'query-timeout', 'file-or-command-unavailable', 'query-failed',
     'read-failed', 'invalid-or-unsupported-data', 'incomplete-evidence', 'privileged-pass-failed',
 }
-
-
-# Keep this allowlist independent of helper imports so the monitor needs only
-# the standard library. The elevated child enforces the same restriction.
-PRIVILEGED_FIELDS = frozenset({'sudoers_rules', 'usbguard', 'apparmor_profiles', 'ufw',
-                              'wireguard_config', 'samba', 'mpd', 'mullvad_browser_prefs',
-                              'docker_power_save', 'docker_power_monitor'})
 
 
 class PluginParser(argparse.ArgumentParser):
@@ -85,33 +77,6 @@ def summarize(rows, verbose=False):
     return code, output
 
 
-def privileged_report(rows, command, timeout):
-    """Retry only permission failures, preserving other unprivileged results."""
-    selected = {row['setting'] for row in rows
-                if row['status'] == 'unknown' and row.get('reason') == 'permission-denied'
-                and row['setting'] in PRIVILEGED_FIELDS}
-    if not selected:
-        return rows
-    elevated = ['/usr/bin/sudo', '-n', '--', '/usr/bin/python3', '-E', '-s', '-B', *command[1:]]
-    for field in sorted(selected):
-        elevated.extend(('--privileged-field', field))
-    try:
-        result = subprocess.run(elevated, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
-                                check=True, encoding='utf-8', timeout=timeout)
-        replacements = json.loads(result.stdout)
-        summarize(replacements, verbose=True)
-        if {row['setting'] for row in replacements} != selected:
-            raise ValueError('Unexpected privileged report')
-        # An independently changed declaration is not verification of the
-        # original permission failure. Keep the original result in that case.
-        verified = {row['setting']: row for row in replacements
-                    if row['status'] in {'current', 'drift', 'unknown'}}
-        return [verified.get(row['setting'], row) for row in rows]
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return [{**row, 'reason': 'privileged-pass-failed'} if row['setting'] in selected else row
-                for row in rows]
-
-
 def main(argv=None):
     """Run the existing read-only audit with a bounded overall timeout."""
     parser = PluginParser(description=__doc__)
@@ -119,30 +84,27 @@ def main(argv=None):
     parser.add_argument('--deep', action='store_true', help='Enable extended local drift checks')
     parser.add_argument('--privileged', action='store_true',
                         help='Explicitly retry restricted system checks with cached sudo authorization; trusted checkout only')
+    parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted vault for credential-backed checks')
     parser.add_argument('--timeout', type=int, default=60, help='Overall audit timeout in seconds (1–86400; default: 60)')
     parser.add_argument('--verbose', action='store_true', help='Append all problem settings and sanitized reason codes')
     args = parser.parse_args(argv)
     if not 1 <= args.timeout <= 86400:
         parser.error('Timeout must be 1–86400 seconds')
-    if args.privileged and os.geteuid() == 0:
-        parser.error('Run as your normal account with cached sudo authorization')
     command = [sys.executable, str(ROOT / 'scripts/audit-config.py'), '--drift', '--json']
     for path in args.inventory or []:
         command.extend(('--inventory', str(path.absolute())))
     if args.deep:
         command.append('--deep')
-    if args.verbose or args.privileged:
+    if args.privileged:
+        command.extend(('--privileged', '--privileged-timeout', str(args.timeout)))
+    if args.vault:
+        command.extend(('--vault', str(args.vault.absolute())))
+    if args.verbose:
         command.append('--explain')
     try:
         result = subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
                                 check=True, encoding='utf-8', timeout=args.timeout)
-        rows = json.loads(result.stdout)
-        if args.privileged:
-            summarize(rows, verbose=True)
-            rows = privileged_report(rows, command, args.timeout)
-            if not args.verbose:
-                rows = [{key: value for key, value in row.items() if key != 'reason'} for row in rows]
-        code, output = summarize(rows, verbose=args.verbose)
+        code, output = summarize(json.loads(result.stdout), verbose=args.verbose)
     except subprocess.TimeoutExpired:
         code, output = 3, 'UNKNOWN - configuration audit timed out'
     except (OSError, ValueError, subprocess.CalledProcessError):
