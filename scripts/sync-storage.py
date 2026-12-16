@@ -35,12 +35,16 @@ def collect(root, inventory, source, args):
         report_discovery(args, "SMART: select reviewed generated policies with --storage-check NAME.")
         return source
     current = selected_mapping(root, inventory, source, "storage")
+    if any(key in current and not isinstance(current[key], bool) for key in ("enabled", "smartd")):
+        raise ValueError("Invalid storage role policy")
     existing = current.get("health_checks", {})
-    normalize(existing)
+    normalized = normalize(existing)
     found = {name: discover(args.storage_unit_dir, name) for name in dict.fromkeys(args.storage_check)}
     desired = {**found, **existing}
     normalize(desired)
-    report_discovery(args, f"SMART: {len(found)} saved policies discovered; {len(set(found) - set(existing))} additions; no live disk checks.")
+    retained = sum(name in normalized and normalized[name] != entry for name, entry in found.items())
+    report_discovery(args, f"SMART: {len(found)} saved policies discovered; {len(set(found) - set(existing))} additions; "
+                     f"{retained} differing declared policies retained; no live disk checks.")
     if desired == existing:
         return source
     return replace_value(source, "storage", {"enabled": False, **current, "health_checks": desired})

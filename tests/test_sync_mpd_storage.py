@@ -159,3 +159,26 @@ def test_no_selection_and_unsafe_sources(checkout):
     for selected in (path, link, Path(checkout)):
         with pytest.raises(ValueError):
             sync_inventory.read_selected_text(selected)
+
+
+def test_duplicate_nested_settings_and_invalid_role_are_refused(checkout):
+    module = load_module("scripts/sync-mpd.py", "mpd_duplicate")
+    inventory = checkout / "group_data/@local.py"
+    args = Namespace(mpd_config=mpd_file(checkout, "system"), verbose=False)
+    for source in (
+        "mpd = {'server': {'port': 6600, 'port': 6601}}\n",
+        "mpd = {'client': {'enabled': 'yes'}}\n",
+        "mpd = None\n",
+    ):
+        with pytest.raises(ValueError):
+            module.collect(checkout, inventory, source, args)
+    module = load_module("scripts/sync-storage.py", "storage_duplicate")
+    inventory = checkout / "group_data/workstation.py"
+    storage_files(checkout)
+    args = Namespace(storage_check=["disk"], storage_unit_dir=checkout, verbose=False)
+    for source in (
+        "storage = {'enabled': 'yes'}\n",
+        "storage = {'health_checks': {'disk': False, 'disk': False}}\n",
+    ):
+        with pytest.raises(ValueError):
+            module.collect(checkout, inventory, source, args)

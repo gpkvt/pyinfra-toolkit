@@ -47,18 +47,22 @@ def collect(root, inventory, source, args):
         return source
     current = selected_mapping(root, inventory, source, "mpd")
     server = current.get("server", {})
-    if not isinstance(server, dict) or not isinstance(current.get("client", {}), dict):
+    client = current.get("client", {})
+    if not isinstance(server, dict) or not isinstance(client, dict):
         raise ValueError("Invalid MPD role mapping")
-    if any(key in server and not isinstance(server[key], bool) for key in ("enabled", "manage_acl")):
+    if (any(key in server and not isinstance(server[key], bool) for key in ("enabled", "manage_acl"))
+            or not isinstance(client.get("enabled", False), bool)):
         raise ValueError("Invalid MPD role policy")
-    homes = configured(root, inventory, source, "homedir")
-    found = discover(root, read_selected_text(args.mpd_config), homes[0] if len(homes) == 1 else None)
+    text = read_selected_text(args.mpd_config)
+    homes = configured(root, inventory, source, "homedir") if '\nuser "mpd"\n' not in text else []
+    home = homes[0] if len(homes) == 1 else None
+    found = discover(root, text, home)
     if ("mode" in server or server.get("enabled", False)) and server.get("mode", "system") != found["mode"]:
         raise ValueError("Refusing to switch the configured MPD mode")
-    home = homes[0] if len(homes) == 1 else None
-    desired = {"enabled": False, **found, **server}
+    desired = {**found, **server} if server else {"enabled": False, **found}
     mpd_settings(desired, home)
-    report_discovery(args, f"MPD: {len(found)} saved settings discovered; existing declarations retained; no lifecycle or ACL import.")
+    retained = sum(key in server and server[key] != value for key, value in found.items())
+    report_discovery(args, f"MPD: {len(found)} saved settings discovered; {retained} differing declared values retained; no lifecycle or ACL import.")
     return replace_value(source, "mpd", {**current, "server": desired})
 
 

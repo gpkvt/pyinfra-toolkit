@@ -47,6 +47,10 @@ def selected_mapping(root, inventory, source, name):
         return {}
     if not isinstance(current, dict):
         raise ValueError("Invalid inventory mapping: " + name)
+    for mapping in (item for item in ast.walk(node) if isinstance(item, ast.Dict)):
+        keys = [ast.literal_eval(key) for key in mapping.keys]
+        if len(set(keys)) != len(keys):
+            raise ValueError("Duplicate nested keys in inventory mapping: " + name)
     return current
 
 
