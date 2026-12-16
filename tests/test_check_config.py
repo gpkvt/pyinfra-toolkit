@@ -102,3 +102,34 @@ def test_invalid_args(args, capsys):
     assert error.value.code == 3
     captured = capsys.readouterr()
     assert captured.out.startswith('UNKNOWN -') and not captured.err
+
+
+def test_verbose_lists_all_problem_rows_and_preserves_summary(monkeypatch, capsys):
+    plugin = load_plugin()
+    rows = [{'setting': f'field_{index}', 'status': 'unknown', 'reason': 'permission-denied'}
+            for index in range(12)]
+    rows.append({'setting': 'hostname', 'status': 'drift'})
+
+    def run(command, **kwargs):
+        assert command[-1] == '--explain'
+        assert kwargs['stdin'] == subprocess.DEVNULL
+        import json  # pylint: disable=import-outside-toplevel
+        return subprocess.CompletedProcess(command, 0, json.dumps(rows))
+
+    monkeypatch.setattr(plugin.subprocess, 'run', run)
+    assert plugin.main(['--verbose']) == 2
+    captured = capsys.readouterr()
+    summary, *details = captured.out.splitlines()
+    plain = [{key: value for key, value in row.items() if key != 'reason'} for row in rows]
+    assert summary == plugin.summarize(plain)[1]
+    assert len(details) == 13
+    assert 'field_11: unknown (permission-denied)' in details
+    assert 'hostname: drift' in details
+    assert not captured.err
+
+
+@pytest.mark.parametrize('reason', ['synthetic-secret-452', 'permission-denied\nfake', None, []])
+def test_verbose_rejects_untrusted_reasons(reason):
+    plugin = load_plugin()
+    with pytest.raises(ValueError):
+        plugin.summarize([{'setting': 'hostname', 'status': 'unknown', 'reason': reason}], verbose=True)
