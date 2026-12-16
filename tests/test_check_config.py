@@ -1,6 +1,7 @@
 """Verify Nagios status, privacy and subprocess behavior without probing the host."""
 
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -113,7 +114,6 @@ def test_verbose_lists_all_problem_rows_and_preserves_summary(monkeypatch, capsy
     def run(command, **kwargs):
         assert command[-1] == '--explain'
         assert kwargs['stdin'] == subprocess.DEVNULL
-        import json  # pylint: disable=import-outside-toplevel
         return subprocess.CompletedProcess(command, 0, json.dumps(rows))
 
     monkeypatch.setattr(plugin.subprocess, 'run', run)
@@ -133,3 +133,41 @@ def test_verbose_rejects_untrusted_reasons(reason):
     plugin = load_plugin()
     with pytest.raises(ValueError):
         plugin.summarize([{'setting': 'hostname', 'status': 'unknown', 'reason': reason}], verbose=True)
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_privileged_retry_is_explicit_and_only_replaces_permission_failures(monkeypatch, capsys, failure):
+    plugin = load_plugin()
+    monkeypatch.setattr(plugin.os, "geteuid", lambda: 1234)
+    initial = [
+        {"setting": "sudoers_rules", "status": "unknown", "reason": "permission-denied"},
+        {"setting": "cosmic", "status": "unknown", "reason": "incomplete-evidence"},
+        {"setting": "tmux", "status": "unknown", "reason": "permission-denied"},
+        {"setting": "hostname", "status": "current"},
+    ]
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["check"]
+        if command[0] == sys.executable:
+            assert command[-1] == "--explain"
+            return subprocess.CompletedProcess(command, 0, json.dumps(initial))
+        assert command[:7] == ["/usr/bin/sudo", "-n", "--", "/usr/bin/python3", "-E", "-s", "-B"]
+        assert command[-2:] == ["--privileged-field", "sudoers_rules"]
+        if failure:
+            raise subprocess.CalledProcessError(1, command, stderr="synthetic-private-output")
+        return subprocess.CompletedProcess(command, 0, '[{"setting": "sudoers_rules", "status": "current"}]')
+
+    monkeypatch.setattr(plugin.subprocess, "run", run)
+    assert plugin.main(["--verbose"]) == 1
+    assert len(calls) == 1
+    capsys.readouterr()
+    assert plugin.main(["--privileged", "--verbose"]) == 1
+    assert len(calls) == 3
+    output = capsys.readouterr().out
+    assert "tmux: unknown (permission-denied)" in output
+    assert "cosmic: unknown (incomplete-evidence)" in output
+    assert "synthetic-private-output" not in output
+    assert ("sudoers_rules: unknown (privileged-pass-failed)" in output) is failure
+    assert ("2 current" in output) is not failure
