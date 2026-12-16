@@ -622,7 +622,7 @@ def compare(field, desired, root, home, username, same_user):
     if field == "syncthing":
         return service_drift.syncthing_current(desired, root, home)
     if field == "apt_sources":
-        return service_drift.apt_sources_current(desired, root)
+        return service_drift.apt_sources_current(desired, root, query)
     if field == "hostname":
         return isinstance(desired, str) and query("hostnamectl", "--static").strip() == desired
     if field == "timezone":
