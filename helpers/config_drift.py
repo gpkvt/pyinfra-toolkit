@@ -905,7 +905,10 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "vscodium":
                     current = vscodium_current(desired, home, repository) if configured.get("vscodium_enabled", True) is True else None
                 elif field == "cosmic":
-                    current = application_drift.cosmic_current(desired, home, repository)
+                    diagnostics = []
+                    current = application_drift.cosmic_current(desired, home, repository, diagnostics)
+                    if diagnostics:
+                        reason = diagnostics[0]
                 elif field == "hardware":
                     current = application_drift.hardware_current(desired, apt_current)
                 elif field == "limusic":
