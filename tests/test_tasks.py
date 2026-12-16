@@ -41,7 +41,17 @@ ROOT_TASKS = sorted(
 @pytest.mark.parametrize("task_name", ROOT_TASKS)
 def test_top_level_task_module_loads_with_mocked_pyinfra(pyinfra_task_harness, task_name):
     """Every top-level task should be importable without a real pyinfra host."""
-    pyinfra_task_harness.load(task_name)
+    if task_name == "system.py":
+        def editor_status(command, **kwargs):
+            assert shlex.split(command)[3:] == ["status", "/etc/environment"]
+            assert json.loads(kwargs["_stdin"]) == {"EDITOR": "vi", "VISUAL": "vi"}
+            assert kwargs["_sudo"] and not kwargs["print_input"] and not kwargs["print_output"]
+            return True, types.SimpleNamespace(stdout="needed")
+
+        pyinfra_task_harness.host.run_shell_command = editor_status
+        pyinfra_task_harness.load(task_name, {"editor": "vi", "visual_editor": "vi"})
+    else:
+        pyinfra_task_harness.load(task_name)
 
 
 def test_apt_update_helper_forces_update_when_repository_changed(pyinfra_task_harness):
