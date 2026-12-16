@@ -10,6 +10,7 @@ import socket
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 from fnmatch import fnmatchcase
@@ -19,6 +20,7 @@ from sync_common import repository_root
 from helpers import backup_verify
 from helpers.config_drift import PRIVILEGED_FIELDS, UNKNOWN, audit as audit_drift, context_rows, declarations, query
 from helpers.storage_drift import recorded_health
+from helpers.vault_config import select_host_secrets
 
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (
@@ -157,7 +159,6 @@ def audit(keys, root, home):
 
 def audit_secrets(path, paths):
     """Explicit opt-in: decrypt in memory, resolve the local host and retain selected keys only."""
-    from common import select_host_secrets  # pylint: disable=import-outside-toplevel
     if path.suffix != ".gpg" or path.is_symlink() or any(parent.is_symlink() for parent in path.parents) or not path.is_file():
         raise ValueError("Select an existing encrypted vault")
     configured = declarations(paths)
@@ -352,7 +353,13 @@ def main(argv=None):
         elif args.health:
             rows = recorded_health(declarations(paths), Path('/'), query)
         elif args.drift:
-            secrets = audit_secrets(args.vault, paths) if args.vault else None
+            secrets = None
+            if args.vault:
+                try:
+                    secrets = audit_secrets(args.vault, paths)
+                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                    # A failed optional unlock must not discard independent local evidence.
+                    print("Audit warning: vault-unavailable", file=sys.stderr)
             options = {'reasons': True} if args.explain or args.privileged else {}
             if args.privileged_field:
                 uid = os.environ.get("SUDO_UID", "")
