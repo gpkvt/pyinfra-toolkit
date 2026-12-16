@@ -10,7 +10,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from helpers import apt_repository, cron_config, syncthing_config, ufw_config, wireguard_config
-from helpers import failure_notifications, systemd_units
+from helpers import failure_notifications, flatpak_config, systemd_units
 from helpers.storage_drift import regular_bytes
 
 SSH_BASELINE = "# Apply secure defaults to every destination. Keep this block first:\n# OpenSSH uses the first obtained value for each option, so later host\n# entries cannot accidentally weaken these baseline settings.\nHost *\n    HashKnownHosts yes\n    StrictHostKeyChecking accept-new\n    UpdateHostKeys yes\n    PubkeyAuthentication yes\n    IdentitiesOnly yes\n    ForwardAgent no\n    ForwardX11 no\n    PermitLocalCommand no\n    ClearAllForwardings yes\n    ConnectTimeout 15\n    ServerAliveInterval 60\n    ServerAliveCountMax 3\n\n"
@@ -307,7 +307,7 @@ def syncthing_current(desired, root, home):
     return True
 
 
-def apt_sources_current(desired, root):
+def apt_sources_current(desired, root, query=None):
     """Check generated sources and embedded/imported key material without networking."""
     if not isinstance(desired, dict):
         raise ValueError("Invalid APT sources")
@@ -339,8 +339,11 @@ def apt_sources_current(desired, root):
                 return False
         elif directives(raw.decode("utf-8")) != directives(expected):
             return False
+        observed = set()
+        selectors = {value.rstrip("!").upper() for value in repo.get("signed_by_fingerprints", [])}
         for key in keys:
-            raw = regular_bytes(root / key["path"].lstrip("/"))
+            path = root / key["path"].lstrip("/")
+            raw = regular_bytes(path)
             if not raw:
                 return False
             if "public_data" in key:
@@ -349,8 +352,25 @@ def apt_sources_current(desired, root):
                     raise ValueError("Invalid imported APT signing material")
                 if raw != data:
                     return False
-            else:
+            fingerprints = key.get("fingerprints")
+            if fingerprints is not None and (not isinstance(fingerprints, list) or not fingerprints or not all(
+                    isinstance(value, str) and re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value)
+                    for value in fingerprints)):
+                raise ValueError("Invalid APT key fingerprint list")
+            if selectors or ("public_data" not in key and fingerprints is not None):
+                actual = flatpak_config.public_fingerprints(path, query) if query is not None else None
+                if actual is None:
+                    unknown = True
+                else:
+                    if fingerprints is not None and actual != {value.upper() for value in fingerprints}:
+                        return False
+                    observed.update(actual)
+            elif "public_data" not in key:
                 unknown = True
+        if selectors and not selectors <= observed:
+            # Inaccessible evidence must not be mistaken for a missing key.
+            if not unknown:
+                return False
     return None if unknown or not checked else True
 
 
