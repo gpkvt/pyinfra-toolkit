@@ -11,6 +11,7 @@ import re
 import stat
 
 from helpers.storage_drift import regular_bytes
+from helpers.samba_session import packages as samba_packages, settings as samba_network_settings
 
 
 def samba_settings(config):
@@ -43,6 +44,7 @@ def samba_settings(config):
     except (TypeError, ValueError) as error:
         raise ValueError(f"Invalid samba.allowed_networks entry: {error}") from error
 
+    samba_network_settings(config, networks, idle_timeout, interface)
     return upload_path, download_path, networks, idle_timeout, interface
 
 
@@ -104,6 +106,7 @@ def samba_current(config, root):
     if not all(isinstance(config.get(key, ""), str) for key in ("workgroup", "server_string")):
         return None
     upload, download, networks, timeout, interface = samba_settings(config)
+    policy = samba_network_settings(config, networks, timeout, interface)
     expected = {
         "global": {"workgroup": config.get("workgroup", "WORKGROUP"),
                    "server string": config.get("server_string", "On-demand file exchange"),
@@ -119,6 +122,9 @@ def samba_current(config, root):
                      "guest only": "yes", "force user": "nobody", "force group": "nogroup",
                      "comment": "Read-only file downloads"},
     }
+    if policy["network_mode"] == "auto":
+        expected["global"]["interfaces"] = "lo"
+        expected["global"]["include"] = "/run/samba/pyinfra-session.conf"
     raw = regular_bytes(root / "etc/samba/smb.conf")
     if raw is None:
         return False
@@ -216,7 +222,8 @@ def mpd_current(config, root, home, username, same_user, packages_current):
 def samba_aux_current(config, root, repository, packages_current):
     """Check generated auxiliary configuration and share directory metadata."""
     upload, download, networks, timeout, interface = samba_settings(config)
-    if not packages_current(["samba", "smbclient"] + (["nftables"] if timeout else [])):
+    policy = samba_network_settings(config, networks, timeout, interface)
+    if not packages_current(samba_packages(policy)):
         return False
     for directory, mode in ((upload, 0o1770), (download, 0o755)):
         path = root / directory.lstrip("/")
@@ -228,6 +235,12 @@ def samba_aux_current(config, root, repository, packages_current):
             return False
         if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != 0:
             return False
+    raw = regular_bytes(root / "etc/samba/pyinfra-network.json")
+    if raw is None or json.loads(raw.decode("utf-8")) != policy:
+        return False
+    helper = regular_bytes(root / "usr/local/lib/pyinfra-samba/session.py")
+    if helper is None or (repository is not None and helper != regular_bytes(repository / "helpers/samba_session.py")):
+        return False
     rules = ['table inet samba_idle {', 'counter smb_traffic { }', 'chain input {',
              'type filter hook input priority -10; policy accept;']
     for network in networks:
@@ -240,6 +253,7 @@ def samba_aux_current(config, root, repository, packages_current):
     for relative, name in (
         ("etc/systemd/system/samba-idle.service", "samba-idle.service"),
         ("etc/systemd/system/samba-idle.timer", "samba-idle.timer"),
+        ("etc/systemd/system/pyinfra-samba-session.service", "pyinfra-samba-session.service"),
         ("usr/local/sbin/samba-start", "samba-start"),
         ("usr/local/sbin/samba-stop", "samba-stop"),
         ("usr/local/sbin/samba-idle-check", "samba-idle-check"),
@@ -249,8 +263,11 @@ def samba_aux_current(config, root, repository, packages_current):
             return False
         if repository is not None:
             source = regular_bytes(repository / "templates/samba" / (name + ".j2"))
-            if source is not None and actual != source.replace(b"{{ idle_timeout }}", str(timeout).encode()):
-                return False
+            if source is not None:
+                source = re.sub(rb"\{% if network_mode \| default\('fixed'\) == 'auto' %\}(.*?)\{% endif %\}",
+                                lambda match: match[1] if policy["network_mode"] == "auto" else b"", source, flags=re.DOTALL)
+                if actual.rstrip(b"\n") != source.replace(b"{{ idle_timeout }}", str(timeout).encode()).rstrip(b"\n"):
+                    return False
     return None
 
 
@@ -374,7 +391,18 @@ def samba_apparmor_current(root, query):
 
 def samba_firewall_current(config, running, query):
     """Inspect only exact toolkit session rules; never change firewall or service state."""
-    _, _, networks, timeout, _ = samba_settings(config)
+    _, _, networks, timeout, interface = samba_settings(config)
+    if samba_network_settings(config, networks, timeout, interface)["network_mode"] == "auto":
+        tables = json.loads(query("nft", "-j", "list", "tables"))
+        if not isinstance(tables, dict) or not isinstance(tables.get("nftables"), list):
+            return None
+        owned = [item["table"] for item in tables["nftables"] if isinstance(item, dict)
+                 and isinstance(item.get("table"), dict) and item["table"].get("family") == "inet"
+                 and re.fullmatch(r"pyinfra_samba_[a-f0-9]{32}", item["table"].get("name", ""))]
+        if len(owned) != int(running):
+            return False
+        # Presence is not proof of correct live bindings or packet reachability.
+        return None
     added = query("ufw", "show", "added").splitlines()
     if not any(line.startswith("Added user rules") for line in added):
         return None

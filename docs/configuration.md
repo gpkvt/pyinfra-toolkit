@@ -387,15 +387,19 @@ zplug_plugins = ["zsh-users/zsh-autosuggestions", "zsh-users/zsh-syntax-highligh
 
 ## On-demand Samba file exchange
 
-The optional top-level `samba` mapping enables a guest-accessible LAN/VPN file exchange server. It provides a shared writable `Upload` dropbox and a read-only `Download` share. The task installs and configures Samba but leaves `smbd` stopped and masked; use the deployed `samba-start` and `samba-stop` commands to open/close TCP 445 in UFW and start/stop the service. Configure trusted CIDRs explicitly. Upload guests share one Unix identity and can manage one another's files; this is a convenience dropbox, not private per-device storage. See [Samba documentation](samba.md) for the full configuration and security model.
+The optional top-level `samba` mapping enables a guest-accessible file exchange server with a shared writable `Upload` dropbox and a read-only `Download` share. The task leaves Samba stopped and masked. By default, `sudo samba-start` selects a connected trusted wired/Wi-Fi subnet; if no physical LAN is connected, it starts a temporary WPA2 access point with local DHCP and no Internet sharing. The AP requires a running NetworkManager, a disconnected AP-capable Wi-Fi adapter and active UFW. Configure trusted CIDRs explicitly; set `network_mode: "fixed"` to retain the previous explicit LAN/VPN binding. Stop an existing legacy session before upgrading. `samba-stop` and idle shutdown remove the owned session network and firewall resources. Upload guests share one Unix identity and can write one another's files; this is not private per-device storage. See [Samba documentation](samba.md) for the full configuration and security model.
 
 Example:
 
 ```python
 samba = {
     "enabled": True,
-    "interface": "enp3s0",
+    "network_mode": "auto",
+    "interface": "enp3s0",  # Prefer this wired adapter if connected to a trusted LAN.
     "allowed_networks": ["192.168.1.0/24"],
+    "ap_ssid": "Samba-Dropbox",
+    "ap_network": "10.77.0.0/24",
+    "ap_interface": None,
     "idle_timeout": 3600,  # 0 disables automatic shutdown
     "upload": {"path": "/srv/samba/upload"},
     "download": {"path": "/srv/samba/download"},

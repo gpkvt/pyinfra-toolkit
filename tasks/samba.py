@@ -1,4 +1,5 @@
 """Deploy an opt-in, on-demand Samba file drop."""
+import json
 import shlex
 
 from pyinfra import host
@@ -7,10 +8,19 @@ from pyinfra.operations import apt, files, server
 
 from common import command_output_text
 from helpers.media_drift import samba_settings
+from helpers.samba_session import packages, settings
 
 config = host.data.get("samba", {})
 if config.get("enabled", False):
     upload_path, download_path, networks, idle_timeout, interface = samba_settings(config)
+    policy = settings(config, networks, idle_timeout, interface)
+    network_mode = policy["network_mode"]
+    migration = command_output_text(host.get_fact(Command, command=(
+        "if test -e /run/pyinfra-samba/state.json; then echo auto; "
+        "elif test -e /run/samba-started; then echo fixed; fi"
+    ), _sudo=True)).strip()
+    if migration and migration != network_mode:
+        raise ValueError("Stop the current Samba session before changing network mode")
 
     def needs_samba_apparmor_hook():
         return command_output_text(host.get_fact(
@@ -30,7 +40,7 @@ if config.get("enabled", False):
 
     apt.packages(
         name="Install Samba server, client and idle-monitor dependencies",
-        packages=["samba", "smbclient"] + (["nftables"] if idle_timeout else []),
+        packages=packages(policy),
         present=True, _sudo=True,
     )
     files.directory(
@@ -71,7 +81,7 @@ if config.get("enabled", False):
         upload_path=upload_path, download_path=download_path,
         server_string=config.get("server_string", "On-demand file exchange"),
         workgroup=config.get("workgroup", "WORKGROUP"),
-        interface=interface, _sudo=True,
+        interface=interface, network_mode=network_mode, _sudo=True,
     )
     files.directory(
         name="Create Samba AppArmor systemd drop-in directory",
@@ -107,7 +117,17 @@ if config.get("enabled", False):
         user="root", group="root", mode="0750",
         idle_timeout=idle_timeout, _sudo=True,
     )
-    for unit in ("samba-idle.service", "samba-idle.timer"):
+    files.template(
+        name="Configure Samba automatic network policy",
+        src="templates/samba/network-policy.json.j2", dest="/etc/samba/pyinfra-network.json",
+        user="root", group="root", mode="0600", policy_json=json.dumps(policy, sort_keys=True), _sudo=True,
+    )
+    files.put(
+        name="Install Samba network session helper", src="helpers/samba_session.py",
+        dest="/usr/local/lib/pyinfra-samba/session.py",
+        user="root", group="root", mode="0644", _sudo=True,
+    )
+    for unit in ("samba-idle.service", "samba-idle.timer", "pyinfra-samba-session.service"):
         files.template(
             name=f"Install {unit}",
             src=f"templates/samba/{unit}.j2",
@@ -120,7 +140,7 @@ if config.get("enabled", False):
             src=f"templates/samba/{script}.j2",
             dest=f"/usr/local/sbin/{script}",
             user="root", group="root", mode="0750",
-            idle_timeout=idle_timeout, _sudo=True,
+            idle_timeout=idle_timeout, network_mode=network_mode, _sudo=True,
         )
 
     def needs_systemd_reload():
@@ -128,7 +148,7 @@ if config.get("enabled", False):
         return command_output_text(host.get_fact(
             Command,
             command=(
-                "for unit in samba-idle.service samba-idle.timer; do "
+                "for unit in samba-idle.service samba-idle.timer pyinfra-samba-session.service; do "
                 'if systemctl show "$unit" --property=NeedDaemonReload --value '
                 "2>/dev/null | grep -qx yes; then echo yes; exit 0; fi; done; "
                 "if systemctl is-enabled smbd.service 2>/dev/null | grep -qx masked; "
@@ -146,7 +166,7 @@ if config.get("enabled", False):
     def needs_samba_stop():
         """Check lifecycle state on the target after any systemd reload."""
         command = """
-            test ! -e /run/samba-started || exit 0
+            test ! -e /run/samba-started && test ! -e /run/pyinfra-samba/state.json || exit 0
             if [ "$(systemctl is-active smbd.service 2>/dev/null)" = active ] ||
                [ "$(systemctl is-enabled smbd.service 2>/dev/null)" != masked ] ||
                [ "$(systemctl is-active samba-idle.timer 2>/dev/null)" = active ] ||

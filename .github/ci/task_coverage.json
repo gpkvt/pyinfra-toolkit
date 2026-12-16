@@ -50,6 +50,7 @@
   "helpers/rclone_crypt.py": "helper",
   "helpers/restic_freshness.py": "helper",
   "helpers/restic_password.py": "helper",
+  "helpers/samba_session.py": "helper",
   "helpers/scanner_preferences.py": "helper",
   "helpers/service_drift.py": "helper",
   "helpers/shell_preferences.py": "helper",

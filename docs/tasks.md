@@ -180,7 +180,7 @@ The Proton task supports components selected through the `proton` configuration,
 
 ## On-demand Samba file exchange
 
-`tasks/samba.py` | `samba.enabled` | Installs Samba with guest `Upload` and read-only `Download` shares, but leaves `smbd` stopped and masked. The `samba-start` and `samba-stop` scripts manage TCP 445 UFW rules and service lifecycle. Optional `samba.idle_timeout` enables automatic shutdown after a period without SMB traffic. See [Samba configuration and security](samba.md).
+`tasks/samba.py` | `samba.enabled` | Installs Samba with guest `Upload` and read-only `Download` shares, but leaves `smbd` stopped and masked. The `samba-start` command detects a trusted LAN/Wi-Fi connection or creates a temporary isolated WPA2 hotspot with local DHCP; `samba-stop` removes the owned session network and firewall resources. Fixed LAN/VPN mode remains available. Optional `samba.idle_timeout` enables automatic shutdown after a period without SMB traffic. See [Samba configuration and security](samba.md).
 
 ## Run an individual task
 

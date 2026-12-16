@@ -1,0 +1,11 @@
+[Unit]
+Description=Temporary Samba file exchange network session
+After=network.target NetworkManager.service ufw.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=180
+TimeoutStopSec=180
+ExecStart=/usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py start
+ExecStopPost=/usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py stop

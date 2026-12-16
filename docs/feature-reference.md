@@ -60,7 +60,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | Zsh — tasks/zsh.py | zsh is truthy. | Deploys Zsh configuration, imports/plugins and the LiMusic-aware HyFetch helper. |
 | tmux — tasks/tmux.py | tmux is truthy; optional tmux_settings. | Deploys tmux configuration and selected literal options. |
 | Powerline — tasks/powerline.py | powerline is truthy. | Deploys Powerline prompt configuration. |
-| Samba — tasks/samba.py | samba is truthy and samba.enabled (default false). | Installs on-demand LAN/VPN shares; Samba remains stopped/masked until explicitly started. See [Samba](samba.md). |
+| Samba — tasks/samba.py | samba is truthy and samba.enabled (default false). | Installs on-demand file shares with automatic trusted LAN/Wi-Fi detection and an isolated offline hotspot fallback; fixed LAN/VPN mode remains available. Samba remains stopped/masked until explicitly started. See [Samba](samba.md). |
 | UFW — tasks/ufw.py | ufw is truthy and ufw.enabled (default true). | Applies firewall policy and rules. Review remote SSH access before enabling. |
 | Docker — tasks/docker.py, tasks/docker_container.py | docker is truthy. | Installs/configures Docker and dispatches Compose services. Persistent data uses host bind mounts below the configured home directory's .docker/. |
 | Docker cleanup — tasks/docker_cleanup.py | Full deployment, including an empty docker mapping. | Retires removed service keys; stops and removes managed Compose containers and networks while preserving volumes, images, project directories and configuration. See [Docker services](docker.md). |
@@ -247,7 +247,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, ssh_config | SSH identities, access and client defaults. | [SSH client configuration](configuration.md#ssh-client-configuration) |
 | zsh, zshrc_imports, zplug_plugins, tmux, tmux_settings, powerline, powerline_fonts | Shell, terminal and prompt. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |
-| samba | On-demand LAN/VPN shares and idle timeout. | [Samba](samba.md) |
+| samba | On-demand LAN/Wi-Fi or isolated temporary hotspot shares, fixed LAN/VPN mode and idle timeout. | [Samba](samba.md) |
 | mpd | Independent server and client installation; server mode (system ALSA or user PipeWire), music path, optional system ACL management, bind address and port. | [MPD](configuration.md#music-player-daemon-mpd) |
 | syncthing | User-level Syncthing, GUI address, devices and folders. | [Syncthing](configuration.md#syncthing) |
 | ufw | Firewall defaults and rules. | [Firewall](configuration.md#firewall) |
