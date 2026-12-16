@@ -129,7 +129,8 @@ def test_sablier_provider_saved_config(tmp_path):
                         "label=com.docker.compose.project.working_dir=" + str(provider_dir),
                         "--filter", "label=com.docker.compose.service=sablier", "--format", "{{.State}}")
         return "running\n"
-    assert docker_drift.provider_current({"enabled": True}, tmp_path, repository, read) is None
+    assert docker_drift.provider_current({"enabled": True}, tmp_path, repository, read) is True
+    assert docker_drift.provider_current({"enabled": True}, tmp_path, None, read) is None
     assert docker_drift.provider_current({"enabled": True, "provider_strategy": "stop"}, tmp_path, repository, read) is False
     assert docker_drift.provider_current({"enabled": False}, tmp_path, repository, read) is None
 
