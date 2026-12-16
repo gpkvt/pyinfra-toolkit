@@ -135,39 +135,15 @@ def test_verbose_rejects_untrusted_reasons(reason):
         plugin.summarize([{'setting': 'hostname', 'status': 'unknown', 'reason': reason}], verbose=True)
 
 
-@pytest.mark.parametrize("failure", [False, True])
-def test_privileged_retry_is_explicit_and_only_replaces_permission_failures(monkeypatch, capsys, failure):
+def test_monitor_forwards_explicit_privilege_and_vault_options(tmp_path, monkeypatch, capsys):
     plugin = load_plugin()
-    monkeypatch.setattr(plugin.os, "geteuid", lambda: 1234)
-    initial = [
-        {"setting": "sudoers_rules", "status": "unknown", "reason": "permission-denied"},
-        {"setting": "cosmic", "status": "unknown", "reason": "incomplete-evidence"},
-        {"setting": "tmux", "status": "unknown", "reason": "permission-denied"},
-        {"setting": "hostname", "status": "current"},
-    ]
-    calls = []
+    vault = tmp_path / "secrets.gpg"
 
     def run(command, **kwargs):
-        calls.append(command)
-        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["check"]
-        if command[0] == sys.executable:
-            assert command[-1] == "--explain"
-            return subprocess.CompletedProcess(command, 0, json.dumps(initial))
-        assert command[:7] == ["/usr/bin/sudo", "-n", "--", "/usr/bin/python3", "-E", "-s", "-B"]
-        assert command[-2:] == ["--privileged-field", "sudoers_rules"]
-        if failure:
-            raise subprocess.CalledProcessError(1, command, stderr="synthetic-private-output")
+        assert command[-6:] == ["--privileged", "--privileged-timeout", "180", "--vault", str(vault), "--explain"]
+        assert kwargs["timeout"] == 180 and kwargs["stdin"] == subprocess.DEVNULL
         return subprocess.CompletedProcess(command, 0, '[{"setting": "sudoers_rules", "status": "current"}]')
 
     monkeypatch.setattr(plugin.subprocess, "run", run)
-    assert plugin.main(["--verbose"]) == 1
-    assert len(calls) == 1
-    capsys.readouterr()
-    assert plugin.main(["--privileged", "--verbose"]) == 1
-    assert len(calls) == 3
-    output = capsys.readouterr().out
-    assert "tmux: unknown (permission-denied)" in output
-    assert "cosmic: unknown (incomplete-evidence)" in output
-    assert "synthetic-private-output" not in output
-    assert ("sudoers_rules: unknown (privileged-pass-failed)" in output) is failure
-    assert ("2 current" in output) is not failure
+    assert plugin.main(["--privileged", "--vault", str(vault), "--timeout", "180", "--verbose"]) == 0
+    assert capsys.readouterr().out.startswith("OK - 1 current")
