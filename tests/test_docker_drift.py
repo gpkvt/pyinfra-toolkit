@@ -1,10 +1,11 @@
 """Read-only Docker ownership and lifecycle evidence on isolated fixtures."""
 
 import json
+from pathlib import Path
 
 import pytest
 
-from helpers import config_drift, docker_drift
+from helpers import config_drift, docker_drift, docker_service_config
 
 CID = "a" * 64
 IMAGE = "sha256:" + "b" * 64
@@ -113,7 +114,6 @@ def test_image_evidence_detects_local_image_drift():
 
 
 def test_sablier_provider_saved_config(tmp_path):
-    from pathlib import Path  # pylint: disable=import-outside-toplevel
     repository = Path(__file__).resolve().parents[1]
     provider_dir = tmp_path / ".docker/sablier"
     provider_dir.mkdir(parents=True)
@@ -136,7 +136,6 @@ def test_sablier_provider_saved_config(tmp_path):
 
 
 def test_battery_policy_and_disabled_gate(tmp_path):
-    from pathlib import Path  # pylint: disable=import-outside-toplevel
     repository = Path(__file__).resolve().parents[1]
     config = {"docker": {"forgejo": {}}, "docker_power_save": ["forgejo"]}
     folder = tmp_path / "etc/docker"
@@ -157,3 +156,46 @@ def test_battery_policy_and_disabled_gate(tmp_path):
     target.write_text("BATTERY_CONTAINERS=(\n)\n", encoding="utf-8")
     assert docker_drift.power_policy_current(config, tmp_path, repository, forbidden) is False
     assert docker_drift.power_policy_current({**config, "docker_power_monitor": False}, tmp_path, repository, forbidden) is None
+
+
+@pytest.mark.parametrize("state", ["running", "paused", "exited", "created"])
+def test_complete_project_evidence_verifies_selected_configuration(tmp_path, monkeypatch, state):
+    repository = Path(__file__).resolve().parents[1]
+    directory = project(tmp_path)
+    desired = {"forgejo": {"port": 8027}}
+    sablier = {"enabled": True}
+    source = (repository / "templates/docker/forgejo/docker-compose.yml.j2").read_text(encoding="utf-8")
+    values = docker_service_config.compose_options("forgejo", desired["forgejo"], "UTC")
+    compose = directory / "docker-compose.yml"
+    compose.write_text(docker_service_config.render_compose(source, {**values, "homedir": str(tmp_path)}), encoding="utf-8")
+    override_source = (repository / "templates/docker/sablier-override.yml.j2").read_text(encoding="utf-8")
+    override = directory / "docker-compose.sablier.yml"
+    override.write_text(docker_service_config.render_compose(
+        override_source, {"sablier_services": ["forgejo"], "sablier_group": "forgejo"}), encoding="utf-8")
+    replies = {
+        (*docker_drift.DOCKER, "ps", "--all", "--no-trunc", "--filter",
+         "label=com.docker.compose.project.working_dir", "--format", docker_drift.LIST_FORMAT):
+            "\t".join(map(json.dumps, (str(directory), "forgejo", "true", "forgejo", state, CID))),
+        (*docker_drift.DOCKER, "inspect", "--type", "container", "--format", docker_drift.IMAGE_FORMAT, "--", CID):
+            "\t".join(map(json.dumps, (CID, "forgejo:17", IMAGE))),
+        (*docker_drift.DOCKER, "image", "inspect", "--format", "{{.Id}}", "--", "forgejo:17"): IMAGE,
+    }
+
+    def query(*args):
+        return replies[args]
+
+    evidence = [True]
+
+    def runtime(identities, policies, selected_query, credentials):
+        assert identities == {CID: ("forgejo", "forgejo")} and selected_query is query
+        assert set(policies["forgejo"][0]) == {"forgejo"} and credentials is False
+        return evidence[0]
+
+    monkeypatch.setattr(docker_drift.docker_runtime_drift, "container_policies", runtime)
+    before = compose.read_bytes(), override.read_bytes(), compose.stat().st_mtime_ns
+    assert docker_drift.projects_current(desired, sablier, tmp_path, query, repository=repository) is True
+    evidence[0] = None
+    assert docker_drift.projects_current(desired, sablier, tmp_path, query, repository=repository) is None
+    evidence[0] = False
+    assert docker_drift.projects_current(desired, sablier, tmp_path, query, repository=repository) is False
+    assert (compose.read_bytes(), override.read_bytes(), compose.stat().st_mtime_ns) == before
