@@ -22,8 +22,8 @@ def test_caddy_saved_policy(tmp_path):
     domains.write_text("\n".join(caddy_config.build_domains_file(
         caddy_config.build_dehydrated_certificates(cert_hosts, data["dehydrated_zones"]))), encoding="utf-8")
     before = caddyfile.read_bytes(), domains.read_bytes()
-    assert caddy_drift.current("docker_sablier", data, home, config_drift.UNKNOWN) is None
-    assert caddy_drift.current("dehydrated_zones", data, home, config_drift.UNKNOWN) is None
+    for field in caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS:
+        assert caddy_drift.current(field, data, home, config_drift.UNKNOWN) is True
     assert (caddyfile.read_bytes(), domains.read_bytes()) == before
     caddyfile.write_text("changed", encoding="utf-8")
     assert caddy_drift.current("docker_sablier", data, home, config_drift.UNKNOWN) is False
