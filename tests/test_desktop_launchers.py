@@ -8,7 +8,6 @@ import sys
 import pytest
 
 from helpers.desktop_preferences import launcher_text, parse_launcher, reconcile_launchers, validate_launchers
-from helpers.config_drift import desktop_current
 
 
 ENTRY = {"Name": "Example", "Exec": "example %U", "Icon": "example", "Terminal": "false"}
@@ -79,16 +78,6 @@ def test_literal_percent_field_code():
     assert parse_launcher(launcher_text(entry))["Exec"] == entry["Exec"]
 
 
-def test_drift_reports_missing_and_matching_launchers(tmp_path):
-    directory = tmp_path / ".local/share/applications"
-    desired = {"example.desktop": ENTRY}
-    config = {"enabled": True, "launchers": desired}
-    assert desktop_current(config, tmp_path) is False
-    assert not directory.exists()
-    reconcile_launchers(directory, desired, apply=True)
-    assert desktop_current(config, tmp_path) is True
-
-
 def test_autostart_mask_and_login_entry(tmp_path):
     directory = tmp_path / ".config/autostart"
     desired = {"example.desktop": ENTRY, "vendor.desktop": {"Hidden": "true"}}
@@ -100,9 +89,9 @@ def test_autostart_mask_and_login_entry(tmp_path):
     before = mask.read_bytes(), mask.stat().st_mtime_ns
     assert not reconcile_launchers(directory, desired, apply=True, autostart=True)
     assert (mask.read_bytes(), mask.stat().st_mtime_ns) == before
-    assert desktop_current({"enabled": True, "autostart": desired}, tmp_path) is True
+    assert not reconcile_launchers(directory, desired, autostart=True)
     mask.unlink()
-    assert desktop_current({"enabled": True, "autostart": desired}, tmp_path) is False
+    assert reconcile_launchers(directory, desired, autostart=True)
     assert not mask.exists()
     assert reconcile_launchers(directory, desired, apply=True, autostart=True)
     assert not reconcile_launchers(directory, {}, apply=True, autostart=True)

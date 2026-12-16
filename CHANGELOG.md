@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Replace the parallel configuration drift implementation with the native pyinfra JSON dry-run plan in `check-config.py`; remove the redundant Manager action, comparison modules, split privileged audit and audit-credential provisioning. Preserve independent inventory coverage, recorded job health, backup verification and upstream freshness reports.
+
 - Honor existing unattended GPG configuration during drift checks while retaining batch mode, closed stdin, captured plaintext and bounded failure handling.
 
 - Make configuration audit decryption noninteractive and support administrator-managed split user/system monitoring with machine-encrypted systemd credentials, strict child-report validation, and no sudo or GPG vault decryption during the split audit.

@@ -10,7 +10,7 @@ remote selection and selected user permission overrides are supported.
 import shlex
 
 from pyinfra.operations import flatpak, server, apt
-from pyinfra import host, logger
+from pyinfra import host, logger, state
 from pyinfra.api import FactBase, operation
 from pyinfra.facts.server import Command
 
@@ -219,11 +219,20 @@ def _output_as_text(result) -> str:
 
 @operation()
 def uninstall_unused_packages():
+    """Perform runtime-only maintenance; Flatpak has no read-only uninstall plan."""
+    # pyinfra iterates operation generators during preparation, including dry
+    # runs. Never invoke the mutating cleanup until execution actually starts.
+    if not state.is_executing:
+        return
+
     result = host.run_shell_command(
         """
-        before=$(flatpak list --user --all --columns=application,arch,branch,installation | sort)
+        set -e
+        before=$(flatpak list --user --all --columns=application,arch,branch,installation)
+        before=$(printf '%s\\n' "$before" | sort)
         flatpak uninstall --user --unused --noninteractive --assumeyes
-        after=$(flatpak list --user --all --columns=application,arch,branch,installation | sort)
+        after=$(flatpak list --user --all --columns=application,arch,branch,installation)
+        after=$(printf '%s\\n' "$after" | sort)
         if [ "$before" = "$after" ]; then
             echo UNCHANGED
         else
@@ -231,10 +240,12 @@ def uninstall_unused_packages():
         fi
         """
     )
+    if isinstance(result, tuple) and result and result[0] is False:
+        raise RuntimeError("Flatpak unused package cleanup failed")
     output = _output_as_text(result)
-
-    removed = "REMOVED" in output
-    nothing = "UNCHANGED" in output
+    lines = output.splitlines()
+    removed = "REMOVED" in lines
+    nothing = "UNCHANGED" in lines
 
     if not removed and not nothing:
         logger.warning("Unexpected flatpak output:\n%s", output)

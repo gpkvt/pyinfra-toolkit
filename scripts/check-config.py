@@ -1,115 +1,134 @@
 #!/usr/bin/env python3
-"""Report local configuration drift in Nagios plugin format."""
+"""Nagios configuration check using the native pyinfra dry-run JSON plan."""
 
 import argparse
 import json
+import os
 from pathlib import Path
+import shutil
+import signal
 import subprocess
-import sys
-
-from audit_protocol import STATUSES, validate_rows
 
 
 ROOT = Path(__file__).resolve().parents[1]
+TARGET = "@local"
 
 
 class PluginParser(argparse.ArgumentParser):
     """Use the monitoring protocol even for invalid command-line arguments."""
 
     def error(self, message):
-        print('UNKNOWN - invalid arguments; use --help')
+        print("UNKNOWN - invalid arguments; use --help")
         self.exit(3)
 
 
+def executable():
+    """Use an installed pyinfra, never install or upgrade dependencies during monitoring."""
+    installed = ROOT / ".venv/bin/pyinfra"
+    if installed.is_file() and os.access(installed, os.X_OK):
+        return str(installed)
+    return shutil.which("pyinfra")
+
+
+def plan_rows(output):
+    """Accept only a complete native dry-run plan, never a deployment result."""
+    # Deploy files may print informational text before pyinfra emits its final
+    # JSON document. The document starts on its own line on piped stdout.
+    output = output.strip()
+    start = output.rfind("\n{") + 1
+    document = json.loads(output[start:] if start else output)
+    if not isinstance(document, dict) or "results" not in document or document["results"] is not None:
+        raise ValueError("Not a dry-run plan")
+    plan = document.get("plan")
+    if not isinstance(plan, list) or not plan:
+        raise ValueError("No operations in the plan")
+    seen = set()
+    rows = []
+    for operation in plan:
+        if not isinstance(operation, dict):
+            raise ValueError("Invalid operation")
+        identity = operation.get("op_hash")
+        definite = operation.get("hosts_with_change")
+        conditional = operation.get("hosts_with_conditional_change")
+        if not isinstance(identity, str) or not identity or identity in seen:
+            raise ValueError("Invalid operation identity")
+        if definite not in ([], [TARGET]) or conditional not in ([], [TARGET]) or (definite and conditional):
+            raise ValueError("Invalid operation target or change classification")
+        seen.add(identity)
+        rows.append("change" if definite else "conditional" if conditional else "unchanged")
+    return rows
+
+
 def summarize(rows, verbose=False):
-    """Validate the audit protocol and summarize only fixed setting identifiers."""
-    groups = {status: [] for status in STATUSES}
-    for row in validate_rows(rows, verbose):
-        setting, status = row["setting"], row["status"]
-        groups[status].append(setting)
-    if groups['drift']:
-        code, label = 2, 'CRITICAL'
-    elif groups['current'] and groups['unknown']:
-        code, label = 1, 'WARNING'
-    elif groups['unknown'] or not groups['current']:
-        code, label = 3, 'UNKNOWN'
-    else:
-        code, label = 0, 'OK'
-    counts = {status.replace('-', '_'): len(settings) for status, settings in groups.items()}
-    summary = ', '.join(f'{counts[status]} {status}' for status in ('current', 'drift', 'unknown'))
-    if not any(counts[status] for status in ('current', 'drift', 'unknown')):
-        summary += '; no managed settings verified'
-    for status in ('drift', 'unknown'):
-        if groups[status]:
-            summary += f'; {status}: {", ".join(groups[status][:10])}'
-            if len(groups[status]) > 10:
-                summary += f' (+{len(groups[status]) - 10} more)'
-    metrics = ' '.join(f'{name}={count};;;;' for name, count in counts.items())
-    output = f'{label} - {summary} | {metrics}'
+    """Report only counts and safe ordinal labels; raw plans can contain secrets."""
+    definite = rows.count("change")
+    conditional = rows.count("conditional")
+    unchanged = rows.count("unchanged")
+    code = 1 if definite or conditional else 0
+    label = "WARNING" if code else "OK"
+    output = (f"{label} - {definite} changes, {conditional} conditional, {unchanged} unchanged operations"
+              f" | changes={definite};;;; conditional_changes={conditional};;;;"
+              f" unchanged={unchanged};;;; operations={len(rows)};;;;")
     if verbose:
-        details = [
-            f"{row['setting']}: {row['status']}" + (f" ({row['reason']})" if 'reason' in row else '')
-            for row in rows if row['status'] in {'drift', 'unknown'}
-        ]
-        if details:
-            output += '\n' + '\n'.join(details)
+        output += "".join(f"\nOperation {index}: {status}" for index, status in enumerate(rows, 1)
+                          if status != "unchanged")
     return code, output
 
 
+def run_plan(command, timeout):
+    """Close input, isolate the process group and never forward raw subprocess output."""
+    environment = {**os.environ, "PYINFRA_PROGRESS": "off"}
+    # A full check must not accidentally inherit a partial deployment or yes mode.
+    for key in ("PYINFRA_TOOLKIT_TASKS", "PYINFRA_YES"):
+        environment.pop(key, None)
+    with subprocess.Popen(command, cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                          encoding="utf-8", start_new_session=True) as process:
+        try:
+            output, _ = process.communicate(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            raise
+        return process.returncode, output
+
+
 def main(argv=None):
-    """Run the existing read-only audit with a bounded overall timeout."""
+    """Run exactly a local preview using the normal deployment configuration."""
     parser = PluginParser(description=__doc__)
-    parser.add_argument('--inventory', action='append', type=Path, help='Applicable inventory file; repeat as needed')
-    parser.add_argument('--deep', action='store_true', help='Enable extended local drift checks')
-    parser.add_argument('--privileged', action='store_true',
-                        help='Explicitly retry restricted system checks with cached sudo authorization; trusted checkout only')
-    parser.add_argument('--vault', type=Path, help='Use existing noninteractive GPG configuration; never prompt')
-    parser.add_argument('--system-account', help='Root-managed split audit for the configured non-root account')
-    parser.add_argument('--encrypted-credentials', type=Path, help='Root-owned machine-encrypted systemd audit credential')
-    parser.add_argument('--timeout', type=int, default=60, help='Overall audit timeout in seconds (1–86400; default: 60)')
-    parser.add_argument('--verbose', action='store_true', help='Append all problem settings and sanitized reason codes')
+    parser.add_argument("--inventory", type=Path, default=ROOT / "inventory.py", help="Trusted pyinfra inventory")
+    parser.add_argument("--deploy", type=Path, default=ROOT / "deploy.py", help="Trusted deployment entrypoint")
+    parser.add_argument("--pyinfra", type=Path, help="Path to an already installed pyinfra executable")
+    parser.add_argument("--timeout", type=int, default=180, help="Dry-run timeout in seconds (1–86400; default: 180)")
+    parser.add_argument("--verbose", action="store_true", help="List changed/conditional operation indices without values")
     args = parser.parse_args(argv)
     if not 1 <= args.timeout <= 86400:
-        parser.error('Timeout must be 1–86400 seconds')
-    if args.system_account and (args.privileged or args.vault):
-        parser.error('System audit does not use sudo or GPG')
-    if args.encrypted_credentials and not args.system_account:
-        parser.error('Encrypted audit credentials require --system-account')
-    command = [sys.executable]
-    if args.system_account:
-        command.extend(('-E', '-s', '-B'))
-    command.extend((str(ROOT / 'scripts/audit-config.py'), '--drift', '--json'))
-    for path in args.inventory or []:
-        command.extend(('--inventory', str(path.absolute())))
-    if args.deep:
-        command.append('--deep')
-    if args.privileged:
-        command.extend(('--privileged', '--privileged-timeout', str(args.timeout)))
-    if args.vault:
-        command.extend(('--vault', str(args.vault.absolute())))
-    if args.system_account:
-        command.extend(('--system-account', args.system_account, '--privileged-timeout', str(args.timeout)))
-    if args.encrypted_credentials:
-        command.extend(('--encrypted-credentials', str(args.encrypted_credentials.absolute())))
-    if args.verbose:
-        command.append('--explain')
+        parser.error("Timeout must be 1–86400 seconds")
+    program = str(args.pyinfra.absolute()) if args.pyinfra else executable()
+    if not program:
+        print("UNKNOWN - pyinfra executable unavailable")
+        return 3
+    if not args.inventory.is_file() or not args.deploy.is_file():
+        print("UNKNOWN - inventory or deployment entrypoint unavailable")
+        return 3
+    command = [program, str(args.inventory.absolute()), str(args.deploy.absolute()),
+               "--dry", "--json", "--limit", TARGET, "--fail-percent", "0"]
     try:
-        result = subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
-                                check=True, encoding='utf-8', timeout=args.timeout)
-        code, output = summarize(json.loads(result.stdout), verbose=args.verbose)
-        if (args.vault or args.encrypted_credentials) and "Audit warning: vault-unavailable" in (result.stderr or "").splitlines():
-            summary, separator, metrics = output.partition(" | ")
-            if code == 0:
-                code = 1
-                summary = "WARNING" + summary[len("OK"):]
-            output = summary + "; vault unavailable (credential checks not verified)" + separator + metrics
+        returncode, output = run_plan(command, args.timeout)
+        if returncode:
+            code, message = 2, "CRITICAL - pyinfra dry-run failed"
+        else:
+            code, message = summarize(plan_rows(output), args.verbose)
     except subprocess.TimeoutExpired:
-        code, output = 3, 'UNKNOWN - configuration audit timed out'
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        code, output = 3, 'UNKNOWN - configuration audit failed or returned invalid data'
-    print(output)
+        code, message = 3, "UNKNOWN - pyinfra dry-run timed out"
+    except (OSError, ValueError):
+        code, message = 3, "UNKNOWN - pyinfra dry-run unavailable or invalid plan"
+    print(message)
     return code
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main())

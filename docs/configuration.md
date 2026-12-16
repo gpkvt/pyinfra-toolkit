@@ -36,7 +36,7 @@ The check operates on pyinfra's loaded group and host mappings, not guessed file
 
 ### Feature types
 
-The mandatory preflight also validates every workstation feature's top-level dictionary, its Boolean `enabled` flag when present, and the COSMIC component dictionaries. A trailing comma after a closing dictionary brace creates a tuple, which is rejected with a diagnostic naming the host, key and actual type. Omitted features and empty dictionaries remain valid. For custom COSMIC directories, use `cosmic["config_files"]`; a separate `cosmic_config_files` helper variable must be attached to that dictionary. The nested spelling `cosmic["cosmic_config_files"]` is accepted as a compatibility alias by deployment and drift checks; prefer `config_files`. Different definitions of both nested keys are rejected. The check does not rewrite inventory or print values.
+The mandatory preflight also validates every workstation feature's top-level dictionary, its Boolean `enabled` flag when present, and the COSMIC component dictionaries. A trailing comma after a closing dictionary brace creates a tuple, which is rejected with a diagnostic naming the host, key and actual type. Omitted features and empty dictionaries remain valid. For custom COSMIC directories, use `cosmic["config_files"]`; a separate `cosmic_config_files` helper variable must be attached to that dictionary. The nested spelling `cosmic["cosmic_config_files"]` is accepted as a compatibility alias by deployment; prefer `config_files`. Different definitions of both nested keys are rejected. The check does not rewrite inventory or print values.
 
 ## Common settings
 
@@ -873,7 +873,7 @@ desktop = {
 
 `Name` and `Exec` are required; `Type` defaults to Application. Supported optional fields: GenericName, Comment, TryExec, Icon, Path, Terminal, NoDisplay, StartupNotify, StartupWMClass, Categories, MimeType, Keywords, OnlyShowIn, NotShowIn and localized Name/GenericName/Comment/Keywords. All values are literal Desktop Entry strings (including booleans true/false and semicolon-separated lists). Complex desktop actions, additional sections, DBus activation and arbitrary vendor-specific fields are not imported or managed. The launcher setting does not execute commands, install their applications or create autostart entries. Review all commands and exclude credentials.
 
-New files are marked as managed; existing equivalent unmanaged files are left untouched and conflicting unmanaged files are refused. Managed definitions are replaced only on semantic drift; omitted launcher IDs are never removed. Updates run as the configured user, preserve existing mode/group and refuse symlinks, nonregular files and unsafe directories. No session reload is forced. The local drift report also checks selected launchers; unmanaged conflicts are reported as unknown rather than silently overwritten.
+New files are marked as managed; existing equivalent unmanaged files are left untouched and conflicting unmanaged files are refused. Managed definitions are replaced only on semantic drift; omitted launcher IDs are never removed. Updates run as the configured user, preserve existing mode/group and refuse symlinks, nonregular files and unsafe directories. No session reload is forced.
 
 Preview selected regular user launchers with `python3 scripts/sync-desktop.py --launcher example-editor.desktop` (repeatable), then add `--write` after review. Existing declarations take precedence; unsupported entries and detected credentials are refused. Combined sync forwards repeatable `--desktop-launcher ID.desktop` to the desktop collector. MIME and user-directory discovery continues as before.
 
@@ -895,7 +895,7 @@ The supported launcher fields above also apply to autostart, plus `Hidden` (lite
 
 Existing equivalent files are preserved, conflicting unmanaged files are refused, and omitted entries are never removed. Updates run as the user, preserve mode/group and refuse unsafe paths. To undo a managed mask, configure a complete reviewed replacement entry or manually remove the mask after removing its inventory declaration.
 
-Preview explicit user entries with `python3 scripts/sync-desktop.py --autostart example.desktop`, repeating the flag as needed. Add `--write` after review; imports preserve existing declarations and enabled state and never automatically import system-wide startup entries. Unsupported fields and detected credentials are refused. Combined sync forwards `--desktop-autostart ID.desktop`. Local drift diagnostics compare selected autostart files without launching applications.
+Preview explicit user entries with `python3 scripts/sync-desktop.py --autostart example.desktop`, repeating the flag as needed. Add `--write` after review; imports preserve existing declarations and enabled state and never automatically import system-wide startup entries. Unsupported fields and detected credentials are refused. Combined sync forwards `--desktop-autostart ID.desktop`.
 
 ### Tmux preferences
 

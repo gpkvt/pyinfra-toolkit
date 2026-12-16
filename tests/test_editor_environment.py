@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import editor_environment
-from helpers.system_policy_drift import editor_current
 
 
 @pytest.mark.parametrize(("source", "expected"), [
@@ -47,7 +46,6 @@ def test_reconcile_preserves_file_and_metadata_on_noop(tmp_path):
     assert os.getxattr(path, "user.pyinfra_test") == b"metadata"
     assert not editor_environment.reconcile(path, {"VISUAL": "new"}, apply=True)
     assert (path.stat().st_ino, path.stat().st_mtime_ns) == (after.st_ino, after.st_mtime_ns)
-    assert editor_current("new", path, "VISUAL", lambda target, **_kwargs: target.read_text())
 
 
 def test_missing_environment_status_does_not_create_file(tmp_path):

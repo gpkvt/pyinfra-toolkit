@@ -1,8 +1,9 @@
-"""Verify Nagios status, privacy and subprocess behavior without probing the host."""
+"""Verify the native plan protocol and real isolated dry-runs."""
 
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -10,176 +11,140 @@ import pytest
 
 
 def load_plugin():
-    path = Path(__file__).resolve().parents[1] / 'scripts/check-config.py'
-    spec = importlib.util.spec_from_file_location('check_config', path)
+    path = Path(__file__).resolve().parents[1] / "scripts/check-config.py"
+    spec = importlib.util.spec_from_file_location("check_config", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-@pytest.mark.parametrize('statuses,expected', [
-    (['current', 'not-declared', 'not-managed'], (0, 'OK')),
-    (['current', 'unknown'], (1, 'WARNING')),
-    (['current', 'unknown', 'drift'], (2, 'CRITICAL')),
-    (['drift'], (2, 'CRITICAL')),
-    (['unknown', 'not-managed'], (3, 'UNKNOWN')),
-    (['not-declared', 'not-managed'], (3, 'UNKNOWN')),
+def operation(identity, definite=None, conditional=None):
+    return {"op_hash": identity, "name": "synthetic-private-operation-527",
+            "args": ["synthetic-private-argument-527"],
+            "hosts_with_change": definite if definite is not None else [],
+            "hosts_with_conditional_change": conditional if conditional is not None else []}
+
+
+def document(operations, results=None):
+    return json.dumps({"plan": operations, "results": results}, indent=2)
+
+
+@pytest.mark.parametrize("operations,expected,counts", [
+    ([operation("one")], 0, (0, 0, 1)),
+    ([operation("one", ["@local"]), operation("two")], 1, (1, 0, 1)),
+    ([operation("one", conditional=["@local"])], 1, (0, 1, 0)),
+    ([operation("one", ["@local"]), operation("two", conditional=["@local"])], 1, (1, 1, 0)),
 ])
-def test_status_and_perfdata(statuses, expected):
+def test_native_plan_status_and_privacy(operations, expected, counts):
     plugin = load_plugin()
-    rows = [{'setting': f'field_{index}', 'status': status} for index, status in enumerate(statuses)]
-    code, output = plugin.summarize(rows)
-    assert (code, output.split(' ', 1)[0]) == expected
-    assert '\n' not in output
-    metrics = output.split(' | ')[1].split()
-    assert set(metrics) == {f"{status.replace('-', '_')}={statuses.count(status)};;;;" for status in plugin.STATUSES}
-    for row in rows:
-        if row['status'] in {'drift', 'unknown'}:
-            assert row['setting'] in output
+    rows = plugin.plan_rows("synthetic-private-preamble-527\n" + document(operations) + "\n")
+    code, output = plugin.summarize(rows, verbose=True)
+    assert code == expected
+    assert output.startswith("WARNING" if expected else "OK")
+    for metric, count in zip(("changes", "conditional_changes", "unchanged"), counts):
+        assert f"{metric}={count};;;;" in output
+    assert "synthetic-private-" not in output
+    assert ("Operation " in output) == bool(expected)
 
 
-@pytest.mark.parametrize('rows', [None, [], {}, ['invalid'], [{'setting': 'hostname', 'status': 'invalid'}],
-    [{'setting': 'hostname', 'status': 'current', 'value': 'synthetic-secret-716'}],
-    [{'setting': 'unsafe\nlabel', 'status': 'current'}],
-    [{'setting': 'hostname', 'status': 'current'}] * 2])
-def test_invalid_reports(rows):
+@pytest.mark.parametrize("payload", [
+    "",
+    "not-json",
+    document([]),
+    document([operation("one")], results={}),
+    document([operation("one"), operation("one")]),
+    document([operation("one", ["other-host"])]),
+    document([operation("one", ["@local", "@local"])]),
+    document([operation("one", ["@local"], ["@local"])]),
+    document([{"op_hash": "one"}]),
+    document([None]),
+    json.dumps({"plan": [operation("one")]}),
+    document([operation("one")]) + "\ntrailing output",
+])
+def test_invalid_or_incomplete_plan_is_not_ok(payload):
     with pytest.raises(ValueError):
-        load_plugin().summarize(rows)
+        load_plugin().plan_rows(payload)
 
 
-def test_bounded_details():
-    rows = [{'setting': f'field_{index}', 'status': 'drift'} for index in range(12)]
-    _, output = load_plugin().summarize(rows)
-    assert 'field_9' in output and 'field_10' not in output and '(+2 more)' in output
-    assert 'drift=12;;;;' in output
-
-
-def test_actual_child_process(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("result,expected", [
+    ((0, document([operation("one")])), 0),
+    ((0, document([operation("one", ["@local"])])), 1),
+    ((1, "synthetic-private-failure-527"), 2),
+    ((0, "synthetic-private-invalid-527"), 3),
+    (subprocess.TimeoutExpired("synthetic-private-command-527", 5), 3),
+    (OSError("synthetic-private-exception-527"), 3),
+])
+def test_cli_runs_only_dry_plan(tmp_path, monkeypatch, capsys, result, expected):
     plugin = load_plugin()
-    scripts = tmp_path / 'scripts'
-    scripts.mkdir()
-    audit = scripts / 'audit-config.py'
-    inventory = tmp_path / 'inventory.py'
-    inventory.write_text('synthetic-secret-716', encoding='utf-8')
-    audit.write_text('import sys, json\nfrom pathlib import Path\n'
-                     f'assert sys.argv[1:] == { ["--drift", "--json", "--inventory", str(inventory), "--deep"]!r}\n'
-                     'assert Path.cwd() == Path(__file__).resolve().parents[1]\n'
-                     'assert sys.stdin.read() == ""\n'
-                     'print("synthetic-secret-716", file=sys.stderr)\n'
-                     'print(json.dumps([{"setting": "hostname", "status": "drift"}]))\n', encoding='utf-8')
-    monkeypatch.setattr(plugin, 'ROOT', tmp_path)
-    monkeypatch.chdir(tmp_path)
-    assert plugin.main(['--inventory', 'inventory.py', '--deep']) == 2
+    inventory = tmp_path / "inventory.py"
+    deploy = tmp_path / "deploy.py"
+    inventory.touch()
+    deploy.touch()
+
+    def run(command, timeout):
+        assert command == ["/usr/bin/pyinfra", str(inventory), str(deploy),
+                           "--dry", "--json", "--limit", "@local", "--fail-percent", "0"]
+        assert timeout == 5
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(plugin, "run_plan", run)
+    assert plugin.main(["--inventory", str(inventory), "--deploy", str(deploy),
+                        "--pyinfra", "/usr/bin/pyinfra", "--timeout", "5"]) == expected
     captured = capsys.readouterr()
-    assert captured.out.startswith('CRITICAL -') and 'hostname' in captured.out
-    assert 'synthetic-secret-716' not in captured.out + captured.err
-    assert inventory.read_text(encoding='utf-8') == 'synthetic-secret-716'
+    assert captured.out.startswith(("OK", "WARNING", "CRITICAL", "UNKNOWN")[expected])
+    assert "synthetic-private-" not in captured.out + captured.err
 
 
-@pytest.mark.parametrize('failure', ['timeout', 'exit', 'invalid', 'os'])
-def test_failures_are_unknown_and_private(monkeypatch, capsys, failure):
+def test_process_input_and_environment_are_isolated(tmp_path, monkeypatch):
     plugin = load_plugin()
-    def run(command, **kwargs):
-        assert command[0] == sys.executable and kwargs['timeout'] == 7
-        assert kwargs['stdin'] == subprocess.DEVNULL and kwargs['check']
-        if failure == 'timeout':
-            raise subprocess.TimeoutExpired(command, 7, output='synthetic-secret-716')
-        if failure == 'exit':
-            raise subprocess.CalledProcessError(1, command, stderr='synthetic-secret-716')
-        if failure == 'os':
-            raise OSError('synthetic-secret-716')
-        return subprocess.CompletedProcess(command, 0, 'synthetic-secret-716')
-    monkeypatch.setattr(plugin.subprocess, 'run', run)
-    assert plugin.main(['--timeout', '7']) == 3
-    captured = capsys.readouterr()
-    assert captured.out.startswith('UNKNOWN -') and not captured.err
-    assert 'synthetic-secret-716' not in captured.out
+    monkeypatch.setattr(plugin, "ROOT", tmp_path)
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/apt.py")
+    monkeypatch.setenv("PYINFRA_YES", "1")
+    code, output = plugin.run_plan([
+        sys.executable, "-c",
+        "import os, sys; assert not sys.stdin.read(); "
+        "assert 'PYINFRA_TOOLKIT_TASKS' not in os.environ; "
+        "assert 'PYINFRA_YES' not in os.environ; "
+        "assert os.environ['PYINFRA_PROGRESS'] == 'off'; print('fixture')",
+    ], 5)
+    assert code == 0 and output == "fixture\n"
+    with pytest.raises(subprocess.TimeoutExpired):
+        plugin.run_plan([sys.executable, "-c", "import time; time.sleep(60)"], 0.1)
 
 
-@pytest.mark.parametrize('args', [['--timeout', '0'], ['--timeout', '86401'], ['--timeout', 'invalid'], ['--unsupported']])
-def test_invalid_args(args, capsys):
-    with pytest.raises(SystemExit) as error:
-        load_plugin().main(args)
-    assert error.value.code == 3
-    captured = capsys.readouterr()
-    assert captured.out.startswith('UNKNOWN -') and not captured.err
-
-
-def test_verbose_lists_all_problem_rows_and_preserves_summary(monkeypatch, capsys):
+def test_real_pyinfra_plan_does_not_modify_target(tmp_path, monkeypatch, capsys):
+    """Run installed pyinfra only against disposable paths and without sudo."""
     plugin = load_plugin()
-    rows = [{'setting': f'field_{index}', 'status': 'unknown', 'reason': 'permission-denied'}
-            for index in range(12)]
-    rows.append({'setting': 'hostname', 'status': 'drift'})
-
-    def run(command, **kwargs):
-        assert command[-1] == '--explain'
-        assert kwargs['stdin'] == subprocess.DEVNULL
-        return subprocess.CompletedProcess(command, 0, json.dumps(rows))
-
-    monkeypatch.setattr(plugin.subprocess, 'run', run)
-    assert plugin.main(['--verbose']) == 2
-    captured = capsys.readouterr()
-    summary, *details = captured.out.splitlines()
-    plain = [{key: value for key, value in row.items() if key != 'reason'} for row in rows]
-    assert summary == plugin.summarize(plain)[1]
-    assert len(details) == 13
-    assert 'field_11: unknown (permission-denied)' in details
-    assert 'hostname: drift' in details
-    assert not captured.err
-
-
-@pytest.mark.parametrize('reason', ['synthetic-secret-452', 'permission-denied\nfake', None, []])
-def test_verbose_rejects_untrusted_reasons(reason):
-    plugin = load_plugin()
-    with pytest.raises(ValueError):
-        plugin.summarize([{'setting': 'hostname', 'status': 'unknown', 'reason': reason}], verbose=True)
-
-
-def test_monitor_forwards_explicit_privilege_and_vault_options(tmp_path, monkeypatch, capsys):
-    plugin = load_plugin()
-    vault = tmp_path / "secrets.gpg"
-
-    def run(command, **kwargs):
-        assert command[-6:] == ["--privileged", "--privileged-timeout", "180", "--vault", str(vault), "--explain"]
-        assert kwargs["timeout"] == 180 and kwargs["stdin"] == subprocess.DEVNULL
-        return subprocess.CompletedProcess(command, 0, '[{"setting": "sudoers_rules", "status": "current"}]')
-
-    monkeypatch.setattr(plugin.subprocess, "run", run)
-    assert plugin.main(["--privileged", "--vault", str(vault), "--timeout", "180", "--verbose"]) == 0
-    assert capsys.readouterr().out.startswith("OK - 1 current")
-
-
-@pytest.mark.parametrize("status,expected", [("current", 1), ("drift", 2), ("unknown", 3)])
-def test_vault_failure_preserves_status_and_metrics(monkeypatch, capsys, status, expected):
-    plugin = load_plugin()
-
-    def run(command, **kwargs):
-        assert "--vault" in command and kwargs["check"]
-        rows = [{"setting": "hostname", "status": status}]
-        return subprocess.CompletedProcess(command, 0, json.dumps(rows),
-                                           "synthetic-private-error\nAudit warning: vault-unavailable\n")
-
-    monkeypatch.setattr(plugin.subprocess, "run", run)
-    assert plugin.main(["--vault", "vault.gpg"]) == expected
-    output = capsys.readouterr()
-    assert f"{status}=1;;;;" in output.out
-    assert "vault unavailable" in output.out and "synthetic-private-error" not in output.out + output.err
-    assert not output.err
-
-
-def test_monitor_forwards_root_managed_options_without_legacy_elevation(tmp_path, monkeypatch, capsys):
-    plugin = load_plugin()
-    credential = tmp_path / "audit.cred"
-
-    def run(command, **kwargs):
-        assert command[1:4] == ["-E", "-s", "-B"]
-        assert command[-7:] == ["--system-account", "tester", "--privileged-timeout", "180",
-                                "--encrypted-credentials", str(credential), "--explain"]
-        assert "--privileged" not in command and "--vault" not in command and "sudo" not in command
-        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == 180
-        return subprocess.CompletedProcess(command, 0, '[{"setting": "hostname", "status": "current"}]')
-
-    monkeypatch.setattr(plugin.subprocess, "run", run)
-    assert plugin.main(["--system-account", "tester", "--encrypted-credentials", str(credential),
-                        "--timeout", "180", "--verbose"]) == 0
-    assert capsys.readouterr().out.startswith("OK - 1 current")
+    monkeypatch.setattr(plugin, "ROOT", tmp_path)
+    program = shutil.which("pyinfra")
+    assert program, "pyinfra must be installed as declared in pyproject.toml"
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("local_hosts = [('@local', {'_sudo': False})]\n", encoding="utf-8")
+    source = tmp_path / "source"
+    source.write_text("fixture\n", encoding="utf-8")
+    target = tmp_path / "target"
+    deploy = tmp_path / "deploy.py"
+    deploy.write_text(
+        "from pyinfra.operations import files\n"
+        "print('synthetic-private-preamble-527')\n"
+        f"files.put(name='synthetic-private-operation-527', src={str(source)!r}, "
+        f"dest={str(target)!r}, mode='0644', _sudo=False)\n",
+        encoding="utf-8",
+    )
+    args = ["--pyinfra", program, "--verbose", "--timeout", "60"]
+    assert plugin.main(args) == 1
+    assert not target.exists()
+    assert "synthetic-private-" not in capsys.readouterr().out
+    target.write_bytes(source.read_bytes())
+    target.chmod(0o644)
+    before = target.stat().st_mtime_ns
+    assert plugin.main(args) == 0
+    assert target.read_bytes() == source.read_bytes()
+    assert target.stat().st_mtime_ns == before
+    assert "synthetic-private-" not in capsys.readouterr().out
+    target.write_text("changed\n", encoding="utf-8")
+    assert plugin.main(args) == 1
+    assert target.read_text(encoding="utf-8") == "changed\n"
+    assert "synthetic-private-" not in capsys.readouterr().out

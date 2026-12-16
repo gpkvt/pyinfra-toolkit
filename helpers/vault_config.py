@@ -59,14 +59,11 @@ def select_host_secrets(data, hostname, inventory_name=None):
     return merge_secrets(shared, host_secrets)
 
 
-def select_audit_secrets(data, hostname, inventory_name="@local"):
-    """Keep only the host's supported comparison credentials, not unrelated vault values."""
+def select_backup_secrets(data, hostname, inventory_name="@local"):
+    """Keep only credentials for explicit live backup verification."""
     selected = select_host_secrets(data, hostname, inventory_name)
-    keys = ("crypttab_secrets", "rclone_crypt_secrets", "wireguard", "notification_secrets", "docker")
-    result = {key: selected[key] for key in keys if key in selected}
     backup = selected.get("backup_secrets")
-    if isinstance(backup, dict):
-        passwords = {key: backup[key] for key in ("borgmatic_passphrase", "restic_password") if key in backup}
-        if passwords:
-            result["backup_secrets"] = passwords
-    return result
+    if not isinstance(backup, dict):
+        return {}
+    passwords = {key: backup[key] for key in ("borgmatic_passphrase", "restic_password") if key in backup}
+    return {"backup_secrets": passwords} if passwords else {}

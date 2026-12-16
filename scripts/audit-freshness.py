@@ -9,7 +9,7 @@ import pwd
 import subprocess
 
 from sync_common import repository_root
-from helpers.config_drift import declarations, query
+from helpers.inspection_inventory import declarations, query
 from helpers.upstream_freshness import freshness
 
 

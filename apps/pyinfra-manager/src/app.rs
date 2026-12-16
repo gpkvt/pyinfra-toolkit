@@ -275,7 +275,6 @@ pub enum Message {
     ResetSettings,
     OpenConfig(String, String),
     ValidateSettings,
-    CheckConfigurationDrift,
     VaultEdit,
     VaultCreate,
     VaultPassword(SecretText),
@@ -917,21 +916,6 @@ fn save_feedback(
     }
 }
 
-fn configuration_drift_summary(value: &Value) -> String {
-    let mut lines = vec!["Local configuration drift (selected literal settings only)".to_owned()];
-    if let Some(rows) = value["rows"].as_array() {
-        for row in rows {
-            if let (Some(setting), Some(status)) = (row["setting"].as_str(), row["status"].as_str())
-            {
-                lines.push(format!("{setting}: {status}"));
-            }
-        }
-    } else {
-        lines.push("Drift report unavailable.".into());
-    }
-    lines.join("\n")
-}
-
 fn deployment_result(value: &Value) -> Result<String, String> {
     let returncode = value["returncode"]
         .as_i64()
@@ -1150,8 +1134,6 @@ impl AppModel {
                         value["skipped"].as_u64().unwrap_or(0),
                     );
                     Ok(format!("{summary} {detail}").trim().to_owned())
-                } else if value["configuration_drift"].as_bool() == Some(true) {
-                    Ok(configuration_drift_summary(&value))
                 } else if let Some(changed) = value["changed"].as_bool() {
                     Ok(if changed {
                         "Settings saved."
@@ -2014,14 +1996,6 @@ impl cosmic::Application for AppModel {
                     .push(
                         widget::button::standard("Validate configuration")
                             .on_press_maybe((!busy).then_some(Message::ValidateSettings)),
-                    );
-                body = body
-                    .push(widget::text(
-                        "Compare supported local inventory declarations without deploying.",
-                    ))
-                    .push(
-                        widget::button::standard("Check local configuration drift")
-                            .on_press_maybe((!busy).then_some(Message::CheckConfigurationDrift)),
                     );
                 body = body
                     .push(widget::text::heading("Optional local AI analysis"))
@@ -3203,9 +3177,6 @@ impl cosmic::Application for AppModel {
                     |result| Message::Finished(Page::Settings, result),
                 )
                 .map(cosmic::Action::App);
-            }
-            Message::CheckConfigurationDrift => {
-                return self.execute(Page::Diagnostics, vec!["configuration-drift".into()]);
             }
             Message::ValidateSettings => {
                 return self.execute(self.page, vec!["validate-all-config".into()]);
