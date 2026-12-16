@@ -41,6 +41,11 @@ USER_FIELDS = caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"supplementa
                "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "caddy_versions"}
 UNKNOWN = object()
 ABSENT = object()
+# Only fixed read-only checks that need system access. Never execute desktop
+# commands, user service managers, arbitrary inventory, or GPG as root.
+PRIVILEGED_FIELDS = frozenset({"sudoers_rules", "usbguard", "apparmor_profiles", "ufw",
+                              "wireguard_config", "samba", "mpd", "mullvad_browser_prefs",
+                              "docker_power_save", "docker_power_monitor"})
 
 
 def checked_literal(node):
@@ -828,16 +833,26 @@ def unknown_error_reason(error):
     return "invalid-or-unsupported-data"
 
 
-def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False, reasons=False):
+def audit(paths, root=Path("/"), home=None, username=None, secrets=None, repository=None, deep=False, reasons=False,
+          privileged_fields=None):
     """Compare only local literal data, report fixed labels and no secret-bearing values."""
     home = Path.home() if home is None else home
     username = pwd.getpwuid(os.getuid()).pw_name if username is None else username
     configured = declarations(paths)
     same_user = configured.get("username") == username and configured.get("homedir") == str(home)
     rows = []
+    if privileged_fields is not None and not set(privileged_fields) <= PRIVILEGED_FIELDS:
+        raise ValueError("Unsupported privileged audit fields")
     for field in FIELDS:
+        if privileged_fields is not None and field not in privileged_fields:
+            continue
         reason = None
         desired = configured.get(field, ABSENT)
+        if privileged_fields is not None and field == "mpd":
+            server = desired.get("server", {}) if isinstance(desired, dict) else {}
+            if not isinstance(server, dict) or server.get("mode", "system") != "system":
+                rows.append({"setting": field, "status": "unknown", **({"reason": "incomplete-evidence"} if reasons else {})})
+                continue
         if desired is ABSENT:
             status = "not-declared"
         elif desired is UNKNOWN:
