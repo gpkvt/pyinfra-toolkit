@@ -13,9 +13,9 @@ import stat
 import subprocess
 
 from helpers import application_drift, borgmatic_config, caddy_drift
-from helpers import apt_periodic, browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
+from helpers import browser_resources, cosmic_outputs, cups_preferences, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
-from helpers import scanner_preferences, shell_preferences, storage_drift, systemd_settings, systemd_units, tlp_preferences, tmux_preferences, wireguard_config
+from helpers import scanner_preferences, shell_preferences, storage_drift, system_policy_drift, systemd_settings, systemd_units, tmux_preferences, wireguard_config
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
           "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
@@ -526,65 +526,18 @@ def apparmor_current(desired, root, deep=False):
 
 
 def editor_current(desired, path, name):
-    """Compare one literal editor assignment, without parsing unrelated variables."""
-    if not isinstance(desired, str) or not re.fullmatch(r"[a-zA-Z0-9_.+-]+", desired):
-        raise ValueError("Invalid editor")
-    values = []
-    for line in (regular_text(path, missing=True) or "").splitlines():
-        stripped = line.strip()
-        if not re.match(r"(?:export\s+)?" + name + r"(?=\s|=|$)", stripped):
-            continue
-        key, separator, raw = stripped.partition("=")
-        if not separator or key.strip() != name:
-            raise ValueError("Unsupported editor assignment")
-        raw = raw.strip()
-        if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ('"', "'"):
-            raw = raw[1:-1]
-        if not re.fullmatch(r"[a-zA-Z0-9_./+-]+", raw):
-            raise ValueError("Unsupported editor value")
-        values.append(raw)
-    if len(values) > 1:
-        raise ValueError("Ambiguous editor assignment")
-    return values == [desired]
+    """Compare the selected persisted editor setting."""
+    return system_policy_drift.editor_current(desired, path, name, regular_text)
 
 
 def power_current(desired, root):
-    """Verify selected package, absence of its alternative, policy and service."""
-    if not isinstance(desired.get("enabled", False), bool):
-        raise ValueError("Invalid power selector")
-    if not desired.get("enabled", False):
-        return None
-    manager = desired.get("manager", "power-profiles-daemon")
-    if manager not in ("power-profiles-daemon", "tlp"):
-        raise ValueError("Invalid power manager")
-    policy = tlp_preferences.tlp_policy(desired.get("tlp_settings", {}))
-    if policy and manager != "tlp":
-        raise ValueError("TLP settings require TLP")
-    conflicting = "tlp" if manager == "power-profiles-daemon" else "power-profiles-daemon"
-    installed = installed_apt_packages()
-    if manager not in installed or conflicting in installed:
-        return False
-    if policy and not matches_text(root / "etc/tlp.d/90-pyinfra-toolkit.conf", policy):
-        return False
-    return unit_lifecycle_current("system", manager + ".service", {"enabled": True, "running": True}, root)
+    """Compare power package, policy and service state."""
+    return system_policy_drift.power_current(desired, root, installed_apt_packages, matches_text, unit_lifecycle_current)
 
 
 def maintenance_current(desired, root):
-    """Check all requested utilities and the optional managed upgrade policy."""
-    if not isinstance(desired.get("enabled", False), bool):
-        raise ValueError("Invalid maintenance selector")
-    if not desired.get("enabled", False):
-        return None
-    automatic = desired.get("unattended_upgrades", False)
-    if not isinstance(automatic, bool):
-        raise ValueError("Invalid unattended upgrades selector")
-    policy = apt_periodic.render(desired)
-    packages = ["needrestart", "debian-goodies", "apt-file"]
-    if automatic:
-        packages.append("unattended-upgrades")
-    if not apt_current(packages):
-        return False
-    return not automatic or matches_text(root / "etc/apt/apt.conf.d/99-pyinfra-unattended-upgrades", policy)
+    """Compare maintenance packages and policy."""
+    return system_policy_drift.maintenance_current(desired, root, apt_current, matches_text)
 
 
 def extra_current(field, desired, root, home, same_user):
