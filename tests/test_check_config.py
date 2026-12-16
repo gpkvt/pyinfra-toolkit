@@ -165,3 +165,21 @@ def test_vault_failure_preserves_status_and_metrics(monkeypatch, capsys, status,
     assert f"{status}=1;;;;" in output.out
     assert "vault unavailable" in output.out and "synthetic-private-error" not in output.out + output.err
     assert not output.err
+
+
+def test_monitor_forwards_root_managed_options_without_legacy_elevation(tmp_path, monkeypatch, capsys):
+    plugin = load_plugin()
+    credential = tmp_path / "audit.cred"
+
+    def run(command, **kwargs):
+        assert command[1:4] == ["-E", "-s", "-B"]
+        assert command[-7:] == ["--system-account", "tester", "--privileged-timeout", "180",
+                                "--encrypted-credentials", str(credential), "--explain"]
+        assert "--privileged" not in command and "--vault" not in command and "sudo" not in command
+        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == 180
+        return subprocess.CompletedProcess(command, 0, '[{"setting": "hostname", "status": "current"}]')
+
+    monkeypatch.setattr(plugin.subprocess, "run", run)
+    assert plugin.main(["--system-account", "tester", "--encrypted-credentials", str(credential),
+                        "--timeout", "180", "--verbose"]) == 0
+    assert capsys.readouterr().out.startswith("OK - 1 current")
