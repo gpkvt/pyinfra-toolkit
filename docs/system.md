@@ -75,10 +75,10 @@ The task checks `/etc/default/locale`, enables the requested locale when necessa
 
 ```python
 editor = "vim"
-visual_editor = "code --wait"
+visual_editor = "cosmic-editor"
 ```
 
-The task maintains `EDITOR` and `VISUAL` in `/etc/environment`. If `visual_editor` is not set, it uses the `editor` value.
+The task maintains `EDITOR` and `VISUAL` in `/etc/environment`. If `visual_editor` is not set, it uses the `editor` value. Set either option to `None` to skip that variable. Values are single literal editor commands without arguments. Deployment replaces obsolete or duplicate assignments for selected variables, preserves unrelated lines and existing file ownership and permissions, and leaves an already-correct file unchanged. Existing duplicate assignments are repaired on the next system deployment; malformed selected directives or unsafe file paths require manual review. The read-only audit continues to report duplicate assignments as unknown until they are repaired.
 
 ## Keyboard layout
 

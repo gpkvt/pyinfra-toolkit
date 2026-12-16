@@ -290,6 +290,16 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                 "usergroup": "tester",
                 "homedir": "/home/tester",
             }
+        elif relative_path == "tasks/system.py":
+            data = {"editor": "vi", "visual_editor": "vi"}
+
+            def editor_status(command, **kwargs):
+                assert shlex.split(command)[3:] == ["status", "/etc/environment"]
+                assert json.loads(kwargs["_stdin"]) == {"EDITOR": "vi", "VISUAL": "vi"}
+                assert kwargs["_sudo"] and not kwargs["print_input"] and not kwargs["print_output"]
+                return True, SimpleNamespace(stdout="needed")
+
+            monkeypatch.setattr(pyinfra_task_harness.host, "run_shell_command", editor_status)
         elif relative_path == "tasks/cron.py":
             data = {
                 "username": "tester",

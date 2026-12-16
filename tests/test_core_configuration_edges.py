@@ -1,6 +1,9 @@
 """Exercise core configuration validation before any operations are scheduled."""
 
 import builtins
+import json
+import shlex
+from types import SimpleNamespace
 
 import pytest
 
@@ -68,6 +71,14 @@ def test_invalid_system_setting_schedules_no_operations(pyinfra_task_harness, se
 def test_system_settings_preserve_typed_values_and_disable_usbguard(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
+
+    def status(command, **kwargs):
+        assert shlex.split(command)[3:] == ["status", "/etc/environment"]
+        assert json.loads(kwargs["_stdin"]) == {"EDITOR": "vim", "VISUAL": "nano"}
+        assert kwargs["_sudo"] and not kwargs["print_input"] and not kwargs["print_output"]
+        return True, SimpleNamespace(stdout="needed")
+
+    harness.host.run_shell_command = status
     harness.load("system.py", {
         **SYSTEM_DEFAULTS,
         "hostname": "test-host",
@@ -79,7 +90,10 @@ def test_system_settings_preserve_typed_values_and_disable_usbguard(pyinfra_task
     })
     calls = harness.calls
     assert [entry[2]["hostname"] for entry in calls if entry[:2] == ("server", "hostname")] == ["test-host"]
-    assert {entry[2]["line"] for entry in calls if entry[:2] == ("files", "line")} == {"EDITOR=vim", "VISUAL=nano"}
+    editors = next(kw for ns, op, kw in calls if (ns, op) == ("server", "shell"))
+    assert shlex.split(editors["commands"][0])[3:] == ["apply", "/etc/environment"]
+    assert json.loads(editors["_stdin"]) == {"EDITOR": "vim", "VISUAL": "nano"}
+    assert editors["_sudo"] and editors["_if"]()
     keyboard = next(entry[2] for entry in calls if entry[:2] == ("files", "put"))
     assert keyboard["dest"] == "/etc/default/keyboard"
     assert 'XKBLAYOUT="de"\n' in keyboard["src"].getvalue()
