@@ -300,3 +300,17 @@ RENDERERS = {
     "dock": dock_values,
     "workspaces": workspaces_values,
 }
+
+
+def config_files(config):
+    """Resolve the legacy nested spelling without ignoring conflicting definitions."""
+    canonical = config.get("config_files", config.get("cosmic_config_files", {}))
+    if not isinstance(canonical, dict):
+        raise ValueError("cosmic.config_files must be a mapping")
+    if "cosmic_config_files" in config:
+        alias = config["cosmic_config_files"]
+        if not isinstance(alias, dict):
+            raise ValueError("cosmic.cosmic_config_files must be a mapping")
+        if alias != canonical:
+            raise ValueError("Conflicting cosmic.config_files and cosmic.cosmic_config_files; use config_files")
+    return canonical
