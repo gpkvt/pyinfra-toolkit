@@ -36,7 +36,7 @@ UNSUPPORTED_FIELDS = (
 APPLICATION_FIELDS = ("hardware", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux")
 INFRASTRUCTURE_FIELDS = ("docker_install", "docker_power_monitor", "docker_power_save", "caddy_versions", "failure_notifications")
 FIELDS += tuple(sorted(caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS)) + APPLICATION_FIELDS + INFRASTRUCTURE_FIELDS + UNSUPPORTED_FIELDS
-USER_FIELDS = caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
+USER_FIELDS = (caddy_drift.ROUTE_FIELDS - {"docker_hostname_ip"}) | caddy_drift.CERT_FIELDS | {"supplementary_groups", "flatpak_packages", "flatpak_overrides", "flatpak_remotes", "git_settings",
                "desktop", "shell_preferences", "tmux_settings", "vscodium", "cosmic", "rclone_crypt", "ssh_keys",
                "ssh_config", "ssh_authorized_keys", "syncthing", "flatpak_package_remotes", "docker", "mullvad_extensions", "mullvad_browser_prefs", "limusic", "proton", "zsh", "zshrc_imports", "zplug_plugins", "powerline", "powerline_fonts", "tmux", "caddy_versions"}
 UNKNOWN = object()
@@ -759,7 +759,7 @@ SELECTOR_FIELDS = {
     "mullvad_profile_root": ("mullvad_extensions", "mullvad_browser_prefs"),
     "mullvad_browser_enabled": ("mullvad_resources", "mullvad_extensions", "mullvad_browser_prefs"),
     "vscodium_enabled": ("vscodium",),
-    "caddy_enabled": tuple(sorted((caddy_drift.ROUTE_FIELDS - {"docker_sablier"}) | caddy_drift.CERT_FIELDS | {"caddy_versions"})),
+    "caddy_enabled": tuple(sorted((caddy_drift.ROUTE_FIELDS - {"docker_sablier", "docker_hostname_ip"}) | caddy_drift.CERT_FIELDS | {"caddy_versions"})),
 }
 FIELD_GATES = {field: selector for selector, fields in SELECTOR_FIELDS.items()
                if selector.endswith("_enabled") for field in fields}
@@ -909,7 +909,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "caddy_versions":
                     current = caddy_drift.versions_current(desired, home) if configured.get("caddy_enabled", True) is True else None
                 elif field in caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS:
-                    current = caddy_drift.current(field, configured, home, UNKNOWN)
+                    current = caddy_drift.current(field, configured, home, UNKNOWN, root)
                     if (field == "docker_sablier" and isinstance(configured.get("docker"), dict)
                             and configured["docker"] and isinstance(desired, dict) and desired.get("enabled") is True):
                         provider = docker_drift.provider_current(desired, home, repository, query)
