@@ -70,6 +70,7 @@
   "scripts/apt_sources_sync.py": "utility",
   "scripts/audit-config.py": "utility",
   "scripts/audit-freshness.py": "utility",
+  "scripts/check-config.py": "utility",
   "scripts/export_cosmic_config.py": "utility",
   "scripts/install.sh": "utility",
   "scripts/mkdocs_changelog.py": "utility",
