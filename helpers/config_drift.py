@@ -711,23 +711,24 @@ def samba_audit_current(desired, root, repository, deep=False):
 
 
 def mpd_audit_current(desired, root, home, username, same_user, repository, deep=False):
-    """Combine saved MPD policy with scan marker and explicit lifecycle evidence."""
+    """Combine saved MPD policy with scan, activation, lifecycle and ACL evidence."""
     current = media_drift.mpd_current(desired, root, home, username, same_user, apt_current)
-    if current is False or not isinstance(desired, dict):
+    if current is not True:
         return current
     server = desired.get("server", {})
-    client = desired.get("client", {})
-    if not all(isinstance(role, dict) and isinstance(role.get("enabled", False), bool) for role in (server, client)):
-        return None
-    if server.get("enabled") is not True or not isinstance(server.get("manage_acl", False), bool):
+    if server.get("enabled") is not True:
         return current
     settings = media_drift.mpd_settings(server, str(home))
     current = media_drift.mpd_aux_current(settings, root, home, same_user, repository, unit_lifecycle_current)
-    if current is False:
+    if current is False or not settings["manage_acl"]:
+        return current
+    if not deep or root != Path("/"):
+        return None
+    acl = media_drift.mpd_acl_current(settings, repository, query)
+    if acl is False:
         return False
-    if deep and root == Path("/") and media_drift.mpd_acl_current(settings, repository, query) is False:
-        return False
-    return current
+    return True if current is True and acl is True else None
+
 
 
 def backup_audit_current(desired, configured, root, home, username, same_user, repository, secrets):
