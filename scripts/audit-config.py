@@ -177,7 +177,10 @@ def main(argv=None):
     parser.add_argument('--json', action='store_true', help='Emit JSON for diagnostics integrations')
     parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')
     parser.add_argument('--deep', action='store_true', help='Opt in to bounded local-only Samba upload and MPD ACL inspection')
+    parser.add_argument('--explain', action='store_true', help='Include fixed diagnostic reason codes for unknown drift results')
     args = parser.parse_args(argv)
+    if args.explain and not args.drift:
+        parser.error('--explain requires --drift')
     if args.deep and not args.drift:
         parser.error('--deep requires --drift')
     if sum(bool(value) for value in (args.health, args.drift, args.verify_backup)) > 1:
@@ -202,7 +205,8 @@ def main(argv=None):
             rows = recorded_health(declarations(paths), Path('/'), query)
         elif args.drift:
             secrets = audit_secrets(args.vault, paths) if args.vault else None
-            rows = audit_drift(paths, secrets=secrets, repository=repository_root(), deep=args.deep)
+            options = {'reasons': True} if args.explain else {}
+            rows = audit_drift(paths, secrets=secrets, repository=repository_root(), deep=args.deep, **options)
         else:
             rows = audit(inventory_keys(paths), Path('/'), Path.home())
     except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
@@ -220,7 +224,8 @@ def main(argv=None):
     elif args.drift:
         print('Local drift only; unknown means unsupported, ambiguous, or unavailable.')
         for row in rows:
-            print(f"{row['setting']}: {row['status']}")
+            reason = f" ({row['reason']})" if 'reason' in row else ''
+            print(f"{row['setting']}: {row['status']}{reason}")
     else:
         print('Coverage = toolkit capability; declared = explicit key exists, not necessarily enabled; None = computed family unknown.')
         print('Markers = configuration may exist; defaults and managed files also count.')
