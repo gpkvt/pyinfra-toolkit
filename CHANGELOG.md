@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Run both documentation build targets through the project Python interpreter to avoid stale or system MkDocs launchers.
+
 - Isolate Manager CI native dependency installation from unrelated third-party APT repositories while retaining strict signed Ubuntu package validation.
 
 - Automatically select a trusted LAN/Wi-Fi connection for Samba Dropbox, or create a temporary WPA2 local-only hotspot with DHCP when offline; keep fixed LAN/VPN mode available and clean up session-owned resources on stop.

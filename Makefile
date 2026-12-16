@@ -5,7 +5,7 @@ PYTHON ?= $(UV) run --extra dev python
 PYTEST ?= $(PYTHON) -m pytest
 PRE_COMMIT ?= $(UV) run --extra dev pre-commit
 PYINFRA ?= $(UV) run pyinfra
-MKDOCS ?= $(UV) run --extra dev mkdocs
+MKDOCS ?= $(PYTHON) -m mkdocs
 
 INVENTORY ?= inventory.py
 DEPLOY ?= deploy.py

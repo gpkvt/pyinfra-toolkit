@@ -1,7 +1,9 @@
 """Regression tests for the single Python dependency manifest."""
 
+import os
 import shlex
 import subprocess
+import sys
 import tomllib
 from importlib.metadata import requires, version
 from pathlib import Path
@@ -62,8 +64,8 @@ def test_dependabot_updates_the_python_manifest():
     ("lint", ["run", "pre-commit"], True),
     ("lint-advisory", ["run", "python", "-m", "pylint"], True),
     ("test", ["run", "python", "-m", "pytest"], True),
-    ("docs", ["run", "mkdocs"], True),
-    ("docs-web", ["run", "mkdocs", "build", "--strict", "--config-file", "mkdocs-web.yml"], True),
+    ("docs", ["run", "python", "-m", "mkdocs", "build", "--strict"], True),
+    ("docs-web", ["run", "python", "-m", "mkdocs", "build", "--strict", "--config-file", "mkdocs-web.yml"], True),
     ("compile", ["run", "python", "-m", "compileall"], True),
     ("dry-run", ["run", "pyinfra"], False),
     ("deploy", ["run", "pyinfra"], False),
@@ -91,3 +93,36 @@ def test_make_selects_development_extra_only_for_development_tools(target, comma
     assert any(args[:len(command)] == command for args in invocations)
     if target != "upgrade":
         assert all("--upgrade" not in args for args in invocations)
+
+
+@pytest.mark.parametrize(("target", "arguments"), [
+    ("docs", ["build", "--strict"]),
+    ("docs-web", ["build", "--strict", "--config-file", "mkdocs-web.yml"]),
+])
+def test_docs_ignores_stale_mkdocs_executable(tmp_path, monkeypatch, target, arguments):
+    """Both docs targets use the project Python module, not a stale launcher on PATH."""
+    for variable in ("UV", "PYTHON", "MKDOCS", "MAKEFLAGS", "MFLAGS", "PYTHONPATH", "PYTHONSAFEPATH"):
+        monkeypatch.delenv(variable, raising=False)
+    uv = tmp_path / "uv-test"
+    uv.write_text(
+        '#!/bin/sh\n'
+        '[ "$1 $2 $3" = "run --extra dev" ] || exit 98\n'
+        'shift 3\n'
+        'exec "$@"\n', encoding="utf-8",
+    )
+    uv.chmod(0o755)
+    launcher = tmp_path / "mkdocs"
+    launcher.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    (tmp_path / "python").symlink_to(sys.executable)
+    (tmp_path / "mkdocs.py").write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "Path('module-args.txt').write_text(repr(sys.argv[1:]), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
+    subprocess.run(
+        ["make", "-f", str(ROOT / "Makefile"), f"UV={uv}", target],
+        cwd=tmp_path, capture_output=True, text=True, timeout=10, check=True,
+    )
+    assert (tmp_path / "module-args.txt").read_text(encoding="utf-8") == repr(arguments)
