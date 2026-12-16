@@ -1,4 +1,4 @@
-"""Explicit operational repository verification, never used by deployment or ordinary drift."""
+"""Explicit operational repository verification, never used by deployment."""
 
 import os
 from pathlib import Path
@@ -8,7 +8,7 @@ import signal
 import stat
 import subprocess
 
-from helpers import backup_config, borgmatic_config, media_drift, storage_drift
+from helpers import backup_config, borgmatic_config, local_files
 
 MODES = ("access", "integrity", "data")
 RCLONE_PROGRAMS = {"/usr/bin/rclone", "/usr/local/bin/rclone"}
@@ -66,7 +66,7 @@ def local_repository_allowed(repository, allow_remote, mountinfo=None):
     path = Path(repository)
     if mountinfo is None:
         mountinfo = Path("/proc/self/mountinfo").read_text(encoding="utf-8")
-    if not media_drift.local_tree_allowed(path, mountinfo):
+    if not local_files.local_tree_allowed(path, mountinfo):
         return False
     return not any(part.is_symlink() for part in reversed((path, *path.parents)))
 
@@ -85,7 +85,7 @@ def restic_command(config, home, password, mode, allow_remote, program_check, lo
         if not allow_remote or program not in RCLONE_PROGRAMS or not program_check(program):
             return None
         rclone_config = home / ".config/rclone/rclone.conf"
-        if not storage_drift.private_metadata(rclone_config, 0o600):
+        if not local_files.private_metadata(rclone_config, 0o600):
             return None
         environment["RCLONE_CONFIG"] = str(rclone_config)
         args.extend(["-o", "rclone.program=" + program])

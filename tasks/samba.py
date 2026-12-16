@@ -7,7 +7,7 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 
 from common import command_output_text
-from helpers.media_drift import samba_settings
+from helpers.media_config import samba_settings
 from helpers.samba_session import packages, settings
 
 config = host.data.get("samba", {})
