@@ -94,14 +94,14 @@ def reconcile(path, desired, apply=False):
         with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pyinfra-editors-", delete=False) as handle:
             temporary = Path(handle.name)
             try:
+                handle.write(updated)
+                handle.flush()
                 if info:
                     os.fchown(handle.fileno(), info.st_uid, info.st_gid)
                 os.fchmod(handle.fileno(), stat.S_IMODE(info.st_mode) if info else 0o644)
                 if info:
                     for key in os.listxattr(path, follow_symlinks=False):
                         os.setxattr(temporary, key, os.getxattr(path, key, follow_symlinks=False), follow_symlinks=False)
-                handle.write(updated)
-                handle.flush()
                 os.fsync(handle.fileno())
                 current = safe_info(path, missing=True)
                 if info is None:
