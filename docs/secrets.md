@@ -25,9 +25,9 @@ Pyinfra Manager also offers an [integrated vault editor](pyinfra-manager.md#secr
 
 ## How loading works
 
-`common.initialize()` checks for `secrets.json.gpg` using pyinfra's `File` fact. If found, it executes `gpg --decrypt secrets.json.gpg`, parses standard output as JSON, selects the current inventory host's secrets, and assigns the resolved dictionary to `builtins.secrets`. If the file is absent, `builtins.secrets` becomes `{}` and deployment continues.
+`common.initialize()` checks for `secrets.json.gpg` using a local file check. If found, it executes `gpg --decrypt secrets.json.gpg`, parses standard output as JSON, selects the current inventory host's secrets, and assigns the resolved dictionary to `builtins.secrets`. If the file is absent, `builtins.secrets` becomes `{}` and deployment continues.
 
-Decryption failures and invalid JSON are not silently ignored: GPG errors and JSON parsing errors stop initialization. The GPG process may prompt for the passphrase depending on the local GPG agent configuration.
+Decryption failures and invalid JSON are not silently ignored: GPG errors and JSON parsing errors stop initialization. The GPG process may prompt for the passphrase depending on the local GPG agent configuration. The native Nagios configuration check uses this same deployment authentication; for unattended monitoring, configure the existing credentials and agent for noninteractive use.
 
 Docker service credentials are uploaded separately from Compose templates. The shared `deploy_docker_service()` helper writes `private_env` values to the service project's `.env` file with mode `0600`. Values are written as single-quoted entries, so characters such as `#` are interpreted literally. Newlines, carriage returns, NUL bytes, single quotes and backslashes are rejected to keep the generated environment file unambiguous.
 

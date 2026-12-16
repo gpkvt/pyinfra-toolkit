@@ -33,4 +33,4 @@ The Deploy page separates configuration, apply review and results. Settings keep
 
 AI-generated settings descriptions have collapsed Description details with consulted sources, validation status and individual regeneration. Enable advanced task-reference details to inspect missing descriptions. Diagnostics includes a cache-only description-quality report with missing reasons, detected documentation conflicts and recorded failed attempts.
 
-Diagnostics includes an explicit **Check local configuration drift** action for toolkit-style local/workstation inventory files. It compares supported literal declarations against the current machine using embedded read-only checks and reports status labels only, not configuration values. It does not execute project code, run a deployment, read the vault or inspect remote targets. Computed and ambiguous declarations are unknown.
+Use the Deploy page's existing Dry-run mode to review proposed configuration changes. Diagnostics remains focused on static project analysis and optional local AI assistance.
