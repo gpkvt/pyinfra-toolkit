@@ -15,6 +15,7 @@ REASONS = {
     'unresolved-declaration', 'unresolved-selector', 'account-mismatch-or-unresolved',
     'permission-denied', 'query-timeout', 'file-or-command-unavailable', 'query-failed',
     'read-failed', 'invalid-or-unsupported-data', 'incomplete-evidence', 'privileged-pass-failed',
+    'conflicting-source-files', 'source-files-unavailable', 'unsupported-component', 'no-selected-evidence',
 }
 
 
