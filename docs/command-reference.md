@@ -182,12 +182,13 @@ Run the normal deployment's native pyinfra dry-run as a Nagios/Icinga-compatible
 ```bash
 python3 scripts/check-config.py
 python3 scripts/check-config.py --timeout 180 --verbose
+python3 scripts/check-config.py --strict
 python3 scripts/check-config.py --inventory inventory.py --deploy deploy.py
 ```
 
 The check uses an already installed pyinfra (the checkout's `.venv/bin/pyinfra` if available, otherwise PATH; override with `--pyinfra PATH`). It never runs dependency installation. It runs from the checkout with the same inventory and deployment as `make dry-run`, limited to `@local`, using `--dry --json --limit @local --fail-percent 0`. It ignores inherited partial task selection and yes mode. Use only a trusted checkout, inventory and deployment entrypoint: pyinfra executes their normal Python preparation and fact gathering. Dry-run does not execute planned operations; preparation must remain read-only, as required for all toolkit deployments.
 
-The JSON plan distinguishes definite changes, conditional changes (their execution-time conditions may be false), and unchanged operations. Counts are operations, not individual settings or commands. For example:
+The JSON plan distinguishes definite changes, conditional changes (their execution-time conditions may be false), and unchanged operations. By default only definite changes trigger a warning; conditional operations remain visible in the output and performance data and are not proven unchanged. Use `--strict` to warn about conditional changes too. Counts are operations, not individual settings or commands. For example:
 
 ```text
 WARNING - 2 changes, 1 conditional, 80 unchanged operations | changes=2;;;; conditional_changes=1;;;; unchanged=80;;;; operations=83;;;;
@@ -195,14 +196,14 @@ WARNING - 2 changes, 1 conditional, 80 unchanged operations | changes=2;;;; cond
 
 | Exit code | Status | Meaning |
 | --- | --- | --- |
-| 0 | OK | Nonempty valid plan with no definite or conditional changes |
-| 1 | WARNING | At least one definite or conditional operation change |
+| 0 | OK | Nonempty valid plan with no definite changes (and no conditional changes in strict mode) |
+| 1 | WARNING | At least one definite change, or a conditional change with `--strict` |
 | 2 | CRITICAL | pyinfra exited unsuccessfully |
 | 3 | UNKNOWN | Missing executable or inputs, timeout, invalid/empty plan or unsupported target |
 
 The default timeout is 180 seconds; configure the external monitoring timeout longer than this. The child has no stdin or controlling terminal and pyinfra JSON mode suppresses confirmation prompts. Run under the same account and existing noninteractive sudo, SSH and GPG authorization as a normal deployment. The plugin does not decrypt the vault separately, install sudo rules or create additional credentials. A GPG agent or other external credential provider configured to prompt graphically may still do so; unattended deployment authentication must already be configured. A failed or timed-out deployment is not reported as current.
 
-The plugin discards stderr and never emits raw JSON or diffs: operation names and arguments may include private data. `--verbose` adds safe operation indices only. For detailed diagnostics, run `make dry-run` privately. A zero-change plan is not a guarantee of application health or of every execution-time condition. Runtime-only Flatpak unused-package cleanup is not forecast in the plan: Flatpak has no read-only uninstall preview, and the cleanup is evaluated only during an actual deployment.
+The plugin captures subprocess output privately and never emits raw stdout, stderr, JSON, arguments or diffs. Failures report the exit code and a fixed diagnostic category when recognizable; a missing launcher interpreter is reported separately (recreate `.venv` after moving a checkout). `--verbose` lists definite and conditional operations by index, with known toolkit task paths and exact literal names from their source when available. Dynamic names, arguments and custom deployment names are not printed because they may contain private data. For detailed diagnostics, run `make dry-run` privately. A zero-change plan is not a guarantee of application health or of every execution-time condition. Runtime-only Flatpak unused-package cleanup is not forecast in the plan: Flatpak has no read-only uninstall preview, and the cleanup is evaluated only during an actual deployment.
 
 Migration: the separate literal-setting drift engine, `--privileged`, `--vault`, `--deep`, system-account and audit-credential options have been removed from the monitoring plugin. `--inventory` now selects the actual pyinfra inventory rather than individual group-data files. Existing optional administrator-provisioned audit installations and encrypted audit credentials are not automatically deleted; retire them separately if previously installed. No new provisioning is needed for an account whose normal deployment already works unattended.
 

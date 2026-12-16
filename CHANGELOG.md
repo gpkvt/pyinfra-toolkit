@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Report only definite pyinfra dry-run changes as Nagios warnings by default, retain conditional counts and offer `--strict`; add safe task labels and classified failure diagnostics without exposing raw output.
+
 - Add opt-in GitHub repository checkouts with home-relative destinations, initial branch/tag and HTTPS/SSH selection, and read-only dry runs without updating or deleting existing work.
 
 - Replace the parallel configuration drift implementation with the native pyinfra JSON dry-run plan in `check-config.py`; remove the redundant Manager action, comparison modules, split privileged audit and audit-credential provisioning. Preserve independent inventory coverage, recorded job health, backup verification and upstream freshness reports.
