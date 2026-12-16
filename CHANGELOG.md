@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Add a read-only Nagios configuration drift plugin with standard exit codes, performance data and an audit timeout.
+
 - Run both documentation build targets through the project Python interpreter to avoid stale or system MkDocs launchers.
 
 - Isolate Manager CI native dependency installation from unrelated third-party APT repositories while retaining strict signed Ubuntu package validation.
