@@ -496,7 +496,7 @@ def test_unknown_diagnostic_reasons_are_opt_in_and_private(tmp_path, monkeypatch
         if args == ("timedatectl", "show", "-p", "Timezone", "--value"):
             raise FileNotFoundError(secret)
         if args == ("dpkg-query", "-W", "-f=${Package}\\t${Architecture}\\t${db:Status-Status}\\n"):
-            return "curl\tamd64\tinstalled\n"
+            return "curl\tamd64\tinstalled\npower-profiles-daemon\tamd64\tinstalled\n"
         raise AssertionError("Unexpected query")
 
     def denied(path, missing=False):
@@ -526,3 +526,130 @@ def test_unknown_diagnostic_reasons_are_opt_in_and_private(tmp_path, monkeypatch
     assert by_setting["apt_packages"]["status"] == "current"
     assert secret not in json.dumps(rows)
     assert [{key: value for key, value in row.items() if key != "reason"} for row in rows] == config_drift.audit([inventory], **options)
+
+
+@pytest.mark.parametrize(("name", "source", "expected"), [
+    ("EDITOR", "OTHER=one\nOTHER=two\nEDITOR=nano\nVISUAL=vim\n", True),
+    ("VISUAL", "OTHER=one\nOTHER=two\nEDITOR=vim\nVISUAL='nano'\n", True),
+    ("EDITOR", "unrelated malformed line\nEDITOR=\"nano\"\n", True),
+    ("EDITOR", "EDITOR=/usr/bin/vim\n", False),
+    ("VISUAL", "EDITOR=nano\n", False),
+])
+def test_editor_checks_only_selected_literal_assignment(tmp_path, name, source, expected):
+    path = tmp_path / "environment"
+    path.write_text(source, encoding="utf-8")
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert config_drift.editor_current("nano", path, name) is expected
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize("source", [
+    "EDITOR=nano\nEDITOR=vim\n",
+    "EDITOR=nano\nEDITOR=nano\n",
+    "EDITOR=$(command)\n",
+    "export EDITOR=nano\n",
+    "EDITOR invalid\n",
+])
+def test_editor_refuses_ambiguous_or_unsupported_selected_values(tmp_path, source):
+    path = tmp_path / "environment"
+    path.write_text(source, encoding="utf-8")
+    with pytest.raises(ValueError):
+        config_drift.editor_current("nano", path, "EDITOR")
+
+
+DPKG_DRIFT_QUERY = ("dpkg-query", "-W", "-f=${Package}\\t${Architecture}\\t${db:Status-Status}\\n")
+
+
+@pytest.mark.parametrize(("manager", "listing", "state", "expected"), [
+    ("power-profiles-daemon", "power-profiles-daemon\tamd64\tinstalled\ntlp\tall\tconfig-files\n",
+     "LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n", True),
+    ("tlp", "tlp\tall\tinstalled\n",
+     "LoadState=loaded\nUnitFileState=enabled\nActiveState=active\n", True),
+    ("tlp", "tlp\tall\tconfig-files\n", None, False),
+    ("tlp", "tlp\tall\tinstalled\npower-profiles-daemon\tamd64\tinstalled\n", None, False),
+    ("tlp", "tlp\tall\tinstalled\n",
+     "LoadState=loaded\nUnitFileState=disabled\nActiveState=inactive\n", False),
+    ("tlp", "tlp\tall\tinstalled\n",
+     "LoadState=not-found\n", None),
+])
+def test_power_verifies_packages_and_service(monkeypatch, manager, listing, state, expected):
+    replies = {DPKG_DRIFT_QUERY: listing}
+    if state is not None:
+        replies[("systemctl", "show", "--property=LoadState,UnitFileState,ActiveState",
+                 "--", manager + ".service")] = state
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    assert config_drift.power_current({"enabled": True, "manager": manager}, Path("/")) is expected
+
+
+def test_tlp_policy_is_checked_without_changing_files(tmp_path, monkeypatch):
+    replies = {DPKG_DRIFT_QUERY: "tlp\tall\tinstalled\n"}
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    desired = {"enabled": True, "manager": "tlp", "tlp_settings": {"CPU_BOOST_ON_BAT": 0}}
+
+    def service(scope, name, entry, root):
+        assert scope == "system" and name == "tlp.service"
+        assert entry == {"enabled": True, "running": True} and root == tmp_path
+        return True
+
+    monkeypatch.setattr(config_drift, "unit_lifecycle_current", service)
+    path = tmp_path / "etc/tlp.d/90-pyinfra-toolkit.conf"
+    assert config_drift.power_current(desired, tmp_path) is False
+    path.parent.mkdir(parents=True)
+    path.write_text("CPU_BOOST_ON_BAT=1\n", encoding="utf-8")
+    assert config_drift.power_current(desired, tmp_path) is False
+    path.write_text("CPU_BOOST_ON_BAT=0\n", encoding="utf-8")
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert config_drift.power_current(desired, tmp_path) is True
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+def test_maintenance_verifies_packages_and_opt_in_policy(tmp_path, monkeypatch, automatic):
+    packages = ["needrestart", "debian-goodies", "apt-file"]
+    if automatic:
+        packages.append("unattended-upgrades")
+    replies = {DPKG_DRIFT_QUERY: "".join(f"{name}\tall\tinstalled\n" for name in packages[1:])}
+    monkeypatch.setattr(config_drift, "query", lambda *args: replies[args])
+    desired = {"enabled": True, "unattended_upgrades": automatic}
+    assert config_drift.maintenance_current(desired, tmp_path) is False
+    replies[DPKG_DRIFT_QUERY] += "needrestart\tall\tinstalled\n"
+    path = tmp_path / "etc/apt/apt.conf.d/99-pyinfra-unattended-upgrades"
+    if automatic:
+        assert config_drift.maintenance_current(desired, tmp_path) is False
+        path.parent.mkdir(parents=True)
+        path.write_text('Unattended-Upgrade::Automatic-Reboot "true";\n', encoding="utf-8")
+        assert config_drift.maintenance_current(desired, tmp_path) is False
+        path.write_text(config_drift.apt_periodic.render(desired), encoding="utf-8")
+        before = path.read_bytes(), path.stat().st_mtime_ns
+        assert config_drift.maintenance_current(desired, tmp_path) is True
+        assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    else:
+        assert config_drift.maintenance_current(desired, tmp_path) is True
+        assert not path.exists()
+
+
+def test_disabled_power_and_maintenance_do_not_query_system(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("power = {'enabled': False}\nmaintenance = {'enabled': False}\n", encoding="utf-8")
+
+    def unexpected(*_args):
+        raise AssertionError("Disabled policies must not query packages or services")
+
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path)}
+    assert rows["power"] == rows["maintenance"] == "not-managed"
+
+
+@pytest.mark.parametrize(("field", "desired"), [
+    ("power", {"enabled": True, "manager": "unknown"}),
+    ("power", {"enabled": True, "tlp_settings": {"CPU_BOOST_ON_BAT": 0}}),
+    ("maintenance", {"enabled": True, "unattended_upgrades": "false"}),
+    ("maintenance", {"enabled": True, "unattended_upgrade_interval": -1}),
+])
+def test_invalid_system_policy_refuses_queries(tmp_path, monkeypatch, field, desired):
+    def unexpected(*_args):
+        raise AssertionError("Invalid policy must not query packages or services")
+
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    with pytest.raises(ValueError):
+        config_drift.extra_current(field, desired, tmp_path, tmp_path, False)
