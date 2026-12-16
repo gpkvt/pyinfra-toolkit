@@ -2,6 +2,8 @@
 """Nagios configuration check using the native pyinfra dry-run JSON plan."""
 
 import argparse
+import ast
+import errno
 import json
 import os
 from pathlib import Path
@@ -30,7 +32,42 @@ def executable():
     return shutil.which("pyinfra")
 
 
-def plan_rows(output):
+def public_operation_names():
+    """Index literal operation labels in trusted toolkit task source, not inventory."""
+    labels = {}
+    for path in [ROOT / "deploy.py", *(ROOT / "tasks").rglob("*.py")]:
+        try:
+            relative = path.relative_to(ROOT).as_posix()
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeError):
+            continue
+        labels[relative] = {
+            node.value.value for node in ast.walk(tree)
+            if isinstance(node, ast.keyword) and node.arg == "name"
+            and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+            and node.value.value.isprintable()
+        }
+    return labels
+
+
+def safe_operation_name(operation, labels):
+    """Show only repository task paths and exact static labels, never runtime values."""
+    names = operation.get("names", [])
+    if not isinstance(names, list):
+        return ""
+    safe = set()
+    for name in names:
+        if not isinstance(name, str):
+            continue
+        source, separator, label = name.partition(" | ")
+        if separator and source in labels:
+            safe.add(name if label in labels[source] else source)
+        elif name in labels.get("deploy.py", set()):
+            safe.add(name)
+    return ", ".join(sorted(safe))
+
+
+def plan_rows(output, labels=None):
     """Accept only a complete native dry-run plan, never a deployment result."""
     # Deploy files may print informational text before pyinfra emits its final
     # JSON document. The document starts on its own line on piped stdout.
@@ -55,23 +92,27 @@ def plan_rows(output):
         if definite not in ([], [TARGET]) or conditional not in ([], [TARGET]) or (definite and conditional):
             raise ValueError("Invalid operation target or change classification")
         seen.add(identity)
-        rows.append("change" if definite else "conditional" if conditional else "unchanged")
+        status = "change" if definite else "conditional" if conditional else "unchanged"
+        rows.append((status, safe_operation_name(operation, labels or {})))
     return rows
 
 
-def summarize(rows, verbose=False):
-    """Report only counts and safe ordinal labels; raw plans can contain secrets."""
-    definite = rows.count("change")
-    conditional = rows.count("conditional")
-    unchanged = rows.count("unchanged")
-    code = 1 if definite or conditional else 0
+def summarize(rows, verbose=False, strict=False):
+    """Report definite changes by default; keep conditional counts separately."""
+    statuses = [status for status, _ in rows]
+    definite = statuses.count("change")
+    conditional = statuses.count("conditional")
+    unchanged = statuses.count("unchanged")
+    code = 1 if definite or (strict and conditional) else 0
     label = "WARNING" if code else "OK"
     output = (f"{label} - {definite} changes, {conditional} conditional, {unchanged} unchanged operations"
               f" | changes={definite};;;; conditional_changes={conditional};;;;"
               f" unchanged={unchanged};;;; operations={len(rows)};;;;")
     if verbose:
-        output += "".join(f"\nOperation {index}: {status}" for index, status in enumerate(rows, 1)
-                          if status != "unchanged")
+        output += "".join(
+            f"\nOperation {index}: {status}" + (f" — {name}" if name else "")
+            for index, (status, name) in enumerate(rows, 1) if status != "unchanged"
+        )
     return code, output
 
 
@@ -82,10 +123,10 @@ def run_plan(command, timeout):
     for key in ("PYINFRA_TOOLKIT_TASKS", "PYINFRA_YES"):
         environment.pop(key, None)
     with subprocess.Popen(command, cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                           encoding="utf-8", start_new_session=True) as process:
         try:
-            output, _ = process.communicate(timeout=timeout)
+            output, errors = process.communicate(timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
             try:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -93,7 +134,32 @@ def run_plan(command, timeout):
                 pass
             process.wait()
             raise
-        return process.returncode, output
+        return process.returncode, output, errors
+
+
+def failure_reason(output, errors):
+    """Classify common failures without forwarding potentially sensitive text."""
+    evidence = (output + "\n" + errors).lower()
+    if "syntaxerror:" in evidence or "indentationerror:" in evidence:
+        return "Python syntax error; check inventory and deployment files"
+    if "no such directory:" in evidence:
+        return "missing source directory; check configured file sources"
+    if "decryption failed" in evidence or "need_passphrase" in evidence or "cannot decrypt" in evidence:
+        return "vault decryption failed; check noninteractive GPG authorization"
+    if any(marker in evidence for marker in ("permission denied", "password is required", "permissionerror:")):
+        return "permission or authentication failure; check deployment account and sudo"
+    return "review the normal dry-run privately"
+
+
+def launch_failure(error):
+    """Distinguish a missing launcher interpreter from an unavailable plan."""
+    if error.errno == errno.ENOENT:
+        return "UNKNOWN - pyinfra launcher or interpreter missing; check .venv (recreate if moved)"
+    if error.errno == errno.EACCES:
+        return "UNKNOWN - pyinfra launcher not executable or permission denied"
+    if error.errno == errno.ENOEXEC:
+        return "UNKNOWN - invalid pyinfra executable format"
+    return "UNKNOWN - unable to start pyinfra"
 
 
 def main(argv=None):
@@ -103,7 +169,8 @@ def main(argv=None):
     parser.add_argument("--deploy", type=Path, default=ROOT / "deploy.py", help="Trusted deployment entrypoint")
     parser.add_argument("--pyinfra", type=Path, help="Path to an already installed pyinfra executable")
     parser.add_argument("--timeout", type=int, default=180, help="Dry-run timeout in seconds (1–86400; default: 180)")
-    parser.add_argument("--verbose", action="store_true", help="List changed/conditional operation indices without values")
+    parser.add_argument("--verbose", action="store_true", help="List changed/conditional operations with safe source labels")
+    parser.add_argument("--strict", action="store_true", help="Warn on conditional changes as well as definite changes")
     args = parser.parse_args(argv)
     if not 1 <= args.timeout <= 86400:
         parser.error("Timeout must be 1–86400 seconds")
@@ -117,15 +184,19 @@ def main(argv=None):
     command = [program, str(args.inventory.absolute()), str(args.deploy.absolute()),
                "--dry", "--json", "--limit", TARGET, "--fail-percent", "0"]
     try:
-        returncode, output = run_plan(command, args.timeout)
+        returncode, output, errors = run_plan(command, args.timeout)
         if returncode:
-            code, message = 2, "CRITICAL - pyinfra dry-run failed"
+            code = 2
+            message = f"CRITICAL - pyinfra dry-run failed (exit {returncode}); {failure_reason(output, errors)}"
         else:
-            code, message = summarize(plan_rows(output), args.verbose)
+            labels = public_operation_names() if args.verbose else {}
+            code, message = summarize(plan_rows(output, labels), args.verbose, args.strict)
     except subprocess.TimeoutExpired:
         code, message = 3, "UNKNOWN - pyinfra dry-run timed out"
-    except (OSError, ValueError):
-        code, message = 3, "UNKNOWN - pyinfra dry-run unavailable or invalid plan"
+    except OSError as error:
+        code, message = 3, launch_failure(error)
+    except ValueError:
+        code, message = 3, "UNKNOWN - invalid pyinfra dry-run JSON plan; review the normal dry-run privately"
     print(message)
     return code
 
