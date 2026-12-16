@@ -16,7 +16,6 @@ ENV_KEYS = {
     "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
     "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
 }
-PRIVATE_SERVICES = frozenset(ENV_KEYS) | {"appflowy", "homepage", "vaultwarden"}
 
 
 def private_environment(service, options, credentials, version=None):
@@ -273,44 +272,6 @@ def wg_easy_options(options):
     })
 
 
-OPTION_READERS = {
-    "adguard_home": adguard_home_options,
-    "appflowy": appflowy_options,
-    "firefly-iii": firefly_iii_options,
-    "forgejo": forgejo_options,
-    "grav": grav_options,
-    "homeassistant": homeassistant_options,
-    "homepage": homepage_options,
-    "huginn": huginn_options,
-    "linkwarden": linkwarden_options,
-    "mdmesh": mdmesh_options,
-    "miniflux": miniflux_options,
-    "nocodb": nocodb_options,
-    "paperless": paperless_options,
-    "portainer": portainer_options,
-    "snipe-it": snipe_it_options,
-    "tasmoadmin": tasmoadmin_options,
-    "timetagger": timetagger_options,
-    "vaultwarden": vaultwarden_options,
-    "wallabag": wallabag_options,
-    "wg-easy": wg_easy_options,
-}
-
-
-def compose_options(service, options, timezone="UTC", credentials=None, version=None):
-    """Dispatch to the same explicit option reader called by each deployment task."""
-    if service not in OPTION_READERS or not isinstance(options, dict):
-        raise ValueError("Unsupported Docker service")
-    reader = OPTION_READERS[service]
-    if service in {"firefly-iii", "paperless", "snipe-it"}:
-        return reader(options, timezone=timezone)
-    if service in {"homepage", "miniflux"}:
-        return reader(options, credentials=credentials)
-    if service == "mdmesh":
-        return reader(options, version=version)
-    return reader(options)
-
-
 def appflowy_env(template, options, credentials):
     """Render the existing AppFlowy dotenv template without recursive substitution."""
     if not isinstance(credentials, dict):
@@ -326,38 +287,3 @@ def appflowy_env(template, options, credentials):
     return re.sub(r"\{\{ ([a-z_]+)( \| tojson)? \}\}",
                   lambda match: json.dumps(values[match[1]]) if match[2] else domain
                   if match[1] == "domain" else values[match[1]], template)
-
-
-def render_compose(template, variables):
-    """Use pyinfra's strict, trailing-newline Jinja semantics in a loader-free sandbox."""
-    try:
-        from jinja2 import StrictUndefined, TemplateError  # pylint: disable=import-outside-toplevel
-        from jinja2.sandbox import SandboxedEnvironment  # pylint: disable=import-outside-toplevel
-    except ImportError:
-        return None
-    try:
-        return SandboxedEnvironment(undefined=StrictUndefined, keep_trailing_newline=True).from_string(template).render(**variables)
-    except TemplateError:
-        raise ValueError("Cannot safely render Docker Compose template") from None
-
-
-def service_names(template):
-    """Read the statically declared service names, excluding other top-level mappings."""
-    names = []
-    services = False
-    for line in template.splitlines():
-        if line == "services:":
-            services = True
-            continue
-        if not services or not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if line.startswith("{%"):
-            continue  # Existing templates use control blocks only inside static services.
-        if not line.startswith(" "):
-            break
-        match = re.fullmatch(r"  ([A-Za-z0-9_-]+):\s*", line)
-        if match:
-            names.append(match[1])
-    if not names or len(names) != len(set(names)):
-        raise ValueError("Invalid Compose service declarations")
-    return names

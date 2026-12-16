@@ -1,10 +1,10 @@
 """Validation tests for WireGuard interface configuration."""
 
 import builtins
+from pathlib import Path
 
+from jinja2 import Environment, StrictUndefined
 import pytest
-
-from helpers import wireguard_config
 
 
 @pytest.mark.parametrize("interface", ["../escape", "interface/name", "way-too-long-interface"])
@@ -68,24 +68,27 @@ def test_wireguard_deploys_valid_interface_with_matching_secret(
         and kwargs.get("dest") == "/etc/wireguard/wg0.conf"
     )
     assert operation["secrets"] == {"privatekey": "private", "peers": []}
+    assert operation["config"] == {"interface": {"Address": ["10.0.0.2/32"]}}
+    assert operation["user"] == operation["group"] == "root"
+    assert operation["mode"] == "640"
+    assert operation["_sudo"] is True
 
 
-def test_saved_wireguard_public_and_secret_comparison():
-    desired = {"interface": {"Address": ["192.0.2.1/32", "2001:db8::1/128"], "MTU": 1420}}
-    credentials = {"privatekey": "SYNTHETIC_PRIVATE_KEY", "peers": [{"PublicKey": "SYNTHETIC_PEER", "AllowedIPs": "192.0.2.0/24"}]}
-    saved = ("[Interface]\nPrivateKey = SYNTHETIC_PRIVATE_KEY\nAddress = 192.0.2.1/32\n"
-             "Address = 2001:db8::1/128\nMTU = 1420\n\n"
-             "[Peer]\nPublicKey = SYNTHETIC_PEER\nAllowedIPs = 192.0.2.0/24\n")
-    assert wireguard_config.content_current(desired, saved) is None
-    assert wireguard_config.content_current(desired, saved, credentials) is True
-    assert wireguard_config.content_current(desired, saved.replace("1420", "1400")) is False
-    assert wireguard_config.content_current(desired, saved.replace("SYNTHETIC_PRIVATE_KEY", "OTHER"), credentials) is False
-    assert wireguard_config.content_current(desired, saved.replace("SYNTHETIC_PEER", "OTHER"), credentials) is False
-    assert wireguard_config.content_current(desired, saved.replace("PrivateKey = SYNTHETIC_PRIVATE_KEY\n", "")) is False
-
-
-@pytest.mark.parametrize("text", ["[Peer]\nPublicKey = example", "[Interface]\n[Interface]\n", "malformed"])
-def test_saved_wireguard_ambiguous_format_is_unknown(text):
-    with pytest.raises(ValueError) as error:
-        wireguard_config.content_current({"interface": {}}, text)
-    assert text not in str(error.value)
+@pytest.mark.parametrize("mtu,private_key,peer_key", [
+    (1420, "SYNTHETIC_PRIVATE_KEY", "SYNTHETIC_PEER"),
+    (1400, "SYNTHETIC_OTHER_PRIVATE", "SYNTHETIC_OTHER_PEER"),
+])
+def test_wireguard_template_renders_all_addresses_and_peers(mtu, private_key, peer_key):
+    """Check the actual deployment template rather than a second config parser."""
+    template = Path(__file__).resolve().parents[1] / "templates/wireguard.conf.j2"
+    config = {"interface": {"Address": ["192.0.2.1/32", "2001:db8::1/128"], "MTU": mtu}}
+    credentials = {"privatekey": private_key, "peers": [{"PublicKey": peer_key, "AllowedIPs": "192.0.2.0/24"}]}
+    environment = Environment(undefined=StrictUndefined, keep_trailing_newline=True)
+    rendered = environment.from_string(template.read_text(encoding="utf-8")).render(
+        config=config, secrets=credentials,
+    )
+    assert [line for line in rendered.splitlines() if line.strip()] == [
+        "[Interface]", f"PrivateKey = {private_key}", "Address = 192.0.2.1/32",
+        "Address = 2001:db8::1/128", f"MTU = {mtu}", "[Peer]",
+        f"PublicKey = {peer_key}", "AllowedIPs = 192.0.2.0/24",
+    ]

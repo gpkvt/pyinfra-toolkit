@@ -1,4 +1,4 @@
-"""Pure Caddy route and certificate planning shared by deployment and drift checks."""
+"""Pure Caddy route and certificate planning for deployment and upstream freshness reports."""
 
 import ipaddress
 import re
