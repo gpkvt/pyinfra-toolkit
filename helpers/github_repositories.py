@@ -138,7 +138,13 @@ def clone_checkout(home, repository, entry):
     if entry["branch"] is not None:
         command.extend(("--branch", entry["branch"]))
     command.extend(("--", entry["url"], str(path)))
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    # Honor the account's normal Git and SSH authentication, not an inherited
+    # repository context (GIT_DIR, GIT_WORK_TREE, alternate object storage, etc.).
+    allowed = {"GIT_ASKPASS", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_SSH_VARIANT",
+               "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM",
+               "GIT_SSL_CAINFO", "GIT_SSL_CAPATH"}
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_") or key in allowed}
+    env["GIT_TERMINAL_PROMPT"] = "0"
     try:
         subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True, timeout=900)
@@ -156,6 +162,10 @@ def clone_checkout(home, repository, entry):
 
 def target_command(source, mode, home, username, config):
     """Build a quoted, credential-free command for the selected target account."""
+    if not isinstance(home, str) or not Path(home).is_absolute():
+        raise ValueError("GitHub checkouts require an absolute configured home directory")
+    if not isinstance(username, str) or not username:
+        raise ValueError("GitHub checkouts require a configured username")
     return shlex.join(["/usr/bin/python3", "-B", "-c", source, mode, home, username, json.dumps(config)])
 
 
