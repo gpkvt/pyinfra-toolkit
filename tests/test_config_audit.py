@@ -1,10 +1,11 @@
 """Exercise local audit discovery without inspecting the real workstation."""
 
 import importlib.util
-from io import StringIO
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -194,7 +195,6 @@ def test_privileged_audit_keeps_originating_identity_and_selected_fields(tmp_pat
     inventory.write_text("sudoers_rules = ['synthetic-policy']\n", encoding="utf-8")
     monkeypatch.setattr(module.os, "geteuid", lambda: 0)
     monkeypatch.setenv("SUDO_UID", "1234")
-    monkeypatch.setattr(module.sys, "stdin", StringIO("{}"))
 
     def account(uid):
         assert uid == 1234
@@ -204,7 +204,7 @@ def test_privileged_audit_keeps_originating_identity_and_selected_fields(tmp_pat
         assert paths == [inventory]
         assert kwargs["username"] == "tester" and kwargs["home"] == tmp_path
         assert kwargs["privileged_fields"] == ["sudoers_rules"]
-        assert kwargs["secrets"] == {} and kwargs["reasons"] is True
+        assert kwargs["secrets"] is None and kwargs["reasons"] is True
         return [{"setting": "sudoers_rules", "status": "current"}]
 
     monkeypatch.setattr(module.pwd, "getpwuid", account)
@@ -228,13 +228,12 @@ def test_privileged_retry_preserves_other_results_and_transfers_only_selected_cr
     ]
     secrets = {"wireguard": {"fixture": "synthetic-wg-secret"}, "docker": {"private": "do-not-transfer"}}
 
-    def run(command, **kwargs):
+    def run(command, payload, timeout):
         assert command[:10] == ["/usr/bin/sudo", "-n", "--", "/usr/bin/timeout", "--kill-after=5s", "60",
                                "/usr/bin/python3", "-E", "-s", "-B"]
         assert command[-4:] == ["--privileged-field", "mullvad_browser_prefs", "--privileged-field", "wireguard_config"]
-        assert "synthetic-wg-secret" not in repr(command) and "do-not-transfer" not in repr(kwargs)
-        assert json.loads(kwargs["input"]) == {"wireguard": secrets["wireguard"]}
-        assert kwargs["check"] and kwargs["capture_output"]
+        assert "synthetic-wg-secret" not in repr(command) and "do-not-transfer" not in repr(payload)
+        assert payload == {"wireguard": secrets["wireguard"]} and timeout == 60
         if failure:
             raise subprocess.CalledProcessError(1, command, stderr="synthetic-wg-secret")
         return subprocess.CompletedProcess(command, 0, json.dumps([
@@ -242,7 +241,7 @@ def test_privileged_retry_preserves_other_results_and_transfers_only_selected_cr
             {"setting": "mullvad_browser_prefs", "status": "current"},
         ]))
 
-    monkeypatch.setattr(module.subprocess, "run", run)
+    monkeypatch.setattr(module, "run_privileged", run)
     result = module.privileged_retry([inventory], initial, secrets, False, 60)
     statuses = {row["setting"]: row["status"] for row in result}
     assert statuses["wireguard_config"] == ("unknown" if failure else "current")
@@ -251,3 +250,29 @@ def test_privileged_retry_preserves_other_results_and_transfers_only_selected_cr
     assert "synthetic-wg-secret" not in repr(result)
     if failure:
         assert result[0]["reason"] == "privileged-pass-failed"
+
+
+def test_credentials_use_private_socket_not_sudo_streams(monkeypatch):
+    module = load_audit()
+    actual_peer_uid = module.peer_uid
+
+    def root_peer(connection):
+        # The isolated child is the same unprivileged user in this test only.
+        assert actual_peer_uid(connection) == os.getuid()
+        return 0
+
+    monkeypatch.setattr(module, "peer_uid", root_peer)
+    code = (
+        "import json, socket, sys\n"
+        "assert sys.argv[1] == '--privileged-socket'\n"
+        "assert sys.stdin.read() == ''\n"
+        "with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:\n"
+        "    conn.connect(sys.argv[2])\n"
+        "    with conn.makefile('rb') as stream:\n"
+        "        assert json.load(stream) == {'wireguard': {'key': 'synthetic-socket-secret'}}\n"
+        "print('verified')\n"
+    )
+    result = module.run_privileged([sys.executable, "-c", code], {"wireguard": {"key": "synthetic-socket-secret"}}, 5)
+    assert result.stdout.strip() == "verified" and not result.stderr
+    assert "synthetic-socket-secret" not in result.args[-1]
+    assert not Path(result.args[-1]).exists()
