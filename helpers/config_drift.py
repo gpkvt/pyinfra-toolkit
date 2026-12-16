@@ -895,9 +895,15 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                     current = caddy_drift.versions_current(desired, home) if configured.get("caddy_enabled", True) is True else None
                 elif field in caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS:
                     current = caddy_drift.current(field, configured, home, UNKNOWN)
-                    if (field == "docker_sablier" and current is not False and isinstance(configured.get("docker"), dict)
-                            and configured["docker"] and docker_drift.provider_current(desired, home, repository, query) is False):
-                        current = False
+                    if (field == "docker_sablier" and isinstance(configured.get("docker"), dict)
+                            and configured["docker"] and isinstance(desired, dict) and desired.get("enabled") is True):
+                        provider = docker_drift.provider_current(desired, home, repository, query)
+                        if current is False or provider is False:
+                            current = False
+                        elif configured.get("caddy_enabled", True) is False:
+                            current = provider
+                        else:
+                            current = True if current is True and provider is True else None
                 elif field == "docker":
                     current = docker_drift.projects_current(desired, configured.get("docker_sablier", {}), home, query,
                                                             repository=repository, timezone=configured.get("timezone", "UTC"),
