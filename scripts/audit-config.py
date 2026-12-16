@@ -9,12 +9,13 @@ import pwd
 import socket
 import stat
 import subprocess
+import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 from sync_common import repository_root
 from helpers import backup_verify
-from helpers.config_drift import PRIVILEGED_FIELDS, UNKNOWN, audit as audit_drift, declarations, query
+from helpers.config_drift import PRIVILEGED_FIELDS, UNKNOWN, audit as audit_drift, context_rows, declarations, query
 from helpers.storage_drift import recorded_health
 
 # A marker is a hint, not proof of customization or a desired state.
@@ -167,6 +168,66 @@ def audit_secrets(path, paths):
     return {key: selected[key] for key in ("crypttab_secrets", "rclone_crypt_secrets", "wireguard", "backup_secrets", "notification_secrets", "docker") if key in selected}
 
 
+def privileged_payload(selected, secrets):
+    """Pass only explicitly unlocked credentials needed by the selected system checks."""
+    payload = {}
+    if isinstance(secrets, dict):
+        if "wireguard_config" in selected and isinstance(secrets.get("wireguard"), dict):
+            payload["wireguard"] = secrets["wireguard"]
+        if "backup" in selected and isinstance(secrets.get("backup_secrets"), dict):
+            passphrase = secrets["backup_secrets"].get("borgmatic_passphrase")
+            if isinstance(passphrase, str):
+                payload["backup_secrets"] = {"borgmatic_passphrase": passphrase}
+    return payload
+
+
+def privileged_retry(paths, rows, secrets, deep, timeout):
+    """Retry permission failures only, without invoking GPG or a user service manager as root."""
+    selected = {row["setting"] for row in rows
+                if row["status"] == "unknown" and row.get("reason") == "permission-denied"
+                and row["setting"] in PRIVILEGED_FIELDS}
+    if not selected:
+        return rows
+    command = ["/usr/bin/sudo", "-n", "--", "/usr/bin/timeout", "--kill-after=5s", str(timeout),
+               "/usr/bin/python3", "-E", "-s", "-B", str(Path(__file__).resolve()),
+               "--drift", "--json", "--explain"]
+    for path in paths:
+        command.extend(("--inventory", str(path.absolute())))
+    if deep:
+        command.append("--deep")
+    for field in sorted(selected):
+        command.extend(("--privileged-field", field))
+    try:
+        result = subprocess.run(command, cwd=repository_root(), input=json.dumps(privileged_payload(selected, secrets)),
+                                check=True, capture_output=True, encoding="utf-8", timeout=timeout + 10)
+        replacements = json.loads(result.stdout)
+        if not isinstance(replacements, list) or len(replacements) != len(selected) or not all(
+                isinstance(row, dict) and row.get("setting") in selected
+                and row.get("status") in {"current", "drift", "unknown", "not-declared", "not-managed"}
+                and set(row) == ({"setting", "status", "reason"} if row["status"] == "unknown" else {"setting", "status"})
+                for row in replacements):
+            raise ValueError("Invalid privileged report")
+        if {row["setting"] for row in replacements} != selected:
+            raise ValueError("Unexpected privileged report")
+        verified = {row["setting"]: row for row in replacements
+                    if row["status"] in {"current", "drift", "unknown"}}
+        merged = [verified.get(row["setting"], row) for row in rows]
+        return context_rows(merged, declarations(paths))
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        return [{**row, "reason": "privileged-pass-failed"} if row["setting"] in selected else row for row in rows]
+
+
+def read_privileged_payload(selected):
+    """Accept the bounded private stdin protocol, never vault paths or credentials in arguments."""
+    raw = sys.stdin.read(16 * 1024 * 1024 + 1)
+    if len(raw) > 16 * 1024 * 1024:
+        raise ValueError("Oversized privileged audit payload")
+    payload = json.loads(raw)
+    if not isinstance(payload, dict) or payload != privileged_payload(selected, payload):
+        raise ValueError("Invalid privileged audit payload")
+    return payload
+
+
 def main(argv=None):
     """Print fixed labels only, with optional machine-readable output."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -180,11 +241,17 @@ def main(argv=None):
     parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted GPG vault for storage, WireGuard, backup, notification and Docker drift checks')
     parser.add_argument('--deep', action='store_true', help='Opt in to bounded local-only Samba upload and MPD ACL inspection')
     parser.add_argument('--explain', action='store_true', help='Include fixed diagnostic reason codes for unknown drift results')
+    parser.add_argument('--privileged', action='store_true', help='Retry restricted system checks using cached sudo authorization; trusted checkout only')
+    parser.add_argument('--privileged-timeout', type=int, default=60, help='Bound the privileged retry in seconds (default: 60)')
     parser.add_argument('--privileged-field', action='append', choices=sorted(PRIVILEGED_FIELDS),
                         help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.privileged and (not args.drift or os.geteuid() == 0):
+        parser.error('Privileged retry requires --drift from the normal non-root account')
+    if not 1 <= args.privileged_timeout <= 86400:
+        parser.error('--privileged-timeout must be 1–86400 seconds')
     if args.privileged_field and (not args.drift or not args.json or not args.explain or args.vault
-                                  or os.geteuid() != 0):
+                                  or args.privileged or os.geteuid() != 0):
         parser.error('Privileged field inspection requires an explicit sudo audit without vault access')
     if args.explain and not args.drift:
         parser.error('--explain requires --drift')
@@ -212,7 +279,7 @@ def main(argv=None):
             rows = recorded_health(declarations(paths), Path('/'), query)
         elif args.drift:
             secrets = audit_secrets(args.vault, paths) if args.vault else None
-            options = {'reasons': True} if args.explain else {}
+            options = {'reasons': True} if args.explain or args.privileged else {}
             if args.privileged_field:
                 uid = os.environ.get("SUDO_UID", "")
                 if not uid.isascii() or not uid.isdecimal() or int(uid) <= 0:
@@ -220,7 +287,13 @@ def main(argv=None):
                 account = pwd.getpwuid(int(uid))
                 options.update(home=Path(account.pw_dir), username=account.pw_name,
                                privileged_fields=args.privileged_field)
+                secrets = read_privileged_payload(set(args.privileged_field))
             rows = audit_drift(paths, secrets=secrets, repository=repository_root(), deep=args.deep, **options)
+            if args.privileged:
+                rows = privileged_retry(paths, rows, secrets, args.deep, args.privileged_timeout)
+                for row in rows:
+                    if not args.explain or row["status"] != "unknown":
+                        row.pop("reason", None)
         else:
             rows = audit(inventory_keys(paths), Path('/'), Path.home())
     except (OSError, ValueError, KeyError, SyntaxError, subprocess.SubprocessError):
