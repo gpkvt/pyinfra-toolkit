@@ -4,19 +4,13 @@
 import argparse
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 
+from audit_protocol import STATUSES, validate_rows
 
-STATUSES = ('current', 'drift', 'unknown', 'not-declared', 'not-managed')
+
 ROOT = Path(__file__).resolve().parents[1]
-REASONS = {
-    'unresolved-declaration', 'unresolved-selector', 'account-mismatch-or-unresolved',
-    'permission-denied', 'query-timeout', 'file-or-command-unavailable', 'query-failed',
-    'read-failed', 'invalid-or-unsupported-data', 'incomplete-evidence', 'privileged-pass-failed',
-    'conflicting-source-files', 'source-files-unavailable', 'unsupported-component', 'no-selected-evidence',
-}
 
 
 class PluginParser(argparse.ArgumentParser):
@@ -30,24 +24,8 @@ class PluginParser(argparse.ArgumentParser):
 def summarize(rows, verbose=False):
     """Validate the audit protocol and summarize only fixed setting identifiers."""
     groups = {status: [] for status in STATUSES}
-    seen = set()
-    if not isinstance(rows, list) or not rows:
-        raise ValueError('Empty or invalid audit report')
-    for row in rows:
-        if not isinstance(row, dict):
-            raise ValueError('Invalid audit row')
-        expected = {'setting', 'status'}
-        if verbose and row.get('status') == 'unknown':
-            expected.add('reason')
-            if not isinstance(row.get('reason'), str) or row['reason'] not in REASONS:
-                raise ValueError('Invalid audit reason')
-        if set(row) != expected:
-            raise ValueError('Invalid audit row')
-        setting, status = row['setting'], row['status']
-        if (not isinstance(setting, str) or not re.fullmatch(r'[a-z][a-z0-9_]*', setting)
-                or setting in seen or not isinstance(status, str) or status not in groups):
-            raise ValueError('Invalid audit setting or status')
-        seen.add(setting)
+    for row in validate_rows(rows, verbose):
+        setting, status = row["setting"], row["status"]
         groups[status].append(setting)
     if groups['drift']:
         code, label = 2, 'CRITICAL'
@@ -85,13 +63,22 @@ def main(argv=None):
     parser.add_argument('--deep', action='store_true', help='Enable extended local drift checks')
     parser.add_argument('--privileged', action='store_true',
                         help='Explicitly retry restricted system checks with cached sudo authorization; trusted checkout only')
-    parser.add_argument('--vault', type=Path, help='Explicitly unlock an encrypted vault for credential-backed checks')
+    parser.add_argument('--vault', type=Path, help='Use an already available GPG credential; never prompt')
+    parser.add_argument('--system-account', help='Root-managed split audit for the configured non-root account')
+    parser.add_argument('--encrypted-credentials', type=Path, help='Root-owned machine-encrypted systemd audit credential')
     parser.add_argument('--timeout', type=int, default=60, help='Overall audit timeout in seconds (1–86400; default: 60)')
     parser.add_argument('--verbose', action='store_true', help='Append all problem settings and sanitized reason codes')
     args = parser.parse_args(argv)
     if not 1 <= args.timeout <= 86400:
         parser.error('Timeout must be 1–86400 seconds')
-    command = [sys.executable, str(ROOT / 'scripts/audit-config.py'), '--drift', '--json']
+    if args.system_account and (args.privileged or args.vault):
+        parser.error('System audit does not use sudo or GPG')
+    if args.encrypted_credentials and not args.system_account:
+        parser.error('Encrypted audit credentials require --system-account')
+    command = [sys.executable]
+    if args.system_account:
+        command.extend(('-E', '-s', '-B'))
+    command.extend((str(ROOT / 'scripts/audit-config.py'), '--drift', '--json'))
     for path in args.inventory or []:
         command.extend(('--inventory', str(path.absolute())))
     if args.deep:
@@ -100,13 +87,17 @@ def main(argv=None):
         command.extend(('--privileged', '--privileged-timeout', str(args.timeout)))
     if args.vault:
         command.extend(('--vault', str(args.vault.absolute())))
+    if args.system_account:
+        command.extend(('--system-account', args.system_account, '--privileged-timeout', str(args.timeout)))
+    if args.encrypted_credentials:
+        command.extend(('--encrypted-credentials', str(args.encrypted_credentials.absolute())))
     if args.verbose:
         command.append('--explain')
     try:
         result = subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
                                 check=True, encoding='utf-8', timeout=args.timeout)
         code, output = summarize(json.loads(result.stdout), verbose=args.verbose)
-        if args.vault and "Audit warning: vault-unavailable" in (result.stderr or "").splitlines():
+        if (args.vault or args.encrypted_credentials) and "Audit warning: vault-unavailable" in (result.stderr or "").splitlines():
             summary, separator, metrics = output.partition(" | ")
             if code == 0:
                 code = 1
