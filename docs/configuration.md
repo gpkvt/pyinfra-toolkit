@@ -291,7 +291,7 @@ All twelve sync utilities enable `--diff` and `--verbose` by default, showing gr
 
 ### Run all inventory synchronization tools
 
-Run `python3 scripts/sync-all.py` from the checkout to preview the inventory collectors in order. By default COSMIC, desktop preferences, CUPS and power target `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
+Run `python3 scripts/sync-all.py` from the checkout to preview the inventory collectors in order. By default COSMIC, desktop preferences, CUPS, scanners, power and storage target `group_data/workstation.py` and every other collector targets `group_data/@local.py`. An explicit `--target` or `--inventory` applies to every selected collector. Select `--target workstation` or `--inventory PATH` to use a different existing file. All shared preview, write, diff, verbosity and explicit secret-display options are supported.
 
 ```bash
 python3 scripts/sync-all.py
@@ -538,6 +538,8 @@ Run `python3 scripts/sync-syncthing.py --device DEVICE_ID --folder FOLDER_ID` as
 
 ### Music Player Daemon (MPD)
 
+Preview a reviewed generated server file with `python3 scripts/sync-mpd.py --mpd-config /etc/pyinfra-mpd.conf`, or select `~/.config/pyinfra-mpd/mpd.conf` for desktop mode (requires an unambiguous inventory `homedir` matching the generated state path). The collector accepts only the complete supported toolkit template and adds mode, music directory, bind address, port and ALSA device when applicable. It retains declared settings, refuses a conflicting configured mode, and never enables a new server, changes ACL policy or infers client settings. It does not contact MPD, import arbitrary configuration or read playback state. Add `--write` after reviewing the diff. The same flag works with `sync-all.py`; default inventory is local.
+
 The optional `mpd` mapping enables the music player daemon and terminal clients independently. Both roles default to disabled. System mode (the default) uses the Debian/Ubuntu package's system daemon, ALSA playback and a library readable by the `mpd` account. User mode is intended for desktop PipeWire sessions.
 
 ```python
@@ -752,6 +754,8 @@ For each channel, put its complete HTTPS `url` (including a private ntfy topic o
 To test delivery deliberately, run `sudo systemctl start pyinfra-notify@backup.service` after deployment (this sends a notification). Omitting a previously provisioned channel preserves it; remove references from failure units before manually retiring unused channels. No automatic retries or delivery guarantee are provided.
 
 ### Storage health monitoring
+
+Preview selected generated monitoring policies with `python3 scripts/sync-storage.py --storage-check NAME` (repeat per named check). It reads the matching `pyinfra-storage-health-NAME.service` and `.timer` under `/etc/systemd/system` or an explicit `--storage-unit-dir DIR` and validates both against the generated policy. It imports stable whole-disk by-id paths, device type, interval and optional failure handler only; review device identity and handler before deployment. Existing declarations, including disabled checks, take precedence. New storage configuration starts disabled; no SMART query, service activation, credential import or runtime status inference. Add `--write` after review; both selection flags are forwarded by `sync-all.py` and the default destination is workstation inventory.
 
 In the existing `storage` dictionary, use `health_checks` to configure periodic SMART/NVMe health checks independently of the distribution's smartd configuration. Select whole disks using stable identifiers from `/dev/disk/by-id/` (not partitions).
 

@@ -12,7 +12,7 @@ from sync_common import add_sync_arguments, destination, repository_root
 
 COLLECTORS = (
     "apt", "flatpak", "system", "hosts", "udev", "cron", "ssh",
-    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "scanners", "syncthing", "shell", "power", "editor-profiles", "browser-resources",
+    "usbguard", "ufw", "cosmic", "mullvad-browser", "vscodium", "users", "systemd", "desktop", "git", "mounts", "network", "preferences", "cups", "scanners", "syncthing", "shell", "power", "editor-profiles", "browser-resources", "mpd", "storage",
 )
 
 
@@ -20,7 +20,7 @@ def parser_for_sync():
     """Expose the shared options and explicit selection of reviewed inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     add_sync_arguments(parser, default=None)
-    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS, scanners and power use workstation data "
+    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS, scanners, power and storage use workstation data "
                      "and other collectors use local data.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
@@ -62,6 +62,9 @@ def parser_for_sync():
     parser.add_argument("--shell-file", action="append", default=[], metavar="PATH", help="Select reviewed shell definitions")
     parser.add_argument("--tmux-file", action="append", default=[], metavar="PATH", help="Select a reviewed tmux option-only fragment")
     parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
+    parser.add_argument("--mpd-config", metavar="PATH", help="Select reviewed managed MPD configuration")
+    parser.add_argument("--storage-check", action="append", default=[], metavar="NAME", help="Select generated SMART policy")
+    parser.add_argument("--storage-unit-dir", metavar="DIR", help="Directory containing selected SMART service/timer pairs")
     parser.add_argument("--cosmic-display-file", metavar="PATH", help="Explicit saved COSMIC output layouts; use --target local or --inventory")
     parser.add_argument("--editor-keybindings", action="store_true", help="Import reviewed default VSCodium keybindings")
     parser.add_argument("--editor-snippet", action="append", default=[], metavar="FILE")
@@ -119,6 +122,10 @@ def collector_command(name, args, inventory):
             command.extend(("--editor-user-dir", args.editor_user_dir))
     if name == "browser-resources" and args.browser_profile:
         command.extend(("--browser-profile", args.browser_profile))
+    if name == "mpd" and args.mpd_config:
+        command.extend(("--mpd-config", args.mpd_config))
+    if name == "storage" and args.storage_unit_dir:
+        command.extend(("--storage-unit-dir", args.storage_unit_dir))
     if name == "system" and getattr(args, "sync_apt_periodic", False):
         command.append("--sync-apt-periodic")
     if name == "apt":
@@ -142,6 +149,7 @@ def collector_command(name, args, inventory):
         ("shell", "--shell-file", args.shell_file),
         ("shell", "--tmux-file", args.tmux_file),
         ("power", "--tlp-file", args.tlp_file),
+        ("storage", "--storage-check", args.storage_check),
         ("editor-profiles", "--editor-snippet", args.editor_snippet),
         ("editor-profiles", "--editor-profile", args.editor_profile),
         ("browser-resources", "--bookmark-folder", args.bookmark_folder),
@@ -170,7 +178,7 @@ def main(argv=None):
         root = repository_root()
         destinations = {}
         for name in selected:
-            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups", "scanners", "power"} and not args.inventory else "local")
+            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups", "scanners", "power", "storage"} and not args.inventory else "local")
             options = argparse.Namespace(**{**vars(args), "target": target})
             destinations[name] = (options, destination(options, root).absolute())
     except (OSError, ValueError):

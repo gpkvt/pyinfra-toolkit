@@ -92,6 +92,8 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-network.py` | Selected persistent NetworkManager settings | Repeat `--profile UUID`; no live activation or secrets. Combined sync uses `--network-profile UUID`. |
 | `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Optional `--crypttab-name NAME` and `--crypttab-file PATH` select LUKS data mappings. Never activates mounts or unlocks devices. |
 | `sync-git.py` | Selected non-secret Git preferences and ordinary aliases | Reads the regular user Git configuration without includes; preserves declared values. |
+| `sync-mpd.py` | Selected managed MPD server configuration | `--mpd-config PATH`; no service contact, lifecycle, ACL or credential import. |
+| `sync-storage.py` | Selected generated SMART service/timer policies | Repeat `--storage-check NAME`, optional `--storage-unit-dir DIR`; no disk probing. Defaults to workstation. |
 | `sync-power.py` | Selected persistent TLP policy | Repeat `--tlp-file PATH` in precedence order; does not switch the configured manager. |
 | `sync-browser-resources.py` | Selected saved Mullvad Browser bookmarks and search engines | `--browser-profile PATH`, repeat `--bookmark-folder TITLE_OR_GUID` / `--search-engine NAME`; close browser first. |
 | `sync-editor-profiles.py` | Selected VSCodium keybindings, snippets, existing named profiles and their independent extension indexes | `--editor-keybindings`, repeat `--editor-snippet FILE` / `--editor-profile NAME`; optional `--editor-user-dir PATH`. |

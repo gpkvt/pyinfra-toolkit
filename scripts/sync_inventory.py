@@ -2,7 +2,9 @@
 
 import argparse
 import ast
+import os
 import pprint
+import stat
 import subprocess
 
 from sync_common import add_sync_arguments, destination, finish, repository_root
@@ -11,6 +13,41 @@ from sync_common import add_sync_arguments, destination, finish, repository_root
 def read_command(*args):
     """Run a read-only discovery command."""
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=60).stdout
+
+
+def read_selected_text(path):
+    """Read a bounded explicitly selected ordinary file without following symlinks."""
+    path = path.absolute()
+    if ".." in path.parts or path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ValueError("Select a regular nonsymlinked configuration file")
+    info = path.lstat()
+    limit = 65536
+    if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+        raise ValueError("Invalid selected configuration file")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if (info.st_dev, info.st_ino) != (before.st_dev, before.st_ino) or not stat.S_ISREG(before.st_mode):
+            raise ValueError("Selected configuration changed")
+        raw = stream.read(limit + 1)
+        after = os.fstat(stream.fileno())
+    if len(raw) > limit or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+        raise ValueError("Selected configuration changed or is too large")
+    return raw.decode("utf-8")
+
+
+def selected_mapping(root, inventory, source, name):
+    """Require the selected destination to own a unique literal mapping."""
+    current, node = assignment(source, name)
+    for path in sorted((root / "group_data").glob("*.py")):
+        if path.resolve() != inventory.resolve():
+            _, other = assignment(path.read_text(encoding="utf-8"), name)
+            if other is not None:
+                raise ValueError("Select the inventory declaring " + name)
+    if node is None:
+        return {}
+    if not isinstance(current, dict):
+        raise ValueError("Invalid inventory mapping: " + name)
+    return current
 
 
 def assignment(source, name):
