@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Verify optional printer/scanner support packages, CUPS service and selected queues, and saved preferences in the local drift audit without probing devices.
+
 - Extend local power and maintenance drift checks to selected installed packages, service state and optional policy files; isolate editor comparisons from unrelated environment entries.
 
 - Add opt-in sanitized reason codes for unknown drift results and verbose Nagios diagnostics without changing default output or alert semantics.
