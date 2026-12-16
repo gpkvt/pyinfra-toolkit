@@ -13,10 +13,7 @@ import tempfile
 from sync_common import repository_root
 from audit_system import CREDENTIAL_NAME, MAX_CREDENTIAL_BYTES, SYSTEM_PATH, decrypt_credentials, trusted_path
 from helpers.config_drift import UNKNOWN, declarations
-from helpers.vault_config import select_host_secrets
-
-
-KEYS = ("crypttab_secrets", "rclone_crypt_secrets", "wireguard", "backup_secrets", "notification_secrets", "docker")
+from helpers.vault_config import select_audit_secrets
 
 
 def selected_document(document, paths):
@@ -24,8 +21,7 @@ def selected_document(document, paths):
     hostname = declarations(paths).get("hostname") or socket.gethostname()
     if hostname is UNKNOWN or not isinstance(hostname, str):
         raise ValueError("Cannot resolve audit credential host")
-    selected = select_host_secrets(document, hostname, "@local")
-    return {key: selected[key] for key in KEYS if key in selected}
+    return select_audit_secrets(document, hostname)
 
 
 def provision(path, document, write=False):
@@ -34,9 +30,12 @@ def provision(path, document, write=False):
     trusted_path(path.parent)
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError("Unsafe credential destination")
-    original = path.read_bytes() if path.exists() else None
-    if original is not None and decrypt_credentials(path) == document:
-        return "current"
+    original = None
+    if path.exists():
+        previous = decrypt_credentials(path)
+        original = path.read_bytes()
+        if previous == document:
+            return "current"
     if not write:
         return "needed"
     payload = json.dumps(document, sort_keys=True).encode("utf-8")
@@ -77,6 +76,8 @@ def main(argv=None):
         parser.exit(1, "Credential provisioning requires root and an authorized JSON pipe.\n")
     try:
         root = trusted_path(repository_root())
+        if root != Path(__file__).absolute().parents[1]:
+            raise ValueError("Provision credentials from the installed checkout")
         paths = args.inventory or [path for name in ("@local.py", "workstation.py")
                                    if (path := root / "group_data" / name).is_file()]
         paths = [trusted_path(path) for path in paths]
