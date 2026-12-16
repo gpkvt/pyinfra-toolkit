@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -738,3 +739,126 @@ def test_unmanaged_and_invalid_peripherals_do_not_probe(tmp_path, monkeypatch, d
     monkeypatch.setattr(cups_preferences, "read_command", unexpected)
     rows = {row["setting"]: row["status"] for row in config_drift.audit([inventory], root=tmp_path)}
     assert rows["peripherals"] == expected
+
+
+@pytest.mark.parametrize(("field", "desired"), [
+    ("backup", {"enabled": False}), ("hardware", {"enabled": False}),
+    ("storage", {"enabled": False}), ("desktop", {"enabled": False}),
+    ("limusic", {"enabled": False}), ("cosmic", {"enabled": False}),
+    ("samba", {"enabled": False}), ("usbguard", {"enabled": False}),
+    ("syncthing", {"enabled": False}),
+    ("mpd", {"server": {"enabled": False}, "client": {"enabled": False}}),
+])
+def test_disabled_feature_is_not_managed_without_inspection(tmp_path, monkeypatch, field, desired):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text(f"{field} = {desired!r}\n", encoding="utf-8")
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Disabled feature must not inspect target")
+
+    monkeypatch.setattr(config_drift, "query", unexpected)
+    monkeypatch.setattr(config_drift, "compare", unexpected)
+    monkeypatch.setattr(config_drift.application_drift, "cosmic_current", unexpected)
+    monkeypatch.setattr(config_drift, "mpd_audit_current", unexpected)
+    rows = {row["setting"]: row for row in config_drift.audit([inventory], root=tmp_path, reasons=True)}
+    assert rows[field] == {"setting": field, "status": "not-managed"}
+
+
+@pytest.mark.parametrize(("command", "code", "stderr", "expected"), [
+    (["aa-status", "--json"], 4, "private fixture", "permission-denied"),
+    (["aa-status", "--json"], 1, "private fixture", "query-failed"),
+    (["ufw", "status", "verbose"], 1, "ERROR: You need to be root to run this script", "permission-denied"),
+    (["ufw", "status", "verbose"], 1, "private fixture", "query-failed"),
+    (["other"], 4, "private fixture", "query-failed"),
+])
+def test_privileged_query_failure_reasons(command, code, stderr, expected):
+    error = subprocess.CalledProcessError(code, command, stderr=stderr)
+    assert config_drift.unknown_error_reason(error) == expected
+
+
+def test_cosmic_audit_checks_selected_values_without_display_layouts(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    inventory = tmp_path / "inventory.py"
+    applets = {"left": [], "center": [], "right": []}
+    desired = {
+        "enabled": True,
+        "appearance": {"enabled": True, "mode": "dark"},
+        "window_management": {"enabled": True, "autotile": False},
+        "input": {"enabled": True, "touchpad": "(tap: true)"},
+        "shortcuts": {"enabled": True, "ron": "{}"},
+        "workspaces": {"enabled": True, "ron": "(mode: Global)"},
+        "panel": {"enabled": True, "applets": applets},
+        "dock": {"enabled": True, "applets": applets},
+    }
+    inventory.write_text(
+        f"username = 'tester'\nhomedir = {str(home)!r}\ncosmic = {desired!r}\n",
+        encoding="utf-8",
+    )
+    files = {
+        "com.system76.CosmicTheme.Mode/v1/is_dark": "true\n",
+        "com.system76.CosmicComp/v1/autotile": "false\n",
+        "com.system76.CosmicComp/v1/input_touchpad": "(tap: true)\n",
+        "com.system76.CosmicSettings.Shortcuts/v1/custom": "{}\n",
+        "com.system76.CosmicComp/v1/workspaces": "(mode: Global)\n",
+    }
+    for component, position, extend in (("Panel", "Top", "true"), ("Dock", "Bottom", "false")):
+        prefix = f"com.system76.CosmicPanel.{component}/v1"
+        for key, value in {
+            "anchor": position, "autohide": "Never", "expand_to_edges": extend,
+            "size": "M", "anchor_gap": "false",
+            "plugins_wings": "Some((\n    [],\n    [],\n))",
+            "plugins_center": "Some(\n    []\n)",
+        }.items():
+            files[f"{prefix}/{key}"] = value + "\n"
+    for relative, content in files.items():
+        target = home / ".config/cosmic" / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def unexpected(*_args):
+        pytest.fail("Saved COSMIC preferences require no live queries")
+
+    monkeypatch.setattr(config_drift, "query", unexpected)
+
+    def status():
+        rows = config_drift.audit([inventory], root=tmp_path, home=home, username="tester")
+        return next(row["status"] for row in rows if row["setting"] == "cosmic")
+
+    assert status() == "current"
+    path = home / ".config/cosmic/com.system76.CosmicComp/v1/autotile"
+    path.write_text("true\n", encoding="utf-8")
+    assert status() == "drift"
+    assert path.read_text(encoding="utf-8") == "true\n"
+    path.unlink()
+    assert status() == "drift"
+    assert not path.exists()
+
+
+def test_cosmic_audit_additive_custom_files_and_conflicting_targets(tmp_path):
+    home = tmp_path / "home"
+    repository = tmp_path / "repo"
+    source = repository / "files/cosmic"
+    target = home / ".config/cosmic/com.system76.CosmicTheme.Mode/v1"
+    source.mkdir(parents=True)
+    target.mkdir(parents=True)
+    (source / "is_dark").write_text("true\n", encoding="utf-8")
+    (target / "is_dark").write_text("true\n", encoding="utf-8")
+    (target / "unmanaged").write_text("keep", encoding="utf-8")
+    desired = {
+        "enabled": True,
+        "appearance": {"enabled": True, "mode": "dark"},
+        "config_files": {"theme": {"src": "files/cosmic", "dest": str(target.relative_to(home))}},
+    }
+    current = config_drift.application_drift.cosmic_current
+    assert current(desired, home, repository) is True
+    assert current(desired, home) is None
+    (source / "extra").write_text("extra", encoding="utf-8")
+    assert current(desired, home, repository) is False
+    (target / "extra").write_text("extra", encoding="utf-8")
+    assert current(desired, home, repository) is True
+    (target / "is_dark").write_text("false\n", encoding="utf-8")
+    assert current(desired, home, repository) is False
+    (source / "is_dark").write_text("false\n", encoding="utf-8")
+    assert current(desired, home, repository) is None
+    assert (target / "unmanaged").read_text(encoding="utf-8") == "keep"
