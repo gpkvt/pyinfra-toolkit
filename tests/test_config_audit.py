@@ -184,3 +184,28 @@ def test_explain_is_opt_in_for_drift(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as error:
         module.main(["--inventory", str(inventory), "--explain"])
     assert error.value.code == 2
+
+
+def test_privileged_audit_keeps_originating_identity_and_selected_fields(tmp_path, monkeypatch, capsys):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("sudoers_rules = ['synthetic-policy']\n", encoding="utf-8")
+    monkeypatch.setattr(module.os, "geteuid", lambda: 0)
+    monkeypatch.setenv("SUDO_UID", "1234")
+
+    def account(uid):
+        assert uid == 1234
+        return type("Account", (), {"pw_name": "tester", "pw_dir": str(tmp_path)})()
+
+    def audit(paths, **kwargs):
+        assert paths == [inventory]
+        assert kwargs["username"] == "tester" and kwargs["home"] == tmp_path
+        assert kwargs["privileged_fields"] == ["sudoers_rules"]
+        assert kwargs["secrets"] is None and kwargs["reasons"] is True
+        return [{"setting": "sudoers_rules", "status": "current"}]
+
+    monkeypatch.setattr(module.pwd, "getpwuid", account)
+    monkeypatch.setattr(module, "audit_drift", audit)
+    assert module.main(["--inventory", str(inventory), "--drift", "--json", "--explain",
+                        "--privileged-field", "sudoers_rules"]) == 0
+    assert json.loads(capsys.readouterr().out) == [{"setting": "sudoers_rules", "status": "current"}]
