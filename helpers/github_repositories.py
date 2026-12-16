@@ -117,14 +117,6 @@ def checkout_state(home, repository, entry):
     return "current" if top.stdout.rstrip("\n") == str(path) else "conflict"
 
 
-def checkouts_current(config, home):
-    """Compare local checkout presence and origin, not upstream revisions."""
-    states = {checkout_state(home, repository, entry) for repository, entry in entries(config).items()}
-    if states & {"missing", "conflict"}:
-        return False
-    return None if "unavailable" in states else True
-
-
 def clone_checkout(home, repository, entry):
     """Create only a missing checkout; preserve existing directories and local work."""
     state = checkout_state(home, repository, entry)

@@ -7,7 +7,7 @@ import re
 
 from sync_common import report_discovery
 from sync_inventory import configured, read_selected_text, replace_value, run_sync, selected_mapping
-from helpers.media_drift import mpd_settings
+from helpers.media_config import mpd_settings
 
 
 FIELDS = ("music_directory", "bind_address", "port", "alsa_device")

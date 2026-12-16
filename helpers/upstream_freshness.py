@@ -10,7 +10,7 @@ import stat
 import subprocess
 from urllib import error, parse, request
 
-from helpers import caddy_config, docker_config, docker_drift
+from helpers import caddy_config, docker_config, docker_discovery
 
 MAX_METADATA = 2 * 1024 * 1024
 DIGEST = r"sha256:[0-9a-f]{64}"
@@ -224,7 +224,7 @@ def combined(values):
 
 def canonical_image(value):
     """Accept only explicitly reviewed references on supported public registries."""
-    value = docker_drift.image_reference(value)
+    value = docker_discovery.image_reference(value)
     pattern = r"(?:docker\.io|ghcr\.io|codeberg\.org)/[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})"
     if len(value) > 400 or not re.fullmatch(pattern, value):
         raise ValueError("Unsupported public image reference")
@@ -244,9 +244,9 @@ def sablier_selected(configured, home, repository):
         ("docker-compose.yml", "templates/docker/sablier/docker-compose.yml.j2",
          {"sablier_version": settings.get("version", "latest"), "homedir": str(home)}),
     ):
-        expected = docker_drift.simple_template(repository, template, values)
+        expected = docker_discovery.simple_template(repository, template, values)
         path = project / filename
-        if expected is None or not docker_drift.file_metadata(path, 0o640):
+        if expected is None or not docker_discovery.file_metadata(path, 0o640):
             return False
         if (read_small(path) or "").splitlines() != expected.splitlines():
             return False
@@ -258,12 +258,12 @@ def project_images(configured, home, repository, query):
     desired = configured.get("docker")
     if not isinstance(desired, dict) or not desired:
         return {}
-    projects = set(desired) & set(docker_drift.managed_units(home)) & docker_config.managed_service_names()
+    projects = set(desired) & set(docker_discovery.managed_units(home)) & docker_config.managed_service_names()
     if sablier_selected(configured, home, repository):
         projects.add("sablier")
     if not projects:
         return {}
-    containers = docker_drift.container_rows(query)
+    containers = docker_discovery.container_rows(query)
     identities = {}
     for name in projects:
         for service, _, _, identity in containers.get(str(home / ".docker" / name), []):
@@ -272,7 +272,7 @@ def project_images(configured, home, repository, query):
             identities[identity] = (name, service)
     if not identities:
         return {}
-    raw = query(*docker_drift.DOCKER, "inspect", "--type", "container", "--format", docker_drift.IMAGE_FORMAT, "--", *sorted(identities))
+    raw = query(*docker_discovery.DOCKER, "inspect", "--type", "container", "--format", docker_discovery.IMAGE_FORMAT, "--", *sorted(identities))
     result = {}
     seen = set()
     for line in raw.splitlines():
@@ -341,7 +341,7 @@ def manifest(reference, query):
 def image_platform(image_id, query):
     """Inspect only immutable local OS/architecture/variant metadata."""
     fmt = "{{json .Os}}\t{{json .Architecture}}\t{{json .Variant}}"
-    raw = query(*docker_drift.DOCKER, "image", "inspect", "--format", fmt, "--", image_id)
+    raw = query(*docker_discovery.DOCKER, "image", "inspect", "--format", fmt, "--", image_id)
     values = tuple(json.loads(value) for value in raw.strip().split("\t"))
     if len(values) != 3 or not all(isinstance(value, str) for value in values):
         raise ValueError("Unsupported local image platform")

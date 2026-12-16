@@ -26,7 +26,7 @@ from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 
 from common import command_output_text, deployment_uid
-from helpers.media_drift import mpd_settings
+from helpers.media_config import mpd_settings
 from tasks.config_preflight import mpd_mapping_errors
 
 

@@ -2,10 +2,11 @@
 
 import importlib.util
 import json
-import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -33,6 +34,7 @@ def test_audit_never_executes_inventory_or_reads_profile_values(tmp_path, monkey
     assert rows['Desktop defaults']['markers'] == 'present'
     assert rows['Mounts']['markers'] == 'absent'
     monkeypatch.setattr(module, 'audit', lambda *_args: list(rows.values()))
+    monkeypatch.setattr(module, "audit_secrets", lambda *_args: pytest.fail("Coverage must not unlock the vault"))
     before = inventory.read_bytes(), profile.read_bytes()
     assert module.main(['--inventory', str(inventory), '--json']) == 0
     output = capsys.readouterr().out
@@ -93,43 +95,6 @@ def test_empty_and_computed_families_are_not_claimed(tmp_path):
     assert rows['Bluetooth'] is None
 
 
-def test_vault_opt_in_is_private_and_not_used_by_default(tmp_path, monkeypatch, capsys):
-    module = load_audit()
-    inventory = tmp_path / "inventory.py"
-    inventory.write_text("hostname = 'fixture-host'\n")
-    vault = tmp_path / "secrets.json.gpg"
-    vault.write_bytes(b"fixture-encrypted")
-    calls = []
-
-    def unlock(path, paths):
-        assert path == vault and paths == [inventory]
-        calls.append("unlock")
-        return {"rclone_crypt_secrets": {"config_password": "fixture-private-master"}}
-
-    def audit(paths, secrets=None, repository=None, deep=False):
-        calls.append(('deep', deep))
-        assert repository is not None
-        assert paths == [inventory]
-        if secrets is not None:
-            assert secrets["rclone_crypt_secrets"]["config_password"] == "fixture-private-master"
-        return [{"setting": "rclone_crypt", "status": "current" if secrets else "unknown"}]
-
-    monkeypatch.setattr(module, "audit_secrets", unlock)
-    monkeypatch.setattr(module, "audit_drift", audit)
-    args = ["--inventory", str(inventory), "--drift", "--json"]
-    assert module.main(args) == 0
-    assert calls == [('deep', False)]
-    assert json.loads(capsys.readouterr().out)[0]["status"] == "unknown"
-    assert module.main([*args, "--vault", str(vault)]) == 0
-    result = capsys.readouterr().out
-    assert json.loads(result)[0]["status"] == "current"
-    assert "fixture-private-master" not in result
-    assert calls == [('deep', False), "unlock", ('deep', False)]
-    assert module.main([*args, "--deep"]) == 0
-    assert calls[-1] == ('deep', True)
-    assert vault.read_bytes() == b"fixture-encrypted"
-
-
 def test_systemd_boot_coverage_marker(tmp_path):
     module = load_audit()
     inventory = tmp_path / "inventory.py"
@@ -168,111 +133,64 @@ def test_live_backup_verification_requires_explicit_mode_and_vault(tmp_path, mon
     assert "synthetic-live-check-fixture" not in output
 
 
-def test_explain_is_opt_in_for_drift(tmp_path, monkeypatch, capsys):
+def test_vault_selection_does_not_require_pyinfra(tmp_path, monkeypatch):
     module = load_audit()
     inventory = tmp_path / "inventory.py"
     inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+    vault = tmp_path / "vault.gpg"
+    vault.write_bytes(b"fixture-encrypted")
+    monkeypatch.setitem(sys.modules, "common", None)
+    monkeypatch.setitem(sys.modules, "pyinfra", None)
 
-    def audit(paths, **kwargs):
-        assert paths == [inventory]
-        assert kwargs["reasons"] is True
-        return [{"setting": "hostname", "status": "unknown", "reason": "permission-denied"}]
+    def decrypt(command, **kwargs):
+        assert command == ["gpg", "--batch", "--no-tty", "--pinentry-mode", "loopback",
+                           "--output", "-", "--decrypt", str(vault)]
+        assert kwargs["check"] and kwargs["capture_output"]
+        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == 30
+        return subprocess.CompletedProcess(command, 0, json.dumps({
+            "shared": {"backup_secrets": {"restic_password": "fixture", "protondrive": {"username": "not-selected"}}, "unrelated": "not-selected"},
+            "hosts": {"fixture": {"backup_secrets": {"restic_password": "selected"}}},
+        }).encode())
 
-    monkeypatch.setattr(module, "audit_drift", audit)
-    args = ["--inventory", str(inventory), "--drift", "--explain"]
-    assert module.main(args) == 0
-    assert "hostname: unknown (permission-denied)" in capsys.readouterr().out
-    assert module.main([*args, "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)[0]["reason"] == "permission-denied"
-    with pytest.raises(SystemExit) as error:
-        module.main(["--inventory", str(inventory), "--explain"])
-    assert error.value.code == 2
+    monkeypatch.setattr(module.subprocess, "run", decrypt)
+    assert module.audit_secrets(vault, [inventory]) == {"backup_secrets": {"restic_password": "selected"}}
+    assert vault.read_bytes() == b"fixture-encrypted"
 
 
-def test_privileged_audit_keeps_originating_identity_and_selected_fields(tmp_path, monkeypatch, capsys):
+def test_vault_honors_configured_noninteractive_gpg(tmp_path, monkeypatch):
+    """Use a disposable keyring to reproduce password-free deployment decryption."""
+    if not shutil.which("gpg") or not shutil.which("gpgconf"):
+        pytest.skip("GnuPG tools unavailable for isolated integration test")
     module = load_audit()
     inventory = tmp_path / "inventory.py"
-    inventory.write_text("sudoers_rules = ['synthetic-policy']\n", encoding="utf-8")
-    monkeypatch.setattr(module.os, "geteuid", lambda: 0)
-    monkeypatch.setenv("SUDO_UID", "1234")
-
-    def account(uid):
-        assert uid == 1234
-        return type("Account", (), {"pw_name": "tester", "pw_dir": str(tmp_path)})()
-
-    def audit(paths, **kwargs):
-        assert paths == [inventory]
-        assert kwargs["username"] == "tester" and kwargs["home"] == tmp_path
-        assert kwargs["privileged_fields"] == ["sudoers_rules"]
-        assert kwargs["secrets"] is None and kwargs["reasons"] is True
-        return [{"setting": "sudoers_rules", "status": "current"}]
-
-    monkeypatch.setattr(module.pwd, "getpwuid", account)
-    monkeypatch.setattr(module, "audit_drift", audit)
-    assert module.main(["--inventory", str(inventory), "--drift", "--json", "--explain",
-                        "--privileged-field", "sudoers_rules"]) == 0
-    assert json.loads(capsys.readouterr().out) == [{"setting": "sudoers_rules", "status": "current"}]
-
-
-@pytest.mark.parametrize("failure", [False, True])
-def test_privileged_retry_preserves_other_results_and_transfers_only_selected_credentials(tmp_path, monkeypatch, failure):
-    module = load_audit()
-    inventory = tmp_path / "inventory.py"
-    inventory.write_text("mullvad_browser_dir = '/usr/lib/mullvad-browser/distribution'\n", encoding="utf-8")
-    initial = [
-        {"setting": "wireguard_config", "status": "unknown", "reason": "permission-denied"},
-        {"setting": "mullvad_browser_prefs", "status": "unknown", "reason": "permission-denied"},
-        {"setting": "mullvad_browser_dir", "status": "unknown", "reason": "incomplete-evidence"},
-        {"setting": "tmux", "status": "unknown", "reason": "permission-denied"},
-        {"setting": "hostname", "status": "current"},
-    ]
-    secrets = {"wireguard": {"fixture": "synthetic-wg-secret"}, "docker": {"private": "do-not-transfer"}}
-
-    def run(command, payload, timeout):
-        assert command[:10] == ["/usr/bin/sudo", "-n", "--", "/usr/bin/timeout", "--kill-after=5s", "60",
-                               "/usr/bin/python3", "-E", "-s", "-B"]
-        assert command[-4:] == ["--privileged-field", "mullvad_browser_prefs", "--privileged-field", "wireguard_config"]
-        assert "synthetic-wg-secret" not in repr(command) and "do-not-transfer" not in repr(payload)
-        assert payload == {"wireguard": secrets["wireguard"]} and timeout == 60
-        if failure:
-            raise subprocess.CalledProcessError(1, command, stderr="synthetic-wg-secret")
-        return subprocess.CompletedProcess(command, 0, json.dumps([
-            {"setting": "wireguard_config", "status": "current"},
-            {"setting": "mullvad_browser_prefs", "status": "current"},
-        ]))
-
-    monkeypatch.setattr(module, "run_privileged", run)
-    result = module.privileged_retry([inventory], initial, secrets, False, 60)
-    statuses = {row["setting"]: row["status"] for row in result}
-    assert statuses["wireguard_config"] == ("unknown" if failure else "current")
-    assert statuses["mullvad_browser_dir"] == ("unknown" if failure else "current")
-    assert statuses["tmux"] == "unknown" and statuses["hostname"] == "current"
-    assert "synthetic-wg-secret" not in repr(result)
-    if failure:
-        assert result[0]["reason"] == "privileged-pass-failed"
-
-
-def test_credentials_use_private_socket_not_sudo_streams(monkeypatch):
-    module = load_audit()
-    actual_peer_uid = module.peer_uid
-
-    def root_peer(connection):
-        # The isolated child is the same unprivileged user in this test only.
-        assert actual_peer_uid(connection) == os.getuid()
-        return 0
-
-    monkeypatch.setattr(module, "peer_uid", root_peer)
-    code = (
-        "import json, socket, sys\n"
-        "assert sys.argv[1] == '--privileged-socket'\n"
-        "assert sys.stdin.read() == ''\n"
-        "with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:\n"
-        "    conn.connect(sys.argv[2])\n"
-        "    with conn.makefile('rb') as stream:\n"
-        "        assert json.load(stream) == {'wireguard': {'key': 'synthetic-socket-secret'}}\n"
-        "print('verified')\n"
-    )
-    result = module.run_privileged([sys.executable, "-c", code], {"wireguard": {"key": "synthetic-socket-secret"}}, 5)
-    assert result.stdout.strip() == "verified" and not result.stderr
-    assert "synthetic-socket-secret" not in result.args[-1]
-    assert not Path(result.args[-1]).exists()
+    inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+    vault = tmp_path / "vault.gpg"
+    document = {"backup_secrets": {"restic_password": "synthetic-audit-credential-824"}}
+    # Keep agent socket paths short and never contact the real account's agent.
+    with tempfile.TemporaryDirectory(prefix="audit-gpg-") as directory:
+        home = Path(directory)
+        monkeypatch.setenv("GNUPGHOME", directory)
+        monkeypatch.delenv("GPG_AGENT_INFO", raising=False)
+        password = home / "passphrase"
+        password.write_text("synthetic-vault-passphrase-824\n", encoding="utf-8")
+        password.chmod(0o600)
+        config = home / "gpg.conf"
+        stop_agent = ["gpgconf", "--homedir", directory, "--kill", "gpg-agent"]
+        try:
+            subprocess.run(
+                ["gpg", "--no-options", "--batch", "--no-tty", "--pinentry-mode", "loopback",
+                 "--passphrase-file", str(password), "--symmetric", "--output", str(vault)],
+                input=json.dumps(document).encode(), check=True, capture_output=True, timeout=30,
+            )
+            original = vault.read_bytes()
+            subprocess.run(stop_agent, check=True, capture_output=True, timeout=15)
+            config.write_text(f"batch\nno-tty\npinentry-mode loopback\npassphrase-file {password}\n",
+                              encoding="utf-8")
+            assert module.audit_secrets(vault, [inventory]) == document
+            subprocess.run(stop_agent, check=True, capture_output=True, timeout=15)
+            config.unlink()
+            with pytest.raises(subprocess.CalledProcessError):
+                module.audit_secrets(vault, [inventory])
+            assert vault.read_bytes() == original
+        finally:
+            subprocess.run(stop_agent, check=True, capture_output=True, timeout=15)

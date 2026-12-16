@@ -8,7 +8,15 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
-- Add opt-in GitHub repository checkouts with home-relative destinations, initial branch/tag and HTTPS/SSH selection, read-only dry runs and drift verification without updating or deleting existing work.
+- Add opt-in GitHub repository checkouts with home-relative destinations, initial branch/tag and HTTPS/SSH selection, and read-only dry runs without updating or deleting existing work.
+
+- Replace the parallel configuration drift implementation with the native pyinfra JSON dry-run plan in `check-config.py`; remove the redundant Manager action, comparison modules, split privileged audit and audit-credential provisioning. Preserve independent inventory coverage, recorded job health, backup verification and upstream freshness reports.
+
+- Honor existing unattended GPG configuration during drift checks while retaining batch mode, closed stdin, captured plaintext and bounded failure handling.
+
+- Make configuration audit decryption noninteractive and support administrator-managed split user/system monitoring with machine-encrypted systemd credentials, strict child-report validation, and no sudo or GPG vault decryption during the split audit.
+
+- Preserve ordinary drift results when optional vault unlocking fails, remove the pyinfra import dependency from vault selection, and support the nested COSMIC custom-file alias consistently in deployment and audit with conflict validation.
 
 - Verify the stopped on-demand Samba configuration with positive deep upload ownership, saved helper and hook evidence, masked lifecycle and absence of stale session firewall tables; do not activate Samba.
 

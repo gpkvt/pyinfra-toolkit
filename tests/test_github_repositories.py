@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from helpers import config_drift, github_repositories as gr
+from helpers import github_repositories as gr
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,21 +73,9 @@ def test_clone_only_and_audit_preserve_local_work(isolated_git, monkeypatch):
     assert git(path, "branch", "--show-current").stdout.strip() == "my-local-branch"
     assert (git(path, "status", "--porcelain").stdout, git(path, "rev-parse", "HEAD").stdout) == before
     assert (path / "local-work").read_text(encoding="utf-8") == "keep"
-    assert gr.checkouts_current(CONFIG, home) is True
-    inventory = home / "inventory.py"
-    inventory.write_text(f"username = 'tester'\nhomedir = {str(home)!r}\ngithub_repositories = {CONFIG!r}\n", encoding="utf-8")
-
-    def status():
-        rows = config_drift.audit([inventory], root=home, home=home, username="tester")
-        return next(row["status"] for row in rows if row["setting"] == "github_repositories")
-
-    assert status() == "current"
-    other_rows = config_drift.audit([inventory], root=home, home=home, username="other", reasons=True)
-    assert next(row for row in other_rows if row["setting"] == "github_repositories") == {
-        "setting": "github_repositories", "status": "unknown", "reason": "account-mismatch-or-unresolved",
-    }
+    assert gr.checkout_state(home, REPO, entry) == "current"
     git(path, "remote", "set-url", "origin", "https://github.com/other/project.git")
-    assert status() == "drift"
+    assert gr.checkout_state(home, REPO, entry) == "conflict"
     with pytest.raises(ValueError, match="conflicts"):
         gr.clone_checkout(home, REPO, entry)
     assert (path / "local-work").read_text(encoding="utf-8") == "keep"
@@ -231,7 +219,6 @@ def test_restored_checkout_without_git_is_unverified_not_missing(isolated_git, m
     entry = gr.entries(CONFIG)[REPO]
     monkeypatch.setattr(gr, "GIT", str(home / "unavailable-git"))
     assert gr.checkout_state(home, REPO, entry) == "unavailable"
-    assert gr.checkouts_current(CONFIG, home) is None
     with pytest.raises(ValueError, match="unavailable"):
         gr.clone_checkout(home, REPO, entry)
     assert (path / ".git/config").read_bytes() == before

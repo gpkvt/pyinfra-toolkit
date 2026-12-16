@@ -395,3 +395,15 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
         len(pyinfra_task_harness.calls) > calls_before
         or len(pyinfra_task_harness.included) > includes_before
     ), f"{relative_path} scheduled no deployment operation or child task"
+
+
+def test_cosmic_nested_file_alias_schedules_same_custom_sync(pyinfra_task_harness):
+    mapping = {"panel": {"src": "files/panel", "dest": ".config/panel"}}
+    data = {"cosmic": {"enabled": True, "cosmic_config_files": mapping},
+            "homedir": "/home/tester", "username": "tester", "usergroup": "tester"}
+    pyinfra_task_harness.load("workstation/cosmic/config_files.py", data)
+    operations = [kwargs for module, operation, kwargs in pyinfra_task_harness.calls
+                  if module == "files" and operation == "sync"]
+    assert len(operations) == 1
+    assert operations[0]["src"] == "files/panel"
+    assert operations[0]["dest"] == "/home/tester/.config/panel"

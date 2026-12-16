@@ -224,3 +224,19 @@ def test_invalid_mpd_mapping_is_rejected(config, message):
     errors = feature_errors(inventory_for([target], {}))
     assert len(errors) == 1
     assert message in errors[0]
+
+
+def test_nested_cosmic_custom_file_alias_and_conflicts():
+    mapping = {"panel": {"src": "files/panel", "dest": ".config/panel"}}
+    cosmic = {"enabled": True, "cosmic_config_files": mapping}
+    target = SimpleNamespace(name="node", data={"cosmic": cosmic})
+    inventory = inventory_for([target], {})
+    assert not feature_errors(inventory)
+    cosmic["config_files"] = mapping
+    assert not feature_errors(inventory)
+    cosmic["config_files"] = {}
+    assert any("Conflicting cosmic.config_files" in error for error in feature_errors(inventory))
+    cosmic["cosmic_config_files"] = "synthetic-private-value"
+    errors = feature_errors(inventory)
+    assert any("must be a mapping" in error for error in errors)
+    assert "synthetic-private-value" not in repr(errors)

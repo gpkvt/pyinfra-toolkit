@@ -9,7 +9,6 @@ import argparse
 import ast
 import contextlib
 import io
-import importlib
 import json
 import os
 import re
@@ -769,22 +768,6 @@ def description_catalog(kind, cache_only=True, report_status=False, target=None)
                                  target, group_enabled=not cache_only and model_status()["status"] == "ready")
 
 
-def configuration_drift():
-    """Use bundled trusted drift checks, not executable project inventory or scripts."""
-    if "__file__" in globals():
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    try:
-        drift = importlib.import_module("helpers.config_drift")
-        paths = [_safe_config_path(key) for key in ("group_data/@local.py", "group_data/workstation.py")
-                 if key in config_files() and _safe_config_path(key).is_file()]
-        if not paths:
-            raise ManagerError("No local or workstation inventory files available")
-        rows = drift.audit(paths, repository=ROOT)
-    except (OSError, ValueError, SyntaxError, ImportError) as exc:
-        raise ManagerError("Local configuration drift report unavailable") from exc
-    return {"configuration_drift": True, "rows": rows}
-
-
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Pyinfra Manager local backend")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -800,7 +783,6 @@ def main(argv=None) -> int:
     describe.add_argument("path")
     sub.add_parser("overview")
     sub.add_parser("project-analysis")
-    sub.add_parser("configuration-drift")
     sub.add_parser("model-status")
     sub.add_parser("ai-setup-status")
     sub.add_parser("ai-setup-download")
@@ -849,8 +831,6 @@ def main(argv=None) -> int:
             result = quality_report(description_catalog("settings"))
         elif args.action == "describe-task":
             result = describe_task(args.path)
-        elif args.action == "configuration-drift":
-            result = configuration_drift()
         elif args.action == "project-analysis":
             result = project_analysis()
         elif args.action == "model-status":
