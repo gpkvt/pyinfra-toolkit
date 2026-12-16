@@ -151,6 +151,7 @@ from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 from common import command_output_text
+from helpers.editor_environment import validate as validate_editors
 from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTENT as NOTIFICATION_CONTENT, configuration as notification_configuration
 from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
 from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences, target_source as preference_source
@@ -640,24 +641,26 @@ if locale:
     )
 
 # Configure default CLI editors
-for variable, value in {
-    "EDITOR": editor,
-    "VISUAL": visual_editor,
-}.items():
-    if value:
-        if not isinstance(value, str) or not re.fullmatch(
-            r"[a-zA-Z0-9_.+-]+",
-            value,
-        ):
-            raise ValueError(
-                f"Invalid {variable}: {value}"
-            )
+editor_settings = {name: value for name, value in {"EDITOR": editor, "VISUAL": visual_editor}.items() if value}
+validate_editors(editor_settings)
+if editor_settings:
+    editor_script = Path("helpers/editor_environment.py").read_text(encoding="utf-8")
+    editor_payload = json.dumps(editor_settings)
+    editor_check = shlex.join(["/usr/bin/python3", "-c", editor_script, "status", "/etc/environment"])
+    editor_apply = shlex.join(["/usr/bin/python3", "-c", editor_script, "apply", "/etc/environment"])
 
-        files.line(
-            name=f"Set default {variable}: {value}",
-            path="/etc/environment",
-            line=f"{variable}={value}",
-        )
+    def editors_needed():
+        """Check the target privately, including immediately before execution."""
+        success, output = host.run_shell_command(editor_check, _stdin=editor_payload, _sudo=True,
+                                                 print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect default editor assignments")
+        return status == "needed"
+
+    if editors_needed():
+        server.shell(name="Reconcile default editor assignments", commands=[editor_apply],
+                     _stdin=editor_payload, _if=editors_needed, _sudo=True)
 
 # Configure keyboard layout
 if keyboard:
