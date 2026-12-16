@@ -1,4 +1,5 @@
 """Tests for the opt-in Samba dropbox task and its scripts."""
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -243,3 +244,27 @@ def test_samba_apparmor_hook_is_enabled_only_when_supported(
     )
     assert hook_directory["_if"]() is expected
     assert any("update-apparmor-samba-profile" in command for command in fact_commands)
+
+
+@pytest.mark.parametrize("mode,expected", [("auto", True), ("fixed", False)])
+def test_samba_deploys_network_policy_without_activating_network(pyinfra_task_harness, mode, expected):
+    pyinfra_task_harness.load("samba.py", {"samba": {
+        "enabled": True, "allowed_networks": ["192.168.4.0/24"], "network_mode": mode, "ap_ssid": "Offline Dropbox"}})
+    calls = pyinfra_task_harness.calls
+    packages = next(kwargs["packages"] for namespace, name, kwargs in calls if namespace == "apt" and name == "packages")
+    assert ("dnsmasq-base" in packages) is expected
+    assert "network-manager" not in packages
+    data = next(kwargs for namespace, name, kwargs in calls if namespace == "files" and name == "template"
+                and kwargs.get("dest") == "/etc/samba/pyinfra-network.json")
+    assert json.loads(data["policy_json"])["network_mode"] == mode
+    assert json.loads(data["policy_json"])["ap_ssid"] == "Offline Dropbox"
+    assert data["mode"] == "0600"
+    assert not any("nmcli" in str(kwargs.get("commands", [])) or "systemctl start pyinfra-samba-session" in str(kwargs.get("commands", []))
+                   for _, _, kwargs in calls)
+
+
+def test_samba_rejects_mode_change_during_live_session(pyinfra_task_harness):
+    pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: ["fixed"]
+    with pytest.raises(ValueError, match="Stop the current Samba session"):
+        pyinfra_task_harness.load("samba.py", {"samba": {"enabled": True, "allowed_networks": ["192.168.4.0/24"]}})
+    assert not pyinfra_task_harness.calls

@@ -21,7 +21,7 @@ def render(root, path, template, **values):
 def test_samba_saved_policy(tmp_path):
     desired = {"enabled": True, "allowed_networks": ["192.0.2.2/24"], "idle_timeout": 60}
     path = render(tmp_path, "etc/samba/smb.conf", "samba/smb.conf.j2", workgroup="WORKGROUP",
-                  server_string="On-demand file exchange", interface="lo",
+                  server_string="On-demand file exchange", interface="lo", network_mode="auto",
                   upload_path="/srv/samba/upload", download_path="/srv/samba/download")
     networks = render(tmp_path, "etc/samba/allowed-networks", "samba/allowed-networks.j2", networks=["192.0.2.0/24"])
     timeout = render(tmp_path, "usr/local/sbin/samba-idle-check", "samba/samba-idle-check.j2", idle_timeout=60)
@@ -123,10 +123,25 @@ def test_deep_upload_and_acl_use_read_only_checks():
 
 
 def test_samba_session_firewall_comparison():
-    config = {"enabled": True, "allowed_networks": ["192.0.2.0/24"], "idle_timeout": 60}
+    config = {"enabled": True, "allowed_networks": ["192.0.2.0/24"], "idle_timeout": 60, "network_mode": "fixed"}
     replies = {("ufw", "show", "added"): "Added user rules (see 'ufw status'):\nufw allow from 192.0.2.0/24 to any port 445 proto tcp\n",
                ("nft", "-j", "list", "tables"): '{"nftables":[{"table":{"family":"inet","name":"samba_idle"}}]}'}
     def query(*args):
         return replies[args]
     assert media_drift.samba_firewall_current(config, True, query) is True
     assert media_drift.samba_firewall_current(config, False, query) is False
+
+
+def test_auto_samba_audit_detects_missing_or_stale_session_table():
+    config = {"enabled": True, "allowed_networks": ["192.0.2.0/24"]}
+    tables = {"nftables": [{"table": {"family": "inet", "name": "pyinfra_samba_" + "a" * 32}}]}
+
+    def query(*args):
+        assert args == ("nft", "-j", "list", "tables")
+        return json.dumps(tables)
+
+    assert media_drift.samba_firewall_current(config, True, query) is None
+    assert media_drift.samba_firewall_current(config, False, query) is False
+    tables["nftables"] = []
+    assert media_drift.samba_firewall_current(config, True, query) is False
+    assert media_drift.samba_firewall_current(config, False, query) is None

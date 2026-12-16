@@ -1,0 +1,360 @@
+"""Verify Samba automatic network selection and ownership on a strict synthetic host."""
+
+import configparser
+import ipaddress
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from helpers import samba_session as network
+
+
+LAN_UUID = "11111111-1111-4111-8111-111111111111"
+UNRELATED_UUID = "22222222-2222-4222-8222-222222222222"
+
+
+def policy(**config):
+    return network.settings(config, ["192.168.4.0/24", "fd00:4::/64"], config.get("idle_timeout", 60), config.get("interface", "lo"))
+
+
+def link(interface, address, prefix, carrier=True):
+    return {"ifname": interface, "flags": ["UP", "LOWER_UP"] if carrier else ["UP"],
+            "addr_info": [{"family": "inet6" if ":" in address else "inet", "scope": "global",
+                           "local": address, "prefixlen": prefix}]}
+
+
+class FakeHost:
+    """Strictly model only commands used by the session, with independent external state."""
+
+    def __init__(self, root, lan=False):
+        self.root = root
+        self.lan = lan
+        self.calls = []
+        self.failure = None
+        self.state = {"profile": None, "uuid": None, "ap_active": False, "busy": False,
+                      "busy_after_load": False, "routes": [], "lan_uuid": LAN_UUID,
+                      "units": set(), "guard": None, "rules": {("iptables", "unrelated")},
+                      "masked": True, "wrong_listener": False, "firewall": True}
+
+    def response(self, output="", code=0, allowed=(0,)):
+        assert code in allowed
+        return SimpleNamespace(stdout=output, returncode=code)
+
+    def nmcli(self, args):
+        state = self.state
+        if args == ("-t", "--escape", "no", "-f", "DEVICE,TYPE,STATE", "device", "status"):
+            eth = "connected" if self.lan else "disconnected"
+            wifi = "connected" if state["ap_active"] else "connecting" if state["busy"] else "disconnected"
+            return self.response(f"eth0:ethernet:{eth}\nwlan0:wifi:{wifi}\nwg0:wireguard:connected\n")
+        if args == ("-g", "WIFI-PROPERTIES.AP", "device", "show", "wlan0"):
+            return self.response("yes\n")
+        if args == ("-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active"):
+            lines = [f"{UNRELATED_UUID}:wg0"]
+            if self.lan:
+                lines.append(f'{state["lan_uuid"]}:eth0')
+            if state["ap_active"]:
+                lines.append(f'{state["uuid"]}:wlan0')
+            return self.response("\n".join(lines))
+        if args[:2] == ("connection", "load"):
+            profile = Path(args[2])
+            assert len(args) == 3 and profile.is_file()
+            assert profile.stat().st_mode & 0o777 == 0o600
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.read(profile, encoding="utf-8")
+            state["profile"] = profile
+            state["uuid"] = parser["connection"]["uuid"]
+            assert parser["connection"]["autoconnect"] == "false"
+            assert parser["wifi"]["mode"] == "ap" and parser["wifi"]["ap-isolation"] == "1"
+            assert parser["wifi-security"]["key-mgmt"] == "wpa-psk"
+            assert parser["ipv4"]["method"] == "manual" and parser["ipv6"]["method"] == "disabled"
+            if state["busy_after_load"]:
+                state["busy"] = True
+            return self.response()
+        if args == ("--wait", "25", "connection", "up", "uuid", state["uuid"], "ifname", "wlan0"):
+            assert state["profile"] and state["guard"] and len(state["rules"]) == 3
+            assert not state["busy"]
+            state["ap_active"] = True
+            return self.response()
+        if args == ("-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show"):
+            return self.response(f'{state["uuid"]}:{state["profile"]}\n')
+        if args == ("-g", "UUID", "connection", "show"):
+            return self.response(UNRELATED_UUID + ("\n" + state["uuid"] if state["profile"] else ""))
+        if args == ("--wait", "10", "connection", "down", "uuid", state["uuid"]):
+            assert state["ap_active"]
+            state["ap_active"] = False
+            return self.response()
+        if args == ("connection", "delete", "uuid", state["uuid"]):
+            assert state["profile"] and not state["ap_active"]
+            state["profile"].unlink(missing_ok=True)
+            state["profile"] = None
+            return self.response()
+        pytest.fail(f"Unexpected NetworkManager command: {args}")
+
+    def systemctl(self, args, allowed):
+        state = self.state
+        if args[:2] == ("is-active", "--quiet") and len(args) == 3:
+            return self.response(code=0 if args[2] in state["units"] else 3, allowed=allowed)
+        if args[:4] == ("show", "-p", "LoadState", "--value") and len(args) == 5:
+            assert args[4].startswith("pyinfra-samba-dhcp-")
+            return self.response("loaded" if args[4] in state["units"] else "not-found")
+        if args == ("unmask", "--quiet", "smbd.service"):
+            state["masked"] = False
+            return self.response()
+        if args == ("disable", "smbd.service"):
+            assert not state["masked"]
+            return self.response()
+        if args == ("mask", "smbd.service"):
+            state["masked"] = True
+            return self.response()
+        if args[0] == "start" and args[1] in ("smbd.service", "samba-idle.timer"):
+            assert state["guard"] and not state["masked"]
+            state["units"].add(args[1])
+            return self.response()
+        if args[0] == "stop" and (args[1] in ("smbd.service", "samba-idle.timer") or args[1].startswith("pyinfra-samba-dhcp-")):
+            state["units"].discard(args[1])
+            return self.response()
+        pytest.fail(f"Unexpected systemd command: {args}")
+
+    def packet_filter(self, exe, args, allowed):
+        assert args[0] == "-w"
+        state = self.state
+        if args in (("-w", "-S"), ("-w", "-S", network.CHAIN)):
+            return self.response(f"-N {network.CHAIN}\n")
+        assert args[1] in ("-C", "-A", "-D") and args[2] == network.CHAIN
+        rule = (exe, *args[3:])
+        if args[1] == "-C":
+            return self.response(code=0 if rule in state["rules"] else 1, allowed=allowed)
+        assert any(part.startswith("pyinfra-samba-") for part in rule)
+        if args[1] == "-A":
+            assert state["guard"]
+            state["rules"].add(rule)
+        else:
+            state["rules"].remove(rule)
+        return self.response()
+
+    def nft(self, args, data):
+        state = self.state
+        if args == ("-j", "list", "tables"):
+            tables = [{"table": {"family": "inet", "name": "unrelated"}}]
+            if state["guard"]:
+                tables.append({"table": {"family": "inet", "name": state["guard"]}})
+            return self.response(json.dumps({"nftables": tables}))
+        if args == ("-f", "-"):
+            assert data and not state["guard"]
+            state["guard"] = data.splitlines()[0].split()[2]
+            assert 'tcp dport 445 drop' in data
+            return self.response()
+        if args == ("delete", "table", "inet", state["guard"]):
+            state["guard"] = None
+            return self.response()
+        if args == ("-j", "list", "counter", "inet", state["guard"], "smb_traffic"):
+            return self.response(json.dumps({"nftables": [{"counter": {"bytes": 42}}]}))
+        pytest.fail(f"Unexpected nft command: {args}")
+
+    def __call__(self, *args, data=None, allowed=(0,)):
+        self.calls.append((args, data))
+        if self.failure and args[:len(self.failure)] == self.failure:
+            raise network.SessionError("Synthetic command failure")
+        exe, rest = args[0], args[1:]
+        if exe == "nmcli":
+            return self.nmcli(rest)
+        if exe == "systemctl":
+            return self.systemctl(rest, allowed)
+        if exe in ("iptables", "ip6tables"):
+            return self.packet_filter(exe, rest, allowed)
+        if exe == "nft":
+            return self.nft(rest, data)
+        if args == ("ufw", "status"):
+            return self.response("Status: active\n" if self.state["firewall"] else "Status: inactive\n")
+        if args == ("ip", "-j", "address", "show"):
+            links = [link("eth0", "192.168.4.10", 24)] if self.lan else []
+            if self.state["ap_active"]:
+                links.append(link("wlan0", "10.77.0.1", 24, carrier=False))
+            return self.response(json.dumps(links))
+        if args == ("ip", "-j", "-4", "route", "show", "table", "all"):
+            return self.response(json.dumps(self.state["routes"]))
+        if exe == "systemd-run":
+            assert self.state["ap_active"] and self.state["guard"]
+            assert "--port=0" in args and "--interface=wlan0" in args and "--conf-file=/dev/null" in args
+            assert "--dhcp-option=3" in args and "--dhcp-option=6" in args
+            unit = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--unit="))
+            self.state["units"].add(unit)
+            return self.response()
+        if args == ("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf"):
+            contents = (self.root / "run/samba/pyinfra-session.conf").read_text(encoding="utf-8")
+            return self.response(contents.split("interfaces = ", 1)[1])
+        if args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
+            address = "0.0.0.0" if self.state["wrong_listener"] else "192.168.4.10" if self.lan else "10.77.0.1"
+            return self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
+        pytest.fail(f"Unexpected command: {args}")
+
+
+def make_session(tmp_path, lan=False):
+    host = FakeHost(tmp_path, lan)
+    session = network.Session(tmp_path, host)
+    network.safe_directory(session.runtime, 0o700)
+    return session, host
+
+
+def assert_clean(session, host):
+    """No session resources or unrelated side effects survive cleanup."""
+    assert not session.journal.exists() and not session.marker.exists()
+    assert not session.idle.exists() and not session.include.exists()
+    assert not host.state["ap_active"] and host.state["profile"] is None
+    assert host.state["guard"] is None and not host.state["units"]
+    assert host.state["rules"] == {("iptables", "unrelated")}
+    assert host.state["masked"]
+    assert not list((session.root / "run/NetworkManager/system-connections").glob("*.nmconnection"))
+
+
+def test_select_trusted_lan_before_ap_and_intersect_prefixes():
+    devices = network.parse_devices("eth0:ethernet:connected\nwlan0:wifi:connected\nwg0:wireguard:connected\n")
+    links = [link("eth0", "192.168.4.10", 25), link("wlan0", "192.168.4.20", 24),
+             link("wlan0", "fd00:4::10", 64)]
+    selected = network.select_network(policy(interface="wlan0"), devices, links,
+                                      lambda _: pytest.fail("No AP capability query on LAN"))
+    assert selected == {"mode": "lan", "interface": "wlan0",
+                        "bindings": [("192.168.4.20", "192.168.4.0/24"), ("fd00:4::10", "fd00:4::/64")]}
+    assert network.select_network(policy(interface="eth0"), devices, links, lambda _: False)["bindings"] == [
+        ("192.168.4.10", "192.168.4.0/25")]
+
+
+@pytest.mark.parametrize("config", [
+    {"network_mode": "unknown"}, {"ap_network": "8.8.8.0/24"}, {"ap_network": "10.77.0.0/16"},
+    {"ap_network": "10.77.0.1/24"}, {"ap_ssid": "name\n[connection]"}, {"ap_interface": "wlan0;bad"},
+])
+def test_invalid_network_settings(config):
+    with pytest.raises(ValueError, match="samba"):
+        policy(**config)
+
+
+def test_lan_session_never_touches_network_profiles(tmp_path, capsys):
+    session, host = make_session(tmp_path, lan=True)
+    session.start(policy())
+    journal = json.loads(session.journal.read_text(encoding="utf-8"))
+    assert journal["mode"] == "lan" and journal["bindings"] == [["192.168.4.10", "192.168.4.0/24"]]
+    assert session.counter() == (42, 60)
+    before = len(host.calls)
+    session.show()
+    assert "smb://192.168.4.10/Upload" in capsys.readouterr().out
+    assert not any(args[:2] in (("nmcli", "connection"), ("nmcli", "--wait")) or args[0] == "systemd-run"
+                   for args, _ in host.calls)
+    assert all("-A" not in args and "-D" not in args for args, _ in host.calls[before:])
+    with pytest.raises(ValueError, match="existing Samba"):
+        session.start(policy())
+    session.stop()
+    assert_clean(session, host)
+    before = list(host.calls)
+    session.stop()
+    assert host.calls == before
+
+
+def test_ap_session_is_local_only_and_password_is_explicit(tmp_path, monkeypatch, capsys):
+    session, host = make_session(tmp_path)
+    secret = "FixturePassword_12345678"
+    assert len(secret) == 24
+    monkeypatch.setattr(network.secrets, "token_urlsafe", lambda _: secret)
+    session.start(policy(idle_timeout=0))
+    journal = json.loads(session.journal.read_text(encoding="utf-8"))
+    assert journal["mode"] == "ap" and journal["bindings"] == [["10.77.0.1", "10.77.0.0/24"]]
+    assert secret not in session.journal.read_text(encoding="utf-8")
+    assert host.state["ap_active"] and "samba-idle.timer" in host.state["units"]
+    guard = next(data for args, data in host.calls if args == ("nft", "-f", "-"))
+    assert 'iifname "wlan0" ip saddr 10.77.0.0/24 ip daddr 10.77.0.1 tcp dport 445' in guard
+    assert 'iifname "wlan0" drop' in guard and 'oifname "wlan0" drop' in guard
+    assert "udp sport 68 udp dport 67 accept" in guard
+    session.show()
+    captured = capsys.readouterr()
+    assert "Samba-Dropbox" in captured.out and "smb://10.77.0.1/Upload" in captured.out
+    assert secret not in captured.out + captured.err
+    session.show(reveal=True)
+    assert secret in capsys.readouterr().out
+    assert secret not in repr(host.calls)
+    assert session.counter() == (42, 0)
+    session.stop()
+    assert_clean(session, host)
+
+
+@pytest.mark.parametrize("failure", [
+    ("nft", "-f", "-"), ("nmcli", "connection", "load"), ("nmcli", "--wait", "25"),
+    ("systemd-run",), ("testparm",), ("systemctl", "start", "smbd.service"),
+    ("systemctl", "start", "samba-idle.timer"),
+])
+def test_failed_start_rolls_back_owned_resources(tmp_path, failure):
+    session, host = make_session(tmp_path)
+    host.failure = failure
+    with pytest.raises(ValueError, match="Synthetic"):
+        session.start(policy())
+    assert_clean(session, host)
+
+
+def test_adapter_becoming_busy_does_not_disconnect_it(tmp_path):
+    session, host = make_session(tmp_path)
+    host.state["busy_after_load"] = True
+    with pytest.raises(ValueError, match="became busy"):
+        session.start(policy())
+    assert host.state["busy"]
+    assert not any(args[:3] == ("nmcli", "--wait", "25") or args[:3] == ("nmcli", "--wait", "10")
+                   for args, _ in host.calls)
+    assert_clean(session, host)
+
+
+def test_overlapping_subnet_or_inactive_firewall_never_creates_ap(tmp_path):
+    session, host = make_session(tmp_path)
+    host.state["routes"] = [{"dst": "10.0.0.0/8"}]
+    with pytest.raises(ValueError, match="overlaps"):
+        session.start(policy())
+    host.state["routes"] = []
+    host.state["firewall"] = False
+    with pytest.raises(ValueError, match="active UFW"):
+        session.start(policy())
+    assert_clean(session, host)
+    assert not any(args == ("nft", "-f", "-") for args, _ in host.calls)
+
+
+def test_untrusted_or_connecting_lan_is_not_repurposed():
+    devices = {"eth0": ("ethernet", "connected"), "wlan0": ("wifi", "disconnected")}
+    with pytest.raises(ValueError, match="no trusted LAN"):
+        network.select_network(policy(), devices, [link("eth0", "192.168.9.4", 24)], lambda _: True)
+    devices["eth0"] = ("ethernet", "connecting")
+    with pytest.raises(ValueError, match="no trusted LAN"):
+        network.select_network(policy(), devices, [link("eth0", "192.168.4.10", 24)], lambda _: True)
+    devices["eth0"] = ("ethernet", "disconnected")
+    with pytest.raises(ValueError, match="No disconnected AP-capable"):
+        network.select_network(policy(), devices, [], lambda _: False)
+
+
+def test_monitor_detects_network_and_firewall_changes(tmp_path):
+    session, host = make_session(tmp_path, lan=True)
+    session.start(policy())
+    host.state["lan_uuid"] = UNRELATED_UUID
+    with pytest.raises(ValueError, match="network changed"):
+        session.counter()
+    host.state["lan_uuid"] = LAN_UUID
+    host.state["rules"] = {("iptables", "unrelated")}
+    with pytest.raises(ValueError, match="firewall changed"):
+        session.counter()
+    session.stop()
+    assert_clean(session, host)
+
+
+def test_cleanup_failure_retains_guard_for_retry(tmp_path):
+    session, host = make_session(tmp_path)
+    session.start(policy())
+    host.failure = ("nmcli", "--wait", "10")
+    with pytest.raises(ValueError, match="cleanup incomplete"):
+        session.stop()
+    assert session.journal.exists() and host.state["guard"] and host.state["ap_active"]
+    assert host.state["rules"] == {("iptables", "unrelated")}
+    assert not host.state["units"] and host.state["masked"]
+    host.failure = None
+    session.stop()
+    assert_clean(session, host)
+
+
+def test_ap_address_collision_checks_existing_link_even_without_carrier():
+    with pytest.raises(ValueError, match="existing address"):
+        network.check_overlap(ipaddress.ip_network("10.77.0.0/24"),
+                              [link("wg0", "10.77.0.20", 24, carrier=False)], [])
