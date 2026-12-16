@@ -101,6 +101,8 @@ def checkout_state(home, repository, entry):
         return "conflict"
     if not stat.S_ISREG(mode):
         return "conflict"
+    if not os.access(GIT, os.X_OK):
+        return "unavailable"
     origin = read_git(path, "config", "--no-includes", "--file", str(path / ".git/config"), "--get-all", "remote.origin.url")
     if origin.returncode == 1:
         return "conflict"
@@ -117,8 +119,10 @@ def checkout_state(home, repository, entry):
 
 def checkouts_current(config, home):
     """Compare local checkout presence and origin, not upstream revisions."""
-    return all(checkout_state(home, repository, entry) == "current"
-               for repository, entry in entries(config).items())
+    states = {checkout_state(home, repository, entry) for repository, entry in entries(config).items()}
+    if states & {"missing", "conflict"}:
+        return False
+    return None if "unavailable" in states else True
 
 
 def clone_checkout(home, repository, entry):
@@ -126,6 +130,8 @@ def clone_checkout(home, repository, entry):
     state = checkout_state(home, repository, entry)
     if state == "current":
         return False
+    if state == "unavailable":
+        raise ValueError("Git is unavailable for checkout verification")
     if state != "missing":
         raise ValueError("GitHub checkout destination conflicts with existing data")
     path = home / entry["path"]
