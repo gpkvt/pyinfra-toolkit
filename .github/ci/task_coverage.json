@@ -32,6 +32,7 @@
   "helpers/docker_drift.py": "helper",
   "helpers/docker_runtime_drift.py": "helper",
   "helpers/docker_service_config.py": "helper",
+  "helpers/editor_environment.py": "helper",
   "helpers/editor_profiles.py": "helper",
   "helpers/failure_notifications.py": "helper",
   "helpers/flatpak_config.py": "helper",
