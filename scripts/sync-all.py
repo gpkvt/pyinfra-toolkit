@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from sync_common import add_sync_arguments, destination, repository_root
+from preference_discovery import add_discovery_options
 
 
 COLLECTORS = (
@@ -49,6 +50,7 @@ def parser_for_sync():
     parser.add_argument("--crypttab-name", action="append", default=[], help="Select reviewed LUKS data mapping")
     parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
     parser.add_argument("--bluetooth-device", nargs=2, action="append", default=[], metavar=("ADAPTER", "DEVICE"), help="Select a paired BlueZ device")
+    add_discovery_options(parser)
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
     parser.add_argument("--printer-queue", action="append", default=[], help="Select a reviewed IPP Everywhere queue")
     parser.add_argument("--printer-user-options", action="store_true", help="Import explicit user print defaults")
@@ -100,6 +102,16 @@ def collector_command(name, args, inventory):
     if name == "systemd" and getattr(args, "boot_loader_file", None):
         command.extend(("--boot-loader-file", args.boot_loader_file))
     if name == "preferences":
+        if args.discover_preferences is not None:
+            command.append("--discover-preferences" if args.discover_preferences else "--no-discover-preferences")
+        for family in args.preference_family:
+            command.extend(("--preference-family", family))
+        for family in args.exclude_preference_family:
+            command.extend(("--exclude-preference-family", family))
+        if args.discover_kdeconnect:
+            command.append("--discover-kdeconnect")
+        if args.discover_bluetooth:
+            command.append("--discover-bluetooth")
         for family, path in args.preference_file:
             command.extend(("--preference-file", family, path))
         for adapter, device in getattr(args, "bluetooth_device", []):

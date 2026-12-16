@@ -88,7 +88,7 @@ uv run python scripts/sync-all.py --only system --only flatpak --no-verbose --wr
 | `sync-usbguard.py` | Active USBGuard policy | `--daemon-config PATH`. |
 | `sync-ufw.py` | Firewall rules | `--remove` includes absent rules in the proposed inventory removals. |
 | `sync-syncthing.py` | Reviewed persistent Syncthing devices and folders | Repeat `--device ID` / `--folder ID`; sync-all forwards `--syncthing-device` / `--syncthing-folder`. No credential or runtime-state import. |
-| `sync-preferences.py` | Reviewed portable audio, Bluetooth, security, greeter and font preferences | Repeat `--preference-file FAMILY PATH` or `--bluetooth-device ADAPTER DEVICE` for existing paired devices; imports typed supported options only. |
+| `sync-preferences.py` | Safe automatic discovery and reviewed portable audio, Bluetooth, security, greeter and font preferences | `--discover-preferences` / `--no-discover-preferences`, repeat `--preference-family FAMILY` / `--exclude-preference-family FAMILY`, `--discover-kdeconnect`, `--discover-bluetooth`, repeat `--preference-file FAMILY PATH` / `--bluetooth-device ADAPTER DEVICE`. All forwarded by sync-all. |
 | `sync-network.py` | Selected persistent NetworkManager settings | Repeat `--profile UUID`; no live activation or secrets. Combined sync uses `--network-profile UUID`. |
 | `sync-mounts.py` | Supported persistent data mounts | Optional `--fstab-file PATH`; defaults to `/etc/fstab`. Optional `--crypttab-name NAME` and `--crypttab-file PATH` select LUKS data mappings. Never activates mounts or unlocks devices. |
 | `sync-git.py` | Selected non-secret Git preferences and ordinary aliases | Reads the regular user Git configuration without includes; preserves declared values. |
