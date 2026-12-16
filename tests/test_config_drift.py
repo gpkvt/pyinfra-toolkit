@@ -509,7 +509,7 @@ def test_unknown_diagnostic_reasons_are_opt_in_and_private(tmp_path, monkeypatch
 
     monkeypatch.setattr(config_drift, "query", query)
     monkeypatch.setattr(config_drift, "regular_text", denied)
-    options = dict(root=tmp_path, home=tmp_path, username="tester")
+    options = {"root": tmp_path, "home": tmp_path, "username": "tester"}
     rows = config_drift.audit([inventory], **options, reasons=True)
     by_setting = {row["setting"]: row for row in rows}
     expected = {
