@@ -22,7 +22,7 @@ from audit_protocol import validate_rows
 from helpers import backup_verify
 from helpers.config_drift import PRIVILEGED_FIELDS, UNKNOWN, audit as audit_drift, context_rows, declarations, query
 from helpers.storage_drift import recorded_health
-from helpers.vault_config import select_host_secrets
+from helpers.vault_config import select_audit_secrets
 
 # A marker is a hint, not proof of customization or a desired state.
 AREAS = (
@@ -165,8 +165,7 @@ def selected_audit_secrets(document, paths):
     hostname = configured.get("hostname") or socket.gethostname()
     if hostname is UNKNOWN or not isinstance(hostname, str):
         raise ValueError("Cannot resolve vault host")
-    selected = select_host_secrets(document, hostname, "@local")
-    return {key: selected[key] for key in ("crypttab_secrets", "rclone_crypt_secrets", "wireguard", "backup_secrets", "notification_secrets", "docker") if key in selected}
+    return select_audit_secrets(document, hostname)
 
 
 def audit_secrets(path, paths):
