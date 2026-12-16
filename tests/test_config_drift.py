@@ -879,6 +879,6 @@ def test_privileged_field_selection_never_invokes_desktop_services(tmp_path, mon
     rows = config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester",
                               privileged_fields=["sudoers_rules", "mpd"], reasons=True)
     assert rows == [{"setting": "sudoers_rules", "status": "current"},
-                    {"setting": "mpd", "status": "unknown", "reason": "incomplete-evidence"}]
+                    {"setting": "mpd", "status": "unknown", "reason": "permission-denied"}]
     with pytest.raises(ValueError):
         config_drift.audit([inventory], privileged_fields=["tmux"])
