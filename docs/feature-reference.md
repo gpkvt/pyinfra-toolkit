@@ -36,8 +36,7 @@ The configuration preflight runs first on every full or partial deploy.py run, i
 | tasks/hosts.py | Managed /etc/hosts entries. | hostnames maps IP addresses to lists of names. |
 | tasks/sudo.py | Custom sudoers drop-in, validation and permissions. | sudoers_rules; validated with visudo. |
 | tasks/system.py | Hostname, timezone, locale, editor environment, keyboard, sysctl, udev, supplementary groups, selected systemd daemon settings, custom unit files, NetworkManager profiles, portable audio/security/desktop preferences and persistent data mounts and USBGuard. | See [System configuration](system.md). |
-| tasks/ssh_keys.py | SSH key generation when absent and authorized-key reconciliation. | github_repositories | Clone missing GitHub repositories into home-relative paths. | [GitHub repository checkouts](configuration.md#github-repository-checkouts) |
-| ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, secrets.ssh; existing private keys are not overwritten. |
+| tasks/ssh_keys.py | SSH key generation when absent and authorized-key reconciliation. | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, secrets.ssh; existing private keys are not overwritten. |
 | tasks/git.py | Git installation and optional non-secret preferences/configuration and credential integration. | Git host data and secrets.git_credentials. |
 | tasks/fonts.py | Font packages and optional Powerline-patched fonts. | powerline_fonts. |
 | tasks/scripts.py | User scripts and command links, including gpg-vault. | username, usergroup; see [Secrets](secrets.md). |
@@ -246,6 +245,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | local_network_cidr, wireguard_interface, wireguard_enabled, vpn_enabled, wireguard_config | WireGuard and VPN activation. | [Network](configuration.md#network-and-name-resolution) |
 | apt_packages, apt_sources, flatpak_packages | Package sources and application IDs. | [Packages](configuration.md#packages-and-repositories) |
 | sysctl, udev, usbguard, sudoers_rules | Kernel, device, USB and privilege policy. | [System](system.md) |
+| github_repositories | Clone missing GitHub repositories into home-relative paths. | [GitHub repository checkouts](configuration.md#github-repository-checkouts) |
 | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, ssh_config | SSH identities, access and client defaults. | [SSH client configuration](configuration.md#ssh-client-configuration) |
 | zsh, zshrc_imports, zplug_plugins, tmux, tmux_settings, powerline, powerline_fonts | Shell, terminal and prompt. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |
