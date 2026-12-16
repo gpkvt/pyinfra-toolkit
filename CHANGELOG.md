@@ -10,7 +10,7 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 - Verify APT URL-backed keyrings against explicit complete public fingerprint sets or configured signing restrictions using read-only GPG metadata; unpinned URL keys remain unknown.
 
-- Add an explicit administrator-only privileged retry for permission-denied local system drift checks without elevating the normal desktop audit or unlocking the vault.
+- Add an explicit administrator-only privileged retry for permission-denied local system drift checks without elevating the normal desktop audit; explicit vault access remains in the normal user process.
 
 - Report matching saved Caddy and Dehydrated policy, Sablier provider state, LiMusic and Proton installations, and selected shell configuration as current independently of upstream freshness; retain unknown for unavailable required evidence.
 
