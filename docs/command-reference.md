@@ -265,6 +265,7 @@ The table describes selected persistent configuration, not a complete simulation
 | --- | --- | --- |
 | `hostname`, `timezone`, `apt_packages`, `supplementary_groups` | Read-only local hostname, time zone, installed packages and memberships | Does not simulate APT upgrades |
 | `flatpak_packages`, `flatpak_overrides`, `flatpak_remotes`, `flatpak_package_remotes` | User packages, selected overrides, remote definitions and explicitly selected installed package origins | Effective keyring fingerprint mismatches are detected, including global fallback and reviewed additional paths; unsupported trust sources and conflicting installed origins remain unknown; unselected package mappings are not compared. No remote is contacted or package reinstalled. |
+| `github_repositories` | Selected home-relative checkout presence and matching GitHub origin identity | Read-only local Git metadata; does not inspect changes, compare current branches, fetch or check upstream freshness. |
 | `git_settings`, `desktop`, `portable_preferences` | Selected Git, MIME, directories, launchers, autostart and supported portable preferences | No effective precedence or live desktop verification |
 | `mounts`, `network_profiles` | Saved fstab and NetworkManager properties | No mount activation, live leases or credentials |
 | `systemd_settings`, `systemd_units` | Managed drop-ins, unit content and explicitly selected lifecycle | Manager permissions or ambiguous runtime state may make lifecycle unknown |
