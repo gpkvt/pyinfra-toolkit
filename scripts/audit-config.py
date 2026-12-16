@@ -49,7 +49,7 @@ AREAS = (
     ('GTK appearance', 'partial', ('portable_preferences.gtk3', 'portable_preferences.gtk4'), ('~/.config/gtk-3.0/settings.ini', '~/.config/gtk-4.0/settings.ini')),
     ('Rclone', 'partial', ('backup.configure_rclone', 'portable_preferences.rclone', 'rclone_crypt'), ('~/.config/rclone/rclone.conf',)),
     ('KDE Connect', 'partial', ('portable_preferences.kdeconnect', 'portable_preferences.kdeconnect_plugins', 'portable_preferences.kdeconnect_plugin_settings'), ('~/.config/kdeconnect/*',)),
-    ('Git', 'partial', ('git_settings',), ('~/.gitconfig', '~/.config/git/config')),
+    ('Git', 'partial', ('git_settings', 'github_repositories'), ('~/.gitconfig', '~/.config/git/config', '~/git/*/.git')),
     ('Firewall', 'managed', ('ufw',), ('/etc/ufw/user.rules',)),
     ('USBGuard', 'managed', ('usbguard',), ('/etc/usbguard/rules.conf',)),
 )

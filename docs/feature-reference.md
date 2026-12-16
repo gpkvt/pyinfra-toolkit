@@ -52,6 +52,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | --- | --- | --- |
 | Flatpak — tasks/flatpak.py | Flatpak executable detected by common.initialize(check_flatpak=True). | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
 | Cron — tasks/cron.py | cron_jobs is non-empty. | Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
+| GitHub checkouts — tasks/github_repositories.py | github_repositories is non-empty. | Clones missing repositories under home after Git/SSH configuration; existing local work remains untouched. |
 | SSH client — tasks/ssh_config.py | ssh_config is truthy. | Renders the configured user's SSH client configuration and hardened baseline. |
 | WireGuard — tasks/wireguard.py | wireguard_config, secrets.wireguard, and wireguard_enabled (default true). | Installs WireGuard and writes interface configuration; does not start the interface. |
 | Automatic VPN — tasks/vpn.py | local_network_cidr and wireguard_interface, plus vpn_enabled (default true). | Starts wg-quick during deployment when no global IPv4 address is in the local CIDR; disables boot enablement. IPv6 is not considered. |
@@ -244,6 +245,7 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | local_network_cidr, wireguard_interface, wireguard_enabled, vpn_enabled, wireguard_config | WireGuard and VPN activation. | [Network](configuration.md#network-and-name-resolution) |
 | apt_packages, apt_sources, flatpak_packages | Package sources and application IDs. | [Packages](configuration.md#packages-and-repositories) |
 | sysctl, udev, usbguard, sudoers_rules | Kernel, device, USB and privilege policy. | [System](system.md) |
+| github_repositories | Clone missing GitHub repositories into home-relative paths. | [GitHub repository checkouts](configuration.md#github-repository-checkouts) |
 | ssh_keys, ssh_authorized_keys, ssh_authorized_keys_enabled, ssh_config | SSH identities, access and client defaults. | [SSH client configuration](configuration.md#ssh-client-configuration) |
 | zsh, zshrc_imports, zplug_plugins, tmux, tmux_settings, powerline, powerline_fonts | Shell, terminal and prompt. | [Optional user features](configuration.md#optional-user-and-desktop-features) |
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |

@@ -261,6 +261,23 @@ Review third-party repository URLs, distributions, architectures and signing-key
 
 For detailed validation, file paths and safety considerations, see [System configuration](system.md) and [Task reference](tasks.md).
 
+## GitHub repository checkouts
+
+Set `github_repositories` in applicable host or group data to restore developer checkouts. It defaults to an empty mapping (disabled).
+
+```python
+github_repositories = {  # Clone missing repositories only.
+    "owner/repository": {  # GitHub owner and repository name.
+        "path": "git/repository",  # Home-relative destination; default: git/<repository>.
+        "branch": "main",  # Initial branch or tag; default: GitHub's default branch.
+        "ssh": False,  # HTTPS by default; True uses SSH.
+    },
+    "owner/another-project": {},  # All defaults.
+}
+```
+
+Run the task as the configured user. It installs Git if a clone is needed and uses existing Git credentials (for private HTTPS repositories, authenticate GitHub CLI separately if using the toolkit credential helper) or existing SSH keys and host-key verification. Do not put access tokens or credential-bearing URLs in inventory. The target needs Python 3 and network access for missing checkouts. Existing checkouts must have a matching standard GitHub `origin` URL; HTTPS and SSH forms identify the same repository. The optional branch/tag applies only to initial cloning. An existing non-repository directory, symlink, linked worktree, conflicting origin or overlapping configured destination fails safely. No fetch, pull, branch switch, reset, submodule initialization or removal is performed on existing repositories, even if an entry is removed from configuration. Dry runs inspect local metadata only; missing clones are scheduled for apply. If a restored checkout exists before Git is installed, verification is deferred until after installation. The native Nagios configuration check uses this same deployment task and does not query upstream for existing checkouts.
+
 ## Optional user and desktop features
 
 | Setting | Module | Expected content |
