@@ -862,3 +862,23 @@ def test_cosmic_audit_additive_custom_files_and_conflicting_targets(tmp_path):
     (source / "is_dark").write_text("false\n", encoding="utf-8")
     assert current(desired, home, repository) is None
     assert (target / "unmanaged").read_text(encoding="utf-8") == "keep"
+
+
+def test_privileged_field_selection_never_invokes_desktop_services(tmp_path, monkeypatch):
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("sudoers_rules = ['fixture-rule']\nmpd = {'server': {'enabled': True, 'mode': 'user'}}\n"
+                         "tmux = True\n", encoding="utf-8")
+    def compare(field, desired, *_args):
+        assert field == "sudoers_rules" and desired == ["fixture-rule"]
+        return True
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Desktop or unrelated service must not be queried as root")
+    monkeypatch.setattr(config_drift, "compare", compare)
+    monkeypatch.setattr(config_drift, "mpd_audit_current", unexpected)
+    monkeypatch.setattr(config_drift.application_drift, "shell_current", unexpected)
+    rows = config_drift.audit([inventory], root=tmp_path, home=tmp_path, username="tester",
+                              privileged_fields=["sudoers_rules", "mpd"], reasons=True)
+    assert rows == [{"setting": "sudoers_rules", "status": "current"},
+                    {"setting": "mpd", "status": "unknown", "reason": "incomplete-evidence"}]
+    with pytest.raises(ValueError):
+        config_drift.audit([inventory], privileged_fields=["tmux"])
