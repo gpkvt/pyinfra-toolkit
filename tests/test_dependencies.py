@@ -116,11 +116,13 @@ def test_docs_ignores_stale_mkdocs_executable(tmp_path, monkeypatch, target, arg
     launcher.chmod(0o755)
     (tmp_path / "python").symlink_to(sys.executable)
     (tmp_path / "mkdocs.py").write_text(
-        "import sys\nprint(repr(sys.argv[1:]))\n", encoding="utf-8",
+        "import sys\nfrom pathlib import Path\n"
+        "Path('module-args.txt').write_text(repr(sys.argv[1:]), encoding='utf-8')\n",
+        encoding="utf-8",
     )
     monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
-    result = subprocess.run(
+    subprocess.run(
         ["make", "-f", str(ROOT / "Makefile"), f"UV={uv}", target],
         cwd=tmp_path, capture_output=True, text=True, timeout=10, check=True,
     )
-    assert result.stdout.splitlines()[-1] == repr(arguments)
+    assert (tmp_path / "module-args.txt").read_text(encoding="utf-8") == repr(arguments)
