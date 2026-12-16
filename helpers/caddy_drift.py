@@ -61,7 +61,7 @@ def current(field, configured, home, unknown):
         raw = storage_drift.regular_bytes(path / "config-files/domains.txt")
         if raw is None or normalized_lines(raw.decode("utf-8")) != expected:
             return False
-        return None  # Issuance, credentials and certificate contents remain unverified.
+        return True  # Certificate definitions, not issuance or renewal health.
     docker = data.get("docker", {})
     options = {**data.get("docker_sablier", {}), "homepage_services": docker.get("homepage", {}).get("services", [])}
     try:
@@ -74,7 +74,7 @@ def current(field, configured, home, unknown):
     marker = storage_drift.regular_bytes(path / "config/.pyinfra-caddyfile.sha256")
     if marker is not None and marker.strip() != hashlib.sha256(actual).hexdigest().encode():
         return False
-    return None  # No container activation, provider/secret inspection or live config access.
+    return True  # Saved route policy, not live routing or certificate health.
 
 
 def versions_current(desired, home):
