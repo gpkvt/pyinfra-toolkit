@@ -232,14 +232,14 @@ The optional legacy `--privileged` flag uses `sudo -n` for a second pass over a 
 
 For continuous monitoring without a sudo password, pinentry, agent cache or unlocked desktop, provision a separate **administrator-controlled, root-owned installation** of the toolkit with its reviewed inventory and template/source files, for example under `/opt/pyinfra-audit`. All code, configuration inputs, the interpreter and parent directories must be root-owned and not writable by the monitored user. The actual configured account must be able to read the audit code, reviewed inventory and required templates, but must not be able to modify them. Keep private inventory readable only by the intended account and administrators. Update this installation and its inventory whenever the desired configuration changes; otherwise it verifies the installed snapshot, not an edited development checkout.
 
-Use the deployment's already-authorized credential provisioning channel to supply the vault JSON (or only the supported credential families for this host) to systemd-creds on stdin. The following is an administrator-side **one-time provisioning or rotation** command, not part of a check. It requires a working machine credential store, systemd-creds, and an authorized plaintext source in memory. Do not feed plaintext through sudo I/O logging, shell arguments, environment variables, temporary plaintext files or monitoring logs. Do not provision a symmetric GPG passphrase in inventory.
+Use the existing authorized credential provisioning channel to supply the vault JSON (or only the supported credential families for this host) to `scripts/provision-audit-credentials.py` on a private stdin pipe. This administrator-side **one-time provisioning or rotation** utility selects the configured host and supported audit families, compares an existing encrypted credential privately, and only writes changed ciphertext with `--write`. It requires a working machine credential store, systemd-creds, and an authorized plaintext source in memory. It refuses terminal input and does not decrypt GPG, request passwords or print secrets. Do not feed plaintext through sudo I/O logging, shell arguments, environment variables, temporary plaintext files or monitoring logs. Do not provision a symmetric GPG passphrase in inventory.
 
 ```bash
-umask 077
 install -d -m 0700 /etc/credstore.encrypted
-# Supply the authorized JSON via a private pipe, never the terminal.
-systemd-creds encrypt --with-key=host --name=pyinfra-audit - /etc/credstore.encrypted/pyinfra-audit.cred
-chmod 0600 /etc/credstore.encrypted/pyinfra-audit.cred
+# In an authorized root provisioning pipeline, invoke this with JSON on stdin.
+# Omitting --write previews whether an update is needed.
+/usr/bin/python3 -E -s -B /opt/pyinfra-audit/scripts/provision-audit-credentials.py \
+    --output /etc/credstore.encrypted/pyinfra-audit.cred --write
 ```
 
 The encrypted credential is bound to the machine's systemd host key. It is not the GPG vault and contains only the supplied JSON; use a trusted provisioning source, restrict access to root, and rotate it whenever the expected secrets change. Existing encrypted GPG vaults cannot be decrypted without authorization; no audit creates, guesses or stores their passphrase.
