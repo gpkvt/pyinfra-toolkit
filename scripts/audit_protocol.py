@@ -11,6 +11,7 @@ REASONS = {
     'conflicting-source-files', 'source-files-unavailable', 'unsupported-component', 'no-selected-evidence',
 }
 
+
 def validate_rows(rows, verbose=False, expected_fields=None):
     """Reject arbitrary child-process data before using or reporting it."""
     seen = set()
