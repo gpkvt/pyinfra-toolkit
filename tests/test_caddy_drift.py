@@ -22,7 +22,7 @@ def test_caddy_saved_policy(tmp_path):
     domains.write_text("\n".join(caddy_config.build_domains_file(
         caddy_config.build_dehydrated_certificates(cert_hosts, data["dehydrated_zones"]))), encoding="utf-8")
     before = caddyfile.read_bytes(), domains.read_bytes()
-    for field in caddy_drift.ROUTE_FIELDS | caddy_drift.CERT_FIELDS:
+    for field in (caddy_drift.ROUTE_FIELDS - {"docker_hostname_ip"}) | caddy_drift.CERT_FIELDS:
         assert caddy_drift.current(field, data, home, config_drift.UNKNOWN) is True
     assert (caddyfile.read_bytes(), domains.read_bytes()) == before
     caddyfile.write_text("changed", encoding="utf-8")
@@ -41,3 +41,27 @@ def test_pinned_caddy_versions(tmp_path):
                     encoding="utf-8")
     assert caddy_drift.versions_current({"version": "2.11.2", "sablier_plugin": "v1.0.2"}, tmp_path) is None
     assert caddy_drift.versions_current({"version": "2.11.3"}, tmp_path) is False
+
+
+def test_generated_hostname_address_is_independent_of_caddy(tmp_path):
+    path = tmp_path / "etc/hosts"
+    path.parent.mkdir()
+    data = {"docker": {"forgejo": {"domain": "forgejo.example.test"}},
+            "docker_hostname_ip": "192.0.2.5", "caddy_enabled": False}
+    block = "# BEGIN PYINFRA DOCKER HOSTS\n192.0.2.5\tforgejo.example.test\n# END PYINFRA DOCKER HOSTS\n"
+    path.write_text("127.0.0.1 localhost\n" + block, encoding="utf-8")
+
+    def current(config=data):
+        return caddy_drift.current("docker_hostname_ip", config, tmp_path, config_drift.UNKNOWN, tmp_path)
+
+    before = path.read_bytes()
+    assert current() is True
+    assert path.read_bytes() == before
+    assert current({**data, "docker_hostname_ip": "192.0.2.6"}) is False
+    path.write_text(before.decode() + block, encoding="utf-8")
+    assert current() is False
+    merged = {**data, "hostnames": {"192.0.2.5": ["other.example.test"]}}
+    path.write_text("192.0.2.5 other.example.test forgejo.example.test\n", encoding="utf-8")
+    assert current(merged) is True
+    path.write_text("192.0.2.5 other.example.test\n", encoding="utf-8")
+    assert current(merged) is False
