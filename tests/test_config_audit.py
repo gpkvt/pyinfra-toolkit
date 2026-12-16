@@ -276,3 +276,55 @@ def test_credentials_use_private_socket_not_sudo_streams(monkeypatch):
     assert result.stdout.strip() == "verified" and not result.stderr
     assert "synthetic-socket-secret" not in result.args[-1]
     assert not Path(result.args[-1]).exists()
+
+
+@pytest.mark.parametrize("failure", ["decrypt", "missing", "malformed"])
+def test_failed_optional_vault_preserves_unprivileged_audit(tmp_path, monkeypatch, capsys, failure):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+    vault = tmp_path / "vault.gpg"
+    rows = [{"setting": "hostname", "status": "current"},
+            {"setting": "wireguard_config", "status": "unknown", "reason": "permission-denied"}]
+
+    def unlock(path, paths):
+        assert path == vault and paths == [inventory]
+        if failure == "decrypt":
+            raise subprocess.CalledProcessError(2, ["gpg"], stderr="synthetic-private-error")
+        if failure == "missing":
+            raise FileNotFoundError("synthetic-private-path")
+        raise ValueError("synthetic-private-document")
+
+    def audit(paths, **kwargs):
+        assert paths == [inventory] and kwargs["secrets"] is None
+        return rows
+
+    monkeypatch.setattr(module, "audit_secrets", unlock)
+    monkeypatch.setattr(module, "audit_drift", audit)
+    assert module.main(["--inventory", str(inventory), "--drift", "--json", "--explain",
+                        "--vault", str(vault)]) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out) == rows
+    assert output.err == "Audit warning: vault-unavailable\n"
+
+
+def test_vault_selection_does_not_require_pyinfra(tmp_path, monkeypatch):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+    vault = tmp_path / "vault.gpg"
+    vault.write_bytes(b"fixture-encrypted")
+    monkeypatch.setitem(sys.modules, "common", None)
+    monkeypatch.setitem(sys.modules, "pyinfra", None)
+
+    def decrypt(command, **kwargs):
+        assert command == ["gpg", "--no-symkey-cache", "--decrypt", str(vault)]
+        assert kwargs["check"] and kwargs["capture_output"]
+        return subprocess.CompletedProcess(command, 0, json.dumps({
+            "shared": {"wireguard": {"peer": "fixture"}, "unrelated": "not-selected"},
+            "hosts": {"fixture": {"wireguard": {"peer": "selected"}}},
+        }).encode())
+
+    monkeypatch.setattr(module.subprocess, "run", decrypt)
+    assert module.audit_secrets(vault, [inventory]) == {"wireguard": {"peer": "selected"}}
+    assert vault.read_bytes() == b"fixture-encrypted"
