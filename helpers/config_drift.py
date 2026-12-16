@@ -14,11 +14,11 @@ import subprocess
 
 from helpers import application_drift, borgmatic_config, caddy_drift
 from helpers import browser_resources, desktop_preferences, editor_profiles
-from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
+from helpers import docker_drift, flatpak_config, git_preferences, github_repositories, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
 from helpers import shell_preferences, storage_drift, system_policy_drift, systemd_settings, systemd_units, tmux_preferences, wireguard_config
 
 FIELDS = ("hostname", "timezone", "apt_packages", "supplementary_groups", "flatpak_packages",
-          "flatpak_overrides", "flatpak_remotes", "git_settings", "desktop", "mounts",
+          "flatpak_overrides", "flatpak_remotes", "git_settings", "github_repositories", "desktop", "mounts",
           "network_profiles", "portable_preferences", "systemd_settings",
           "locale", "editor", "visual_editor", "keyboard", "sysctl", "udev", "systemd_units", "hostnames", "sudoers_rules",
           "shell_preferences", "tmux_settings", "vscodium", "mullvad_resources", "power", "maintenance",
@@ -647,6 +647,8 @@ def compare(field, desired, root, home, username, same_user):
         if flatpak_config.remote_additions(actual, desired):
             return False
         return None
+    if field == "github_repositories":
+        return github_repositories.checkouts_current(desired, home)
     if field == "git_settings":
         git_preferences.validate(desired)
         path = home / ".gitconfig"
