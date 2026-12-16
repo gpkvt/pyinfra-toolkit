@@ -49,6 +49,8 @@ loading secrets or preparing operations. Resolve reported errors before retrying
 
 from collections import defaultdict
 
+from helpers import github_repositories
+
 
 def print_usage():
     """Display static repository guidance without accessing host data or secrets."""
@@ -143,6 +145,10 @@ def feature_errors(inventory):
                         ))
             errors.extend(prefix + problem for problem in problems)
         errors.extend(prefix + problem for problem in mpd_mapping_errors(data.get("mpd", {})))
+        try:
+            github_repositories.entries(data.get("github_repositories", {}))
+        except ValueError as error:
+            errors.append(prefix + str(error))
         # A separate helper variable is harmless if it has already been attached.
         missing = object()
         separate = data.get("cosmic_config_files", missing)
