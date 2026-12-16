@@ -70,8 +70,9 @@ def grant(entries, uid, needed):
     expanded = current_mask | needed
     for (tag, identifier), bits in entries.items():
         if tag in (USER, GROUP, GROUP_OBJ) and (tag, identifier) != (USER, uid):
-            if bits & expanded & ~current_mask:
-                raise ValueError("ACL mask expansion would grant additional access to another principal")
+            # A wider mask must not activate latent permissions for other principals.
+            # Clear only bits that were masked before and would become effective now.
+            updated[tag, identifier] = bits & ~(expanded & ~current_mask)
     updated[USER, uid] = updated.get((USER, uid), 0) | needed
     updated[mask_key] = expanded
     return updated

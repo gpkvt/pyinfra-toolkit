@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Fix MPD ACL reconciliation when widening a mask would expose previously masked permissions; preserve all other principals' effective access and keep unrelated latent bits masked.
+
 - Automatically discover supported saved desktop, audio and font preferences, with family filters, explicit KDE Connect and paired Bluetooth opt-ins, conflict warnings and sync-all forwarding.
 
 - Add preview-first inventory collectors for selected managed MPD server settings and SMART service/timer policies, including sync-all forwarding.
