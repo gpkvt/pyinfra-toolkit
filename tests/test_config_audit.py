@@ -163,3 +163,24 @@ def test_live_backup_verification_requires_explicit_mode_and_vault(tmp_path, mon
     output = capsys.readouterr().out
     assert json.loads(output) == [{"setting": "backup-integrity", "status": "verification-failed"}]
     assert "synthetic-live-check-fixture" not in output
+
+
+def test_explain_is_opt_in_for_drift(tmp_path, monkeypatch, capsys):
+    module = load_audit()
+    inventory = tmp_path / "inventory.py"
+    inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+
+    def audit(paths, **kwargs):
+        assert paths == [inventory]
+        assert kwargs["reasons"] is True
+        return [{"setting": "hostname", "status": "unknown", "reason": "permission-denied"}]
+
+    monkeypatch.setattr(module, "audit_drift", audit)
+    args = ["--inventory", str(inventory), "--drift", "--explain"]
+    assert module.main(args) == 0
+    assert "hostname: unknown (permission-denied)" in capsys.readouterr().out
+    assert module.main([*args, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)[0]["reason"] == "permission-denied"
+    with pytest.raises(SystemExit) as error:
+        module.main(["--inventory", str(inventory), "--explain"])
+    assert error.value.code == 2
