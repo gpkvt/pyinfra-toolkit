@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Report matching saved Caddy and Dehydrated policy, Sablier provider state, LiMusic and Proton installations, and selected shell configuration as current independently of upstream freshness; retain unknown for unavailable required evidence.
+
 - Allow MPD drift checks to report current when saved configuration, packages, scan state and selected service lifecycle are verified; check the desktop activation digest and retain unknown for unverified managed ACLs.
 
 - Compare selected saved COSMIC component values using shared deployment rendering, inspect additive custom files, and report explicitly disabled features as not managed rather than unknown. Recognize AppArmor and UFW permission failures without exposing command output.
