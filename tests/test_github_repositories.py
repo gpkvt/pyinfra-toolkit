@@ -46,17 +46,17 @@ def test_clone_only_and_audit_preserve_local_work(isolated_git, monkeypatch):
     real_run = subprocess.run
     clones = []
 
-    def local_clone(command, **kwargs):
+    def local_clone(command, *, check, **kwargs):
         if command[:2] == [gr.GIT, "clone"]:
             assert command == [gr.GIT, "clone", "--no-recurse-submodules", "--branch", "topic",
                                "--", "git@github.com:example/project.git", str(home / "git/project")]
             assert kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
             clones.append(command)
             # Replace only the network endpoint with a disposable local repository.
-            result = real_run([*command[:-2], str(source), command[-1]], **kwargs)
+            result = real_run([*command[:-2], str(source), command[-1]], check=check, **kwargs)
             git(Path(command[-1]), "remote", "set-url", "origin", entry["url"])
             return result
-        return real_run(command, **kwargs)
+        return real_run(command, check=check, **kwargs)
 
     monkeypatch.setattr(gr.subprocess, "run", local_clone)
     path = home / "git/project"
