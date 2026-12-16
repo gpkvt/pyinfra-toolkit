@@ -324,7 +324,7 @@ def main(argv=None):
         parser.error('Privileged retry requires --drift from the normal non-root account')
     if not 1 <= args.privileged_timeout <= 86400:
         parser.error('--privileged-timeout must be 1–86400 seconds')
-    if args.privileged_field and (not args.drift or not args.json or not args.explain or args.vault
+    if args.privileged_field and (not all((args.drift, args.json, args.explain)) or args.vault
                                   or args.privileged or os.geteuid() != 0):
         parser.error('Privileged field inspection requires an explicit sudo audit without vault access')
     if args.explain and not args.drift:
