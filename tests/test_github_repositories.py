@@ -155,7 +155,7 @@ def test_origin_identity():
         assert not gr.origin_matches(url, REPO)
 
 
-@pytest.mark.parametrize("state", ["missing", "current", "conflict", "invalid"])
+@pytest.mark.parametrize("state", ["missing", "current", "conflict", "invalid", "unavailable"])
 def test_deployment_only_schedules_missing_checkouts(pyinfra_task_harness, state):
     harness = pyinfra_task_harness
     source = (ROOT / "helpers/github_repositories.py").read_text(encoding="utf-8")
@@ -170,7 +170,7 @@ def test_deployment_only_schedules_missing_checkouts(pyinfra_task_harness, state
         assert not harness.calls
     else:
         harness.load("github_repositories.py", data)
-        if state == "missing":
+        if state in {"missing", "unavailable"}:
             assert len(harness.calls) == 2
             apt, clone = harness.calls
             assert apt[:2] == ("apt", "packages") and apt[2]["packages"] == ["git"]
@@ -198,7 +198,7 @@ def test_status_protocol_is_read_only(tmp_path, capsys):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("state,expected", [("missing", True), ("current", False), ("conflict", None)])
+@pytest.mark.parametrize("state,expected", [("missing", True), ("current", False), ("conflict", None), ("unavailable", None)])
 def test_execution_guard_rechecks_live_checkout(pyinfra_task_harness, monkeypatch, state, expected):
     harness = pyinfra_task_harness
     source = (ROOT / "helpers/github_repositories.py").read_text(encoding="utf-8")
@@ -215,7 +215,23 @@ def test_execution_guard_rechecks_live_checkout(pyinfra_task_harness, monkeypatc
 
     monkeypatch.setattr(harness.host, "run_shell_command", read)
     if expected is None:
-        with pytest.raises(ValueError, match="conflicts"):
+        with pytest.raises(ValueError, match="conflicts|unavailable"):
             clone["_if"]()
     else:
         assert clone["_if"]() is expected
+
+
+def test_restored_checkout_without_git_is_unverified_not_missing(isolated_git, monkeypatch):
+    source, home = isolated_git
+    path = home / "git/project"
+    path.parent.mkdir()
+    git(source, "clone", "--", str(source), str(path))
+    git(path, "remote", "set-url", "origin", "https://github.com/example/project.git")
+    before = (path / ".git/config").read_bytes()
+    entry = gr.entries(CONFIG)[REPO]
+    monkeypatch.setattr(gr, "GIT", str(home / "unavailable-git"))
+    assert gr.checkout_state(home, REPO, entry) == "unavailable"
+    assert gr.checkouts_current(CONFIG, home) is None
+    with pytest.raises(ValueError, match="unavailable"):
+        gr.clone_checkout(home, REPO, entry)
+    assert (path / ".git/config").read_bytes() == before
