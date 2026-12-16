@@ -197,8 +197,17 @@ def safe_label(key):
     return ascii(key)[1:-1] if isinstance(key, str) else ascii(key)
 
 
+def is_password_sharing_policy(path, value):
+    """Distinguish a typed KDE Connect privacy switch from a password value."""
+    return (len(path) == 5 and tuple(path[:2]) == ("portable_preferences", "kdeconnect_plugin_settings")
+            and re.fullmatch(r"[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", path[2])
+            and tuple(path[3:]) == ("kdeconnect_clipboard", "sendPassword") and isinstance(value, bool))
+
+
 def display_value(path, value):
     """Render configuration without value allowlists; protect detected credentials."""
+    if is_password_sharing_policy(path, value):
+        return ascii(value)
     if contains_secret(value) or any(SECRET_KEY.search(part) or part == "[key redacted]" for part in path):
         return "[redacted]"
     if path[0] == "apt_sources" and isinstance(value, str):
@@ -392,6 +401,8 @@ def find_sensitive(before, after, path):
         for key, value in after.items():
             label = (*path, safe_label(key))
             if key in previous and previous[key] == value:
+                continue
+            if is_password_sharing_policy(label, value):
                 continue
             if SECRET_KEY.search(str(key)) or contains_secret(key):
                 yield ".".join(label), value
