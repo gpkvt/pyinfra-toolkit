@@ -130,6 +130,9 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
 
     host_data = HostData(runpy.run_path(str(ROOT / "group_data/@local.py.example")))
     host_data.update({
+        # Editor reconciliation has its own explicit status fixtures.
+        "editor": None,
+        "visual_editor": None,
         "docker": {},
         "caddy_config": {},
         "proton": {
