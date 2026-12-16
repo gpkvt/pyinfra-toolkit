@@ -59,8 +59,8 @@ def test_machine_credential_uses_fixed_noninteractive_decrypt(tmp_path, monkeypa
         audit_system.decrypt_credentials(credential)
 
 
-@pytest.fixture
-def account():
+@pytest.fixture(name="account")
+def fixture_account():
     return SimpleNamespace(pw_name="tester", pw_uid=1234, pw_gid=1235, pw_dir="/home/tester")
 
 
