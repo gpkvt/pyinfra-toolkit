@@ -8,6 +8,8 @@ Changes are tracked in date-based entries in this changelog and published as Git
 
 ## [16.12.2026]
 
+- Remove leftover Sablier label and runtime-state collection from the independent upstream image freshness report; retain managed-project identity checks.
+
 - Remove unused WireGuard comparison helpers and former COSMIC/Docker drift registries and runtime-only comparison APIs; exercise the real deployment templates directly and update obsolete audit references.
 
 - Report only definite pyinfra dry-run changes as Nagios warnings by default, retain conditional counts and offer `--strict`; add safe task labels and classified failure diagnostics without exposing raw output.
