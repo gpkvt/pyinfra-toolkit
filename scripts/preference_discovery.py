@@ -127,10 +127,27 @@ def validate_source(family, text):
             raise ValueError("Ambiguous Fontconfig defaults")
 
 
+def unrepresented(family, text, values):
+    """Recognize additional saved directives without exposing their names or values."""
+    if family == "fontconfig":
+        root = ET.fromstring(text)
+        total = sum(len(child) if child.tag == "match" and not child.findall("test") else 1 for child in root)
+        represented = len(values.keys() - {"rules", "aliases"}) + len(values.get("rules", [])) + len(values.get("aliases", {}))
+    else:
+        lines = [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith(("#", ";"))]
+        if family in prefs.SECTIONS:
+            total = sum("=" in line and line.split("#", 1)[0].strip() != prefs.SECTIONS[family] + " = {" for line in lines)
+        else:
+            total = sum(not line.startswith("[") for line in lines)
+        represented = len(values)
+    return total > represented
+
+
 def discover_family(family, home, etc, args):
     """Import a family atomically from readable supported saved sources."""
     result = {}
     count = 0
+    omitted = False
     try:
         for path in candidates(family, home, etc, args):
             if present(path) is None:
@@ -140,6 +157,7 @@ def discover_family(family, home, etc, args):
             values = prefs.selected_preferences(family, text)
             prefs.normalize({family: values})
             result = merge_values(result, values)
+            omitted |= not values or unrepresented(family, text, values)
             count += 1
             report_detail(args, f"{family}: {safe_label(str(path))}: {len(values)} supported options.")
     except (OSError, ValueError, TypeError):
@@ -147,7 +165,8 @@ def discover_family(family, home, etc, args):
         return {}
     if count:
         report_discovery(args, f"{family}: {count} saved files reviewed; only supported literal options imported.")
-        warn(family, "unrecognized directives and effective application precedence are not imported; review the saved settings.")
+        if omitted:
+            warn(family, "some saved directives or values are not represented in inventory; review before deployment.")
     else:
         report_discovery(args, f"{family}: no standard saved configuration found.")
     return result

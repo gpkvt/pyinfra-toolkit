@@ -74,6 +74,7 @@ def test_conflicting_fragments_and_unsafe_sources_skip_only_family(layout, capsy
     assert result == {"gtk4": {"Settings.gtk-cursor-theme-size": 24}}
     captured = capsys.readouterr()
     assert "Warning: pipewire:" in captured.err and "Warning: gtk3:" in captured.err
+    assert "Warning: gtk4:" not in captured.err
     assert "entire automatic family skipped" in captured.err
     assert source.read_text(encoding="utf-8") == prefs.render("pipewire", {"default.clock.rate": 48000})
 
@@ -106,6 +107,7 @@ def test_default_preview_write_and_repeat(layout, tmp_path, monkeypatch, capsys)
     assert inventory.read_text(encoding="utf-8") == source
     captured = capsys.readouterr()
     assert "gtk-cursor-theme-size" in captured.out
+    assert "not represented in inventory" in captured.err
     assert "fixture-private-7261" not in captured.out + captured.err
     sync_inventory.run_sync(module.collect, argv=["--write"], options=module.add_options)
     updated = inventory.read_text(encoding="utf-8")
@@ -197,3 +199,16 @@ def test_kde_boolean_privacy_policy_is_not_a_credential(layout, tmp_path, monkey
     assert sync_common.display_value(("portable_preferences", "sendPassword"), False) == "[redacted]"
     bad = {"kdeconnect_plugin_settings": {device: {"kdeconnect_clipboard": {"sendPassword": "fixture-secret-8192"}}}}
     assert sync_common.sensitive_changes("", f"portable_preferences = {bad!r}")
+
+
+def test_explicit_family_replaces_auto_source_selection(layout, tmp_path, monkeypatch):
+    home, etc = layout
+    module = load_module("scripts/sync-preferences.py", "mixed_preference_collector")
+    saved(home, ".config/gtk-3.0/settings.ini", "[Settings]\ngtk-font-name=Automatic 10\n")
+    saved(home, ".config/gtk-4.0/settings.ini", "[Settings]\ngtk-cursor-theme-size=24\n")
+    explicit = saved(tmp_path, "reviewed.ini", "[Settings]\ngtk-font-name=Reviewed 11\n")
+    monkeypatch.setattr(module, "discover_safe", lambda args, families: discovery.discover_safe(args, families, home, etc))
+    args = options(preference_file=[("gtk3", str(explicit))], discover_preferences=True)
+    source = module.collect(tmp_path, tmp_path / "inventory.py", "", args)
+    assert sync_inventory.assignment(source, "portable_preferences")[0] == {
+        "gtk3": {"Settings.gtk-font-name": "Reviewed 11"}, "gtk4": {"Settings.gtk-cursor-theme-size": 24}}
