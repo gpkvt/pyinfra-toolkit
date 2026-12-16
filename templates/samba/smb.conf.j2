@@ -11,7 +11,10 @@
    printing = bsd
    printcap name = /dev/null
    disable spoolss = yes
-   interfaces = lo {{ interface }}
+{% if network_mode | default('fixed') == 'auto' %}   interfaces = lo
+   include = /run/samba/pyinfra-session.conf
+{% else %}   interfaces = lo {{ interface }}
+{% endif %}
    bind interfaces only = yes
 
 [Upload]

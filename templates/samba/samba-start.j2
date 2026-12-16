@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+{% if network_mode | default('fixed') == 'auto' %}sudo systemctl start pyinfra-samba-session.service
+if ! sudo /usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py show; then
+    sudo systemctl stop pyinfra-samba-session.service
+    exit 1
+fi
+exit 0
+{% endif %}if sudo test -e /run/pyinfra-samba/state.json; then
+    echo "Stop the automatic Samba session before using fixed mode." >&2
+    exit 1
+fi
 NETWORKS_FILE=/etc/samba/allowed-networks
 [[ -r "$NETWORKS_FILE" ]] || { echo "Missing $NETWORKS_FILE" >&2; exit 1; }
 

@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NETWORKS_FILE=/etc/samba/allowed-networks
+if sudo test -e /run/pyinfra-samba/state.json || sudo systemctl is-active --quiet pyinfra-samba-session.service; then
+    sudo systemctl stop pyinfra-samba-session.service
+    sudo /usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py stop
+    exit 0
+fi
+{% if network_mode | default('fixed') == 'auto' %}if ! sudo test -e /run/samba-started; then
+    exit 0
+fi
+{% endif %}NETWORKS_FILE=/etc/samba/allowed-networks
 sudo systemctl stop samba-idle.timer 2>/dev/null || true
 sudo rm -f /run/samba-started
 sudo systemctl stop smbd.service

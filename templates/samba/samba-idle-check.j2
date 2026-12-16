@@ -3,8 +3,12 @@ set -euo pipefail
 
 TIMEOUT={{ idle_timeout }}
 STATE_FILE=/run/samba-idle.state
-COUNTER_OUTPUT=$(nft list counter inet samba_idle smb_traffic 2>/dev/null || true)
-CURRENT_BYTES=$(awk '{ for (i = 1; i <= NF; i++) if ($i == "bytes") { print $(i + 1); exit } }' <<<"$COUNTER_OUTPUT")
+if [[ -f /run/pyinfra-samba/state.json ]]; then
+    CURRENT_BYTES=$(/usr/bin/python3 -I /usr/local/lib/pyinfra-samba/session.py counter)
+else
+    COUNTER_OUTPUT=$(nft list counter inet samba_idle smb_traffic 2>/dev/null || true)
+    CURRENT_BYTES=$(awk '{ for (i = 1; i <= NF; i++) if ($i == "bytes") { print $(i + 1); exit } }' <<<"$COUNTER_OUTPUT")
+fi
 [[ "$CURRENT_BYTES" =~ ^[0-9]+$ ]] || exit 0
 NOW=$(date +%s)
 
