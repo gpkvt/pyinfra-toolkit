@@ -46,8 +46,14 @@ jobs:
         run: |
           # Only Ubuntu's signed distribution repositories are needed here.
           source_file=/etc/apt/sources.list.d/ubuntu.sources
-          sudo test -s "$source_file" || { echo "Missing Ubuntu APT sources: $source_file" >&2; exit 1; }
-          apt_options=(-o "Dir::Etc::sourcelist=$source_file" -o Dir::Etc::sourceparts=-)
+          if ! sudo test -s "$source_file"; then
+            echo "Missing Ubuntu APT sources: $source_file" >&2
+            exit 1
+          fi
+          apt_options=(
+            -o "Dir::Etc::sourcelist=$source_file"
+            -o Dir::Etc::sourceparts=-
+          )
           sudo apt-get "${apt_options[@]}" --error-on=any update
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
             cmake libexpat1-dev libfontconfig-dev libfreetype-dev \
