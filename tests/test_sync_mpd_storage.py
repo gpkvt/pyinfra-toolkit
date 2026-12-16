@@ -7,8 +7,8 @@ import shutil
 import pytest
 
 from conftest import ROOT, load_module
-from helpers.storage_health import normalize, units
 import sync_inventory
+from helpers.storage_health import normalize, units
 
 
 @pytest.fixture(name="checkout")

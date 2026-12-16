@@ -254,7 +254,8 @@ def test_mpd_and_storage_flags_only_reach_selected_collectors(runner, monkeypatc
     assert runner.main(["--only", "apt", "--only", "mpd", "--only", "storage",
                         "--mpd-config", "/tmp/mpd.conf", "--storage-check", "first",
                         "--storage-check", "second", "--storage-unit-dir", "/tmp/units"]) == 0
-    apt, mpd, storage = calls
+    assert len(calls) == 3
+    apt, mpd, storage = calls[0], calls[1], calls[2]
     assert "--mpd-config" not in apt and "--storage-check" not in apt
     assert mpd[mpd.index("--mpd-config") + 1] == "/tmp/mpd.conf"
     assert "--storage-check" not in mpd and "--storage-unit-dir" not in mpd
