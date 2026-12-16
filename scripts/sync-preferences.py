@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sync_common import report_discovery
 from sync_inventory import read_selected_text, replace_value, run_sync, selected_mapping
-from preference_discovery import add_discovery_options, discover_safe, kde_sources, discover_paired_bluetooth
+from preference_discovery import add_discovery_options, discover_safe, kde_sources, discover_paired_bluetooth, warn
 from helpers import kdeconnect_preferences
 from helpers.portable_preferences import FILES, normalize, selected_preferences, kde_device_id, discover_kde_plugins, discover_bluetooth_device, kde_device_paths
 
@@ -69,6 +69,8 @@ def collect(root, inventory, source, args):
             values = {path.parent.name: plugins} if plugins else {}
         else:
             values = selected_preferences(family, read_selected_text(path))
+        if family == "mc":
+            warn(family, "close Midnight Commander before discovery; a running session may have unsaved preferences.")
         normalize({family: values})
         previous = additions.get(family, {})
         if conflicts(previous, values):

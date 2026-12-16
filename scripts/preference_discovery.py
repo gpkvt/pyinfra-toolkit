@@ -164,6 +164,8 @@ def discover_family(family, home, etc, args):
         warn(family, "conflicting, unsupported or inaccessible source; entire automatic family skipped. Select reviewed files explicitly.")
         return {}
     if count:
+        if family == "mc":
+            warn(family, "close Midnight Commander before discovery; a running session may have unsaved preferences.")
         report_discovery(args, f"{family}: {count} saved files reviewed; only supported literal options imported.")
         if omitted:
             warn(family, "some saved directives or values are not represented in inventory; review before deployment.")

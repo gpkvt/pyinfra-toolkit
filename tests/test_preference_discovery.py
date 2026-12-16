@@ -34,7 +34,7 @@ def options(**kwargs):
     return SimpleNamespace(verbose=False, diff=True, **kwargs)
 
 
-def test_all_safe_families_and_sensitive_exclusions(layout, monkeypatch):
+def test_all_safe_families_and_sensitive_exclusions(layout, monkeypatch, capsys):
     home, etc = layout
     wanted = {
         "pipewire": {"default.clock.rate": 48000, "default.clock.quantum": 1024},
@@ -57,6 +57,7 @@ def test_all_safe_families_and_sensitive_exclusions(layout, monkeypatch):
     saved(etc, "ssh/sshd_config", "Port 2222\n")
     monkeypatch.setattr(prefs, "bluez_objects", lambda: pytest.fail("No default bus query"))
     assert discovery.discover_safe(options(), set(), home, etc) == wanted
+    assert "close Midnight Commander" in capsys.readouterr().err
     assert discovery.discover_safe(options(preference_family=["gtk3", "mc"],
                                            exclude_preference_family=["mc"]), set(), home, etc) == {"gtk3": wanted["gtk3"]}
     assert discovery.discover_safe(options(preference_family=["gtk3"]), {"gtk3"}, home, etc) == {}
