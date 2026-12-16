@@ -318,8 +318,10 @@ def test_vault_selection_does_not_require_pyinfra(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pyinfra", None)
 
     def decrypt(command, **kwargs):
-        assert command == ["gpg", "--no-symkey-cache", "--decrypt", str(vault)]
+        assert command == ["gpg", "--no-options", "--batch", "--no-tty", "--pinentry-mode", "error",
+                           "--decrypt", str(vault)]
         assert kwargs["check"] and kwargs["capture_output"]
+        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == 30
         return subprocess.CompletedProcess(command, 0, json.dumps({
             "shared": {"wireguard": {"peer": "fixture"}, "unrelated": "not-selected"},
             "hosts": {"fixture": {"wireguard": {"peer": "selected"}}},
@@ -328,3 +330,68 @@ def test_vault_selection_does_not_require_pyinfra(tmp_path, monkeypatch):
     monkeypatch.setattr(module.subprocess, "run", decrypt)
     assert module.audit_secrets(vault, [inventory]) == {"wireguard": {"peer": "selected"}}
     assert vault.read_bytes() == b"fixture-encrypted"
+
+
+def test_system_mode_does_not_invoke_gpg_or_sudo(tmp_path, monkeypatch, capsys):
+    module = load_audit()
+    inventory = tmp_path / "local.py"
+    inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+    credential = tmp_path / "audit.cred"
+    monkeypatch.setattr(module.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(module, "trusted_path", lambda path: path)
+
+    def decrypt(path):
+        assert path == credential
+        return {"wireguard": {"fixture": "synthetic-system-credential"}}
+
+    def run(paths, username, secrets, deep, timeout, repository, script):
+        assert paths == [inventory] and username == "tester" and deep and timeout == 75
+        assert repository == script.parent.parent
+        assert secrets == {"wireguard": {"fixture": "synthetic-system-credential"}}
+        return [{"setting": "hostname", "status": "unknown", "reason": "permission-denied"}]
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("System audit must not invoke legacy sudo or GPG")
+
+    monkeypatch.setattr(module, "decrypt_credentials", decrypt)
+    monkeypatch.setattr(module, "system_audit", run)
+    monkeypatch.setattr(module, "audit_secrets", unexpected)
+    monkeypatch.setattr(module, "privileged_retry", unexpected)
+    monkeypatch.setattr(module, "audit_drift", unexpected)
+    assert module.main(["--inventory", str(inventory), "--drift", "--json", "--system-account", "tester",
+                        "--encrypted-credentials", str(credential), "--deep", "--privileged-timeout", "75"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == [{"setting": "hostname", "status": "unknown"}]
+    assert not captured.err
+
+
+def test_system_credentials_unavailable_preserve_checks(tmp_path, monkeypatch, capsys):
+    module = load_audit()
+    inventory = tmp_path / "local.py"
+    inventory.write_text("hostname = 'fixture'\n", encoding="utf-8")
+    monkeypatch.setattr(module.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(module, "trusted_path", lambda path: path)
+
+    def decrypt(_path):
+        raise subprocess.CalledProcessError(1, ["systemd-creds"], stderr="synthetic-private-output")
+
+    def run(_paths, _name, secrets, *_args):
+        assert secrets is None
+        return [{"setting": "hostname", "status": "current"}]
+
+    monkeypatch.setattr(module, "decrypt_credentials", decrypt)
+    monkeypatch.setattr(module, "system_audit", run)
+    assert module.main(["--inventory", str(inventory), "--drift", "--json", "--system-account", "tester",
+                        "--encrypted-credentials", str(tmp_path / "audit.cred")]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == [{"setting": "hostname", "status": "current"}]
+    assert captured.err == "Audit warning: vault-unavailable\n"
+
+
+def test_privileged_credentials_include_only_selected_system_families():
+    module = load_audit()
+    data = {"crypttab_secrets": {"key": "fixture"}, "notification_secrets": {"key": "fixture"},
+            "wireguard": {"key": "fixture"}, "docker": {"key": "not-selected"}}
+    assert module.privileged_payload({"crypttab", "failure_notifications"}, data) == {
+        "crypttab_secrets": data["crypttab_secrets"], "notification_secrets": data["notification_secrets"],
+    }

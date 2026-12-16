@@ -45,7 +45,7 @@ ABSENT = object()
 # commands, user service managers, arbitrary inventory, or GPG as root.
 PRIVILEGED_FIELDS = frozenset({"sudoers_rules", "usbguard", "apparmor_profiles", "ufw",
                               "wireguard_config", "samba", "mpd", "mullvad_browser_prefs",
-                              "docker_power_save", "docker_power_monitor", "backup"})
+                              "docker_power_save", "docker_power_monitor", "backup", "crypttab", "failure_notifications"})
 
 
 def checked_literal(node):
