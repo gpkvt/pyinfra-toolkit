@@ -13,7 +13,7 @@ import stat
 import subprocess
 
 from helpers import application_drift, borgmatic_config, caddy_drift
-from helpers import browser_resources, cosmic_outputs, cosmic_preferences, desktop_preferences, editor_profiles
+from helpers import browser_resources, desktop_preferences, editor_profiles
 from helpers import docker_drift, flatpak_config, git_preferences, media_drift, mount_config, mullvad_config, network_profiles, portable_preferences, service_drift
 from helpers import shell_preferences, storage_drift, system_policy_drift, systemd_settings, systemd_units, tmux_preferences, wireguard_config
 
@@ -503,81 +503,6 @@ def maintenance_current(desired, root):
     return system_policy_drift.maintenance_current(desired, root, apt_current, matches_text)
 
 
-def cosmic_current(desired, home, repository=None):
-    """Compare saved values and additive source files without contacting COSMIC."""
-    if not isinstance(desired, dict) or not isinstance(desired.get("enabled", False), bool):
-        raise ValueError("Invalid COSMIC configuration")
-    if not desired.get("enabled", False):
-        return None
-    expected = {}
-    unknown = bool(set(desired) - set(cosmic_preferences.RENDERERS) - {
-        "enabled", "config_files", "display_layouts", "display_seed_edids",
-    })
-    for name, render in cosmic_preferences.RENDERERS.items():
-        config = desired.get(name, {})
-        if not isinstance(config, dict) or not isinstance(config.get("enabled", False), bool):
-            raise ValueError("Invalid COSMIC component")
-        if not config.get("enabled", False):
-            continue
-        try:
-            values = render(config)
-        except AttributeError as error:
-            raise ValueError("Invalid COSMIC component values") from error
-        for relative, value in values.items():
-            if not isinstance(value, str):
-                raise ValueError("Invalid COSMIC value")
-            expected[Path(".config/cosmic") / relative] = (value + "\n").encode("utf-8")
-    entries = desired.get("config_files", {})
-    if not isinstance(entries, dict):
-        raise ValueError("Invalid COSMIC configuration directories")
-    uncertain = set()
-    conflicts = set()
-    for entry in entries.values():
-        if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) and entry[key]
-                                                   for key in ("src", "dest")):
-            raise ValueError("Invalid COSMIC configuration directory")
-        source, target = Path(entry["src"]), Path(entry["dest"])
-        if any(path.is_absolute() or ".." in path.parts for path in (source, target)):
-            raise ValueError("Unsafe COSMIC configuration directory")
-        directory = repository / source if repository is not None else None
-        files = application_drift.tree_files(directory) if directory is not None else None
-        if not files:
-            uncertain.add(target)
-            continue
-        for filename in files:
-            relative = target / filename.relative_to(directory)
-            content = storage_drift.regular_bytes(filename)
-            if content is None or relative in expected and expected[relative] != content:
-                conflicts.add(relative)
-            else:
-                expected[relative] = content
-    checked = False
-    for relative, value in expected.items():
-        if relative in conflicts or any(relative.is_relative_to(target) for target in uncertain):
-            continue
-        if storage_drift.regular_bytes(home / relative) != value:
-            return False
-        checked = True
-    layouts = desired.get("display_layouts", [])
-    cosmic_outputs.reviewed(layouts)
-    fingerprints = desired.get("display_seed_edids")
-    if fingerprints is not None:
-        cosmic_outputs.validate_seed(layouts, fingerprints)
-    if layouts:
-        relative = Path(".local/state/cosmic-comp/outputs.ron")
-        if relative in expected or relative in conflicts or any(relative.is_relative_to(target) for target in uncertain):
-            unknown = True
-        else:
-            try:
-                _, source = cosmic_outputs.safe_read(home / relative)
-            except FileNotFoundError:
-                return False
-            if cosmic_outputs.merge(source.decode("utf-8"), layouts).encode("utf-8") != source:
-                return False
-            checked = True
-    return None if unknown or uncertain or conflicts or not checked else True
-
-
 def extra_current(field, desired, root, home, same_user):
     """Compare reviewed persistent file and preference families with deployment semantics."""
     if field in {"power", "maintenance", "cosmic", "usbguard"} and not isinstance(desired, dict):
@@ -662,7 +587,7 @@ def extra_current(field, desired, root, home, same_user):
     if field == "peripherals":
         return peripherals_current(desired, home, same_user, root)
     if field == "cosmic":
-        return cosmic_current(desired, home)
+        return application_drift.cosmic_current(desired, home)
     if field == "usbguard":
         if not desired.get("enabled", False):
             return None
@@ -944,7 +869,7 @@ def audit(paths, root=Path("/"), home=None, username=None, secrets=None, reposit
                 elif field == "vscodium":
                     current = vscodium_current(desired, home, repository) if configured.get("vscodium_enabled", True) is True else None
                 elif field == "cosmic":
-                    current = cosmic_current(desired, home, repository)
+                    current = application_drift.cosmic_current(desired, home, repository)
                 elif field == "hardware":
                     current = application_drift.hardware_current(desired, apt_current)
                 elif field == "limusic":
