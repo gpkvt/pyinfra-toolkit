@@ -2,6 +2,7 @@
 """Tests for conditional workstation task orchestration in deploy.py."""
 
 import builtins
+from pathlib import Path
 import sys
 import types
 
@@ -263,4 +264,17 @@ def test_invalid_github_checkout_fails_before_initialization(monkeypatch):
     events = []
     with pytest.raises(PyinfraError, match="GitHub"):
         run_deploy(monkeypatch, {"github_repositories": {"example/project": {"path": "../outside"}}}, events=events)
+    assert not events
+
+
+def test_remote_only_checkout_refuses_direct_local_deployment(monkeypatch):
+    original = Path.exists
+
+    def exists(path):
+        return path.name == ".pyinfra-remote-inventory" or original(path)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    events = []
+    with pytest.raises(PyinfraError, match="Remote-only inventory"):
+        run_deploy(monkeypatch, {}, events=events)
     assert not events

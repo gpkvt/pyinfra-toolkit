@@ -32,7 +32,7 @@ make dry-run INVENTORY=lab.py TARGET_ARGS='--limit lab-node'
 make deploy INVENTORY=lab.py TARGET_ARGS='--limit lab-node'
 ```
 
-For a remote-only Proton Drive checkout, use `make dry-run INVENTORY=protondrive` or `make deploy INVENTORY=protondrive`. Use `scripts/config-backup.py run --publish -- sh` (with Python 3.12+) for explicit inventory or vault edits in a private temporary checkout; see [remote-only inventory](deployment.md#remote-only-inventory).
+For a remote-only Proton Drive checkout, use `make dry-run INVENTORY=protondrive` or `make deploy INVENTORY=protondrive`. Use `python3 scripts/config-backup.py run --publish -- sh` (with Python 3.12+) for explicit inventory or vault edits in a private temporary checkout; see [remote-only inventory](deployment.md#remote-only-inventory).
 
 ## Deploy a selected task
 
