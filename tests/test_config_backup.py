@@ -60,7 +60,7 @@ def drive_fixture(tmp_path, monkeypatch):
 
     def run(command, **kwargs):
         if command[0] != str(program):
-            return real_run(command, **kwargs)
+            return real_run(command, check=kwargs.pop("check", False), **kwargs)
         assert command[1:2] == ["--config"] and command[3:5] == ["--log-level", "ERROR"]
         assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["stderr"] == subprocess.DEVNULL
         assert not any(key.startswith("RCLONE_") for key in kwargs["env"])

@@ -40,8 +40,8 @@ def read_file(path, private=False):
     """Read an owned regular file, never a link or device."""
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
         info = os.fstat(handle.fileno())
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
-                or (private and info.st_mode & 0o077) or info.st_size > LIMIT):
+        unsafe_identity = not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+        if unsafe_identity or (private and info.st_mode & 0o077) or info.st_size > LIMIT:
             raise ConfigError("Unsafe or oversized configuration file")
         data = handle.read(LIMIT + 1)
     if len(data) > LIMIT:
@@ -148,9 +148,10 @@ class Repository:
         remote = data.get("remote")
         self.profile = data.get("profile")
         if (not isinstance(remote, str) or not re.fullmatch(r"[A-Za-z0-9_-]+:[A-Za-z0-9_./ -]+", remote)
-                or not remote.split(":", 1)[1].strip("/ ") or ".." in Path(remote.split(":", 1)[1]).parts
-                or not isinstance(self.profile, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", self.profile)):
-            raise ConfigError("Invalid Proton Drive remote or profile")
+                or not remote.split(":", 1)[1].strip("/ ") or ".." in Path(remote.split(":", 1)[1]).parts):
+            raise ConfigError("Invalid Proton Drive remote")
+        if not isinstance(self.profile, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", self.profile):
+            raise ConfigError("Invalid Proton Drive profile")
         rclone_config = absolute(data.get("rclone_config"))
         if root is not None and rclone_config.resolve().is_relative_to(root):
             raise ConfigError("Keep rclone credentials outside the checkout")
