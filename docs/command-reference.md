@@ -10,6 +10,68 @@ Run these commands from the repository root. Use `uv sync` for deployment depend
 
 Use the [shell installer](deployment.md#install-the-toolkit) to clone the toolkit and initialize its Python environment, missing configuration, APT sync exclusions and a placeholder secrets template when neither secrets file exists. It supports `--dir`, `--dev`, `--no-apt`, `--no-color`, `--proton-inventory PATH` and `--remote-only`; it never deploys to a target. See [Proton Drive configuration storage](deployment.md#proton-drive-configuration-storage) for recovery, automatic backups and remote inventory.
 
+## Proton Drive configuration backup
+
+`scripts/config-backup.py` stores versioned inventory files and the encrypted vault independently of normal Borgmatic or Restic backups. See [Proton Drive configuration storage](deployment.md#proton-drive-configuration-storage) for the settings file, authentication prerequisites, security considerations and installer options.
+
+Use Python 3.12 or newer. From the configured checkout, set the path to your private bootstrap settings file and initialize the backup:
+
+```bash
+settings="$HOME/.config/pyinfra-proton.json"
+uv run --no-sync python scripts/config-backup.py --settings "$settings" init
+uv run --no-sync python scripts/config-backup.py --settings "$settings" backup
+uv run --no-sync python scripts/config-backup.py --settings "$settings" versions
+uv run --no-sync python scripts/config-backup.py --settings "$settings" enable
+```
+
+| Subcommand | Purpose |
+| --- | --- |
+| `init` | Create the remote profile's commit directory before the first backup. |
+| `backup` | Upload a new version of local configuration if its contents changed; verify an unchanged version. |
+| `versions` | List completed revision IDs in ascending order. |
+| `restore [--revision ID]` | Restore the latest or a selected committed version into a fresh checkout. |
+| `enable` | Install and enable the dedicated daily systemd user timer. |
+| `disable` | Stop and disable that timer without deleting its units or backup history. |
+| `remote-only` | Verify a remote version and mark a fresh checkout as using remote inventory. |
+| `run [--publish] -- COMMAND ...` | Execute a command with temporary remote inventory; publish changed configuration only with `--publish` and a successful command. |
+
+Global options must precede the subcommand: `--root PATH` selects a checkout (defaults to the script's repository), and `--settings PATH` selects the independent private settings file. A remote-only checkout remembers its settings path, so `--settings` may be omitted there. Use `--help` or `restore --help` to display CLI syntax.
+
+### Restore a version
+
+Clone the toolkit into a separate destination without running the ordinary installer first (it creates local placeholders). With Python 3.12+ and the same remote/profile settings, restore the latest version:
+
+```bash
+git clone https://github.com/gpkvt/pyinfra-toolkit.git "$HOME/pyinfra-recovery"
+python3 scripts/config-backup.py --root "$HOME/pyinfra-recovery" --settings "$settings" restore
+```
+
+To recover an older version, use a fresh destination and append `--revision ID` to `restore`, replacing `ID` with an exact value printed by `versions`. A restore refuses to overwrite different private configuration. Review the restored inventory before installing dependencies or deploying. For recovery during bootstrap, use the [installer's Proton Drive option](deployment.md#restore-on-first-installation).
+
+### Inspect or disable scheduled backups
+
+For the example profile `workstation` (replace the profile in both unit names if different):
+
+```bash
+systemctl --user list-timers pyinfra-config-backup-workstation.timer
+systemctl --user status pyinfra-config-backup-workstation.timer
+journalctl --user -u pyinfra-config-backup-workstation.service -n 50
+uv run --no-sync python scripts/config-backup.py --settings "$settings" disable
+```
+
+Do not run backup or timer commands with sudo. The timer belongs to the controller user and does not enable lingering. Backend errors intentionally omit raw rclone output to protect credentials; diagnose authentication separately in a private terminal.
+
+### Edit remote-only inventory
+
+After [remote-only setup](deployment.md#remote-only-inventory), run:
+
+```bash
+uv run --no-sync python scripts/config-backup.py run -- sh
+uv run --no-sync python scripts/config-backup.py run --publish -- sh
+```
+
+The first shell is for inspection and commands that do not alter inventory. In the second shell, edit inventory or the vault privately, then exit successfully to publish. A failed publishing session can retain a private runtime recovery directory; recover changes before logout. Remote-only inventory needs no local backup timer. Use `make dry-run INVENTORY=protondrive` before applying a deployment.
+
 ## Preview and apply a deployment
 
 ```bash
