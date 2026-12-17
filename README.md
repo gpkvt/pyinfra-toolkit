@@ -15,7 +15,7 @@ Declarative Linux infrastructure and workstation automation powered by [pyinfra]
 - Desktop, workstation and developer environments, including [GitHub repository checkouts](docs/configuration.md#github-repository-checkouts)
 - Inventory synchronization, including automatic portable preference discovery and selected MPD/SMART monitoring settings (preview all with `python3 scripts/sync-all.py`)
 - Read-only [configuration coverage audit](docs/command-reference.md#audit-local-configuration-coverage) and [Nagios configuration check](docs/command-reference.md#nagios-configuration-check)
-- GPG-encrypted secrets management
+- GPG-encrypted secrets management and [scheduled configuration backups to Proton Drive](docs/configuration.md#configuration-only-backup-to-proton-drive)
 - Native COSMIC deployment manager
 
 Optional features are controlled by configuration and prerequisites.

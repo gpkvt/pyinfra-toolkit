@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+- Add opt-in scheduled configuration-only Restic snapshots to Proton Drive, with separate sources, a snapshot tag and recorded job health.
+
 - Add a separate read-only report of recorded Restic and SMART job outcomes.
 
 ## [16.12.2026]

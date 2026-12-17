@@ -512,7 +512,8 @@ backup = {  # Optional Borgmatic or Restic backup configuration.
     # "keep_yearly": 2,  # Yearly snapshots retained.
     # "check_frequency": "1 week",  # Metadata check interval for manual maintenance; 0 disables.
     # "read_data_frequency": "1 month",  # Full data check interval (30 days); 0 disables.
-    # "schedule": {"backup": "daily", "maintenance": "weekly"},  # Optional systemd timer calendars; false disables a managed timer.
+    # "configuration_sources": [f"{homedir}/pyinfra-toolkit/group_data", f"{homedir}/pyinfra-toolkit/secrets.json.gpg"],  # Explicit configuration paths for the Proton Drive config-backup job.
+    # "schedule": {"backup": "daily", "maintenance": "weekly", "config-backup": "daily"},  # Optional timer calendars; false disables a managed timer.
     # "schedule_persistent": False,  # Catch up on missed runs when true (may run immediately after timer start).
     # "freshness_max_age_hours": 36,  # Maximum age of a matching Restic snapshot; use schedule["freshness"] for recurring checks.
     # "failure_unit": "backup-alert.service",  # Optional existing systemd service for scheduled job failures; provision notification delivery separately.
