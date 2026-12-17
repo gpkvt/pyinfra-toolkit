@@ -140,6 +140,8 @@ The source directories are synchronized as supplied, with files owned by the con
 
 The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. Both backup backends require private repository credentials, and Restic supports optional timers. Borgmatic requires `backup_secrets.borgmatic_passphrase` in the encrypted vault. Its configuration uses `backup.repository` (local absolute path, default: existing top-level `mount` or `/mnt/backup/borg/notebook`), `backup.sources` (default: configured home), `backup.label` (default: existing top-level `label` or `notebook`), retention counts and positive check intervals (`check_frequency`, `read_data_frequency`). Legacy top-level `keep_daily`, `keep_weekly`, `keep_monthly`, `keep_yearly`, `check_repo_freq`, and `check_archive_freq` remain supported when the corresponding nested option is omitted. Existing public policy must match before automatic migration. See [Secrets management](secrets.md) for credential migration; no repository operation is performed.
 
+For backing up the toolkit inventory and encrypted vault independently of any normal backup backend, or using Proton Drive as the authoritative inventory store, see [Proton Drive configuration storage](deployment.md#proton-drive-configuration-storage).
+
 ### Restic backup to Proton Drive
 
 Set the independent `backup` dictionary in your host's `group_data/@local.py`:
@@ -807,36 +809,11 @@ Each check has its own root-owned service and timer; only timers start during de
 
 ### Scheduled Restic jobs and restore verification
 
-After initializing or verifying the repository and manually testing a backup, optionally set `backup["schedule"]` to a mapping with keys `backup`, `maintenance`, `verify-restore`, `freshness` and `config-backup`. Each accepts hourly, daily, weekly, monthly, or a calendar such as `*-*-* 02:30:00` or `Sun *-*-* 04:00:00`. Set a previously configured entry to `False` and deploy while the Restic feature is enabled to disable its managed timer. Omitted entries leave existing timers alone. Stop managed timers before disabling the backup feature or switching backends. Units are named `pyinfra-restic-<username>-<action>.service/.timer`; the system timers invoke the wrapper as the configured user and serialize scheduled jobs with a lock. No service is directly started during deployment. Timers are enabled and started, and can trigger when due; `schedule_persistent: True` also catches up missed runs (may run immediately). Default false. No scheduled retention or pruning is performed.
+After initializing or verifying the repository and manually testing a backup, optionally set `backup["schedule"]` to a mapping with keys `backup`, `maintenance`, `verify-restore` and `freshness`. Each accepts hourly, daily, weekly, monthly, or a calendar such as `*-*-* 02:30:00` or `Sun *-*-* 04:00:00`. Set a previously configured entry to `False` and deploy while the Restic feature is enabled to disable its managed timer. Omitted entries leave existing timers alone. Stop managed timers before disabling the backup feature or switching backends. Units are named `pyinfra-restic-<username>-<action>.service/.timer`; the system timers invoke the wrapper as the configured user and serialize scheduled jobs with a lock. No service is directly started during deployment. Timers are enabled and started, and can trigger when due; `schedule_persistent: True` also catches up missed runs (may run immediately). Default false. No scheduled retention or pruning is performed.
 
 Choose one or more small, known regular sample files under your configured source paths via `restore_verify_paths`. The wrapper command `~/.config/pyinfra-restic/run verify-restore` restores the latest matching host/source snapshot into a private temporary directory, uses Restic's verification mode, requires every requested file to exist and be regular, and removes only that temporary restore directory afterward. It never restores over live files. Missing samples and Restic errors fail the check. Sample restores are not a complete disaster-recovery test; periodically test full recovery separately.
 
 Set `backup["freshness_max_age_hours"] = 36` (integer 1–8760) and `backup["schedule"]["freshness"] = "daily"` to detect missing or stale backups independently of the backup timer. The manual command `~/.config/pyinfra-restic/run freshness` queries actual repository snapshot metadata, checks the exact current hostname and configured source set, and fails if no matching non-future snapshot is recent enough. It does not restore, delete, or create snapshots. Repository access errors fail separately, and no snapshot metadata or credential values are printed by the check. It requires Python 3 and repository access; remote metadata queries may be slow (10-minute timeout). For alerts, set `backup["failure_unit"]` to an existing administrator-configured systemd service (not a Restic job), which is triggered by failures of the managed scheduled jobs, including freshness. Without it, failures remain visible in systemd and the journal. Use the integrated [failure notifications](#failure-notifications) or configure and test an existing notification service separately; no mail service is installed.
-
-### Configuration-only backup to Proton Drive
-
-With an enabled, initialized Restic Proton Drive repository, add the following options to the existing host-specific `backup` mapping. Use the actual toolkit checkout path on the backup target and list only configuration you intend to archive.
-
-```python
-backup["configuration_sources"] = [
-    f"{homedir}/pyinfra-toolkit/group_data",
-    f"{homedir}/pyinfra-toolkit/inventory.py",
-    f"{homedir}/pyinfra-toolkit/secrets.json.gpg",
-]
-backup.setdefault("schedule", {})["config-backup"] = "daily"
-```
-
-The configuration job uses the same encrypted Restic repository, existing credentials, exclusion patterns and scheduled-job lock, but takes separate snapshots tagged `pyinfra-configuration` from only the selected paths. It can run without the ordinary backup timer; set that timer to `False` if not wanted. Existing schedules are unchanged unless explicitly configured. Paths must be literal, absolute, distinct from ordinary backup source paths and must not overlap the generated Restic or rclone credential directories. Do not select a whole checkout containing a decrypted vault, private keys or unrelated files. Include only files and directories needed for recovery; the encrypted vault must already exist and its decryption passphrase must be recoverable independently. The backup runs as the configured user and fails for missing, unreadable or directly symlinked sources. Shared exclusions also apply to this job; review them.
-
-For initial setup, omit the schedule assignment, deploy the source configuration, and test before adding the daily timer and redeploying:
-
-```bash
-~/.config/pyinfra-restic/run config-backup --dry-run
-~/.config/pyinfra-restic/run config-backup
-~/.config/pyinfra-restic/run snapshots --tag pyinfra-configuration
-```
-
-The timer is named `pyinfra-restic-<username>-config-backup.timer`. To stop it, set `backup["schedule"]["config-backup"] = False` and deploy before removing its source list or switching backends. No automatic snapshot removal, initialization or pruning is added. Ordinary backup retention and freshness continue to use ordinary source paths; review tagged snapshots separately and restore into a temporary directory before relying on them. The recorded job health report includes the configuration backup service outcome when scheduled.
 
 ### Flatpak remotes and overrides
 

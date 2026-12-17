@@ -11,6 +11,12 @@ INVENTORY ?= inventory.py
 DEPLOY ?= deploy.py
 TARGET_ARGS ?= --limit @local
 
+ifeq ($(INVENTORY),protondrive)
+DEPLOY_COMMAND = $(UV) run --no-sync python scripts/config-backup.py run -- pyinfra inventory.py $(DEPLOY)
+else
+DEPLOY_COMMAND = $(PYINFRA) $(INVENTORY) $(DEPLOY)
+endif
+
 .PHONY: help sync upgrade hooks lint lint-advisory test compile docs docs-web check dry-run deploy manager manager-check
 
 help:
@@ -67,10 +73,10 @@ check: lint test compile docs
 	@$(MAKE) lint-advisory || printf '%s\n' 'Advisory Pylint findings: review the output above.'
 
 dry-run:
-	$(PYINFRA) $(INVENTORY) $(DEPLOY) --dry --diff $(TARGET_ARGS)
+	$(DEPLOY_COMMAND) --dry --diff $(TARGET_ARGS)
 
 deploy:
-	$(PYINFRA) $(INVENTORY) $(DEPLOY) --diff $(TARGET_ARGS)
+	$(DEPLOY_COMMAND) --diff $(TARGET_ARGS)
 
 manager:
 	$(MAKE) -C apps/pyinfra-manager build

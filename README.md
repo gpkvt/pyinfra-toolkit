@@ -15,7 +15,7 @@ Declarative Linux infrastructure and workstation automation powered by [pyinfra]
 - Desktop, workstation and developer environments, including [GitHub repository checkouts](docs/configuration.md#github-repository-checkouts)
 - Inventory synchronization, including automatic portable preference discovery and selected MPD/SMART monitoring settings (preview all with `python3 scripts/sync-all.py`)
 - Read-only [configuration coverage audit](docs/command-reference.md#audit-local-configuration-coverage) and [Nagios configuration check](docs/command-reference.md#nagios-configuration-check)
-- GPG-encrypted secrets management and [scheduled configuration backups to Proton Drive](docs/configuration.md#configuration-only-backup-to-proton-drive)
+- GPG-encrypted secrets management and [independent Proton Drive configuration file backups and remote inventory](docs/deployment.md#proton-drive-configuration-storage)
 - Native COSMIC deployment manager
 
 Optional features are controlled by configuration and prerequisites.
@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/
 
 This clones the toolkit into `~/pyinfra-toolkit`, installs missing Git and uv distribution packages through APT, synchronizes the Python environment and creates missing configuration files, APT sync exclusions and a private placeholder `secrets.json` from the tracked examples if neither secrets file exists. It does not run a deployment, update an existing checkout, overwrite inventory or modify existing secrets. Review the template, remove unused entries, replace placeholders privately and encrypt it with `bash files/scripts/gpg-vault encrypt` before using it for deployment.
 
-The installer reports five stages, distinguishes created and preserved files, and prints configuration-specific next steps. It uses color only on interactive terminals; use `--no-color` or `NO_COLOR=1` for plain installer messages. Git, APT and uv retain their own live output.
+For configuration recovery or remote-only inventory, see [Proton Drive configuration storage](docs/deployment.md#proton-drive-configuration-storage). The installer reports five stages, distinguishes created and preserved files, and prints configuration-specific next steps. It uses color only on interactive terminals; use `--no-color` or `NO_COLOR=1` for plain installer messages. Git, APT and uv retain their own live output.
 
 For options, authenticated private-repository access, prerequisites and a download-before-execution alternative, see the [installation guide](docs/deployment.md#install-the-toolkit).
 

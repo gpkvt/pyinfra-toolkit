@@ -262,6 +262,10 @@ COMMAND="${1:-}"
     exit 1
 }
 
+if [[ "$FILE" == "secrets.json" && ( -e .pyinfra-remote-inventory || -L .pyinfra-remote-inventory ) ]]; then
+    die "Remote-only inventory: use scripts/config-backup.py run --publish -- bash files/scripts/gpg-vault edit."
+fi
+
 check_gpg
 
 # Coordinate mutations with the integrated editor without creating lock files.

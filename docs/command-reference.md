@@ -8,7 +8,7 @@ Run these commands from the repository root. Use `uv sync` for deployment depend
 
 ## Installation
 
-Use the [shell installer](deployment.md#install-the-toolkit) to clone the toolkit and initialize its Python environment, missing configuration, APT sync exclusions and a placeholder secrets template when neither secrets file exists. It supports `--dir`, `--dev`, `--no-apt` and `--no-color`; it never deploys to a target.
+Use the [shell installer](deployment.md#install-the-toolkit) to clone the toolkit and initialize its Python environment, missing configuration, APT sync exclusions and a placeholder secrets template when neither secrets file exists. It supports `--dir`, `--dev`, `--no-apt`, `--no-color`, `--proton-inventory PATH` and `--remote-only`; it never deploys to a target. See [Proton Drive configuration storage](deployment.md#proton-drive-configuration-storage) for recovery, automatic backups and remote inventory.
 
 ## Preview and apply a deployment
 
@@ -31,6 +31,8 @@ The Make targets use `inventory.py`, `deploy.py` and `--limit @local` by default
 make dry-run INVENTORY=lab.py TARGET_ARGS='--limit lab-node'
 make deploy INVENTORY=lab.py TARGET_ARGS='--limit lab-node'
 ```
+
+For a remote-only Proton Drive checkout, use `make dry-run INVENTORY=protondrive` or `make deploy INVENTORY=protondrive`. Use `scripts/config-backup.py run --publish -- sh` (with Python 3.12+) for explicit inventory or vault edits in a private temporary checkout; see [remote-only inventory](deployment.md#remote-only-inventory).
 
 ## Deploy a selected task
 

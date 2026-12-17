@@ -42,6 +42,8 @@ The installer uses Git and the distribution's uv package (0.4.21 or newer). If e
 | `--dev` | Include development and documentation dependencies. |
 | `--no-apt` | Fail if Git or uv is missing instead of using sudo or APT. |
 | `--no-color` | Disable colors in installer messages; also honors a nonempty `NO_COLOR` environment variable. |
+| `--proton-inventory PATH` | Restore a verified configuration version from Proton Drive before initializing any placeholders. PATH is the independent private settings file. |
+| `--remote-only` | With `--proton-inventory`, verify the remote version but keep private inventory and vault out of the checkout. |
 | `--help` | Show installer usage without changing anything. |
 
 The installer displays five numbered stages, distinguishes new files (`NEW`) from preserved files (`KEEP`), and reports warnings and errors explicitly. Colors are enabled only when both output streams are terminals and `TERM` is not `dumb`; redirected output is plain. Git, APT and uv keep their native output so progress and failure details remain visible. Successful runs print next steps appropriate to the existing vault state. No additional terminal UI dependency is required.
@@ -56,6 +58,69 @@ curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/
 If Git and uv are already installed, the installer needs no sudo privileges. It refuses to run as root. On an existing toolkit checkout it does not fetch, pull, reset or switch branches. It runs `uv sync --inexact` (with the development extra when requested), retaining extra installed packages rather than removing them. It initializes missing `group_data/@local.py`, `group_data/workstation.py` and `group_data/apt-sync-exclude.txt` from the tracked examples with user-only permissions. If neither `secrets.json` nor `secrets.json.gpg` exists, it copies the plaintext JSON example `secrets.json.gpg.example` to `secrets.json` (mode `0600`). Existing plaintext and encrypted secrets are preserved; the installer uses `flock` (provided by util-linux) to coordinate with other vault writers. The template is not an active vault and contains placeholders, not generated credentials. Review it privately, remove unused entries, replace placeholders and encrypt it using `bash files/scripts/gpg-vault encrypt` from the repository root before using secrets in deployment. An unrelated destination is rejected.
 
 The installer does not run pyinfra deployments or build the optional desktop manager. If cloning or dependency setup fails, correct the reported problem and retry. Review the inventory and example-derived settings before previewing a deployment; they are not ready-to-apply configuration.
+
+## Proton Drive configuration storage
+
+The controller's configuration storage is entirely independent of `backup` (Borgmatic, Restic, or disabled). It uses rclone to store **ordinary files**, not a Restic repository or an archive. The selected Proton Drive folder contains one directory per profile, with `versions/<revision>/inventory.py`, `group_data/*.py`, optional `host_data/*.py`, `group_data/apt-sync-exclude.txt` if present, and `secrets.json.gpg`. The latter remains GPG-encrypted. Ordinary configuration files are readable in Proton Drive; its transport/backend provides end-to-end encryption, not an additional toolkit encryption layer. Never put passwords or private keys in Python inventory.
+
+Install a current compatible rclone with the [Proton Drive backend](https://rclone.org/protondrive/) and configure a working remote as your normal controller user using `rclone config`. The backend is beta and account compatibility can vary. Keep its configuration and credentials outside the checkout, independently accessible on a new machine. Create a private settings file (mode 0600), for example `~/.config/pyinfra-proton.json`:
+
+```json
+{
+  "remote": "protondrive:Pyinfra",
+  "profile": "workstation",
+  "rclone_config": "/home/YOUR_USERNAME/.config/rclone/rclone.conf",
+  "rclone_program": "/usr/local/bin/rclone"
+}
+```
+
+Replace the absolute paths and select a distinct profile for each independent inventory. The rclone config must be owner-only and contain the selected Proton Drive remote (not an encrypted rclone configuration file). An existing GPG vault and its passphrase are still required; no plaintext vault is ever uploaded. Recover Proton credentials/2FA and the GPG passphrase independently; they cannot be obtained from a vault that has not yet been downloaded. Do not share the profile folder with untrusted users, because Python inventory executes when pyinfra loads it.
+
+### Automatic configuration backup
+
+From the configured checkout, as the normal user:
+
+```bash
+settings="$HOME/.config/pyinfra-proton.json"
+python3 scripts/config-backup.py --settings "$settings" init
+python3 scripts/config-backup.py --settings "$settings" backup
+python3 scripts/config-backup.py --settings "$settings" enable
+```
+
+Use Python 3.12+ (or `uv run --no-sync python`). The first command creates the profile's manifest directory; it never initializes or modifies an ordinary backup repository. The next command uploads a version only when files differ. All files are verified against SHA-256 before the small commit manifest is published last; incomplete uploads never become the latest version. Existing versions are not overwritten or pruned. The dedicated user timer runs daily, catches up when the user systemd manager next starts, and is named `pyinfra-config-backup-<profile>.timer`. It does not enable lingering or alter other timers. Disable it using the same settings and `disable`. Existing files and remote history remain. Inspect failures with `journalctl --user -u pyinfra-config-backup-workstation.service`.
+
+Use `versions` to list committed IDs and `restore --revision ID` to select an older version into a fresh checkout. The latest version is the default. Use one writer per profile; the local lock and repeated remote revision checks detect ordinary stale edits, but Proton Drive does not offer a cross-controller compare-and-swap transaction. Failed uploads can leave uncommitted file directories; they are never automatically removed. Configuration is bounded to 256 files and 32 MiB. Only conventional, literal, regular inventory files are included; custom external resources, templates, SSH keys, arbitrary data and plaintext secrets are not backed up.
+
+### Restore on first installation
+
+On the new machine, install and authenticate rclone first and recreate the private settings file with the same remote folder and profile. Run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/install.sh | \
+    sh -s -- --proton-inventory "$HOME/.config/pyinfra-proton.json"
+```
+
+The installer validates the complete downloaded version before writing anything. It restores the actual inventory, group/host data and encrypted vault with private permissions; only an unmodified tracked inventory.py may be replaced. Existing differing configuration, symlinks, plaintext vaults or a failed download abort recovery without falling back to placeholders. A repeat with identical files is a no-op. No deployment runs; review restored host names, hardware and paths before previewing. A normal installation without this option retains the existing behavior.
+
+### Remote-only inventory
+
+To use Proton Drive as the authoritative store, install into a fresh checkout with both options:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gpkvt/pyinfra-toolkit/main/scripts/install.sh | \
+    sh -s -- --proton-inventory "$HOME/.config/pyinfra-proton.json" --remote-only
+```
+
+This stores only a private local marker pointing to the independent settings file. It does not save private group/host data or the encrypted vault in the checkout. The stock tracked inventory.py remains, but direct local deployment is refused. Repeated installer runs preserve this mode. To switch an existing local installation, back it up and verify it, then create a separate fresh checkout; no local configuration is automatically deleted.
+
+```bash
+make dry-run INVENTORY=protondrive
+make deploy INVENTORY=protondrive
+uv run --no-sync python scripts/config-backup.py run -- sh
+uv run --no-sync python scripts/config-backup.py run --publish -- sh
+```
+
+The runner downloads the current verified version into an owned private runtime directory (`XDG_RUNTIME_DIR`), together with committed toolkit code from Git HEAD. It uses the original checkout's installed Python environment via PATH; run `pyinfra` directly inside this shell rather than creating another environment. Uncommitted toolkit code changes are not used. A normal run does not publish changes. In a publish shell, edit group data or run the existing sync utilities (with explicit `--write`) and `bash files/scripts/gpg-vault edit`; exit successfully to publish the complete changed version. Publishing does not run a deployment automatically. The CLI refuses stale edits, never uploads plaintext secrets, and removes temporary files after successful or unchanged runs. Failed publish sessions retain a private runtime recovery directory and report its path; recover changes before logout. A remote-only checkout does not need a local backup timer. Use this CLI workflow rather than the desktop Manager's local inventory/vault editing; there is no offline fallback. Deployment necessarily reads configuration temporarily on the controller, and credentials may be used on targets by the existing tasks.
 
 ## Before the first deployment
 

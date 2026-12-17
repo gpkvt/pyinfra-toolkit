@@ -15,7 +15,7 @@ from pyinfra.operations.util import any_changed
 
 from common import command_output_text
 from helpers import borgmatic_config
-from helpers.backup_config import (configuration_sources, freshness_policy, restic_policy, restic_settings,
+from helpers.backup_config import (freshness_policy, restic_policy, restic_settings,
                                    restic_wrapper as render_restic_wrapper,
                                    schedule_units, scheduled_policy)
 
@@ -76,10 +76,10 @@ def deploy_schedule(plans):
                             _if=results[timer][-1].did_change, _sudo=True)
 
 
-def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None, config_sources=()):
+def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None):
     """Render the shared wrapper using the deployed freshness helper source."""
     source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if freshness_hours is not None else None
-    return render_restic_wrapper(args, directory, sources, policy, samples, freshness_hours, source, config_sources)
+    return render_restic_wrapper(args, directory, sources, policy, samples, freshness_hours, source)
 
 
 PROTON_FIELDS = (
@@ -236,7 +236,6 @@ def deploy_restic(config):
         raise ValueError("Restic requires username and usergroup")
     directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
     schedule, persistent, samples = scheduled_policy(config, sources, directory)
-    selected = configuration_sources(config, sources, directory)
     freshness_hours, failure_unit = freshness_policy(config, schedule)
     plans = prepare_schedule(owner, directory, schedule, persistent, failure_unit)
     password = f"{directory}/password"
@@ -259,7 +258,7 @@ def deploy_restic(config):
     args = ["/usr/bin/restic", "--repo", repository, "--password-file", password]
     if target != "local":
         args.extend(["-o", f"rclone.program={program}"])
-    script = restic_wrapper(args, directory, sources, policy, samples, freshness_hours, selected)
+    script = restic_wrapper(args, directory, sources, policy, samples, freshness_hours)
     if remote_config:
         config_path = deploy_protondrive(remote_config, home, owner, group)
         script = script.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(config_path)}\n", 1)

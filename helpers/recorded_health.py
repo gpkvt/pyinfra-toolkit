@@ -43,7 +43,7 @@ def recorded_health(configured, root, query):
     """Inspect selected scheduled job outcomes without executing jobs."""
     rows = []
     backup = configured.get("backup")
-    actions = ("backup", "maintenance", "verify-restore", "freshness", "config-backup")
+    actions = ("backup", "maintenance", "verify-restore", "freshness")
     statuses = {action: "unknown" for action in actions}
     try:
         if isinstance(backup, dict) and backup.get("enabled") is False:

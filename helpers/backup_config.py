@@ -92,42 +92,16 @@ def restic_policy(config):
     return caches, compression, retention, checks
 
 
-def configuration_sources(config, sources, directory):
-    """Validate a separate, explicitly selected Proton Drive configuration backup."""
-    selected = config.get("configuration_sources", [])
-    if not isinstance(selected, list) or not all(
-        absolute_path(path) and str(PurePosixPath(path)) == path
-        and not any(char in path for char in "*?[]\\")
-        for path in selected
-    ):
-        raise ValueError("backup.configuration_sources must contain literal absolute paths")
-    if len(selected) != len(set(selected)):
-        raise ValueError("Duplicate configuration backup source")
-    if selected and config.get("target") != "protondrive":
-        raise ValueError("Configuration backup requires target protondrive")
-    private = (PurePosixPath(directory), PurePosixPath(directory).parent / "rclone")
-    ordinary = {PurePosixPath(path) for path in sources}
-    if any(PurePosixPath(path) in ordinary for path in selected):
-        raise ValueError("Configuration backup sources must differ from ordinary backup sources")
-    if any(PurePosixPath(path).is_relative_to(item) or item.is_relative_to(PurePosixPath(path))
-           for path in selected for item in private):
-        raise ValueError("Configuration backup sources must not overlap backup credentials")
-    return selected
-
-
 def scheduled_policy(config, sources, directory):
     """Validate opt-in timers and explicit sample files before any target discovery."""
     schedule = config.get("schedule", {})
-    if not isinstance(schedule, dict) or set(schedule) - {"backup", "maintenance", "verify-restore", "freshness", "config-backup"}:
+    if not isinstance(schedule, dict) or set(schedule) - {"backup", "maintenance", "verify-restore", "freshness"}:
         raise ValueError("Invalid Restic schedule")
     for value in schedule.values():
         if value is False:
             continue
         if not isinstance(value, str) or not re.fullmatch(r"(?:hourly|daily|weekly|monthly|(?:Mon |Tue |Wed |Thu |Fri |Sat |Sun )?\*-\*-\* (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)", value):
             raise ValueError("Restic schedule must use a supported systemd calendar or false")
-    selected = configuration_sources(config, sources, directory)
-    if schedule.get("config-backup") and not selected:
-        raise ValueError("Configuration backup schedule requires backup.configuration_sources")
     persistent = config.get("schedule_persistent", False)
     if not isinstance(persistent, bool):
         raise ValueError("backup.schedule_persistent must be a bool")
@@ -217,28 +191,7 @@ def restore_case(command, path_filters, directory, samples):
     )
 
 
-def configuration_case(command, exclusions, compression, cache_flag, selected):
-    """Build an isolated source selection; missing configuration fails the job."""
-    if not selected:
-        return 'config-backup)\n    echo "Configure backup.configuration_sources first." >&2\n    exit 2\n    ;;\n'
-    paths = shlex.join(selected)
-    return (
-        'config-backup)\n'
-        '    shift\n'
-        '    case "$#" in 0) ;; 1) [ "$1" = --dry-run ] || exit 2;; *) exit 2;; esac\n'
-        f'    [ -r {exclusions} ] || {{ echo "Restic exclusion file missing." >&2; exit 1; }}\n'
-        f'    for source in {paths}; do\n'
-        '        [ -e "$source" ] && [ ! -L "$source" ] && [ -r "$source" ] || '
-        '{ echo "Configuration backup source missing, unreadable or a symlink." >&2; exit 1; }\n'
-        '    done\n'
-        f'    exec {command} backup --tag pyinfra-configuration --compression {compression}{cache_flag} '
-        f'--exclude-file {exclusions} "$@" -- {paths}\n'
-        '    ;;\n'
-    )
-
-
-def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None, freshness_source=None,
-                   config_sources=()):
+def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None, freshness_source=None):
     """Build a manual CLI with scoped retention and success-based check intervals."""
     caches, compression, retention, checks = policy
     command = shlex.join(args)
@@ -265,7 +218,7 @@ def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours
     return (
         "#!/bin/sh\nset -eu\numask 077\n"
         'if [ "$#" -eq 0 ]; then\n'
-        '    echo "Usage: run backup [--dry-run] | config-backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | freshness | init | snapshots | check | prune | restore ..." >&2\n'
+        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | freshness | init | snapshots | check | prune | restore ..." >&2\n'
         "    exit 2\nfi\n"
         f"if [ ! -r {password} ]; then\n"
         '    echo "Restic password file missing or unreadable; set secrets.backup_secrets.restic_password and redeploy." >&2\n'
@@ -305,7 +258,6 @@ def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours
         '        echo "No Restic integrity checks due."\n'
         "    fi\n"
         "    ;;\n"
-        + configuration_case(command, exclusions, compression, cache_flag, config_sources)
         + restore_case(command, path_filters, directory, samples) + freshness_case(args, sources, freshness_hours, freshness_source) +
         "*)\n"
         f'    exec {command} "$@"\n'

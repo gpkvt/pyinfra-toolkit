@@ -37,15 +37,6 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
     Timers use the configured account and preserve backups; no pruning is scheduled. See [scheduled Restic jobs](configuration.md#scheduled-restic-jobs-and-restore-verification).
 
-??? example "Configuration-only Proton Drive backup"
-
-    With an existing tested Proton Drive Restic repository, select the exact configuration files and directories and enable the independent daily job. See [configuration-only backup](configuration.md#configuration-only-backup-to-proton-drive).
-
-    ```python
-    backup["configuration_sources"] = [f"{homedir}/pyinfra-toolkit/group_data", f"{homedir}/pyinfra-toolkit/secrets.json.gpg"]
-    backup.setdefault("schedule", {})["config-backup"] = "daily"
-    ```
-
 ??? example "Borgmatic backend"
 
     Select the local Borgmatic backend and set `backup_secrets.borgmatic_passphrase` in the encrypted vault. For an existing repository use its actual passphrase, not a new one. Review repository and source paths before deployment. See [Secrets management](secrets.md).
