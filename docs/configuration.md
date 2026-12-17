@@ -140,6 +140,8 @@ The source directories are synchronized as supplied, with files owned by the con
 
 The tracked workstation example disables all features by default. Review each feature's requirements before enabling it. Both backup backends require private repository credentials, and Restic supports optional timers. Borgmatic requires `backup_secrets.borgmatic_passphrase` in the encrypted vault. Its configuration uses `backup.repository` (local absolute path, default: existing top-level `mount` or `/mnt/backup/borg/notebook`), `backup.sources` (default: configured home), `backup.label` (default: existing top-level `label` or `notebook`), retention counts and positive check intervals (`check_frequency`, `read_data_frequency`). Legacy top-level `keep_daily`, `keep_weekly`, `keep_monthly`, `keep_yearly`, `check_repo_freq`, and `check_archive_freq` remain supported when the corresponding nested option is omitted. Existing public policy must match before automatic migration. See [Secrets management](secrets.md) for credential migration; no repository operation is performed.
 
+For backing up the toolkit inventory and encrypted vault independently of any normal backup backend, or using Proton Drive as the authoritative inventory store, see [Proton Drive configuration storage](deployment.md#proton-drive-configuration-storage).
+
 ### Restic backup to Proton Drive
 
 Set the independent `backup` dictionary in your host's `group_data/@local.py`:

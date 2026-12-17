@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 Changes are tracked in date-based entries in this changelog and published as GitHub Releases from semantic-version tags. See [Releasing](docs/releasing.md).
 
+- Add independent plain-file Proton Drive configuration backups, installer recovery and remote-only inventory with explicit publishing, without changing ordinary backup procedures.
+
 - Add a separate read-only report of recorded Restic and SMART job outcomes.
 
 ## [16.12.2026]

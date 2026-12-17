@@ -39,8 +39,16 @@ from manager_support import (
 ROOT = Path(os.environ["PYINFRA_MANAGER_PROJECT"]).resolve() if "PYINFRA_MANAGER_PROJECT" in os.environ else Path.cwd().resolve()
 
 
+def require_local_inventory():
+    """Do not create local inventory or vault copies for a remote-only checkout."""
+    marker = ROOT / ".pyinfra-remote-inventory"
+    if marker.exists() or marker.is_symlink():
+        raise ManagerError("Remote-only Proton Drive inventory: use scripts/config-backup.py run from the command line")
+
+
 def config_files():
     """Discover existing data files and examples without following symlinks."""
+    require_local_inventory()
     result = {}
     roots = {ROOT}
     try:
@@ -384,6 +392,7 @@ def save_settings(changes):
 
 def vault_status() -> dict[str, bool]:
     """Report file presence only, never decrypt credentials."""
+    require_local_inventory()
     encrypted = ROOT / "secrets.json.gpg"
     plaintext = ROOT / "secrets.json"
     if encrypted.is_symlink() or plaintext.is_symlink():

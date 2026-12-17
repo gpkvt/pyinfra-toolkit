@@ -968,3 +968,13 @@ def test_model_download_uses_available_memory(monkeypatch, tmp_path):
     assert status["download_ram_gib"] == 17
     monkeypatch.setattr(support, "available_memory", lambda: 2 * 1024**3)
     assert not support.model_download_status()["download_ready"]
+
+
+def test_remote_only_inventory_prevents_local_configuration_and_vault_creation(monkeypatch, tmp_path):
+    monkeypatch.setattr(manager, "ROOT", tmp_path)
+    (tmp_path / ".pyinfra-remote-inventory").touch()
+    for operation in (manager.config_files, manager.ensure_config_files, manager.vault_status):
+        with pytest.raises(manager.ManagerError, match="Remote-only Proton Drive"):
+            operation()
+    assert not (tmp_path / "group_data").exists()
+    assert not (tmp_path / "secrets.json.gpg").exists()

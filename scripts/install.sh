@@ -39,12 +39,14 @@ display_path() {
 
 usage() {
     cat <<'HELP'
-Usage: sh install.sh [--dir PATH] [--dev] [--no-apt] [--no-color]
+Usage: sh install.sh [--dir PATH] [--dev] [--no-apt] [--no-color] [--proton-inventory PATH] [--remote-only]
 
   --dir PATH  Installation directory (default: ~/pyinfra-toolkit)
   --dev       Include development and documentation dependencies
   --no-apt    Require Git and uv to be installed already
   --no-color  Disable installer colors (also honors NO_COLOR)
+  --proton-inventory PATH  Restore configuration from Proton Drive using private settings
+  --remote-only  Use Proton Drive directly; do not retain inventory or vault in checkout
   --help      Show this help and exit
 
 Missing configuration and a plaintext placeholder secrets template are initialized.
@@ -124,6 +126,13 @@ summary() {
     status OK 'Python environment and configuration are ready for review.'
     status OK 'No deployment has been run.'
     printf '\n%sNext steps%s\n' "$accent" "$reset"
+    if [ "$remote_only" = yes ]; then
+        printf '%s\n' '  Review remote inventory before deployment:' \
+            '     uv run --no-sync python scripts/config-backup.py run -- sh' \
+            '  Preview: make dry-run INVENTORY=protondrive' \
+            '  Edit and publish: uv run --no-sync python scripts/config-backup.py run --publish -- sh'
+        return
+    fi
     printf '%s\n' '  From the installation directory:' \
         '  1. Review inventory.py and group_data/@local.py, workstation.py and apt-sync-exclude.txt.'
     if [ -f secrets.json.gpg ]; then
@@ -146,6 +155,8 @@ main() {
     set -eu
     destination=
     dev=no
+    proton_settings=
+    remote_only=no
     allow_apt=yes
     color=never
     init_ui
@@ -158,6 +169,12 @@ main() {
                 destination=$2
                 shift
                 ;;
+            --proton-inventory)
+                [ "$#" -ge 2 ] && [ -n "$2" ] || fail '--proton-inventory requires a settings path.'
+                proton_settings=$2
+                shift
+                ;;
+            --remote-only) remote_only=yes ;;
             --dev) dev=yes ;;
             --no-apt) allow_apt=no ;;
             --no-color) color=never ;;
@@ -167,6 +184,15 @@ main() {
         shift
     done
     init_ui
+    if [ "$remote_only" = yes ] && [ -z "$proton_settings" ]; then
+        fail '--remote-only requires --proton-inventory PATH.'
+    fi
+    if [ -n "$proton_settings" ]; then
+        case $proton_settings in
+            /*) ;;
+            *) proton_settings=$(pwd -P)/$proton_settings ;;
+        esac
+    fi
     uid=$(id -u)
     [ "$uid" != 0 ] || fail 'Run as your normal user, not root or sudo.'
     if [ -z "$destination" ]; then
@@ -210,13 +236,20 @@ main() {
         status NEW 'Repository cloned.'
     fi
     [ -f pyproject.toml ] && [ -f deploy.py ] && [ -f inventory.py ] || fail 'Incomplete toolkit checkout.'
-    for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
-        check_example "$config" "$config.example"
-    done
-    if ! file_present secrets.json.gpg; then
-        check_example secrets.json secrets.json.gpg.example
+    if [ -e .pyinfra-remote-inventory ] || [ -L .pyinfra-remote-inventory ]; then
+        if [ -z "$proton_settings" ]; then
+            remote_only=yes
+        fi
     fi
-    command -v flock >/dev/null 2>&1 || fail 'flock (util-linux) is required to initialize secrets.'
+    if [ -z "$proton_settings" ] && [ "$remote_only" = no ]; then
+        for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
+            check_example "$config" "$config.example"
+        done
+        if ! file_present secrets.json.gpg; then
+            check_example secrets.json secrets.json.gpg.example
+        fi
+        command -v flock >/dev/null 2>&1 || fail 'flock (util-linux) is required to initialize secrets.'
+    fi
     stage 3 'Python environment'
     status RUN 'Synchronizing dependencies with uv...'
     # Keep optional development packages already installed in an existing venv.
@@ -225,11 +258,28 @@ main() {
     uv "$@" || fail 'Python environment setup failed; check uv and Python requirements, then retry.'
     status OK 'Dependency synchronization complete.'
     stage 4 'Configuration'
-    for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
-        seed_config "$config" "$config.example"
-    done
-    stage 5 'Secrets'
-    seed_secrets
+    if [ -n "$proton_settings" ] || [ "$remote_only" = yes ]; then
+        action=restore
+        [ "$remote_only" = no ] || action=remote-only
+        set -- run --no-sync python scripts/config-backup.py
+        if [ -n "$proton_settings" ]; then
+            set -- "$@" --settings "$proton_settings"
+        fi
+        uv "$@" "$action" || fail 'Proton Drive configuration recovery failed; no placeholders were initialized.'
+        status OK 'Proton Drive configuration verified.'
+        stage 5 'Secrets'
+        if [ "$remote_only" = yes ]; then
+            status KEEP 'Encrypted vault remains in Proton Drive.'
+        else
+            status KEEP 'Recovered encrypted vault.'
+        fi
+    else
+        for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
+            seed_config "$config" "$config.example"
+        done
+        stage 5 'Secrets'
+        seed_secrets
+    fi
     summary
 }
 

@@ -6,6 +6,8 @@ Pyinfra Manager is a native COSMIC desktop front end for pyinfra projects. It de
 - **Preview:** Review planned changes
 - **Execution:** Explicit deployment confirmation
 
+Remote-only Proton Drive inventory is currently a CLI workflow; the Manager refuses local configuration/vault creation for such checkouts. See [remote-only inventory](deployment.md#remote-only-inventory).
+
 ## Using the application
 
 1. Start Pyinfra Manager. It first checks `PYINFRA_REPOSITORY`, the last

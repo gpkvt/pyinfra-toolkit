@@ -360,3 +360,78 @@ def test_displayed_destination_escapes_control_characters(sandbox):
     assert "\x1b" not in result.stdout + result.stderr
     assert "unexpected?[2J?path" in result.stdout + result.stderr
     assert not log.exists()
+
+
+@pytest.mark.parametrize("remote_only", [False, True])
+def test_proton_recovery_precedes_placeholder_creation(sandbox, tmp_path, remote_only):
+    home, _, bin_dir, _ = sandbox
+    settings = tmp_path / "proton settings.json"
+    settings.touch()
+    executable(bin_dir / "uv", r'''
+if [ "$1" = sync ]; then exit 0; fi
+[ "$#" -eq 7 ] && [ "$1" = run ] && [ "$2" = --no-sync ] &&
+    [ "$3" = python ] && [ "$4" = scripts/config-backup.py ] &&
+    [ "$5" = --settings ] && [ -f "$6" ] || exit 99
+[ ! -e group_data/@local.py ] && [ ! -e secrets.json ] || exit 98
+case "$7" in
+    restore)
+        printf 'username = "recovered"\n' > group_data/@local.py
+        printf 'desktop = {}\n' > group_data/workstation.py
+        printf 'encrypted fixture\n' > secrets.json.gpg
+        ;;
+    remote-only)
+        printf '%s\n' "$6" > .pyinfra-remote-inventory
+        ;;
+    *) exit 97 ;;
+esac
+''')
+    flags = ["--proton-inventory", str(settings)]
+    if remote_only:
+        flags.append("--remote-only")
+    result = run_installer(*flags)
+    assert result.returncode == 0, result.stderr
+    destination = home / "pyinfra-toolkit"
+    assert not (destination / "secrets.json").exists()
+    assert (destination / ".pyinfra-remote-inventory").exists() is remote_only
+    assert (destination / "secrets.json.gpg").exists() is not remote_only
+    assert (destination / "group_data/@local.py").exists() is not remote_only
+    assert not (destination / "group_data/apt-sync-exclude.txt").exists()
+    if remote_only:
+        assert "INVENTORY=protondrive" in result.stdout
+        assert "gpg-vault encrypt" not in result.stdout
+    else:
+        assert (destination / "group_data/@local.py").read_text(encoding="utf-8") == 'username = "recovered"\n'
+
+
+def test_failed_proton_recovery_never_seeds_placeholders(sandbox, tmp_path):
+    home, _, bin_dir, _ = sandbox
+    settings = tmp_path / "settings.json"
+    settings.touch()
+    executable(bin_dir / "uv", '[ "$1" = sync ] || exit 7\n')
+    result = run_installer("--proton-inventory", str(settings))
+    assert result.returncode != 0
+    assert "Proton Drive configuration recovery failed" in result.stderr
+    destination = home / "pyinfra-toolkit"
+    assert not (destination / "group_data/@local.py").exists()
+    assert not (destination / "secrets.json").exists()
+    assert not (destination / "secrets.json.gpg").exists()
+    assert "Installation complete" not in result.stdout
+
+
+def test_repeated_remote_only_install_does_not_seed_local_configuration(sandbox):
+    home, _, bin_dir, _ = sandbox
+    assert run_installer().returncode == 0
+    destination = home / "pyinfra-toolkit"
+    for name in ("group_data/@local.py", "group_data/workstation.py",
+                 "group_data/apt-sync-exclude.txt", "secrets.json"):
+        (destination / name).unlink()
+    (destination / ".pyinfra-remote-inventory").write_text("/fixture/settings.json\n", encoding="utf-8")
+    executable(bin_dir / "uv", r'''
+if [ "$1" = sync ]; then exit 0; fi
+[ "$*" = "run --no-sync python scripts/config-backup.py remote-only" ]
+''')
+    result = run_installer()
+    assert result.returncode == 0, result.stderr
+    assert not (destination / "group_data/@local.py").exists()
+    assert not (destination / "secrets.json").exists()
+    assert "INVENTORY=protondrive" in result.stdout

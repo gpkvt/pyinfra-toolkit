@@ -27,6 +27,10 @@ from tasks.config_preflight import deployment_inventory_error, print_usage
 
 print_usage()
 
+remote_inventory_marker = Path(__file__).resolve().parent / ".pyinfra-remote-inventory"
+if remote_inventory_marker.exists() or remote_inventory_marker.is_symlink():
+    raise PyinfraError("Remote-only inventory: use make dry-run/deploy INVENTORY=protondrive or scripts/config-backup.py run")
+
 # Static selection interface for independent frontends. The project still validates
 # selections against its own orchestration at execution time.
 PYINFRA_MANAGER_TASKS = (
