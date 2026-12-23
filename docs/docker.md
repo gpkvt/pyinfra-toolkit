@@ -24,6 +24,7 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 | Wallabag | `127.0.0.1:8017` | `wallabag/data/`, `wallabag/images/` |
 | Vaultwarden | `127.0.0.1:8018` | `vaultwarden/` |
 | NocoDB | `127.0.0.1:8019` | `nocodb/data/` |
+| Nextcloud + ONLYOFFICE | Nextcloud `127.0.0.1:8029`, ONLYOFFICE `127.0.0.1:8090` | `nextcloud/postgres/`, `data/` |
 | Homepage | `127.0.0.1:8020` | `homepage/config/` |
 | Linkwarden | `127.0.0.1:8021` | `linkwarden/postgres/`, `data/`, `meili/` |
 | WG-Easy | UI `:51821`, WireGuard UDP `:51820` | `wg-easy/` |
