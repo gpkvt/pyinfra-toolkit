@@ -627,3 +627,45 @@ def test_adguard_config_reconciliation_adds_http_section_without_replacing_confi
     assert config.read_text(encoding="utf-8") == (
         "users: []\nhttp:\n  address: 127.0.0.1:3001\n"
     )
+
+
+def test_nextcloud_private_environment_and_defaults():
+    """Nextcloud credentials are vault-backed and service defaults are explicit."""
+    from helpers.docker_service_config import nextcloud_options, private_environment
+
+    credentials = {
+        "postgres_password": "postgres-secret",
+        "admin_user": "admin",
+        "admin_password": "admin-secret",
+        "onlyoffice_jwt_secret": "jwt-secret",
+    }
+    environment = private_environment("nextcloud", {}, credentials)
+    assert environment == {
+        "POSTGRES_PASSWORD": "postgres-secret",
+        "NEXTCLOUD_ADMIN_USER": "admin",
+        "NEXTCLOUD_ADMIN_PASSWORD": "admin-secret",
+        "ONLYOFFICE_JWT_SECRET": "jwt-secret",
+    }
+    assert nextcloud_options({}) == {
+        "image": "nextcloud:apache",
+        "postgres_image": "postgres:17-alpine",
+        "onlyoffice_image": "onlyoffice/documentserver:latest",
+        "port": 8029,
+        "onlyoffice_port": 8090,
+        "domain": "cloud.example.com",
+    }
+
+
+def test_nextcloud_requires_all_vault_credentials(pyinfra_task_harness, monkeypatch):
+    """Do not prepare deployment operations with missing mandatory secrets."""
+    docker_module = types.ModuleType("tasks.docker")
+    docker_module.deploy_docker_service = lambda **_kwargs: None
+    docker_module.ensure_numeric_directory = lambda *_args, **_kwargs: None
+    monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
+    monkeypatch.setattr(builtins, "secrets", {"docker": {"nextcloud": {}}}, raising=False)
+
+    with pytest.raises(ValueError, match="requires postgres_password"):
+        pyinfra_task_harness.load("docker/nextcloud.py", {
+            "docker": {"nextcloud": {}},
+            "homedir": "/home/tester",
+        })
