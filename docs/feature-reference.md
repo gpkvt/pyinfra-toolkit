@@ -178,6 +178,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | scripts/sync-linkwarden.py | Bookmark synchronization helper. |
 | tasks/docker/mdmesh.py | MDMesh Android MDM. |
 | tasks/docker/miniflux.py | Miniflux. |
+| tasks/docker/nextcloud.py | Nextcloud with PostgreSQL, Valkey cache and ONLYOFFICE Document Server. |
 | tasks/docker/nocodb.py | NocoDB. |
 | tasks/docker/paperless.py | Paperless-ngx. |
 | tasks/docker/portainer.py | Portainer. |
