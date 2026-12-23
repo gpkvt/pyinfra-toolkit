@@ -168,7 +168,7 @@ def test_dispatchers_include_child_task_modules():
 )
 def test_every_task_module_evaluates_in_a_pyinfra_context(
     pyinfra_task_harness, monkeypatch, relative_path
-):  # pylint: disable=R0912,R0914,R0915
+):  # pylint: disable=R0912,R0915
     """Evaluate every deployable module, including nested service tasks."""
     module_path = relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path
     calls_before = len(pyinfra_task_harness.calls)
