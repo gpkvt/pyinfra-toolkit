@@ -118,6 +118,16 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     }
     ```
 
+??? example "Nextcloud with ONLYOFFICE"
+
+    Set the public Nextcloud domain and put the PostgreSQL password, initial administrator username/password and ONLYOFFICE JWT secret in the encrypted vault under `docker.nextcloud`. Configure the ONLYOFFICE connector in Nextcloud after startup with the matching JWT secret. Publish both endpoints only through trusted HTTPS reverse-proxy routes. See [Nextcloud with ONLYOFFICE](docker.md#nextcloud-with-onlyoffice).
+
+    ```python
+    docker = {
+        "nextcloud": {"domain": "cloud.example.com", "port": 8029, "onlyoffice_port": 8090},
+    }
+    ```
+
 ??? example "NocoDB"
 
     Set the public application URL with its scheme.
