@@ -48,6 +48,9 @@ if "wallabag" in container and wanted("wallabag"):
 if "vaultwarden" in container and wanted("vaultwarden"):
     local.include("tasks/docker/vaultwarden.py")
 
+if "nextcloud" in container and wanted("nextcloud"):
+    local.include("tasks/docker/nextcloud.py")
+
 if "nocodb" in container and wanted("nocodb"):
     local.include("tasks/docker/nocodb.py")
 
