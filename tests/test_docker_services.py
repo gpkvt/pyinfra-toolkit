@@ -13,6 +13,7 @@ import yaml
 from jinja2 import Template
 
 from conftest import ROOT, Data, load_module
+from helpers.docker_service_config import nextcloud_options, private_environment
 
 def test_mdmesh_runtime_directories_are_creation_only():
     """MDMesh containers may own runtime files; preserve their metadata."""
@@ -631,8 +632,6 @@ def test_adguard_config_reconciliation_adds_http_section_without_replacing_confi
 
 def test_nextcloud_private_environment_and_defaults():
     """Nextcloud credentials are vault-backed and service defaults are explicit."""
-    from helpers.docker_service_config import nextcloud_options, private_environment
-
     credentials = {
         "postgres_password": "postgres-secret",
         "admin_user": "admin",
