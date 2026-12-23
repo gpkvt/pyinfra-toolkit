@@ -128,6 +128,7 @@
   "tasks/docker/linkwarden.py": "deployment",
   "tasks/docker/mdmesh.py": "deployment",
   "tasks/docker/miniflux.py": "deployment",
+  "tasks/docker/nextcloud.py": "deployment",
   "tasks/docker/nocodb.py": "deployment",
   "tasks/docker/paperless.py": "deployment",
   "tasks/docker/portainer.py": "deployment",

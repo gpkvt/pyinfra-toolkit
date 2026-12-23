@@ -24,6 +24,7 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 | Wallabag | `127.0.0.1:8017` | `wallabag/data/`, `wallabag/images/` |
 | Vaultwarden | `127.0.0.1:8018` | `vaultwarden/` |
 | NocoDB | `127.0.0.1:8019` | `nocodb/data/` |
+| Nextcloud + ONLYOFFICE | Nextcloud `127.0.0.1:8029`, ONLYOFFICE `127.0.0.1:8090` | `nextcloud/postgres/`, `data/` |
 | Homepage | `127.0.0.1:8020` | `homepage/config/` |
 | Linkwarden | `127.0.0.1:8021` | `linkwarden/postgres/`, `data/`, `meili/` |
 | WG-Easy | UI `:51821`, WireGuard UDP `:51820` | `wg-easy/` |
@@ -36,6 +37,14 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 | AdGuard Home | Host network; DNS TCP/UDP `:53`, setup `:3000` | `adguard_home/conf/`, `work/` |
 
 All paths in the table are relative to `~/.docker/`. Services use host-directory bind mounts; Docker-managed named volumes are not used. Some supporting containers intentionally use ephemeral storage (for example, AppFlowy's Redis queue).
+
+## Nextcloud with ONLYOFFICE
+
+Enable with `docker = {"nextcloud": {}}`. The service deploys Nextcloud with PostgreSQL, Valkey-compatible Redis and ONLYOFFICE Document Server. Nextcloud binds to `127.0.0.1:8029`; ONLYOFFICE binds to `127.0.0.1:8090`. Route each through a trusted HTTPS reverse proxy before external use. Set `docker.nextcloud.domain` to the public Nextcloud hostname.
+
+Required encrypted vault values under `hosts.<hostname>.docker.nextcloud`: `postgres_password`, `admin_user`, `admin_password` and `onlyoffice_jwt_secret`. Use strong random values. After deployment, install/enable the ONLYOFFICE connector in Nextcloud and configure its Document Server URL and matching JWT secret. The Compose task does not configure the Nextcloud app integration automatically.
+
+Persistent host bind mounts are `~/.docker/nextcloud/postgres/` (PostgreSQL UID/GID 70) and `~/.docker/nextcloud/data/` (Nextcloud UID/GID 33). Redis/Valkey cache storage is ephemeral. Image overrides are `image`, `postgres_image` and `onlyoffice_image`; ports default to 8029 and 8090.
 
 ## Home Assistant
 

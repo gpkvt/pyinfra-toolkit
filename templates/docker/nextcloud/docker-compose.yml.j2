@@ -1,0 +1,46 @@
+services:
+  db:
+    image: {{ postgres_image }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}"
+    volumes:
+      - "{{ homedir }}/.docker/nextcloud/postgres:/var/lib/postgresql/data"
+
+  redis:
+    image: docker.io/valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+
+  nextcloud:
+    image: {{ image }}
+    restart: unless-stopped
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "127.0.0.1:{{ port }}:80"
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}"
+      REDIS_HOST: redis
+      NEXTCLOUD_ADMIN_USER: "${NEXTCLOUD_ADMIN_USER:?}"
+      NEXTCLOUD_ADMIN_PASSWORD: "${NEXTCLOUD_ADMIN_PASSWORD:?}"
+      NEXTCLOUD_TRUSTED_DOMAINS: "{{ domain }}"
+      OVERWRITEPROTOCOL: https
+    volumes:
+      - "{{ homedir }}/.docker/nextcloud/data:/var/www/html"
+
+  onlyoffice:
+    image: {{ onlyoffice_image }}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{{ onlyoffice_port }}:80"
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: "${ONLYOFFICE_JWT_SECRET:?}"
+      JWT_HEADER: Authorization

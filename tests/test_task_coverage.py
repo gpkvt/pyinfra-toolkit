@@ -231,6 +231,12 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                         "hash_secret": "h" * 40,
                         "admin_password": "a" * 40,
                     },
+                    "nextcloud": {
+                        "postgres_password": "ci-nextcloud-db",
+                        "admin_user": "ci-admin",
+                        "admin_password": "ci-nextcloud-admin",
+                        "onlyoffice_jwt_secret": "ci-nextcloud-jwt",
+                    },
                     "paperless": {
                         "postgres_password": "ci-postgres",
                         "secret_key": "ci-paperless-secret",
