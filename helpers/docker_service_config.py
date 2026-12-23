@@ -11,6 +11,8 @@ ENV_KEYS = {
     "linkwarden": {"POSTGRES_PASSWORD": "postgres_password", "NEXTAUTH_SECRET": "nextauth_secret",
                    "MEILI_MASTER_KEY": "meili_master_key"},
     "mdmesh": {"DB_PASSWORD": "database_password", "HASH_SECRET": "hash_secret", "ADMIN_PASSWORD": "admin_password"},
+    "nextcloud": {"POSTGRES_PASSWORD": "postgres_password", "NEXTCLOUD_ADMIN_USER": "admin_user",
+                  "NEXTCLOUD_ADMIN_PASSWORD": "admin_password", "ONLYOFFICE_JWT_SECRET": "onlyoffice_jwt_secret"},
     "miniflux": {"POSTGRES_PASSWORD": "postgres_password", "ADMIN_PASSWORD": "admin_password"},
     "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
     "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
@@ -184,6 +186,18 @@ def miniflux_options(options, credentials=None):
         "postgres_version": options.get("postgres_version", None),
         "port": options.get("port", 8080),
         "admin_username": credentials["admin_username"],
+    })
+
+
+def nextcloud_options(options):
+    """Read explicit Nextcloud and ONLYOFFICE Compose options."""
+    return checked_options({
+        "image": options.get("image", "nextcloud:apache"),
+        "postgres_image": options.get("postgres_image", "postgres:17-alpine"),
+        "onlyoffice_image": options.get("onlyoffice_image", "onlyoffice/documentserver:latest"),
+        "port": options.get("port", 8029),
+        "onlyoffice_port": options.get("onlyoffice_port", 8090),
+        "domain": options.get("domain", "cloud.example.com"),
     })
 
 
