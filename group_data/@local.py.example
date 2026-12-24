@@ -442,7 +442,10 @@ docker = {
     #         {"resources": {"cpu": True, "memory": True, "disk": "/"}},  # Host CPU, memory and root-filesystem usage.
     #         {"search": {"provider": "duckduckgo", "target": "_blank"}},  # Search box opening results in a new tab.
     #     ],
-    #     "glances": {"bind_address": "172.17.0.1", "port": 61208},  # Optional host Glances service; address is the Docker host gateway.
+    #     "glances": {  # Optional host Glances web service for Homepage metrics.
+    #         "bind_address": "172.17.0.1",  # Docker host-gateway address reachable through host.docker.internal.
+    #         "port": 61208,  # Glances web API port; restrict access to trusted local containers.
+    #     },
     #     # "docker": {"my-docker": {"socket": "/run/docker.sock"}},  # Only configure with an intentionally mounted, restricted Docker socket proxy.
     #     # "kubernetes": {"mode": "cluster"},  # Only configure after mounting the intended cluster credentials.
     #     # "proxmox": {"pve": {"url": "https://proxmox.example.com:8006", "token": "user@pam!token-id"}},  # Store the matching token secret only in the encrypted vault.
