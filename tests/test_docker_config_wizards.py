@@ -517,7 +517,7 @@ def test_prompt_secrets_collects_only_changed_values_for_explicit_reveal(monkeyp
 
 def test_show_secrets_requires_write_and_terminal_output(tmp_path, monkeypatch):
     config = tmp_path / "@local.py"
-    config.write_text("docker = {}\\n", encoding="utf-8")
+    config.write_text("docker = {}\n", encoding="utf-8")
     monkeypatch.setattr(wizard.sys, "stdin", InteractiveInput())
     with pytest.raises(SystemExit) as error:
         wizard.main("adguard_home", ["--config", str(config), "--show-secrets"])
@@ -526,14 +526,14 @@ def test_show_secrets_requires_write_and_terminal_output(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as error:
         wizard.main("adguard_home", ["--config", str(config), "--write", "--show-secrets"])
     assert error.value.code == 2
-    assert config.read_text(encoding="utf-8") == "docker = {}\\n"
+    assert config.read_text(encoding="utf-8") == "docker = {}\n"
 
 
 def test_show_secrets_prints_changed_values_only_after_successful_encrypted_write(
     tmp_path, monkeypatch
 ):
     config = tmp_path / "@local.py"
-    config.write_text("username = 'operator'\\ndocker = {}\\n", encoding="utf-8")
+    config.write_text("username = 'operator'\ndocker = {}\n", encoding="utf-8")
     vault = tmp_path / "secrets.json.gpg"
     monkeypatch.setattr(wizard.sys, "stdin", InteractiveInput())
     output = InteractiveOutput()
@@ -564,7 +564,7 @@ def test_show_secrets_prints_changed_values_only_after_successful_encrypted_writ
 
 def test_default_write_never_prints_secret_values(tmp_path, monkeypatch, capsys):
     config = tmp_path / "@local.py"
-    config.write_text("username = 'operator'\\ndocker = {}\\n", encoding="utf-8")
+    config.write_text("username = 'operator'\ndocker = {}\n", encoding="utf-8")
     vault = tmp_path / "secrets.json.gpg"
     monkeypatch.setattr(wizard.sys, "stdin", InteractiveInput())
     monkeypatch.setattr(wizard.shutil, "which", lambda name: "/usr/bin/gpg" if name == "gpg" else None)
