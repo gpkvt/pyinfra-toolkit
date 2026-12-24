@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up the data directory, including device inventory and application settings. Verify device reachability and application compatibility after upgrades.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/tasmoadmin.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.

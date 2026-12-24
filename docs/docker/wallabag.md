@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up both data and images directories. Preserve the full application data set when restoring, and review upstream release notes before changing the image.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/wallabag.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.
@@ -28,23 +35,13 @@ docker = {
 
 ## Encrypted secrets
 
-Store this object at `hosts.<inventory-host>.docker.wallabag` in `secrets.json.gpg`. Replace placeholders; never commit live credentials.
+This service does not consume deployment secrets from the vault. Configure
+application accounts through the service's own UI. The wizard does not create
+or rotate application credentials.
 
 ```json
-{
-  "image": "wallabag/wallabag:latest",
-  "port": 8017,
-  "domain": "https://wallabag.example.com"
-}
+{}
 ```
-
-### Generate values
-
-Run commands locally and paste their output into `gpg-vault edit`.
-
-- image: `openssl rand -hex 32`
-- port: `openssl rand -hex 32`
-- domain: `openssl rand -hex 32`
 
 ## Operations and maintenance
 

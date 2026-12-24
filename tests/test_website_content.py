@@ -76,6 +76,7 @@ def test_navigation_includes_project_references():
         "Configuration: configuration.md",
         "Upstream pyinfra: upstream.md",
         "Changelog: changelog.md",
+        "Docker config wizards: docker-config-wizards.md",
     ):
         assert entry in navigation
 
@@ -106,6 +107,7 @@ def test_every_dispatched_docker_service_has_an_individual_site():
             )
         json.loads(secrets_match.group(1))
         assert f"docker/{service}.md" in navigation, f"{service} site is missing from MkDocs navigation"
+        assert f"./scripts/docker/{service}.py" in content, f"{service} site does not link to its wizard"
 
 
 def test_docker_overview_links_to_service_operator_guide():
@@ -115,3 +117,22 @@ def test_docker_overview_links_to_service_operator_guide():
 
     assert "[Docker service reference](docker-services.md)" in docker
     assert "Service catalog: docker-services.md" in navigation
+
+
+def test_docker_secret_example_matches_consumed_service_schemas():
+    """The tracked vault template contains real Docker secret namespaces only."""
+    example = json.loads((ROOT / "secrets.json.gpg.example").read_text(encoding="utf-8"))
+    docker = example["hosts"]["@local"]["docker"]
+
+    assert {"database_password", "hash_secret", "admin_password"} <= docker["mdmesh"].keys()
+    assert "wallabag" not in docker
+    assert "wg-easy" not in docker
+
+
+def test_docker_wizard_guide_documents_preview_and_explicit_writes():
+    """Operators can discover safe preview-first setup and host-scoped vault writes."""
+    guide = (ROOT / "docs" / "docker-config-wizards.md").read_text(encoding="utf-8")
+
+    for phrase in ("--write", "--dry-run", "hosts.<inventory-host>.docker.<service>",
+                   "AES-256 GPG", "never printed"):
+        assert phrase in guide

@@ -23,6 +23,19 @@ The repository includes `files/scripts/gpg-vault`, an interactive helper deploye
 
 Pyinfra Manager also offers an [integrated vault editor](pyinfra-manager.md#secrets) with optional session-only passphrase caching and independent external editing. The integrated editor never creates a plaintext vault file.
 
+## Populate Docker service secrets
+
+Use the matching interactive wizard in `scripts/docker/` to create the
+service's supported host-data values and encrypted credentials. The wizard
+keeps existing entries by default, generates values only where the service
+defines a valid generator, and requests externally issued API tokens or
+precomputed hashes as hidden input. It never prints generated credentials.
+
+The wizard edits the host-specific `hosts.<hostname>.docker.<service>` scope,
+uses the same AES-256 GPG format and directory lock as `gpg-vault`, and
+requires both `--write` and an exact service-name confirmation. Its default
+mode is preview-only. See the [Docker wizard guide](docker-config-wizards.md).
+
 ## How loading works
 
 `common.initialize()` checks for `secrets.json.gpg` using a local file check. If found, it executes `gpg --decrypt secrets.json.gpg`, parses standard output as JSON, selects the current inventory host's secrets, and assigns the resolved dictionary to `builtins.secrets`. If the file is absent, `builtins.secrets` becomes `{}` and deployment continues.

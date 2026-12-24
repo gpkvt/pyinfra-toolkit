@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up the MariaDB database, uploads and FinTS importer configuration. Do not delete the importer directory to troubleshoot authentication; it contains bank connection configuration. Run imports only after reviewing the upstream importer release and the repository's documented patch behavior.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/firefly-iii.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. All supported task options and defaults are listed below. Keep unrelated service entries intact.

@@ -1,0 +1,56 @@
+# Docker service configuration wizards
+
+Each dispatched Docker service has a dedicated interactive setup command in
+`scripts/docker/`. The wizard asks for the service's public `docker` options
+and the encrypted values its task actually consumes. See the tracked `scripts/docker/README.md` for the script-level reference and this page for the operator workflow.
+
+## Usage
+
+Run the desired service script from the repository root:
+
+```bash
+./scripts/docker/nextcloud.py
+./scripts/docker/nextcloud.py --write
+./scripts/docker/homepage.py --host @local --write
+./scripts/docker/nextcloud.py --config group_data/server01.py --host server01 --write
+```
+
+Every service has a matching script, for example `scripts/docker/firefly-iii.py`
+and `scripts/docker/wg-easy.py`.
+
+| Option | Behavior |
+| --- | --- |
+| default | Interactive preview; does not write files. |
+| `--dry-run` | Explicitly select preview mode. |
+| `--write` | After prompting, require typing the exact service name before writing. |
+| `--host NAME` | Select the inventory hostname for the encrypted `hosts.NAME` secret scope and default host-data filename. |
+| `--config PATH` | Override the host-data Python file. |
+| `--vault PATH` | Override the encrypted vault path. |
+
+A wizard retains existing values when the operator accepts the default. It
+generates random credentials only where the service contract defines their
+format and length. API tokens and other externally issued values must be
+copied from their issuing application. Vaultwarden requires an Argon2id PHC
+hash rather than the plaintext admin token; TimeTagger uses `htpasswd` from
+`apache2-utils` to create a bcrypt hash.
+
+## Storage and safety
+
+- Public options are written only under `docker.<service>` in the selected
+  host-data Python file. Every generated option has an inline explanation.
+- Secrets are written only under
+  `hosts.<inventory-host>.docker.<service>` in the encrypted vault. Existing
+  shared, other-host and unrelated service entries are preserved.
+- The wizard uses the same AES-256 symmetric GPG format and directory lock as
+  `gpg-vault`. Decrypted JSON is held only in a private temporary directory.
+- If the installer-created plaintext `secrets.json` exists without an
+  encrypted vault, a confirmed write through a service wizard that manages secrets encrypts
+  it and removes the plaintext file, even when existing values are retained. If both files exist, the wizard refuses to continue.
+- The wizard refuses remote-only checkouts; edit and publish those through
+  `scripts/config-backup.py run --publish -- ./scripts/docker/nextcloud.py --write`.
+- Preview is the default. No host-data or vault changes occur until `--write`
+  and explicit confirmation. Generated values are never printed.
+
+After writing, inspect the local diff and run a pyinfra dry-run before applying
+any deployment. The wizard does not deploy containers, change DNS, create
+external API tokens or migrate existing databases.

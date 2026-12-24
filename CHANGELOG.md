@@ -5,6 +5,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Added
+- Add interactive setup wizards for all 21 Docker services, with preview-first host-data prompts, service-specific secret generation, host-scoped encrypted-vault updates and safe preservation of unrelated configuration.
 - Add Nextcloud with ONLYOFFICE as an opt-in Docker service, backed by PostgreSQL and Valkey, with vault-managed credentials, persistent host bind mounts, configurable images/ports/domain and reverse-proxy guidance ([#740](https://github.com/gpkvt/pyinfra-toolkit/pull/740)).
 - Add independent plain-file Proton Drive configuration backups, installer recovery and remote-only inventory with explicit publishing; keep this separate from ordinary backup workflows.
 - Add a read-only summary of recorded Restic and SMART job outcomes.
