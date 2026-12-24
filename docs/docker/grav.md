@@ -22,9 +22,9 @@ docker = {
         "image": "getgrav/grav:1.7",
         "port": 8080,
         "channel": "stable",
-        "setup": true,
-        "scheduler": true,
-        "fix_permissions": true
+        "setup": True,
+        "scheduler": True,
+        "fix_permissions": True
     }
 }
 ```
