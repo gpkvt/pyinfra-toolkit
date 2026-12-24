@@ -515,6 +515,24 @@ def test_prompt_secrets_collects_only_changed_values_for_explicit_reveal(monkeyp
     assert updated == {key: "new-synthetic-secret-value-1234567890" for key in revealed}
 
 
+def test_timetagger_reveal_keeps_plaintext_out_of_the_vault_value(monkeypatch):
+    password = "timetagger-synthetic-password"
+    monkeypatch.setattr(builtins, "input", lambda _prompt: "operator")
+    monkeypatch.setattr(wizard.getpass, "getpass", lambda _prompt: password)
+    monkeypatch.setattr(wizard.shutil, "which", lambda _name: "/usr/bin/htpasswd")
+
+    class Result:
+        returncode = 0
+        stdout = "operator:$2b$12$synthetic-hash\\n"
+
+    monkeypatch.setattr(wizard.subprocess, "run", lambda *_args, **_kwargs: Result())
+    revealed = {}
+    value = wizard.prompt_timetagger(None, revealed)
+    assert value.startswith("operator:$2b$")
+    assert password not in value
+    assert revealed == {"credentials.password": password}
+
+
 def test_show_secrets_requires_write_and_terminal_output(tmp_path, monkeypatch):
     config = tmp_path / "@local.py"
     config.write_text("docker = {}\n", encoding="utf-8")
