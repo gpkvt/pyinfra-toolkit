@@ -154,7 +154,7 @@ def test_generated_secret_formats_match_service_constraints():
 
 
 
-def test_example_placeholders_are_regenerated_instead_of_kept(monkeypatch):
+def test_example_placeholders_are_regenerated_instead_of_kept():
     """Tracked example strings must never be accepted as usable credentials."""
     placeholders = {
         "appflowy": {
