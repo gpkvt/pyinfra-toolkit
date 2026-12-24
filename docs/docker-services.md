@@ -11,7 +11,7 @@ Enable a service by adding its mapping under `docker` in `group_data/@local.py` 
 ```python
 docker = {
     "miniflux": {
-        "postgres_version": 16,
+        "postgres_version": 12,
         "port": 8080,
     },
 }
