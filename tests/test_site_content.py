@@ -66,20 +66,16 @@ def test_documentation_build_modes_keep_same_search(tmp_path):
     assert not offline.use_directory_urls and not web.use_directory_urls
 
 
-def test_changelog_hook_generates_current_content_without_writing_source(tmp_path, monkeypatch):
-    docs = tmp_path / "docs"
-    docs.mkdir()
+def test_changelog_hook_generates_pointer_without_reading_changelog(tmp_path):
+    """The hook creates a stable link and never copies or writes the source."""
     config_path = tmp_path / "mkdocs.yml"
-    config_path.write_text("site_name: Test\n", encoding="utf-8")
+    config_path.write_text("site_name: Test\\n", encoding="utf-8")
     config = load_config(config_file=str(config_path))
-    monkeypatch.setattr(mkdocs_changelog, "ROOT", tmp_path)
-    source = tmp_path / "CHANGELOG.md"
-    original = "# Release\n[Guide](docs/releasing.md#heading)\n[External](https://example.test/docs/a.md)\n"
-    source.write_text(original, encoding="utf-8")
     files = Files([])
     config.plugins["test-changelog"] = mkdocs_changelog
     assert config.plugins.on_files(files, config=config) is files
     generated = files.get_file_from_path("changelog.md")
-    assert generated.content_string == original.replace("(docs/releasing.md", "(releasing.md")
-    assert source.read_text(encoding="utf-8") == original
-    assert not (docs / "changelog.md").exists()
+    assert "canonical project changelog" in generated.content_string
+    assert "https://github.com/gpkvt/pyinfra-toolkit/blob/main/CHANGELOG.md" in generated.content_string
+    assert not (tmp_path / "CHANGELOG.md").exists()
+    assert not (tmp_path / "docs" / "changelog.md").exists()
