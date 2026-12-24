@@ -38,7 +38,11 @@ docker = {
 Store this object at `hosts.<inventory-host>.docker.mdmesh` in `secrets.json.gpg`. Replace placeholders; never commit live credentials.
 
 ```json
-{}
+{
+  "database_password": "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS",
+  "hash_secret": "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS",
+  "admin_password": "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS"
+}
 ```
 
 This task does not consume deployment secrets from the vault. Configure administrator accounts and optional credentials in the application UI.
