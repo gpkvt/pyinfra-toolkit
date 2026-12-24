@@ -19,17 +19,17 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "mdmesh": {
-        "version": "latest"  # MDMesh release version; latest resolves stable, or pin a semantic version.,
-        "image_owner": "mdmesh-app"  # Container registry namespace for MDMesh images.,
-        "domain": "mdm.example.com"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.,
-        "port": 8030  # Host web interface port.,
+        "version": "latest",  # MDMesh release version; latest resolves stable, or pin a semantic version.
+        "image_owner": "mdmesh-app",  # Container registry namespace for MDMesh images.
+        "domain": "mdm.example.com",  # Public hostname or URL; align it with the reverse proxy and application URL.
+        "port": 8030,  # Host web interface port.
+        "admin_email": "admin@mdm.example.com",  # Initial administrator email used during first-time setup.
         "trusted_proxies": [
             "127.0.0.1/32",
             "::1/128"
-        ]  # Actual reverse-proxy source CIDRs trusted by MDMesh.,
-        "github_repo": "MDMesh-app/MDMesh"  # GitHub owner/repository used to resolve MDMesh releases.,
-        "admin_email": "admin@mdm.example.com"  # Initial administrator email used only during first-time setup.
-    }
+        ],  # Actual reverse-proxy source CIDRs trusted by MDMesh.
+        "github_repo": "MDMesh-app/MDMesh",  # GitHub owner/repository used to resolve MDMesh releases.
+    },
 }
 ```
 
