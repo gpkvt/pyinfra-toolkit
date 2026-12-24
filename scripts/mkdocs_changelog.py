@@ -1,19 +1,17 @@
-"""Generate the website changelog from the canonical repository file."""
-
-from pathlib import Path
-import re
+"""Expose a short pointer to the canonical repository changelog in MkDocs."""
 
 from mkdocs.structure.files import File
 
 
-ROOT = Path(__file__).resolve().parents[1]
+CHANGELOG_URL = "https://github.com/gpkvt/pyinfra-toolkit/blob/main/CHANGELOG.md"
 
 
 def on_files(files, config):
-    """Expose the changelog to MkDocs without writing a duplicate source file."""
-    content = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    files.append(File.generated(
-        config, "changelog.md",
-        content=re.sub(r"(\]\()docs/([^\s)#]+\.md)(?=[)#])", r"\1\2", content),
-    ))
+    """Generate a documentation page linking to the root changelog."""
+    content = (
+        "# Changelog\n\n"
+        "The canonical project changelog is maintained in the repository root. "
+        f"[Read CHANGELOG.md on GitHub]({CHANGELOG_URL}).\n"
+    )
+    files.append(File.generated(config, "changelog.md", content=content))
     return files
