@@ -123,15 +123,20 @@ def test_homepage_example_uses_real_dashboard_structures_and_secret_injection():
     assert isinstance(homepage["bookmarks"], list) and homepage["bookmarks"]
     assert isinstance(homepage["widgets"], list) and homepage["widgets"]
     assert homepage["glances"] == {"bind_address": "172.17.0.1", "port": 61208}
-    assert "docker" not in homepage and "kubernetes" not in homepage and "proxmox" not in homepage
+    assert homepage["docker"] == {"my-docker": {"host": "host.docker.internal", "port": 2375}}
+    assert homepage["kubernetes"] == {"mode": "disabled"}
+    assert homepage["proxmox"]["pve"]["token"] == "{{HOMEPAGE_VAR_PROXMOX_TOKEN_ID}}"
+    assert homepage["proxmox"]["pve"]["secret"] == "{{HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET}}"
     forgejo = homepage["services"][1]["Applications"][0]["Forgejo"]
     assert forgejo["widget"]["type"] == "gitea"  # Homepage documents Forgejo compatibility through its Gitea widget.\n    assert forgejo["widget"]["key"] == "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"
-    assert "encrypted" in page and "Docker socket" in page and "kubeconfig" in page
+    assert "encrypted" in page and "read-only socket proxy" in page and "kubeconfig" in page
 
     example = (ROOT / "group_data" / "@local.py.example").read_text(encoding="utf-8")
     assert '"services": [  # services.yaml' in example
     assert '"bookmarks": [  # bookmarks.yaml' in example
     assert '"widgets": [  # widgets.yaml' in example
+    assert '"proxmox": {  # proxmox.yaml' in example
+    assert "HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET" in example
 
 
 def test_docker_overview_links_to_service_operator_guide():
