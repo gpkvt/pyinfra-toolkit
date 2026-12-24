@@ -21,7 +21,7 @@ docker = {
     "mdmesh": {
         "version": "latest",
         "image_owner": "mdmesh-app",
-        "domain": null,
+        "domain": None,
         "port": 8030,
         "trusted_proxies": [
             "127.0.0.1/32",
