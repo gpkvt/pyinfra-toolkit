@@ -5,6 +5,7 @@ import builtins
 import importlib.util
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -408,4 +409,33 @@ def test_confirmed_write_encrypts_existing_plaintext_even_when_values_are_kept(t
     assert vault.read_bytes() == b"opaque encrypted vault"
     assert not plaintext.exists()
     assert config.read_text(encoding="utf-8") == original
+
+
+
+def flatten_secret_paths(value, prefix=()):
+    """Return leaf paths in one documented JSON secret object."""
+    if not isinstance(value, dict):
+        return {prefix} if prefix else set()
+    paths = set()
+    for key, child in value.items():
+        paths.update(flatten_secret_paths(child, prefix + (key,)))
+    return paths
+
+
+def test_wizard_schema_matches_each_service_documentation():
+    """Prompted options and encrypted secret paths stay aligned with the service sites."""
+    for service, options in wizard.CONFIG.items():
+        page = (ROOT / "docs" / "docker" / f"{service}.md").read_text(encoding="utf-8")
+        config_match = re.search(r"```python\\n(.*?)\\n```", page, re.DOTALL)
+        secrets_match = re.search(r"```json\\n(.*?)\\n```", page, re.DOTALL)
+        assert config_match, f"{service} documentation has no Python configuration example"
+        assert secrets_match, f"{service} documentation has no encrypted JSON example"
+        config_tree = ast.parse(config_match.group(1))
+        documented_config = ast.literal_eval(config_tree.body[0].value)[service]
+        assert set(options) == set(documented_config), f"{service} wizard options drifted from its documentation"
+        documented_secrets = json.loads(secrets_match.group(1))
+        expected_paths = {tuple(spec["path"]) for spec in wizard.SECRETS.get(service, [])}
+        assert flatten_secret_paths(documented_secrets) == expected_paths, (
+            f"{service} wizard secret paths drifted from its documentation"
+        )
 
