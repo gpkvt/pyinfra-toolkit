@@ -19,12 +19,12 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "grav": {
-        "image": "getgrav/grav:1.7",
-        "port": 8080,
-        "channel": "stable",
-        "setup": True,
-        "scheduler": True,
-        "fix_permissions": True
+        "image": "getgrav/grav:1.7"  # Container image/tag; pin a version for reproducible upgrades.,
+        "port": 8080  # Host web interface port.,
+        "channel": "stable"  # Grav release channel.,
+        "setup": True  # Run the image's initial setup behavior.,
+        "scheduler": True  # Enable the Grav scheduler.,
+        "fix_permissions": True  # Allow the image to repair content permissions.
     }
 }
 ```
