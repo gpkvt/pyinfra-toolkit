@@ -125,7 +125,7 @@ def test_homepage_example_uses_real_dashboard_structures_and_secret_injection():
     assert homepage["glances"] == {"bind_address": "172.17.0.1", "port": 61208}
     assert "docker" not in homepage and "kubernetes" not in homepage and "proxmox" not in homepage
     forgejo = homepage["services"][1]["Applications"][0]["Forgejo"]
-    assert forgejo["widget"]["key"] == "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"
+    assert forgejo["widget"]["type"] == "gitea"  # Homepage documents Forgejo compatibility through its Gitea widget.\n    assert forgejo["widget"]["key"] == "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"
     assert "encrypted" in page and "Docker socket" in page and "kubeconfig" in page
 
     example = (ROOT / "group_data" / "@local.py.example").read_text(encoding="utf-8")
