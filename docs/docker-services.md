@@ -36,7 +36,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 ## Service catalog
 
-### AdGuard Home
+### AdGuard Home {#adguard_home}
 
 **Purpose:** Network-wide DNS resolver, filtering and DNS rewrites for LAN and WireGuard clients.
 
@@ -50,7 +50,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up both directories, especially `conf/AdGuardHome.yaml`. Review upstream release notes before changing the image tag. Host networking means port 53 and the setup/UI ports must be checked against existing host listeners.
 
-### AppFlowy
+### AppFlowy {#appflowy}
 
 **Purpose:** Self-hosted collaborative workspace and knowledge platform. The deployed stack includes Cloud, GoTrue, PostgreSQL/pgvector, Redis, MinIO, AI, Worker, Search, Web, Admin and Nginx components.
 
@@ -64,7 +64,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up PostgreSQL, MinIO and Search state together with the private environment file. Treat Redis as transient. Follow AppFlowy's release and migration guidance before changing the stack version.
 
-### Firefly III
+### Firefly III {#firefly-iii}
 
 **Purpose:** Personal finance manager with MariaDB, scheduled cron jobs and an optional FinTS importer UI.
 
@@ -78,7 +78,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the MariaDB database, uploads and FinTS importer configuration. Do not delete the importer directory to troubleshoot authentication; it contains bank connection configuration. Run imports only after reviewing the upstream importer release and the repository's documented patch behavior.
 
-### Forgejo
+### Forgejo {#forgejo}
 
 **Purpose:** Self-hosted Git forge for repositories, issues, pull requests and CI integrations.
 
@@ -92,7 +92,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the complete data directory and any external runner configuration. Before upgrading across major Forgejo releases, read the release notes and backup/restore guidance. Keep SSH host keys and repository data together in backups.
 
-### Grav
+### Grav {#grav}
 
 **Purpose:** Flat-file content management system for websites.
 
@@ -106,7 +106,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the full data directory, including user content, themes, plugins and configuration. Grav is file-based, so restore the complete directory as a consistent unit. Review plugin compatibility before image upgrades.
 
-### Home Assistant
+### Home Assistant {#homeassistant}
 
 **Purpose:** Home automation platform for integrations, devices, dashboards and automations.
 
@@ -120,7 +120,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the complete configuration directory, including `configuration.yaml`, `.storage`, database and secrets. For upgrades, read Home Assistant breaking changes and integration notices; do not jump across multiple major releases without checking migrations.
 
-### Homepage
+### Homepage {#homepage}
 
 **Purpose:** Customizable start page/dashboard aggregating links, service status and optional widgets.
 
@@ -134,7 +134,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the config directory and private environment values. Keep API keys scoped read-only where possible and rotate them through the source service. Review widget compatibility after Homepage upgrades.
 
-### Huginn
+### Huginn {#huginn}
 
 **Purpose:** Event-driven automation platform built from agents that monitor, transform and act on events; includes web and threaded worker services with PostgreSQL.
 
@@ -148,7 +148,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up PostgreSQL with a consistent database dump and preserve the encrypted vault values. Export/review important agents before major upgrades. Pin both application and database images when reproducibility is required.
 
-### Linkwarden
+### Linkwarden {#linkwarden}
 
 **Purpose:** Self-hosted bookmark and web-page archiving/reading service, backed by PostgreSQL and Meilisearch.
 
@@ -162,7 +162,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the PostgreSQL database and Linkwarden file storage together; include Meilisearch data if retaining the existing index is important (it can otherwise require reindexing). Preserve the vault keys across restore.
 
-### MDMesh
+### MDMesh {#mdmesh}
 
 **Purpose:** Self-hosted Android mobile-device management (MDM). It manages Android endpoints only; it is not a Linux endpoint manager.
 
@@ -176,7 +176,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up PostgreSQL and all runtime directories together. Bootstrap SQL is downloaded from the same tagged release as the images; seeding occurs only for a confirmed fresh database. Inconsistent databases fail closed and are never overwritten. Review release notes and pin versions before planned upgrades.
 
-### Miniflux
+### Miniflux {#miniflux}
 
 **Purpose:** Lightweight RSS/Atom feed reader with PostgreSQL.
 
@@ -190,7 +190,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up PostgreSQL with a consistent dump. Do not change `postgres_version` without following PostgreSQL's major-upgrade procedure. Keep administrator credentials stable through restores.
 
-### Nextcloud with ONLYOFFICE
+### Nextcloud with ONLYOFFICE {#nextcloud}
 
 **Purpose:** Personal cloud for files, calendar, contacts and collaboration, with ONLYOFFICE Document Server for browser-based document editing. The stack includes PostgreSQL and Redis/Valkey-compatible cache.
 
@@ -204,7 +204,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up PostgreSQL and the complete Nextcloud data directory together. Use Nextcloud's maintenance mode or another documented consistent backup procedure. Follow Nextcloud upgrade paths and app compatibility requirements; upgrade ONLYOFFICE separately and verify connector compatibility.
 
-### NocoDB
+### NocoDB {#nocodb}
 
 **Purpose:** No-code database interface for creating applications and collaborating on structured data.
 
@@ -218,7 +218,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the data directory and any external databases that NocoDB connects to (those databases are not backed up by this service). Review upstream migration notes before upgrades.
 
-### Paperless-ngx
+### Paperless-ngx {#paperless}
 
 **Purpose:** Document management and OCR platform, with PostgreSQL, Valkey, Gotenberg and Tika supporting services.
 
@@ -232,7 +232,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up database, data, media, consume and export directories. Keep the UID/GID consistent across restores. Use Paperless's documented backup/restore procedure and avoid modifying files while an import is processing.
 
-### Portainer
+### Portainer {#portainer}
 
 **Purpose:** Web UI for administering Docker containers, images, networks and related resources.
 
@@ -246,7 +246,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the data directory and preserve Portainer's encryption key/configuration if separately configured. Treat Portainer upgrades as privileged host-management changes and review release notes before applying them.
 
-### Snipe-IT
+### Snipe-IT {#snipe-it}
 
 **Purpose:** IT asset management for hardware, software, accessories, licenses and assignments; uses MariaDB.
 
@@ -260,7 +260,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up MariaDB and Snipe-IT storage together. Follow the upstream upgrade and migration instructions, and preserve the application key and database credentials when restoring.
 
-### TasmoAdmin
+### TasmoAdmin {#tasmoadmin}
 
 **Purpose:** Web-based administration interface for Tasmota-based smart devices.
 
@@ -274,7 +274,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the data directory, including device inventory and application settings. Verify device reachability and application compatibility after upgrades.
 
-### TimeTagger
+### TimeTagger {#timetagger}
 
 **Purpose:** Self-hosted time tracking and timesheet application.
 
@@ -288,7 +288,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the application data directory and preserve the credential hash in the vault. If disabling the compatibility patch, recreate/reconcile the container as documented so the upstream launcher is restored.
 
-### Vaultwarden
+### Vaultwarden {#vaultwarden}
 
 **Purpose:** Lightweight Bitwarden-compatible password manager server.
 
@@ -302,7 +302,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up the complete data directory and preserve the encryption/configuration keys. Verify backup restores before upgrading; client compatibility and database migrations should be checked against upstream release notes.
 
-### Wallabag
+### Wallabag {#wallabag}
 
 **Purpose:** Read-it-later service for saving web articles and reading them later.
 
@@ -316,7 +316,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Maintenance:** Back up both data and images directories. Preserve the full application data set when restoring, and review upstream release notes before changing the image.
 
-### WG-Easy
+### WG-Easy {#wg-easy}
 
 **Purpose:** Web-based management UI for WireGuard VPN peers and configuration.
 
