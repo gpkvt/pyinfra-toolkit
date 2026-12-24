@@ -110,6 +110,30 @@ def test_every_dispatched_docker_service_has_an_individual_site():
         assert f"./scripts/docker/{service}.py" in content, f"{service} site does not link to its wizard"
 
 
+def test_homepage_example_uses_real_dashboard_structures_and_secret_injection():
+    """Homepage docs show useful config with correct list/map types and vault-backed credentials."""
+    page = (ROOT / "docs" / "docker" / "homepage.md").read_text(encoding="utf-8")
+    match = re.search(r"```python\n(.*?)\n```", page, re.DOTALL)
+    assert match, "Homepage page has no Python configuration example"
+    tree = ast.parse(match.group(1))
+    homepage = ast.literal_eval(tree.body[0].value)["homepage"]
+
+    assert homepage["settings"]["title"] == "{{HOMEPAGE_VAR_SITE_NAME}}"
+    assert isinstance(homepage["services"], list) and homepage["services"]
+    assert isinstance(homepage["bookmarks"], list) and homepage["bookmarks"]
+    assert isinstance(homepage["widgets"], list) and homepage["widgets"]
+    assert homepage["glances"] == {"bind_address": "172.17.0.1", "port": 61208}
+    assert "docker" not in homepage and "kubernetes" not in homepage and "proxmox" not in homepage
+    forgejo = homepage["services"][1]["Applications"][0]["Forgejo"]
+    assert forgejo["widget"]["key"] == "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"
+    assert "encrypted" in page and "Docker socket" in page and "kubeconfig" in page
+
+    example = (ROOT / "group_data" / "@local.py.example").read_text(encoding="utf-8")
+    assert '"services": [  # services.yaml' in example
+    assert '"bookmarks": [  # bookmarks.yaml' in example
+    assert '"widgets": [  # widgets.yaml' in example
+
+
 def test_docker_overview_links_to_service_operator_guide():
     """The main Docker page and site navigation expose the per-service reference."""
     docker = DOCKER.read_text(encoding="utf-8")
