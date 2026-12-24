@@ -237,6 +237,8 @@ SECRETS = {
         secret("environment.HOMEPAGE_VAR_PAPERLESS_API_KEY", kind="external", required=False),
         secret("environment.HOMEPAGE_VAR_LINKWARDEN_API_KEY", kind="external", required=False),
         secret("environment.HOMEPAGE_VAR_OPENWEATHERMAP_API_KEY", kind="external", required=False),
+        secret("environment.HOMEPAGE_VAR_PROXMOX_TOKEN_ID", kind="external", required=False),
+        secret("environment.HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET", kind="external", required=False),
     ],
 }
 
