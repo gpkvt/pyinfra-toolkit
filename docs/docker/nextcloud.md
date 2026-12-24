@@ -19,12 +19,12 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "nextcloud": {
-        "image": "nextcloud:apache",
+        "image": "nextcloud:apache"  # Container image/tag; pin a version for reproducible upgrades.,
         "postgres_image": "postgres:17-alpine",
-        "onlyoffice_image": "onlyoffice/documentserver:latest",
-        "port": 8029,
-        "onlyoffice_port": 8090,
-        "domain": "cloud.example.com"
+        "onlyoffice_image": "onlyoffice/documentserver:latest"  # ONLYOFFICE Document Server image/tag.,
+        "port": 8029  # Host web interface port.,
+        "onlyoffice_port": 8090  # Host port for ONLYOFFICE Document Server.,
+        "domain": "cloud.example.com"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.
     }
 }
 ```
