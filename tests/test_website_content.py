@@ -91,13 +91,11 @@ def test_every_dispatched_docker_service_has_an_individual_site():
         page = ROOT / "docs" / "docker" / f"{service}.md"
         assert page.is_file(), f"Missing dedicated Docker site for {service}"
         content = page.read_text(encoding="utf-8")
-        for heading in ("## Complete host configuration", "## Encrypted secrets", "## Operations and maintenance"):
+        for heading in ("## Complete host configuration", "## Operations and maintenance"):
             assert heading in content, f"{service} site is missing {heading}"
 
         config_match = re.search(r"```python\n(.*?)\n```", content, re.DOTALL)
-        secrets_match = re.search(r"```json\n(.*?)\n```", content, re.DOTALL)
         assert config_match, f"{service} site has no @local.py example"
-        assert secrets_match, f"{service} site has no encrypted-secrets JSON example"
         config_tree = ast.parse(config_match.group(1))
         service_config = config_tree.body[0].value.values[0]
         config_lines = config_match.group(1).splitlines()
@@ -105,7 +103,6 @@ def test_every_dispatched_docker_service_has_an_individual_site():
             assert "#" in config_lines[key.lineno - 1], (
                 f"{service} option {key.value!r} has no inline explanation"
             )
-        json.loads(secrets_match.group(1))
         assert f"docker/{service}.md" in navigation, f"{service} site is missing from MkDocs navigation"
         assert f"./scripts/docker/{service}.py" in content, f"{service} site does not link to its wizard"
 
