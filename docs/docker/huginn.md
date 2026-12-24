@@ -19,12 +19,12 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "huginn": {
-        "image": "ghcr.io/huginn/huginn-single-process:latest",
-        "postgres_image": "postgres:16-alpine",
-        "port": 8028,
-        "domain": "automation.example.com",
-        "seed_username": "admin",
-        "enable_smokescreen": True
+        "image": "ghcr.io/huginn/huginn-single-process:latest"  # Container image/tag; pin a version for reproducible upgrades.,
+        "postgres_image": "postgres:16-alpine"  # PostgreSQL image/tag; major changes require migration.,
+        "port": 8028  # Host web interface port.,
+        "domain": "automation.example.com"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.,
+        "seed_username": "admin"  # Initial administrator login for a fresh database.,
+        "enable_smokescreen": True  # Enable outbound-request filtering for SSRF protection.
     }
 }
 ```
