@@ -469,12 +469,18 @@ def test_wizard_schema_matches_each_service_documentation():
         config_match = re.search(r"```python\n(.*?)\n```", page, re.DOTALL)
         secrets_match = re.search(r"```json\n(.*?)\n```", page, re.DOTALL)
         assert config_match, f"{service} documentation has no Python configuration example"
-        assert secrets_match, f"{service} documentation has no encrypted JSON example"
         config_tree = ast.parse(config_match.group(1))
         documented_config = ast.literal_eval(config_tree.body[0].value)[service]
         assert set(options) == set(documented_config), f"{service} wizard options drifted from its documentation"
-        documented_secrets = json.loads(secrets_match.group(1))
         expected_paths = {tuple(spec["path"]) for spec in wizard.SECRETS.get(service, [])}
-        assert flatten_secret_paths(documented_secrets) == expected_paths, (
-            f"{service} wizard secret paths drifted from its documentation"
-        )
+        if expected_paths:
+            assert "## Encrypted secrets" in page, f"{service} is missing its encrypted-secret example"
+            assert secrets_match, f"{service} documentation has no encrypted JSON example"
+            documented_secrets = json.loads(secrets_match.group(1))
+            assert flatten_secret_paths(documented_secrets) == expected_paths, (
+                f"{service} wizard secret paths drifted from its documentation"
+            )
+        else:
+            assert "## Encrypted secrets" not in page, (
+                f"{service} has no deployment secrets; remove its empty vault example"
+            )
