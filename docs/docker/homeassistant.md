@@ -31,16 +31,6 @@ docker = {
 }
 ```
 
-## Encrypted secrets
-
-Store this object at `hosts.<inventory-host>.docker.homeassistant` in `secrets.json.gpg`. Replace placeholders; never commit live credentials.
-
-```json
-{}
-```
-
-This task does not consume deployment secrets from the vault. Configure administrator accounts and optional credentials in the application UI.
-
 ## Operations and maintenance
 
 - Add or remove only this service key under `docker`; retirement retains application data.
