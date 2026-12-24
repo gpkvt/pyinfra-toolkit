@@ -503,16 +503,16 @@ class InteractiveOutput:
 
 
 def test_prompt_secrets_collects_only_changed_values_for_explicit_reveal(monkeypatch):
-    monkeypatch.setattr(wizard, "generate_value", lambda _spec: "new-synthetic-secret")
+    monkeypatch.setattr(wizard, "generate_value", lambda _spec: "new-synthetic-secret-value-1234567890")
     revealed = {}
     updated, changed = wizard.prompt_secrets("mdmesh", {}, revealed)
     assert changed == 3
     assert revealed == {
-        "database_password": "new-synthetic-secret",
-        "hash_secret": "new-synthetic-secret",
-        "admin_password": "new-synthetic-secret",
+        "database_password": "new-synthetic-secret-value-1234567890",
+        "hash_secret": "new-synthetic-secret-value-1234567890",
+        "admin_password": "new-synthetic-secret-value-1234567890",
     }
-    assert updated == {key: "new-synthetic-secret" for key in revealed}
+    assert updated == {key: "new-synthetic-secret-value-1234567890" for key in revealed}
 
 
 def test_show_secrets_requires_write_and_terminal_output(tmp_path, monkeypatch):
@@ -539,7 +539,7 @@ def test_show_secrets_prints_changed_values_only_after_successful_encrypted_writ
     output = InteractiveOutput()
     monkeypatch.setattr(wizard.sys, "stdout", output)
     monkeypatch.setattr(wizard.shutil, "which", lambda name: "/usr/bin/gpg" if name == "gpg" else None)
-    generated = iter(["db-password-synthetic", "hash-secret-synthetic", "admin-password-synthetic"])
+    generated = iter(["db-password-synthetic-value-1234567890", "hash-secret-synthetic-value-1234567890", "admin-password-synthetic-value-1234567890"])
     monkeypatch.setattr(wizard, "generate_value", lambda _spec: next(generated))
     answers = iter([""] * len(wizard.CONFIG["mdmesh"]) + ["mdmesh"])
     monkeypatch.setattr(builtins, "input", lambda _prompt: next(answers))
@@ -555,9 +555,9 @@ def test_show_secrets_prints_changed_values_only_after_successful_encrypted_writ
     )
     assert result == 0
     assert vault.read_bytes() == b"opaque synthetic ciphertext"
-    assert "database_password: db-password-synthetic" in output.value
-    assert "hash_secret: hash-secret-synthetic" in output.value
-    assert "admin_password: admin-password-synthetic" in output.value
+    assert "database_password: db-password-synthetic-value-1234567890" in output.value
+    assert "hash_secret: hash-secret-synthetic-value-1234567890" in output.value
+    assert "admin_password: admin-password-synthetic-value-1234567890" in output.value
     assert "New or replaced secret values" in output.value
     assert not (tmp_path / "secrets.json").exists()
 
