@@ -19,7 +19,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "miniflux": {
-        "postgres_version": 16,  # Required PostgreSQL major version; match the existing database.
+        "postgres_version": 12,  # Required PostgreSQL major version; match the existing database.
         "port": 8080,  # Host web interface port.
     },
 }
