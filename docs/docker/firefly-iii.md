@@ -24,7 +24,7 @@ docker = {
         "domain": "firefly.21x9.org",
         "fints_image": "docker.io/benkl/firefly-iii-fints-importer:latest",
         "fints_port": 8024,
-        "fints_patch_tan": true,
+        "fints_patch_tan": True,
         "fints_bank_sync": "off",
         "fints_domain": "fints.21x9.org"
     }
