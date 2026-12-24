@@ -93,8 +93,8 @@ def test_every_dispatched_docker_service_has_an_individual_site():
         for heading in ("## Complete host configuration", "## Encrypted secrets", "## Operations and maintenance"):
             assert heading in content, f"{service} site is missing {heading}"
 
-        config_match = re.search(r"```python\\n(.*?)\\n```", content, re.DOTALL)
-        secrets_match = re.search(r"```json\\n(.*?)\\n```", content, re.DOTALL)
+        config_match = re.search(r"```python\n(.*?)\n```", content, re.DOTALL)
+        secrets_match = re.search(r"```json\n(.*?)\n```", content, re.DOTALL)
         assert config_match, f"{service} site has no @local.py example"
         assert secrets_match, f"{service} site has no encrypted-secrets JSON example"
         config_tree = ast.parse(config_match.group(1))
