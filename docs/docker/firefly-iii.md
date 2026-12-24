@@ -19,15 +19,15 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "firefly-iii": {
-        "image": "fireflyiii/core:latest"  # Container image/tag; pin a version for reproducible upgrades.,
-        "port": 8023  # Host web interface port.,
-        "domain": "firefly.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.,
-        "fints_image": "docker.io/benkl/firefly-iii-fints-importer:latest"  # FinTS importer image/tag.,
-        "fints_port": 8024  # FinTS importer host port.,
-        "fints_patch_tan": True  # Apply the documented TAN polling compatibility patch.,
-        "fints_bank_sync": "off"  # Optional bank synchronization mode: off, booked or effective.,
-        "fints_domain": "fints.21x9.org"  # Public hostname for the optional FinTS importer.
-    }
+        "image": "fireflyiii/core:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "port": 8023,  # Host web interface port.
+        "domain": "firefly.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
+        "fints_image": "docker.io/benkl/firefly-iii-fints-importer:latest",  # FinTS importer image/tag.
+        "fints_port": 8024,  # FinTS importer host port.
+        "fints_patch_tan": True,  # Apply the documented TAN polling compatibility patch.
+        "fints_bank_sync": "off",  # Optional bank synchronization mode: off, booked or effective.
+        "fints_domain": "fints.21x9.org",  # Public hostname for the optional FinTS importer.
+    },
 }
 ```
 
