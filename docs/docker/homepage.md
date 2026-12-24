@@ -23,7 +23,7 @@ See the [wizard guide](../docker-config-wizards.md) for all options.
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.
 
-\`\`\`python
+```python
 docker = {
     "homepage": {
         "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag; pin a version for reproducible upgrades.
@@ -113,7 +113,7 @@ docker = {
         # Add proxmox only with a separately managed API token; put its secret in the encrypted vault, never here.
     },
 }
-\`\`\`
+```
 
 This is a working starting point rather than a list of empty placeholders: services, bookmarks and widgets are lists because Homepage expects YAML sequences for those files. The Forgejo widget reads its API key from the encrypted HOMEPAGE_VAR_FORGEJO_API_KEY environment value shown below. The Glances service is enabled by the glances mapping and is queried through host.docker.internal.
 
