@@ -22,9 +22,9 @@ docker = {
         "port": 8026,  # Host web interface port.
         "domain": "appflowy.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
         "admin_email": "admin@appflowy.21x9.org",  # Initial administrator email used during first-time setup.
-        "app_services": [
+        "app_services": [  # Compose application services to start.
             "nginx"
-        ],  # Compose application services to start.
+        ],
     },
 }
 ```
