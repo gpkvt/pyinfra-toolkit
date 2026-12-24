@@ -19,10 +19,10 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "nocodb": {
-        "image": "nocodb/nocodb:latest"  # Container image/tag; pin a version for reproducible upgrades.,
-        "port": 8019  # Host web interface port.,
-        "domain": "https://nocodb.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.
-    }
+        "image": "nocodb/nocodb:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "port": 8019,  # Host web interface port.
+        "domain": "https://nocodb.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
+    },
 }
 ```
 
