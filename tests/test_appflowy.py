@@ -36,10 +36,12 @@ def test_appflowy_services_receive_their_redis_urls():
     assert "redis://localhost:6379" not in compose
 
 
-def test_appflowy_homepage_entry_is_link_only():
-    """The example Homepage configuration does not embed authenticated widgets."""
+def test_homepage_example_keeps_api_credentials_out_of_host_data():
+    """Homepage options may be documented, but API credentials stay in the encrypted vault."""
     example = (ROOT / "group_data/@local.py.example").read_text()
-    assert "homepage" not in example
+    assert '"homepage": {' in example
+    assert '"environment": {},' in example
+    assert "HOMEPAGE_VAR_" not in example
 
 
 def test_appflowy_nginx_preserves_caddy_scheme_and_client_ip():

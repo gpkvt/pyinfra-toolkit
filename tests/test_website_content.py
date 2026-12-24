@@ -1,5 +1,8 @@
 """Regression tests for the technical project website and its key distinctions."""
 
+import ast
+import json
+import re
 from pathlib import Path
 
 
@@ -77,29 +80,32 @@ def test_navigation_includes_project_references():
         assert entry in navigation
 
 
-def test_every_dispatched_docker_service_has_an_operator_guide():
-    """Every service module has a complete, individually linkable documentation section."""
-    guide = DOCKER_SERVICES.read_text(encoding="utf-8")
-    service_modules = sorted(
-        path.stem for path in DOCKER_TASKS.glob("*.py") if path.name != "__init__.py"
-    )
+def test_every_dispatched_docker_service_has_an_individual_site():
+    """Every dispatched Docker service has a dedicated, navigable operator page."""
+    navigation = MKDOCS.read_text(encoding="utf-8")
+    for path in sorted(DOCKER_TASKS.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        service = path.stem
+        page = ROOT / "docs" / "docker" / f"{service}.md"
+        assert page.is_file(), f"Missing dedicated Docker site for {service}"
+        content = page.read_text(encoding="utf-8")
+        for heading in ("## Complete host configuration", "## Encrypted secrets", "## Operations and maintenance"):
+            assert heading in content, f"{service} site is missing {heading}"
 
-    assert service_modules
-    for service in service_modules:
-        anchor = guide.find(f"{{#{service}}}")
-        assert anchor >= 0, f"Missing Docker service guide for {service}"
-        section_start = guide.rfind("\n### ", 0, anchor) + 1
-        section_end = guide.find("\n### ", anchor)
-        section = guide[section_start:section_end if section_end >= 0 else None]
-        for heading in (
-            "Purpose:",
-            "Enable and configure:",
-            "Optional configuration and integrations:",
-            "Persistent data:",
-            "Maintenance:",
-        ):
-            assert heading in section, f"{service} guide is missing {heading}"
-        assert "secret" in section.lower(), f"{service} guide does not describe secret handling"
+        config_match = re.search(r"```python\n(.*?)\n```", content, re.DOTALL)
+        secrets_match = re.search(r"```json\n(.*?)\n```", content, re.DOTALL)
+        assert config_match, f"{service} site has no @local.py example"
+        assert secrets_match, f"{service} site has no encrypted-secrets JSON example"
+        config_tree = ast.parse(config_match.group(1))
+        service_config = config_tree.body[0].value.values[0]
+        config_lines = config_match.group(1).splitlines()
+        for key in service_config.keys:
+            assert "#" in config_lines[key.lineno - 1], (
+                f"{service} option {key.value!r} has no inline explanation"
+            )
+        json.loads(secrets_match.group(1))
+        assert f"docker/{service}.md" in navigation, f"{service} site is missing from MkDocs navigation"
 
 
 def test_docker_overview_links_to_service_operator_guide():
@@ -108,4 +114,4 @@ def test_docker_overview_links_to_service_operator_guide():
     navigation = MKDOCS.read_text(encoding="utf-8")
 
     assert "[Docker service reference](docker-services.md)" in docker
-    assert "Docker services: docker-services.md" in navigation
+    assert "Service catalog: docker-services.md" in navigation

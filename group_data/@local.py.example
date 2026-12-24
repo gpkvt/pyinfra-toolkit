@@ -403,6 +403,30 @@ docker = {
     #     "domain": "https://read.example.com",  # Public URL, including scheme.
     #
     # },
+    # "homepage": {  # Service dashboard; API tokens belong in encrypted secrets.
+    #     "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag.
+    #     "port": 8020,  # Loopback web interface port.
+    #     "domain": "homepage.example.com",  # Public dashboard hostname.
+    #     "environment": {},  # Non-secret defaults only; vault values override matching keys.
+    #     "settings": {},  # Optional settings.yaml content.
+    #     "services": {},  # Optional services.yaml content.
+    #     "bookmarks": {},  # Optional bookmarks.yaml content.
+    #     "widgets": {},  # Optional widgets.yaml content.
+    #     "docker": {},  # Optional Docker widget configuration.
+    #     "kubernetes": {},  # Optional Kubernetes widget configuration.
+    #     "proxmox": {},  # Optional Proxmox widget configuration.
+    #     "glances": {},  # Optional host Glances metrics service configuration.
+    #
+    # },
+    # "nextcloud": {  # Personal cloud with PostgreSQL, Redis and ONLYOFFICE.
+    #     "image": "nextcloud:apache",  # Nextcloud image/tag.
+    #     "postgres_image": "postgres:17-alpine",  # PostgreSQL image/tag; major upgrades need migration.
+    #     "onlyoffice_image": "onlyoffice/documentserver:latest",  # ONLYOFFICE Document Server image/tag.
+    #     "port": 8029,  # Nextcloud web interface port.
+    #     "onlyoffice_port": 8090,  # ONLYOFFICE web interface port.
+    #     "domain": "cloud.example.com",  # Public Nextcloud hostname.
+    #
+    # },
     # "wg-easy": {  # WireGuard web management UI; peer/private keys are managed separately.
     #     "image": "ghcr.io/wg-easy/wg-easy:15",  # Container image/tag.
     #     "ui_port": 51821,  # Web UI port; VPN UDP port is configured by the container.
