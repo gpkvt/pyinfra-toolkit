@@ -19,8 +19,8 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "wg-easy": {
-        "image": "ghcr.io/wg-easy/wg-easy:15",
-        "ui_port": 51821
+        "image": "ghcr.io/wg-easy/wg-easy:15",  # Container image/tag; pin a version for reproducible upgrades.
+        "ui_port": 51821  # WG-Easy management UI port.
     }
 }
 ```
