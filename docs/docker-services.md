@@ -21,6 +21,32 @@ The example above is illustrative: use the PostgreSQL major version intended for
 
 Use the [Docker service configuration wizards](docker-config-wizards.md) to interactively populate public options and the supported encrypted values; preview is the default and `--write` is required to persist. Credentials are stored separately in `secrets.json.gpg`, scoped under `hosts.<inventory-host>.docker.<service>` (or under `shared.docker.<service>` only when the same secret is intentionally shared). Edit the encrypted file with `gpg-vault edit`; do not put passwords, API keys, signing keys, tokens or private keys in `@local.py`, Compose templates or tracked files. See [Secrets](secrets.md) for vault management and [Docker configuration examples](docker-examples.md) for complete examples.
 
+To generate the encrypted JSON entries for a service, run its wizard from the repository root with `--write` (omit `--write` to preview first). For example:
+
+```bash
+./scripts/docker/nextcloud.py
+./scripts/docker/nextcloud.py --write
+```
+
+The same command pattern is available for every service with wizard-managed secrets:
+
+```bash
+./scripts/docker/appflowy.py --write
+./scripts/docker/firefly-iii.py --write
+./scripts/docker/huginn.py --write
+./scripts/docker/linkwarden.py --write
+./scripts/docker/mdmesh.py --write
+./scripts/docker/miniflux.py --write
+./scripts/docker/nextcloud.py --write
+./scripts/docker/paperless.py --write
+./scripts/docker/snipe-it.py --write
+./scripts/docker/timetagger.py --write
+./scripts/docker/vaultwarden.py --write
+./scripts/docker/homepage.py --write
+```
+
+Each wizard prompts for service settings and secrets, generates supported random values, validates service-specific formats, and writes the JSON directly into `secrets.json.gpg` under the selected host's `docker.<service>` scope. It does not print generated credentials or create a plaintext secrets JSON file. The default run is read-only preview; `--write` still requires typing the exact service name to confirm. Use `--host NAME`, `--config PATH` and `--vault PATH` when the defaults do not match the target inventory host or file locations. External API keys that must be issued by another application are prompted for; the wizard cannot generate those.
+
 Per-service hostname, Caddy and certificate discovery can be overridden with `hostname`, `caddy`, `caddy_replace` and `dehydrated`; see [consolidated Docker endpoints](docker.md#consolidated-docker-endpoints). Sablier behavior can be overridden per service with `sablier` where supported. A service key is an opt-in deployment gate. Removing a key retires its managed Compose project and user systemd unit, but **does not delete its data directory**. An empty `docker = {}` mapping retires all previously managed application services. See [Docker deployment and lifecycle](docker.md#removing-configured-services) before removing or renaming keys.
 
 ## Shared lifecycle and maintenance
