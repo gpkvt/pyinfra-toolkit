@@ -19,8 +19,8 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "homeassistant": {
-        "image": "ghcr.io/home-assistant/home-assistant:stable"  # Container image/tag; pin a version for reproducible upgrades.
-    }
+        "image": "ghcr.io/home-assistant/home-assistant:stable",  # Container image/tag; pin a version for reproducible upgrades.
+    },
 }
 ```
 
