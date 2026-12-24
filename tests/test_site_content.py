@@ -68,6 +68,7 @@ def test_documentation_build_modes_keep_same_search(tmp_path):
 
 def test_changelog_hook_generates_pointer_without_reading_changelog(tmp_path):
     """The hook creates a stable link and never copies or writes the source."""
+    (tmp_path / "docs").mkdir()
     config_path = tmp_path / "mkdocs.yml"
     config_path.write_text("site_name: Test\n", encoding="utf-8")
     config = load_config(config_file=str(config_path))
