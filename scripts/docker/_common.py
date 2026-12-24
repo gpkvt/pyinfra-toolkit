@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_CONFIG_SIZE = 4 * 1024 * 1024
-SECRET_CONFIG_KEY = re.compile(r"(password|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credential)", re.IGNORECASE)
+SECRET_CONFIG_KEY = re.compile(r"(password|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credential|(?:^|[_-])key$)", re.IGNORECASE)
 HOST_PATTERN = re.compile(r"(?:@local|[A-Za-z0-9_.-]{1,128})\Z")
 
 
@@ -537,7 +537,11 @@ def reject_plaintext_credentials(value, path):
     """Reject credential-like keys from public host-data configuration objects."""
     if isinstance(value, dict):
         for key, child in value.items():
-            if SECRET_CONFIG_KEY.search(str(key)):
+            safe_homepage_reference = (
+                isinstance(child, str)
+                and re.fullmatch(r"\\{\\{HOMEPAGE_(?:VAR|FILE)_[A-Z0-9_]+\\}\\}", child)
+            )
+            if SECRET_CONFIG_KEY.search(str(key)) and not safe_homepage_reference:
                 raise ConfigError(
                     f"{path}.{key} resembles a credential; store it in encrypted secrets instead"
                 )
