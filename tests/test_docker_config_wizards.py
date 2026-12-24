@@ -209,6 +209,25 @@ def test_credential_like_nested_config_keys_are_refused():
         wizard.validate_config_option("widgets", {}, {"weather": {"apiKey": "synthetic-token"}})
 
 
+def test_homepage_widget_key_must_reference_an_encrypted_environment_value():
+    """Homepage widget keys may be references, never literal credentials."""
+    config = [{
+        "Forgejo": {
+            "widget": {
+                "type": "gitea",
+                "url": "https://git.example.com",
+                "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}",
+            }
+        }
+    }]
+    wizard.validate_config_option("services", [], config)
+
+    with pytest.raises(wizard.ConfigError, match="encrypted secrets"):
+        wizard.validate_config_option(
+            "services", [], [{"Forgejo": {"widget": {"key": "plaintext-api-token"}}}]
+        )
+
+
 def test_external_secret_validation_rejects_env_unsafe_characters():
     with pytest.raises(wizard.ConfigError):
         wizard.validate_secret("homepage", ["environment", "HOMEPAGE_VAR_API_KEY"], "bad'key")
