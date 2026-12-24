@@ -70,13 +70,22 @@ Each application sample is a standalone host-data fragment. Combine selected ent
 
 ??? example "Homepage"
 
-    Store widget API keys in docker.homepage.environment in the encrypted vault. See [Linkwarden sync commands](command-reference.md#linkwarden-bookmarks) to populate bookmarks.
+    Store widget API keys in the encrypted vault. See [Linkwarden sync commands](command-reference.md#linkwarden-bookmarks) to populate bookmarks.
 
     ```python
     docker = {
-        "homepage": {"domain": "home.example.com", "port": 8020, "settings": {"title": "Lab dashboard"}},
+        "homepage": {
+            "domain": "home.example.com",  # Allowed dashboard hostname.
+            "port": 8020,  # Loopback web interface port.
+            "settings": {"title": "Home Lab", "theme": "dark"},  # Dashboard title and theme.
+            "services": [{"Infrastructure": [{"Proxmox": {"href": "https://proxmox.example.com:8006"}}]}],  # Service groups and links.
+            "bookmarks": [{"Development": [{"GitHub": {"abbr": "GH", "href": "https://github.com/"}}]}],  # Compact bookmark group.
+            "widgets": [{"resources": {"cpu": True, "memory": True, "disk": "/"}}],  # Header resource widget.
+        },
     }
     ```
+
+    See [the complete Homepage configuration example](docker/homepage.md) for service widgets, encrypted API-key injection, Glances and integration prerequisites.
 
 ??? example "Huginn"
 
