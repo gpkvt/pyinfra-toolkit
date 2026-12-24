@@ -57,7 +57,7 @@ Per-service hostname, Caddy and certificate discovery can be overridden with `ho
 - **Backups:** Back up the entire service directory under `~/.docker/<service>/`, including database directories and application uploads/configuration. For databases, prefer a database-consistent dump or a documented quiesced backup in addition to filesystem backups. Keep the encrypted vault backed up separately; a data backup without its credentials may not be restorable. Test restores periodically.
 - **Logs and status:** Use `systemctl --user status <service>`, `journalctl --user -u <service>` and `docker compose -f ~/.docker/<service>/docker-compose.yml ps` / `logs` as the configured deployment user. Do not paste logs containing tokens, session data or personal information into public reports.
 - **Reverse proxy and network:** Web endpoints normally bind to loopback and should be published through the configured trusted HTTPS reverse proxy or a VPN. Review the service's entry below for host-network services and additional public ports. Do not open firewall ports merely because a container exposes them internally.
-- **Sablier:** On-demand startup is optional and configured globally with `docker_sablier` or per service with `docker.<service>.sablier`. Services that must remain available for background jobs, device check-ins or network infrastructure should not be paused/stopped. MDMesh explicitly disables Sablier.
+- **Sablier:** On-demand startup is optional and configured globally with `docker_sablier` or per service with `docker.<service>.sablier`. Services that must remain available for background jobs, device check-ins or network infrastructure should not be paused/stopped. **Sablier is disabled only for MDMesh itself**; the global setting and Sablier support for other eligible services are unaffected.
 - **Retirement:** Removing a service key stops/removes only the pyinfra-managed Compose containers and generated unit. The host data directory, Compose file and private `.env` are retained. Archive or delete data manually only after a separately reviewed backup and retention decision.
 
 ## Service sites
@@ -94,7 +94,7 @@ Each application has its own operator page with its purpose, complete host confi
 - Back up the entire service directory and encrypted vault. Use database-consistent dumps where applicable and test restores periodically.
 - Use `systemctl --user status <service>.service`, `journalctl --user -u <service>.service` and `docker compose -f ~/.docker/<service>/docker-compose.yml ps` for operations.
 - Web interfaces should normally be published through a trusted HTTPS reverse proxy or VPN. Review host-network and public UDP exceptions on the individual service page.
-- Sablier is optional; keep background jobs, device check-ins and network infrastructure available. MDMesh explicitly disables Sablier.
+- Sablier is optional; keep background jobs, device check-ins and network infrastructure available. **Only MDMesh itself is excluded from Sablier**; other eligible services can still use the global or per-service setting.
 - Removing a service key retires only pyinfra-managed containers and generated units. Data directories, Compose files and private `.env` files are retained.
 
 ## Related references
