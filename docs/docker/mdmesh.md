@@ -14,14 +14,14 @@
 
 ## Complete host configuration
 
-Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.
+Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; the example domain is a placeholder hostname to replace; keep other service entries intact.
 
 ```python
 docker = {
     "mdmesh": {
         "version": "latest",
         "image_owner": "mdmesh-app",
-        "domain": None,
+        "domain": "mdm.example.com",
         "port": 8030,
         "trusted_proxies": [
             "127.0.0.1/32",
