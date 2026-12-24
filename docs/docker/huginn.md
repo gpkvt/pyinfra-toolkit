@@ -14,7 +14,7 @@
 
 ## Complete host configuration
 
-Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.
+Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; the example domain is a placeholder hostname to replace; keep other service entries intact.
 
 ```python
 docker = {
@@ -22,7 +22,7 @@ docker = {
         "image": "ghcr.io/huginn/huginn-single-process:latest",
         "postgres_image": "postgres:16-alpine",
         "port": 8028,
-        "domain": None,
+        "domain": "automation.example.com",
         "seed_username": "admin",
         "enable_smokescreen": True
     }
