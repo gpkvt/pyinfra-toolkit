@@ -51,7 +51,7 @@ Run commands locally and paste their output into the matching field in `gpg-vaul
 - admin_password: `openssl rand -hex 24`
 - jwt_secret: `openssl rand -hex 32`
 - minio_access_key: `openssl rand -hex 10`
-- minio_secret_key: `openssl rand -hex 32`
+- minio_secret_key: `openssl rand -hex 32` (64 URL-safe characters).
 
 API tokens and account names must be obtained from their issuing application.
 
