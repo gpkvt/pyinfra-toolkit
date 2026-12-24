@@ -22,7 +22,7 @@ docker = {
         "image": "codeberg.org/forgejo/forgejo:17",
         "port": 8027,
         "ssh_port": 2222,
-        "ssh_server": false,
+        "ssh_server": False,
         "domain": "forgejo.21x9.org"
     }
 }
