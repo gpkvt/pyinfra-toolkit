@@ -64,6 +64,14 @@ docker = {
                             }
                         }
                     },
+                    {
+                        "Home Assistant VM": {
+                            "href": "https://homeassistant.example.com",
+                            "description": "Home automation virtual machine",
+                            "proxmoxNode": "pve",
+                            "proxmoxVMID": 100,
+                        }
+                    },
                 ]
             },
             {
@@ -78,6 +86,8 @@ docker = {
                                 "url": "https://git.example.com",
                                 "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}",
                             },
+                            "server": "my-docker",
+                            "container": "forgejo",
                         }
                     },
                     {
@@ -108,6 +118,22 @@ docker = {
             "bind_address": "172.17.0.1",  # Docker host-gateway address used by the Homepage container.
             "port": 61208,  # Glances web API port; allow access only from trusted local containers.
         },
+        "docker": {  # docker.yaml: use a separate read-only socket proxy, never the raw Docker socket.
+            "my-docker": {
+                "host": "host.docker.internal",  # Proxy endpoint reachable through this container's host-gateway mapping.
+                "port": 2375,  # Proxy must listen on the Docker bridge gateway, not only host loopback.
+            },
+        },
+        "kubernetes": {  # kubernetes.yaml: explicitly disabled until a kubeconfig/service account is mounted.
+            "mode": "disabled",
+        },
+        "proxmox": {  # proxmox.yaml: API token identifier and secret are injected from the encrypted vault.
+            "pve": {
+                "url": "https://proxmox.example.com:8006",
+                "token": "{{HOMEPAGE_VAR_PROXMOX_TOKEN_ID}}",
+                "secret": "{{HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET}}",
+            },
+        },
         # Do not add docker until a restricted Docker socket proxy is available; this task does not mount the Docker socket.
         # Add kubernetes only after its kubeconfig/service-account access is deliberately mounted for Homepage.
         # Add proxmox only with a separately managed API token; put its secret in the encrypted vault, never here.
@@ -117,7 +143,7 @@ docker = {
 
 This is a working starting point rather than a list of empty placeholders: services, bookmarks and widgets are lists because Homepage expects YAML sequences for those files. Homepage uses its Gitea widget for Forgejo; the widget reads its API key from the encrypted HOMEPAGE_VAR_FORGEJO_API_KEY environment value shown below. The Glances service is enabled by the glances mapping and is queried through host.docker.internal.
 
-The Docker, Kubernetes and Proxmox integration files are intentionally omitted. This deployment does not mount the Docker socket or a Kubernetes kubeconfig, and Proxmox needs an additional API-token configuration file. Enable these integrations only after adding and securing the required mounts and credentials; the service wizard does not currently provision those integration files.
+Docker discovery uses a separately deployed read-only socket proxy at the Docker host-gateway address (172.17.0.1:2375); this task never mounts the raw Docker socket. Restrict the proxy to read-only container inspection and firewall it to the Homepage bridge. Kubernetes is explicitly disabled because this task does not mount a kubeconfig or service-account token. Proxmox discovery is configured with a token ID and token secret referenced through Homepage variables; both values are stored in the encrypted vault and prompted by the service wizard.
 
 ## Encrypted secrets
 
@@ -131,7 +157,9 @@ Store this object at `hosts.<inventory-host>.docker.homepage` in `secrets.json.g
     "HOMEPAGE_VAR_PORTAINER_API_KEY": "REPLACE_WITH_PORTAINER_API_KEY",
     "HOMEPAGE_VAR_PAPERLESS_API_KEY": "REPLACE_WITH_PAPERLESS_API_KEY",
     "HOMEPAGE_VAR_LINKWARDEN_API_KEY": "REPLACE_WITH_LINKWARDEN_API_KEY",
-    "HOMEPAGE_VAR_OPENWEATHERMAP_API_KEY": "REPLACE_WITH_OPENWEATHERMAP_API_KEY"
+    "HOMEPAGE_VAR_OPENWEATHERMAP_API_KEY": "REPLACE_WITH_OPENWEATHERMAP_API_KEY",
+    "HOMEPAGE_VAR_PROXMOX_TOKEN_ID": "REPLACE_WITH_PROXMOX_API_TOKEN_ID",
+    "HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET": "REPLACE_WITH_PROXMOX_API_TOKEN_SECRET"
   }
 }
 ```
@@ -146,6 +174,8 @@ Run commands locally and paste their output into `gpg-vault edit`. Commands do n
 - HOMEPAGE_VAR_PAPERLESS_API_KEY: obtain this API token from its issuing application.
 - HOMEPAGE_VAR_LINKWARDEN_API_KEY: obtain this API token from its issuing application.
 - HOMEPAGE_VAR_OPENWEATHERMAP_API_KEY: obtain this API token from its issuing application.
+- HOMEPAGE_VAR_PROXMOX_TOKEN_ID: create a dedicated Proxmox API token ID with read-only permissions.
+- HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET: copy the matching Proxmox API token secret at creation time.
 
 Obtain externally issued API tokens and account names from their issuing application.
 
