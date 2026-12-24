@@ -40,7 +40,9 @@ Store this object at `hosts.<inventory-host>.docker.vaultwarden` in `secrets.jso
 
 Run commands locally and paste their output into `gpg-vault edit`.
 
-- admin_token: run `docker run --rm -it vaultwarden/server:latest /vaultwarden hash`, enter a strong token at the prompt, and store the resulting Argon2id PHC hash (never the plaintext token).ns and maintenance
+- admin_token: run `docker run --rm -it vaultwarden/server:latest /vaultwarden hash`, enter a strong token at the prompt, and store the resulting Argon2id PHC hash (never the plaintext token).
+
+## Operations and maintenance
 
 - Add or remove only this service key under `docker`; retirement retains application data.
 - Persistent state stays under `~/.docker/vaultwarden/` on host-directory bind mounts. Back up the entire service directory and encrypted vault; use consistent database dumps where applicable.
