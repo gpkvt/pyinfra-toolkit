@@ -2,7 +2,6 @@
 """Shared interactive configuration and encrypted-secret editor for Docker services."""
 
 import argparse
-from contextlib import ExitStack
 import ast
 import base64
 import fcntl
@@ -17,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 
