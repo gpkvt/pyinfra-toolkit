@@ -33,7 +33,7 @@ def test_every_dispatched_service_has_a_dedicated_entrypoint():
     }
     script_names = {
         path.stem for path in (ROOT / "scripts" / "docker").glob("*.py")
-        if path.name != "__init__.py" and path.name != "_common.py"
+        if path.name not in {"__init__.py", "_common.py"}
     }
     assert script_names == task_names == set(wizard.CONFIG)
     for service in script_names:
@@ -224,7 +224,7 @@ def test_save_vault_encrypts_and_removes_seeded_plaintext(tmp_path, monkeypatch)
     temporary = tmp_path / "private"
     temporary.mkdir(mode=0o700)
 
-    def fake_encrypt(source, destination):
+    def fake_encrypt(_source, destination):
         destination.write_bytes(b"synthetic ciphertext")
         destination.chmod(0o600)
 
