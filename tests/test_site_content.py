@@ -31,7 +31,7 @@ def test_changelog_page_is_generated_as_pointer_to_repository_changelog(tmp_path
     """The built site links to the canonical root changelog, not a copy."""
     docs = tmp_path / "docs"
     docs.mkdir()
-    (docs / "index.md").write_text("# Home\\n", encoding="utf-8")
+    (docs / "index.md").write_text("# Home\n", encoding="utf-8")
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     shutil.copyfile(ROOT / "scripts" / "mkdocs_changelog.py",
@@ -39,10 +39,10 @@ def test_changelog_page_is_generated_as_pointer_to_repository_changelog(tmp_path
     settings = yaml.safe_load((ROOT / "mkdocs.yml").read_text(encoding="utf-8"))
     config_path = tmp_path / "mkdocs.yml"
     config_path.write_text(
-        "site_name: Test\\nstrict: true\\n"
-        f"use_directory_urls: {str(settings['use_directory_urls']).lower()}\\n"
-        "hooks:\\n  - scripts/mkdocs_changelog.py\\n"
-        "nav:\\n  - Home: index.md\\n  - Changelog: changelog.md\\n",
+        "site_name: Test\nstrict: true\n"
+        f"use_directory_urls: {str(settings['use_directory_urls']).lower()}\n"
+        "hooks:\n  - scripts/mkdocs_changelog.py\n"
+        "nav:\n  - Home: index.md\n  - Changelog: changelog.md\n",
         encoding="utf-8",
     )
     build(load_config(config_file=str(config_path)))
@@ -68,8 +68,9 @@ def test_documentation_build_modes_keep_same_search(tmp_path):
 
 def test_changelog_hook_generates_pointer_without_reading_changelog(tmp_path):
     """The hook creates a stable link and never copies or writes the source."""
+    (tmp_path / "docs").mkdir()
     config_path = tmp_path / "mkdocs.yml"
-    config_path.write_text("site_name: Test\\n", encoding="utf-8")
+    config_path.write_text("site_name: Test\n", encoding="utf-8")
     config = load_config(config_file=str(config_path))
     files = Files([])
     config.plugins["test-changelog"] = mkdocs_changelog
