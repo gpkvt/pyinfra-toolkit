@@ -56,7 +56,7 @@ Per-service hostname, Caddy and certificate discovery can be overridden with `ho
 
 **Enable and configure:** Add `docker.appflowy`. Options: `port` (default `8026`), `domain` (default `appflowy.21x9.org`), `admin_email` (initial administrator email; default `admin@appflowy.21x9.org`) and `app_services` (Compose services to start; defaults to `["nginx"]`). Nginx binds to loopback; configure the existing reverse proxy for the public hostname.
 
-**Required secrets:** `secrets.docker.appflowy.postgres_password`, `admin_password`, `jwt_secret`, `minio_access_key` and `minio_secret_key`. The task validates URL-safe values: PostgreSQL password and JWT secret are at least 32 characters, administrator password at least 16, MinIO access key exactly 20 and MinIO secret key at least 32. These values are embedded in connection URLs or service authentication.  The rendered `.env` is written with mode `0600`; secret values are not included in Compose diffs. Change the initial administrator password after first sign-in.
+**Required secrets:** `secrets.docker.appflowy.postgres_password`, `admin_password`, `jwt_secret`, `minio_access_key` and `minio_secret_key`. The task validates URL-safe values: PostgreSQL password and JWT secret are at least 32 characters, administrator password at least 16, MinIO access key exactly 20 and MinIO secret key at least 32. These values are embedded in connection URLs or service authentication. The rendered `.env` is written with mode `0600`; secret values are not included in Compose diffs. Change the initial administrator password after first sign-in.
 
 **Optional configuration and integrations:** Configure external DNS and HTTPS for the chosen domain. Review AppFlowy's commercial self-hosted license before deployment. Redis queue data is ephemeral; pending queue state may not survive Redis replacement. Homepage receives a normal link only, not an authenticated widget/exporter.
 
@@ -124,7 +124,7 @@ Per-service hostname, Caddy and certificate discovery can be overridden with `ho
 
 **Purpose:** Customizable start page/dashboard aggregating links, service status and optional widgets.
 
-**Enable and configure:** Add `docker.homepage`. Options: `image` (default `ghcr.io/gethomepage/homepage:latest`), `port` (8020), `domain` (`homepage.21x9.org`), plus optional `settings`, `services`, `bookmarks`, `widgets`, `docker`, `kubernetes`, `proxmox` and `glances` mappings. These are rendered into separate YAML files under `config/`. Glances can optionally be deployed as a host system service when its configuration is present.
+**Enable and configure:** Add `docker.homepage`. Options: `image` (default `ghcr.io/gethomepage/homepage:latest`), `port` (8020), `domain` (`homepage.21x9.org`), plus optional `settings`, `services`, `bookmarks`, `widgets`, `docker`, `kubernetes`, `proxmox`, `environment` and `glances` mappings. Use `environment` only for non-secret defaults; encrypted `secrets.docker.homepage.environment` values override them. These are rendered into separate YAML files under `config/`. Glances can optionally be deployed as a host system service when its configuration is present.
 
 **Secrets:** Optional API keys and widget credentials belong under `secrets.docker.homepage.environment`. Encrypted values override matching public environment values. Do not put API tokens in widget YAML or service definitions. Homepage does not receive Docker socket access from this task.
 
