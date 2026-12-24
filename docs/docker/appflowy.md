@@ -19,13 +19,13 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "appflowy": {
-        "port": 8026  # Host web interface port.,
-        "domain": "appflowy.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.,
-        "admin_email": "admin@appflowy.21x9.org"  # Initial administrator email used only during first-time setup.,
+        "port": 8026,  # Host web interface port.
+        "domain": "appflowy.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
+        "admin_email": "admin@appflowy.21x9.org",  # Initial administrator email used during first-time setup.
         "app_services": [
             "nginx"
-        ]  # Compose application services to start.
-    }
+        ],  # Compose application services to start.
+    },
 }
 ```
 
