@@ -32,16 +32,6 @@ docker = {
 }
 ```
 
-## Encrypted secrets
-
-Store this object at `hosts.<inventory-host>.docker.tasmoadmin` in `secrets.json.gpg`. Replace placeholders; never commit live credentials.
-
-```json
-{}
-```
-
-No deployment secrets are consumed by this task; configure application accounts through its UI.
-
 ## Operations and maintenance
 
 - Add or remove only this service key under `docker`; retirement retains application data.
