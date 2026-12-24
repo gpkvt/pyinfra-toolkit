@@ -438,4 +438,3 @@ def test_wizard_schema_matches_each_service_documentation():
         assert flatten_secret_paths(documented_secrets) == expected_paths, (
             f"{service} wizard secret paths drifted from its documentation"
         )
-
