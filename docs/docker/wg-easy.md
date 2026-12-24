@@ -20,8 +20,8 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 docker = {
     "wg-easy": {
         "image": "ghcr.io/wg-easy/wg-easy:15",  # Container image/tag; pin a version for reproducible upgrades.
-        "ui_port": 51821  # WG-Easy management UI port.
-    }
+        "ui_port": 51821,  # WG-Easy management UI port.
+    },
 }
 ```
 
