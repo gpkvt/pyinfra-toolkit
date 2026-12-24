@@ -36,16 +36,6 @@ docker = {
 }
 ```
 
-## Encrypted secrets
-
-Store the following object under `hosts.<inventory-host>.docker.grav` in `secrets.json.gpg`. Replace all placeholders; never commit live credentials.
-
-```json
-{}
-```
-
-This task does not consume deployment secrets from the vault. Configure administrator accounts and optional credentials through the application's own UI.
-
 ## Operations and maintenance
 
 - Enable or retire this service by adding or removing only its key under `docker`. Retirement preserves its data.

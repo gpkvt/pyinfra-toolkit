@@ -91,13 +91,11 @@ def test_every_dispatched_docker_service_has_an_individual_site():
         page = ROOT / "docs" / "docker" / f"{service}.md"
         assert page.is_file(), f"Missing dedicated Docker site for {service}"
         content = page.read_text(encoding="utf-8")
-        for heading in ("## Complete host configuration", "## Encrypted secrets", "## Operations and maintenance"):
+        for heading in ("## Complete host configuration", "## Operations and maintenance"):
             assert heading in content, f"{service} site is missing {heading}"
 
         config_match = re.search(r"```python\n(.*?)\n```", content, re.DOTALL)
-        secrets_match = re.search(r"```json\n(.*?)\n```", content, re.DOTALL)
         assert config_match, f"{service} site has no @local.py example"
-        assert secrets_match, f"{service} site has no encrypted-secrets JSON example"
         config_tree = ast.parse(config_match.group(1))
         service_config = config_tree.body[0].value.values[0]
         config_lines = config_match.group(1).splitlines()
@@ -105,9 +103,38 @@ def test_every_dispatched_docker_service_has_an_individual_site():
             assert "#" in config_lines[key.lineno - 1], (
                 f"{service} option {key.value!r} has no inline explanation"
             )
-        json.loads(secrets_match.group(1))
         assert f"docker/{service}.md" in navigation, f"{service} site is missing from MkDocs navigation"
         assert f"./scripts/docker/{service}.py" in content, f"{service} site does not link to its wizard"
+
+
+def test_homepage_example_uses_real_dashboard_structures_and_secret_injection():
+    """Homepage docs show useful config with correct list/map types and vault-backed credentials."""
+    page = (ROOT / "docs" / "docker" / "homepage.md").read_text(encoding="utf-8")
+    match = re.search(r"```python\n(.*?)\n```", page, re.DOTALL)
+    assert match, "Homepage page has no Python configuration example"
+    tree = ast.parse(match.group(1))
+    homepage = ast.literal_eval(tree.body[0].value)["homepage"]
+
+    assert homepage["settings"]["title"] == "{{HOMEPAGE_VAR_SITE_NAME}}"
+    assert isinstance(homepage["services"], list) and homepage["services"]
+    assert isinstance(homepage["bookmarks"], list) and homepage["bookmarks"]
+    assert isinstance(homepage["widgets"], list) and homepage["widgets"]
+    assert homepage["glances"] == {"bind_address": "172.17.0.1", "port": 61208}
+    assert homepage["docker"] == {"my-docker": {"host": "host.docker.internal", "port": 2375}}
+    assert homepage["kubernetes"] == {"mode": "disabled"}
+    assert homepage["proxmox"]["pve"]["token"] == "{{HOMEPAGE_VAR_PROXMOX_TOKEN_ID}}"
+    assert homepage["proxmox"]["pve"]["secret"] == "{{HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET}}"
+    forgejo = homepage["services"][1]["Applications"][0]["Forgejo"]
+    assert forgejo["widget"]["type"] == "gitea"  # Homepage documents Forgejo compatibility through its Gitea widget.
+    assert forgejo["widget"]["key"] == "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"
+    assert "encrypted" in page and "read-only socket proxy" in page and "kubeconfig" in page
+
+    example = (ROOT / "group_data" / "@local.py.example").read_text(encoding="utf-8")
+    assert '"services": [  # services.yaml' in example
+    assert '"bookmarks": [  # bookmarks.yaml' in example
+    assert '"widgets": [  # widgets.yaml' in example
+    assert '"proxmox": {  # proxmox.yaml' in example
+    assert "HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET" in example
 
 
 def test_docker_overview_links_to_service_operator_guide():

@@ -41,6 +41,18 @@ def test_every_dispatched_service_has_a_dedicated_entrypoint():
         assert os.access(ROOT / "scripts" / "docker" / f"{service}.py", os.X_OK)
 
 
+def test_homepage_wizard_defaults_match_homepage_yaml_types():
+    """Homepage group and widget files use sequences, while settings stay mappings."""
+    defaults = wizard.CONFIG["homepage"]
+    assert defaults["settings"]["default"] == {}
+    assert defaults["services"]["default"] == []
+    assert defaults["bookmarks"]["default"] == []
+    assert defaults["widgets"]["default"] == []
+    assert defaults["docker"]["default"] == {}
+    assert defaults["kubernetes"]["default"] == {}
+    assert defaults["proxmox"]["default"] == {}
+
+
 def test_update_existing_service_preserves_other_configuration_and_comments():
     source = (
         "username = 'operator'\n"
@@ -195,6 +207,25 @@ def test_credential_like_nested_config_keys_are_refused():
         wizard.validate_config_option("environment", {}, {"HOMEPAGE_VAR_API_KEY": "synthetic-token"})
     with pytest.raises(wizard.ConfigError, match="encrypted secrets"):
         wizard.validate_config_option("widgets", {}, {"weather": {"apiKey": "synthetic-token"}})
+
+
+def test_homepage_widget_key_must_reference_an_encrypted_environment_value():
+    """Homepage widget keys may be references, never literal credentials."""
+    config = [{
+        "Forgejo": {
+            "widget": {
+                "type": "gitea",
+                "url": "https://git.example.com",
+                "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}",
+            }
+        }
+    }]
+    wizard.validate_config_option("services", [], config)
+
+    with pytest.raises(wizard.ConfigError, match="encrypted secrets"):
+        wizard.validate_config_option(
+            "services", [], [{"Forgejo": {"widget": {"key": "plaintext-api-token"}}}]
+        )
 
 
 def test_external_secret_validation_rejects_env_unsafe_characters():
@@ -438,12 +469,18 @@ def test_wizard_schema_matches_each_service_documentation():
         config_match = re.search(r"```python\n(.*?)\n```", page, re.DOTALL)
         secrets_match = re.search(r"```json\n(.*?)\n```", page, re.DOTALL)
         assert config_match, f"{service} documentation has no Python configuration example"
-        assert secrets_match, f"{service} documentation has no encrypted JSON example"
         config_tree = ast.parse(config_match.group(1))
         documented_config = ast.literal_eval(config_tree.body[0].value)[service]
         assert set(options) == set(documented_config), f"{service} wizard options drifted from its documentation"
-        documented_secrets = json.loads(secrets_match.group(1))
         expected_paths = {tuple(spec["path"]) for spec in wizard.SECRETS.get(service, [])}
-        assert flatten_secret_paths(documented_secrets) == expected_paths, (
-            f"{service} wizard secret paths drifted from its documentation"
-        )
+        if expected_paths:
+            assert "## Encrypted secrets" in page, f"{service} is missing its encrypted-secret example"
+            assert secrets_match, f"{service} documentation has no encrypted JSON example"
+            documented_secrets = json.loads(secrets_match.group(1))
+            assert flatten_secret_paths(documented_secrets) == expected_paths, (
+                f"{service} wizard secret paths drifted from its documentation"
+            )
+        else:
+            assert "## Encrypted secrets" not in page, (
+                f"{service} has no deployment secrets; remove its empty vault example"
+            )

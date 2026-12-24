@@ -40,6 +40,9 @@ hash rather than the plaintext admin token; TimeTagger uses `htpasswd` from
   host-data Python file. Every generated option has an inline explanation.
 - Credential-like keys nested in public JSON options are rejected so API keys,
   passwords and tokens cannot accidentally be written to plaintext host data.
+  Homepage widget credentials may use exact `{{HOMEPAGE_VAR_NAME}}` or
+  `{{HOMEPAGE_FILE_NAME}}` references; store the referenced values in the
+  encrypted Homepage environment mapping, never directly in the widget config.
 - Modern vaults store secrets under
   `hosts.<inventory-host>.docker.<service>`. Existing shared, other-host and
   unrelated service entries are preserved.

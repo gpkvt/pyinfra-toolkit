@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_CONFIG_SIZE = 4 * 1024 * 1024
-SECRET_CONFIG_KEY = re.compile(r"(password|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credential)", re.IGNORECASE)
+SECRET_CONFIG_KEY = re.compile(r"(password|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credential|(?:^|[_-])key$)", re.IGNORECASE)
 HOST_PATTERN = re.compile(r"(?:@local|[A-Za-z0-9_.-]{1,128})\Z")
 
 
@@ -78,9 +78,9 @@ CONFIG = {
         "domain": option("homepage.example.com", "Public dashboard hostname."),
         "environment": option({}, "Non-secret environment defaults; encrypted values override matching keys."),
         "settings": option({}, "Optional settings.yaml content."),
-        "services": option({}, "Optional services.yaml content."),
-        "bookmarks": option({}, "Optional bookmarks.yaml content."),
-        "widgets": option({}, "Optional widgets.yaml content."),
+        "services": option([], "Optional services.yaml groups; Homepage expects a list."),
+        "bookmarks": option([], "Optional bookmarks.yaml groups; Homepage expects a list."),
+        "widgets": option([], "Optional widgets.yaml entries; Homepage expects a list."),
         "docker": option({}, "Optional Docker widget configuration."),
         "kubernetes": option({}, "Optional Kubernetes widget configuration."),
         "proxmox": option({}, "Optional Proxmox widget configuration."),
@@ -237,6 +237,8 @@ SECRETS = {
         secret("environment.HOMEPAGE_VAR_PAPERLESS_API_KEY", kind="external", required=False),
         secret("environment.HOMEPAGE_VAR_LINKWARDEN_API_KEY", kind="external", required=False),
         secret("environment.HOMEPAGE_VAR_OPENWEATHERMAP_API_KEY", kind="external", required=False),
+        secret("environment.HOMEPAGE_VAR_PROXMOX_TOKEN_ID", kind="external", required=False),
+        secret("environment.HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET", kind="external", required=False),
     ],
 }
 
@@ -537,7 +539,11 @@ def reject_plaintext_credentials(value, path):
     """Reject credential-like keys from public host-data configuration objects."""
     if isinstance(value, dict):
         for key, child in value.items():
-            if SECRET_CONFIG_KEY.search(str(key)):
+            safe_homepage_reference = (
+                isinstance(child, str)
+                and re.fullmatch(r"\{\{HOMEPAGE_(?:VAR|FILE)_[A-Z0-9_]+\}\}", child)
+            )
+            if SECRET_CONFIG_KEY.search(str(key)) and not safe_homepage_reference:
                 raise ConfigError(
                     f"{path}.{key} resembles a credential; store it in encrypted secrets instead"
                 )

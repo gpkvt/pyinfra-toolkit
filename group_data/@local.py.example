@@ -403,19 +403,61 @@ docker = {
     #     "domain": "https://read.example.com",  # Public URL, including scheme.
     #
     # },
-    # "homepage": {  # Service dashboard; API tokens belong in encrypted secrets.
-    #     "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag.
+    # "homepage": {  # Dashboard; see docs/docker/homepage.md for the full annotated example.
+    #     "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag; pin a version for reproducible upgrades.
     #     "port": 8020,  # Loopback web interface port.
-    #     "domain": "homepage.example.com",  # Public dashboard hostname.
-    #     "environment": {},  # Non-secret defaults only; vault values override matching keys.
-    #     "settings": {},  # Optional settings.yaml content.
-    #     "services": {},  # Optional services.yaml content.
-    #     "bookmarks": {},  # Optional bookmarks.yaml content.
-    #     "widgets": {},  # Optional widgets.yaml content.
-    #     "docker": {},  # Optional Docker widget configuration.
-    #     "kubernetes": {},  # Optional Kubernetes widget configuration.
-    #     "proxmox": {},  # Optional Proxmox widget configuration.
-    #     "glances": {},  # Optional host Glances metrics service configuration.
+    #     "domain": "homepage.example.com",  # Hostname allowed by Homepage; match the reverse proxy.
+    #     "environment": {  # Non-secret values for Homepage variable substitution; credentials belong in the vault.
+    #         "HOMEPAGE_VAR_SITE_NAME": "Home Lab",  # Public dashboard title used by settings.title.
+    #     },
+    #     "settings": {  # settings.yaml: appearance, language and service-group layout.
+    #         "title": "{{HOMEPAGE_VAR_SITE_NAME}}",  # Use a non-secret environment variable instead of duplicating the title.
+    #         "theme": "dark",  # Dashboard theme.
+    #         "color": "slate",  # Accent color.
+    #         "language": "en",  # Homepage interface language.
+    #         "statusStyle": "dot",  # Compact status indicator for monitored services.
+    #         "layout": {  # Layout entries must match group names in services/bookmarks.
+    #             "Infrastructure": {"style": "row", "columns": 3},  # Three-column infrastructure group.
+    #             "Applications": {"style": "row", "columns": 3},  # Three-column application group.
+    #         },
+    #     },
+    #     "services": [  # services.yaml: list of named groups; each group contains service cards.
+    #         {"Infrastructure": [  # Infrastructure group.
+    #             {"Proxmox": {"href": "https://proxmox.example.com:8006", "description": "Virtualization host"}},  # Link to the hypervisor UI.
+    #             {"Home Assistant VM": {"href": "https://homeassistant.example.com", "description": "Home automation VM", "proxmoxNode": "pve", "proxmoxVMID": 100}},  # Display stats for VM 100 on Proxmox node pve.
+    #             {"Host metrics": {"widget": {"type": "glances", "url": "http://host.docker.internal:61208", "version": 4, "metric": "info"}}},  # Read host metrics from the optional Glances service.
+    #         ]},
+    #         {"Applications": [  # Application group.
+    #             {"Forgejo": {"href": "https://git.example.com", "description": "Self-hosted Git", "widget": {"type": "gitea", "url": "https://git.example.com", "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"}, "server": "my-docker", "container": "forgejo"}},  # API key is injected from vault; status uses the read-only Docker proxy.
+    #             {"Linkwarden": {"href": "https://links.example.com", "description": "Bookmarks and reading list"}},  # Link to Linkwarden.
+    #         ]},
+    #     ],
+    #     "bookmarks": [  # bookmarks.yaml: grouped links separate from service cards.
+    #         {"Development": [  # Bookmark group.
+    #             {"GitHub": {"abbr": "GH", "href": "https://github.com/"}},  # GitHub shortcut.
+    #             {"Python": {"abbr": "PY", "href": "https://docs.python.org/3/"}},  # Python documentation shortcut.
+    #         ]},
+    #     ],
+    #     "widgets": [  # widgets.yaml: global header widgets (not per-service widgets).
+    #         {"datetime": {"text_size": "xl", "format": {"dateStyle": "long", "timeStyle": "short"}}},  # Local date and time.
+    #         {"resources": {"cpu": True, "memory": True, "disk": "/"}},  # Host CPU, memory and root-filesystem usage.
+    #         {"search": {"provider": "duckduckgo", "target": "_blank"}},  # Search box opening results in a new tab.
+    #     ],
+    #     "docker": {  # docker.yaml: use a separate read-only socket proxy, never the raw Docker socket.
+    #         "my-docker": {"host": "host.docker.internal", "port": 2375},  # Proxy listens on the Docker bridge gateway (172.17.0.1), not host loopback.
+    #     },
+    #     "kubernetes": {"mode": "disabled"},  # Enable only after separately mounting the required kubeconfig or service-account credentials.
+    #     "proxmox": {  # proxmox.yaml: both token fields are references to encrypted environment values.
+    #         "pve": {
+    #             "url": "https://proxmox.example.com:8006",  # Proxmox API endpoint.
+    #             "token": "{{HOMEPAGE_VAR_PROXMOX_TOKEN_ID}}",  # Token ID injected from encrypted secrets.
+    #             "secret": "{{HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET}}",  # Token secret injected from encrypted secrets.
+    #         },
+    #     },
+    #     "glances": {  # Optional host Glances web service for Homepage metrics.
+    #         "bind_address": "172.17.0.1",  # Docker host-gateway address reachable through host.docker.internal.
+    #         "port": 61208,  # Glances web API port; restrict access to trusted local containers.
+    #     },
     #
     # },
     # "nextcloud": {  # Personal cloud with PostgreSQL, Redis and ONLYOFFICE.

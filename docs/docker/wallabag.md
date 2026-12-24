@@ -33,16 +33,6 @@ docker = {
 }
 ```
 
-## Encrypted secrets
-
-This service does not consume deployment secrets from the vault. Configure
-application accounts through the service's own UI. The wizard does not create
-or rotate application credentials.
-
-```json
-{}
-```
-
 ## Operations and maintenance
 
 - Add or remove only this service key under `docker`; retirement retains application data.
