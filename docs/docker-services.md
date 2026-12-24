@@ -25,27 +25,27 @@ To generate the encrypted JSON entries for a service, run its wizard from the re
 
 ```bash
 ./scripts/docker/nextcloud.py
-./scripts/docker/nextcloud.py --write
+./scripts/docker/nextcloud.py --write --show-secrets
 ```
 
 The same command pattern is available for every service with wizard-managed secrets:
 
 ```bash
-./scripts/docker/appflowy.py --write
-./scripts/docker/firefly-iii.py --write
-./scripts/docker/huginn.py --write
-./scripts/docker/linkwarden.py --write
-./scripts/docker/mdmesh.py --write
-./scripts/docker/miniflux.py --write
-./scripts/docker/nextcloud.py --write
-./scripts/docker/paperless.py --write
-./scripts/docker/snipe-it.py --write
-./scripts/docker/timetagger.py --write
-./scripts/docker/vaultwarden.py --write
-./scripts/docker/homepage.py --write
+./scripts/docker/appflowy.py --write --show-secrets
+./scripts/docker/firefly-iii.py --write --show-secrets
+./scripts/docker/huginn.py --write --show-secrets
+./scripts/docker/linkwarden.py --write --show-secrets
+./scripts/docker/mdmesh.py --write --show-secrets
+./scripts/docker/miniflux.py --write --show-secrets
+./scripts/docker/nextcloud.py --write --show-secrets
+./scripts/docker/paperless.py --write --show-secrets
+./scripts/docker/snipe-it.py --write --show-secrets
+./scripts/docker/timetagger.py --write --show-secrets
+./scripts/docker/vaultwarden.py --write --show-secrets
+./scripts/docker/homepage.py --write --show-secrets
 ```
 
-Each wizard prompts for service settings and secrets, generates supported random values, validates service-specific formats, and writes the JSON directly into `secrets.json.gpg` under the selected host's `docker.<service>` scope. It does not print generated credentials or create a plaintext secrets JSON file. The default run is read-only preview; `--write` still requires typing the exact service name to confirm. Use `--host NAME`, `--config PATH` and `--vault PATH` when the defaults do not match the target inventory host or file locations. External API keys that must be issued by another application are prompted for; the wizard cannot generate those.
+Each wizard prompts for service settings and secrets, generates supported random values, validates service-specific formats, and writes the JSON directly into `secrets.json.gpg` under the selected host's `docker.<service>` scope. With `--show-secrets`, each command prints only newly generated or entered values after a successful encrypted write; existing values accepted unchanged are not printed. This is opt-in and requires a terminal so credentials cannot be redirected accidentally. Terminal scrollback and session recording may still retain them. Without that flag, credentials are never printed. The wizard never creates a plaintext secrets JSON file. The default run is read-only preview; `--write` still requires typing the exact service name to confirm. Use `--host NAME`, `--config PATH` and `--vault PATH` when the defaults do not match the target inventory host or file locations. External API keys that must be issued by another application are prompted for; the wizard cannot generate those.
 
 Per-service hostname, Caddy and certificate discovery can be overridden with `hostname`, `caddy`, `caddy_replace` and `dehydrated`; see [consolidated Docker endpoints](docker.md#consolidated-docker-endpoints). Sablier behavior can be overridden per service with `sablier` where supported. A service key is an opt-in deployment gate. Removing a key retires its managed Compose project and user systemd unit, but **does not delete its data directory**. An empty `docker = {}` mapping retires all previously managed application services. See [Docker deployment and lifecycle](docker.md#removing-configured-services) before removing or renaming keys.
 

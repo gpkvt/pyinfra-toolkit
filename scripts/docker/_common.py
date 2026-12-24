@@ -627,8 +627,8 @@ def prompt_config(service, existing):
     return result
 
 
-def prompt_timetagger(existing):
-    """Create a bcrypt hash without exposing the password in argv or output."""
+def prompt_timetagger(existing, revealed=None):
+    """Create a bcrypt hash; retain plaintext only for an explicitly requested reveal."""
     current = existing
     if current and input("Keep existing TimeTagger credentials? [Y/n] ").strip().lower() not in ("n", "no"):
         validate_secret("timetagger", ["credentials"], current)
@@ -648,11 +648,13 @@ def prompt_timetagger(existing):
         raise ConfigError("htpasswd could not generate the TimeTagger credential")
     value = result.stdout.rstrip("\n")
     validate_secret("timetagger", ["credentials"], value)
+    if revealed is not None:
+        revealed["credentials.password"] = password
     return value
 
 
-def prompt_secrets(service, docker_scope):
-    """Collect required credentials and optional integrations without printing values."""
+def prompt_secrets(service, docker_scope, revealed=None):
+    """Collect credentials; optionally retain changed values for an explicit post-write reveal."""
     specs = SECRETS.get(service, [])
     if not specs:
         return {}, 0
@@ -670,7 +672,7 @@ def prompt_secrets(service, docker_scope):
             current = None
         label = ".".join(path)
         if spec["kind"] == "timetagger":
-            value = prompt_timetagger(current)
+            value = prompt_timetagger(current, revealed)
         elif spec["kind"] == "text":
             default = current if current is not None else spec.get("default", "")
             answer = input(f"{label} [{default}] (Enter keeps): ").strip()
@@ -699,6 +701,8 @@ def prompt_secrets(service, docker_scope):
         if current != value:
             nested_set(updated, path, value)
             changed_paths.add(tuple(path))
+            if revealed is not None and spec["kind"] != "timetagger":
+                revealed[label] = value
     return updated, len(changed_paths)
 
 
@@ -777,6 +781,8 @@ def build_parser(service):
     parser.add_argument("--config", type=Path, help="Host data Python file (default: group_data/<host>.py).")
     parser.add_argument("--vault", type=Path, default=ROOT / "secrets.json.gpg", help="Encrypted vault path.")
     parser.add_argument("--write", action="store_true", help="Persist changes; default behavior is preview only.")
+    parser.add_argument("--show-secrets", action="store_true",
+                        help="Print newly entered/generated secret values after a successful write (terminal only).")
     parser.add_argument("--dry-run", action="store_true", help="Explicitly select the default read-only preview.")
     return parser
 
@@ -789,6 +795,10 @@ def main(service, argv=None):
         parser.error("--host must be @local or a simple inventory hostname")
     if args.write and args.dry_run:
         parser.error("--write and --dry-run are mutually exclusive")
+    if args.show_secrets and not args.write:
+        parser.error("--show-secrets requires --write")
+    if args.show_secrets and not sys.stdout.isatty():
+        parser.error("--show-secrets requires an interactive terminal; refusing to write secrets to redirected output")
     if not sys.stdin.isatty():
         parser.error("Interactive terminal input is required")
     marker = ROOT / ".pyinfra-remote-inventory"
@@ -829,6 +839,7 @@ def main(service, argv=None):
             config_changed = updated_source != config_source
 
             secret_changed = 0
+            revealed_secrets = {}
             updated_secrets = None
             vault_source = None
             plaintext = None
@@ -844,7 +855,9 @@ def main(service, argv=None):
                 os.chmod(temporary, 0o700)
                 document, vault_source, plaintext = load_vault(vault, temporary)
                 docker_scope = secret_scope(document, args.host)
-                updated_service, secret_changed = prompt_secrets(service, docker_scope)
+                updated_service, secret_changed = prompt_secrets(
+                    service, docker_scope, revealed_secrets if args.show_secrets else None
+                )
                 if updated_service != docker_scope.get(service, {}):
                     docker_scope[service] = updated_service
                 updated_secrets = document
@@ -879,6 +892,13 @@ def main(service, argv=None):
                 mode = stat.S_IMODE(config_path.stat().st_mode)
                 atomic_write(config_path, updated_source.encode("utf-8"), mode)
             print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
+            if args.show_secrets:
+                if revealed_secrets:
+                    print("New or replaced secret values (store securely; terminal output may be logged):")
+                    for label, value in revealed_secrets.items():
+                        print(f"  {label}: {value}")
+                else:
+                    print("No new or replaced secret values to display.")
             return 0
     except (ConfigError, OSError, UnicodeError, SyntaxError, ValueError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
