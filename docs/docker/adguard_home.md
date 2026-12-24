@@ -19,9 +19,9 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "adguard_home": {
-        "image": "adguard/adguardhome:v0.107.80"  # Container image/tag; pin a version for reproducible upgrades.,
-        "web_port": 3000  # Host web interface port; AdGuard binds its UI to loopback.
-    }
+        "image": "adguard/adguardhome:v0.107.80",  # Container image/tag; pin a version for reproducible upgrades.
+        "web_port": 3000,  # Loopback-only AdGuard web UI port.
+    },
 }
 ```
 
