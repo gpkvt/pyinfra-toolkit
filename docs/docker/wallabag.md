@@ -19,10 +19,10 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "wallabag": {
-        "image": "wallabag/wallabag:latest"  # Container image/tag; pin a version for reproducible upgrades.,
-        "port": 8017  # Host web interface port.,
-        "domain": "https://wallabag.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.
-    }
+        "image": "wallabag/wallabag:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "port": 8017,  # Host web interface port.
+        "domain": "https://wallabag.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
+    },
 }
 ```
 
