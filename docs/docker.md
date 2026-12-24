@@ -8,6 +8,8 @@ Deploy opt-in containerized applications through a shared Compose and systemd wo
 
 ## Service catalog
 
+For purpose, per-service `@local.py` options, encrypted secrets, optional integrations, persistent paths and maintenance procedures, see the [Docker service reference](docker-services.md).
+
 Open the [Docker configuration samples](docker-examples.md#applications) for a host-data example for each application.
 
 The ports below are the documented defaults. Web interfaces generally bind to loopback and are intended to be published through the configured reverse proxy. AdGuard Home and Home Assistant use host networking. WG-Easy additionally publishes its WireGuard UDP endpoint.
