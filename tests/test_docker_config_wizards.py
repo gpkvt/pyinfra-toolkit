@@ -319,7 +319,7 @@ def test_secret_write_never_persists_plaintext_or_prints_generated_values(tmp_pa
     answers = iter([""] * 7 + ["mdmesh"])
     monkeypatch.setattr(builtins, "input", lambda _prompt: next(answers))
 
-    def fake_encrypt(source, destination):
+    def fake_encrypt(_source, destination):
         destination.write_bytes(b"opaque synthetic ciphertext")
         destination.chmod(0o600)
 
