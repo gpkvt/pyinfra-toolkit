@@ -701,7 +701,7 @@ def prompt_secrets(service, docker_scope, revealed=None):
         if current != value:
             nested_set(updated, path, value)
             changed_paths.add(tuple(path))
-            if revealed is not None:
+            if revealed is not None and spec["kind"] != "timetagger":
                 revealed[label] = value
     return updated, len(changed_paths)
 
