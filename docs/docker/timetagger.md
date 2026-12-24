@@ -19,9 +19,9 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "timetagger": {
-        "port": 8080  # Host web interface port.,
-        "rfp_compatibility": False  # Opt-in Firefox/Mullvad compatibility patch.
-    }
+        "port": 8080,  # Host web interface port.
+        "rfp_compatibility": False,  # Opt-in Firefox/Mullvad compatibility patch.
+    },
 }
 ```
 
