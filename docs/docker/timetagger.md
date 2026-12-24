@@ -20,7 +20,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 docker = {
     "timetagger": {
         "port": 8080,
-        "rfp_compatibility": false
+        "rfp_compatibility": False
     }
 }
 ```
