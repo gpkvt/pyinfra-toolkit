@@ -10,8 +10,8 @@ Run the desired service script from the repository root:
 
 ```bash
 ./scripts/docker/nextcloud.py
-./scripts/docker/nextcloud.py --write
-./scripts/docker/homepage.py --host @local --write
+./scripts/docker/nextcloud.py --write --show-secrets
+./scripts/docker/homepage.py --host @local --write --show-secrets
 ./scripts/docker/nextcloud.py --config group_data/server01.py --host server01 --write
 ```
 
@@ -23,6 +23,7 @@ and `scripts/docker/wg-easy.py`.
 | default | Interactive preview; does not write files. |
 | `--dry-run` | Explicitly select preview mode. |
 | `--write` | After prompting, require typing the exact service name before writing. |
+| `--show-secrets` | With `--write`, print newly generated or entered secret values after a successful encrypted write. Requires a terminal; redirected output is refused. Existing values kept unchanged are not printed. |
 | `--host NAME` | Select the inventory hostname for the encrypted `hosts.NAME` secret scope and default host-data filename. |
 | `--config PATH` | Override the host-data Python file. |
 | `--vault PATH` | Override the encrypted vault path. |
@@ -56,7 +57,7 @@ hash rather than the plaintext admin token; TimeTagger uses `htpasswd` from
 - The wizard refuses remote-only checkouts; edit and publish those through
   `scripts/config-backup.py run --publish -- ./scripts/docker/nextcloud.py --write`.
 - Preview is the default. No host-data or vault changes occur until `--write`
-  and explicit confirmation. Generated values are never printed.
+  and explicit confirmation. Generated values are never printed by default. To explicitly reveal newly generated or entered values after they have been encrypted successfully, add `--show-secrets` to a `--write` command. The flag refuses preview mode and redirected output. Treat the terminal session as sensitive: scrollback, terminal recording and shell-session capture may retain the values. Values accepted unchanged are not repeated. TimeTagger's password is shown only in this explicit mode; its vault entry remains a bcrypt hash.
 
 After writing, inspect the local diff and run a pyinfra dry-run before applying
 any deployment. The wizard does not deploy containers, change DNS, create
