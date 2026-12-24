@@ -25,23 +25,23 @@ To generate the encrypted JSON entries for a service, run its wizard from the re
 
 ```bash
 ./scripts/docker/nextcloud.py
-./scripts/docker/nextcloud.py --write
+./scripts/docker/nextcloud.py --write --show-secrets
 ```
 
 The same command pattern is available for every service with wizard-managed secrets:
 
 ```bash
-./scripts/docker/appflowy.py --write
-./scripts/docker/firefly-iii.py --write
-./scripts/docker/huginn.py --write
-./scripts/docker/linkwarden.py --write
-./scripts/docker/mdmesh.py --write
-./scripts/docker/miniflux.py --write
-./scripts/docker/nextcloud.py --write
-./scripts/docker/paperless.py --write
-./scripts/docker/snipe-it.py --write
-./scripts/docker/timetagger.py --write
-./scripts/docker/vaultwarden.py --write
+./scripts/docker/appflowy.py --write --show-secrets
+./scripts/docker/firefly-iii.py --write --show-secrets
+./scripts/docker/huginn.py --write --show-secrets
+./scripts/docker/linkwarden.py --write --show-secrets
+./scripts/docker/mdmesh.py --write --show-secrets
+./scripts/docker/miniflux.py --write --show-secrets
+./scripts/docker/nextcloud.py --write --show-secrets
+./scripts/docker/paperless.py --write --show-secrets
+./scripts/docker/snipe-it.py --write --show-secrets
+./scripts/docker/timetagger.py --write --show-secrets
+./scripts/docker/vaultwarden.py --write --show-secrets
 ./scripts/docker/homepage.py --write --show-secrets
 ```
 
