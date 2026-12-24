@@ -2,7 +2,7 @@
 
 Each dispatched Docker service has a dedicated interactive setup command in
 `scripts/docker/`. The wizard asks for the service's public `docker` options
-and the encrypted values its task actually consumes. See the tracked `scripts/docker/README.md` for the script-level reference and this page for the operator workflow.
+and the encrypted values its task actually consumes. This page documents the commands, generated values and safety behavior.
 
 ## Usage
 
