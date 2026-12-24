@@ -484,3 +484,99 @@ def test_wizard_schema_matches_each_service_documentation():
             assert "## Encrypted secrets" not in page, (
                 f"{service} has no deployment secrets; remove its empty vault example"
             )
+
+
+class InteractiveOutput:
+    """Capture explicitly revealed credentials while advertising a terminal."""
+
+    def __init__(self):
+        self.value = ""
+
+    def isatty(self):
+        return True
+
+    def write(self, value):
+        self.value += value
+
+    def flush(self):
+        pass
+
+
+def test_prompt_secrets_collects_only_changed_values_for_explicit_reveal(monkeypatch):
+    monkeypatch.setattr(wizard, "generate_value", lambda _spec: "new-synthetic-secret")
+    revealed = {}
+    updated, changed = wizard.prompt_secrets("mdmesh", {}, revealed)
+    assert changed == 3
+    assert revealed == {
+        "database_password": "new-synthetic-secret",
+        "hash_secret": "new-synthetic-secret",
+        "admin_password": "new-synthetic-secret",
+    }
+    assert updated == {key: "new-synthetic-secret" for key in revealed}
+
+
+def test_show_secrets_requires_write_and_terminal_output(tmp_path, monkeypatch):
+    config = tmp_path / "@local.py"
+    config.write_text("docker = {}\\n", encoding="utf-8")
+    monkeypatch.setattr(wizard.sys, "stdin", InteractiveInput())
+    with pytest.raises(SystemExit) as error:
+        wizard.main("adguard_home", ["--config", str(config), "--show-secrets"])
+    assert error.value.code == 2
+
+    with pytest.raises(SystemExit) as error:
+        wizard.main("adguard_home", ["--config", str(config), "--write", "--show-secrets"])
+    assert error.value.code == 2
+    assert config.read_text(encoding="utf-8") == "docker = {}\\n"
+
+
+def test_show_secrets_prints_changed_values_only_after_successful_encrypted_write(
+    tmp_path, monkeypatch
+):
+    config = tmp_path / "@local.py"
+    config.write_text("username = 'operator'\\ndocker = {}\\n", encoding="utf-8")
+    vault = tmp_path / "secrets.json.gpg"
+    monkeypatch.setattr(wizard.sys, "stdin", InteractiveInput())
+    output = InteractiveOutput()
+    monkeypatch.setattr(wizard.sys, "stdout", output)
+    monkeypatch.setattr(wizard.shutil, "which", lambda name: "/usr/bin/gpg" if name == "gpg" else None)
+    generated = iter(["db-password-synthetic", "hash-secret-synthetic", "admin-password-synthetic"])
+    monkeypatch.setattr(wizard, "generate_value", lambda _spec: next(generated))
+    answers = iter([""] * len(wizard.CONFIG["mdmesh"]) + ["mdmesh"])
+    monkeypatch.setattr(builtins, "input", lambda _prompt: next(answers))
+
+    def fake_encrypt(_source, destination):
+        destination.write_bytes(b"opaque synthetic ciphertext")
+        destination.chmod(0o600)
+
+    monkeypatch.setattr(wizard, "encrypt_vault", fake_encrypt)
+    result = wizard.main(
+        "mdmesh",
+        ["--config", str(config), "--vault", str(vault), "--write", "--show-secrets"],
+    )
+    assert result == 0
+    assert vault.read_bytes() == b"opaque synthetic ciphertext"
+    assert "database_password: db-password-synthetic" in output.value
+    assert "hash_secret: hash-secret-synthetic" in output.value
+    assert "admin_password: admin-password-synthetic" in output.value
+    assert "New or replaced secret values" in output.value
+    assert not (tmp_path / "secrets.json").exists()
+
+
+def test_default_write_never_prints_secret_values(tmp_path, monkeypatch, capsys):
+    config = tmp_path / "@local.py"
+    config.write_text("username = 'operator'\\ndocker = {}\\n", encoding="utf-8")
+    vault = tmp_path / "secrets.json.gpg"
+    monkeypatch.setattr(wizard.sys, "stdin", InteractiveInput())
+    monkeypatch.setattr(wizard.shutil, "which", lambda name: "/usr/bin/gpg" if name == "gpg" else None)
+    monkeypatch.setattr(wizard, "generate_value", lambda _spec: "must-not-be-printed")
+    answers = iter([""] * len(wizard.CONFIG["mdmesh"]) + ["mdmesh"])
+    monkeypatch.setattr(builtins, "input", lambda _prompt: next(answers))
+
+    def fake_encrypt(_source, destination):
+        destination.write_bytes(b"opaque synthetic ciphertext")
+        destination.chmod(0o600)
+
+    monkeypatch.setattr(wizard, "encrypt_vault", fake_encrypt)
+    result = wizard.main("mdmesh", ["--config", str(config), "--vault", str(vault), "--write"])
+    assert result == 0
+    assert "must-not-be-printed" not in capsys.readouterr().out
