@@ -43,7 +43,7 @@ Store this object at `hosts.<inventory-host>.docker.miniflux` in `secrets.json.g
 
 Run commands locally and paste their output into `gpg-vault edit`.
 
-- admin_username: `openssl rand -hex 32`
+- admin_username: `printf '%s' 'admin@example.com'`
 - admin_password: `openssl rand -hex 24`
 - postgres_password: `openssl rand -hex 32`
 
