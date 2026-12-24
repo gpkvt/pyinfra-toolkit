@@ -586,7 +586,7 @@ def test_default_write_never_prints_secret_values(tmp_path, monkeypatch, capsys)
     vault = tmp_path / "secrets.json.gpg"
     monkeypatch.setattr(wizard.sys, "stdin", InteractiveInput())
     monkeypatch.setattr(wizard.shutil, "which", lambda name: "/usr/bin/gpg" if name == "gpg" else None)
-    monkeypatch.setattr(wizard, "generate_value", lambda _spec: "must-not-be-printed")
+    monkeypatch.setattr(wizard, "generate_value", lambda _spec: "must-not-be-printed-synthetic-secret-long-enough-1234567890")
     answers = iter([""] * len(wizard.CONFIG["mdmesh"]) + ["mdmesh"])
     monkeypatch.setattr(builtins, "input", lambda _prompt: next(answers))
 
@@ -597,4 +597,4 @@ def test_default_write_never_prints_secret_values(tmp_path, monkeypatch, capsys)
     monkeypatch.setattr(wizard, "encrypt_vault", fake_encrypt)
     result = wizard.main("mdmesh", ["--config", str(config), "--vault", str(vault), "--write"])
     assert result == 0
-    assert "must-not-be-printed" not in capsys.readouterr().out
+    assert "must-not-be-printed-synthetic-secret-long-enough-1234567890" not in capsys.readouterr().out
