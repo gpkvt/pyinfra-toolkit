@@ -21,7 +21,7 @@ The example above is illustrative: use the PostgreSQL major version intended for
 
 Credentials are stored separately in `secrets.json.gpg`, scoped under `hosts.<inventory-host>.docker.<service>` (or under `shared.docker.<service>` only when the same secret is intentionally shared). Edit the encrypted file with `gpg-vault edit`; do not put passwords, API keys, signing keys, tokens or private keys in `@local.py`, Compose templates or tracked files. See [Secrets](secrets.md) for vault management and [Docker configuration examples](docker-examples.md) for complete examples.
 
-A service key is an opt-in deployment gate. Removing a key retires its managed Compose project and user systemd unit, but **does not delete its data directory**. An empty `docker = {}` mapping retires all previously managed application services. See [Docker deployment and lifecycle](docker.md#removing-configured-services) before removing or renaming keys.
+Per-service hostname, Caddy and certificate discovery can be overridden with `hostname`, `caddy`, `caddy_replace` and `dehydrated`; see [consolidated Docker endpoints](docker.md#consolidated-docker-endpoints). Sablier behavior can be overridden per service with `sablier` where supported. A service key is an opt-in deployment gate. Removing a key retires its managed Compose project and user systemd unit, but **does not delete its data directory**. An empty `docker = {}` mapping retires all previously managed application services. See [Docker deployment and lifecycle](docker.md#removing-configured-services) before removing or renaming keys.
 
 ## Shared lifecycle and maintenance
 
@@ -56,7 +56,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Enable and configure:** Add `docker.appflowy`. Options: `port` (default `8026`), `domain` (default `appflowy.21x9.org`), `admin_email` (initial administrator email; default `admin@appflowy.21x9.org`) and `app_services` (Compose services to start; defaults to `["nginx"]`). Nginx binds to loopback; configure the existing reverse proxy for the public hostname.
 
-**Required secrets:** `secrets.docker.appflowy.postgres_password`, `admin_password`, `jwt_secret`, `minio_access_key` and `minio_secret_key`. The task validates minimum lengths and URL-safe character constraints because several values are embedded in connection URLs. The rendered `.env` is written with mode `0600`; secret values are not included in Compose diffs. Change the initial administrator password after first sign-in.
+**Required secrets:** `secrets.docker.appflowy.postgres_password`, `admin_password`, `jwt_secret`, `minio_access_key` and `minio_secret_key`. The task validates URL-safe values: PostgreSQL password and JWT secret are at least 32 characters, administrator password at least 16, MinIO access key exactly 20 and MinIO secret key at least 32. These values are embedded in connection URLs or service authentication.  The rendered `.env` is written with mode `0600`; secret values are not included in Compose diffs. Change the initial administrator password after first sign-in.
 
 **Optional configuration and integrations:** Configure external DNS and HTTPS for the chosen domain. Review AppFlowy's commercial self-hosted license before deployment. Redis queue data is ephemeral; pending queue state may not survive Redis replacement. Homepage receives a normal link only, not an authenticated widget/exporter.
 
@@ -186,7 +186,7 @@ A service key is an opt-in deployment gate. Removing a key retires its managed C
 
 **Optional configuration and integrations:** There are no additional task-managed integrations. Configure feeds, categories and application preferences in Miniflux itself.
 
-**Persistent data:** PostgreSQL database state is stored in the service project under `~/.docker/miniflux/` (see its Compose template for the exact bind mount).
+**Persistent data:** PostgreSQL database state is stored at `~/.docker/miniflux/db/`.
 
 **Maintenance:** Back up PostgreSQL with a consistent dump. Do not change `postgres_version` without following PostgreSQL's major-upgrade procedure. Keep administrator credentials stable through restores.
 
