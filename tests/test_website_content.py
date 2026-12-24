@@ -77,29 +77,19 @@ def test_navigation_includes_project_references():
         assert entry in navigation
 
 
-def test_every_dispatched_docker_service_has_an_operator_guide():
-    """Every service module has a complete, individually linkable documentation section."""
-    guide = DOCKER_SERVICES.read_text(encoding="utf-8")
-    service_modules = sorted(
-        path.stem for path in DOCKER_TASKS.glob("*.py") if path.name != "__init__.py"
-    )
-
-    assert service_modules
-    for service in service_modules:
-        anchor = guide.find(f"{{#{service}}}")
-        assert anchor >= 0, f"Missing Docker service guide for {service}"
-        section_start = guide.rfind("\n### ", 0, anchor) + 1
-        section_end = guide.find("\n### ", anchor)
-        section = guide[section_start:section_end if section_end >= 0 else None]
-        for heading in (
-            "Purpose:",
-            "Enable and configure:",
-            "Optional configuration and integrations:",
-            "Persistent data:",
-            "Maintenance:",
-        ):
-            assert heading in section, f"{service} guide is missing {heading}"
-        assert "secret" in section.lower(), f"{service} guide does not describe secret handling"
+def test_every_dispatched_docker_service_has_an_individual_site():
+    """Every dispatched Docker service has a dedicated, navigable operator page."""
+    navigation = MKDOCS.read_text(encoding="utf-8")
+    for path in sorted(DOCKER_TASKS.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        service = path.stem
+        page = ROOT / "docs" / "docker" / f"{service}.md"
+        assert page.is_file(), f"Missing dedicated Docker site for {service}"
+        content = page.read_text(encoding="utf-8")
+        for heading in ("## Complete host configuration", "## Encrypted secrets", "## Operations and maintenance"):
+            assert heading in content, f"{service} site is missing {heading}"
+        assert f"docker/{service}.md" in navigation, f"{service} site is missing from MkDocs navigation"
 
 
 def test_docker_overview_links_to_service_operator_guide():
@@ -108,4 +98,4 @@ def test_docker_overview_links_to_service_operator_guide():
     navigation = MKDOCS.read_text(encoding="utf-8")
 
     assert "[Docker service reference](docker-services.md)" in docker
-    assert "Docker services: docker-services.md" in navigation
+    assert "Service catalog: docker-services.md" in navigation
