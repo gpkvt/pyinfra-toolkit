@@ -523,7 +523,7 @@ def test_timetagger_reveal_keeps_plaintext_out_of_the_vault_value(monkeypatch):
 
     class Result:
         returncode = 0
-        stdout = "operator:$2b$12$synthetic-hash\\n"
+        stdout = "operator:$2b$12$synthetic-hash\n"
 
     monkeypatch.setattr(wizard.subprocess, "run", lambda *_args, **_kwargs: Result())
     revealed = {}
