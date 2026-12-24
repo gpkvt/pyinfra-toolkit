@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_CONFIG_SIZE = 4 * 1024 * 1024
+SECRET_CONFIG_KEY = re.compile(r"(password|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credential)", re.IGNORECASE)
 HOST_PATTERN = re.compile(r"(?:@local|[A-Za-z0-9_.-]{1,128})\Z")
 
 
@@ -532,6 +533,20 @@ def validate_secret(service, path, value):
             raise ConfigError("TimeTagger credentials contain unsupported characters")
 
 
+def reject_plaintext_credentials(value, path):
+    """Reject credential-like keys from public host-data configuration objects."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if SECRET_CONFIG_KEY.search(str(key)):
+                raise ConfigError(
+                    f"{path}.{key} resembles a credential; store it in encrypted secrets instead"
+                )
+            reject_plaintext_credentials(child, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            reject_plaintext_credentials(child, f"{path}[{index}]")
+
+
 def validate_config_option(key, expected, value):
     """Reject values whose Python type or constrained numeric range conflicts with the task."""
     if isinstance(expected, bool):
@@ -557,6 +572,8 @@ def validate_config_option(key, expected, value):
         raise ConfigError(f"{key} must not be negative")
     if key == "fints_bank_sync" and value not in ("off", "booked", "effective"):
         raise ConfigError("fints_bank_sync must be off, booked or effective")
+    if isinstance(value, (dict, list)):
+        reject_plaintext_credentials(value, f"docker.{key}")
 
 
 def prompt_config(service, existing):
