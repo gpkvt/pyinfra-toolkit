@@ -426,8 +426,8 @@ def test_wizard_schema_matches_each_service_documentation():
     """Prompted options and encrypted secret paths stay aligned with the service sites."""
     for service, options in wizard.CONFIG.items():
         page = (ROOT / "docs" / "docker" / f"{service}.md").read_text(encoding="utf-8")
-        config_match = re.search(r"```python\\n(.*?)\\n```", page, re.DOTALL)
-        secrets_match = re.search(r"```json\\n(.*?)\\n```", page, re.DOTALL)
+        config_match = re.search(r"```python\n(.*?)\n```", page, re.DOTALL)
+        secrets_match = re.search(r"```json\n(.*?)\n```", page, re.DOTALL)
         assert config_match, f"{service} documentation has no Python configuration example"
         assert secrets_match, f"{service} documentation has no encrypted JSON example"
         config_tree = ast.parse(config_match.group(1))
