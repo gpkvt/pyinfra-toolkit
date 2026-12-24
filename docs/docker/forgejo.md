@@ -19,11 +19,11 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "forgejo": {
-        "image": "codeberg.org/forgejo/forgejo:17",
-        "port": 8027,
-        "ssh_port": 2222,
-        "ssh_server": False,
-        "domain": "forgejo.21x9.org"
+        "image": "codeberg.org/forgejo/forgejo:17"  # Container image/tag; pin a version for reproducible upgrades.,
+        "port": 8027  # Host web interface port.,
+        "ssh_port": 2222  # Host SSH port for Git transport.,
+        "ssh_server": False  # Enable the Forgejo container SSH server.,
+        "domain": "forgejo.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.
     }
 }
 ```
