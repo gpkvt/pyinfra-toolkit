@@ -88,8 +88,8 @@ def test_every_dispatched_docker_service_has_an_operator_guide():
     for service in service_modules:
         anchor = guide.find(f"{{#{service}}}")
         assert anchor >= 0, f"Missing Docker service guide for {service}"
-        section_start = guide.rfind("\\n### ", 0, anchor) + 1
-        section_end = guide.find("\\n### ", anchor)
+        section_start = guide.rfind("\n### ", 0, anchor) + 1
+        section_end = guide.find("\n### ", anchor)
         section = guide[section_start:section_end if section_end >= 0 else None]
         for heading in (
             "Purpose:",
