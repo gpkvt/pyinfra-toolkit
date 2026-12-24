@@ -539,7 +539,7 @@ def reject_plaintext_credentials(value, path):
         for key, child in value.items():
             safe_homepage_reference = (
                 isinstance(child, str)
-                and re.fullmatch(r"\\{\\{HOMEPAGE_(?:VAR|FILE)_[A-Z0-9_]+\\}\\}", child)
+                and re.fullmatch(r"\{\{HOMEPAGE_(?:VAR|FILE)_[A-Z0-9_]+\}\}", child)
             )
             if SECRET_CONFIG_KEY.search(str(key)) and not safe_homepage_reference:
                 raise ConfigError(
