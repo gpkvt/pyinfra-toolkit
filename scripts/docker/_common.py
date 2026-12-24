@@ -604,7 +604,7 @@ def prompt_timetagger(existing):
         validate_secret("timetagger", ["credentials"], current)
         return current
     username = input("TimeTagger username: ").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_.@+-]+", username):
+    if username.startswith("-") or not re.fullmatch(r"[A-Za-z0-9_.@+-]+", username):
         raise ConfigError("TimeTagger username must use letters, digits, dot, underscore, at-sign or hyphen")
     password = getpass.getpass("TimeTagger password (hidden): ")
     if not password:
