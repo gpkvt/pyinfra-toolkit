@@ -19,9 +19,9 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "snipe-it": {
-        "image": "snipe/snipe-it:latest",
-        "port": 8025,
-        "domain": "snipeit.21x9.org"
+        "image": "snipe/snipe-it:latest"  # Container image/tag; pin a version for reproducible upgrades.,
+        "port": 8025  # Host web interface port.,
+        "domain": "snipeit.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.
     }
 }
 ```
