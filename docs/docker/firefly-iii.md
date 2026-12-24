@@ -6,7 +6,7 @@
 
 **Required secrets:** `database_password`, `mysql_root_password`, `app_key` and `cron_token` under `secrets.docker.firefly-iii`. The cron token must be exactly 32 characters. Use a Laravel-compatible application key; never replace the key casually after data has been created.
 
-**Optional configuration and integrations:** The default TAN polling workaround applies a narrowly matched patch to the upstream importer source after deployment; set `fints_patch_tan = False` to stop applying it (recreating the container restores upstream source). `fints_bank_sync` supports `"off"`, `"booked"` and `"effective"`; the latter modes implement a specialized provisional transaction/balance workflow and are documented in the detailed [Firefly III integration notes](docker.md#service-configuration-and-operational-notes). Enable only after reviewing its balance semantics and confirming the bank supplies the required provisional net amount.
+**Optional configuration and integrations:** The default TAN polling workaround applies a narrowly matched patch to the upstream importer source after deployment; set `fints_patch_tan = False` to stop applying it (recreating the container restores upstream source). `fints_bank_sync` supports `"off"`, `"booked"` and `"effective"`; the latter modes implement a specialized provisional transaction/balance workflow and are documented in the detailed [Firefly III integration notes](../docker.md#service-configuration-and-operational-notes). Enable only after reviewing its balance semantics and confirming the bank supplies the required provisional net amount.
 
 **Persistent data:** `~/.docker/firefly-iii/database/`, `upload/` and `fints/`; private environment file and Compose configuration also live in the service directory.
 
