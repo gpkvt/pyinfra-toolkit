@@ -19,10 +19,18 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "homepage": {
-        "image": "ghcr.io/gethomepage/homepage:latest",
-        "port": 8020,
-        "domain": "homepage.21x9.org",
-        "environment": {}
+        "image": "ghcr.io/gethomepage/homepage:latest"  # Container image/tag; pin a version for reproducible upgrades.,
+        "port": 8020  # Host web interface port.,
+        "domain": "homepage.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.,
+        "environment": {}  # Non-secret environment defaults; encrypted vault values override matching keys.,
+        "settings": {}  # Homepage settings.yaml content.,
+        "services": {}  # Homepage services.yaml content.,
+        "bookmarks": {}  # Homepage bookmarks.yaml content.,
+        "widgets": {}  # Homepage widgets.yaml content.,
+        "docker": {}  # Homepage Docker integration configuration.,
+        "kubernetes": {}  # Homepage Kubernetes integration configuration.,
+        "proxmox": {}  # Homepage Proxmox integration configuration.,
+        "glances": {}  # Optional host Glances metrics service configuration.
     }
 }
 ```
