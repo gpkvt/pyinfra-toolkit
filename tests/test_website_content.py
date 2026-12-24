@@ -128,7 +128,8 @@ def test_homepage_example_uses_real_dashboard_structures_and_secret_injection():
     assert homepage["proxmox"]["pve"]["token"] == "{{HOMEPAGE_VAR_PROXMOX_TOKEN_ID}}"
     assert homepage["proxmox"]["pve"]["secret"] == "{{HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET}}"
     forgejo = homepage["services"][1]["Applications"][0]["Forgejo"]
-    assert forgejo["widget"]["type"] == "gitea"  # Homepage documents Forgejo compatibility through its Gitea widget.\n    assert forgejo["widget"]["key"] == "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"
+    assert forgejo["widget"]["type"] == "gitea"  # Homepage documents Forgejo compatibility through its Gitea widget.
+    assert forgejo["widget"]["key"] == "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"
     assert "encrypted" in page and "read-only socket proxy" in page and "kubeconfig" in page
 
     example = (ROOT / "group_data" / "@local.py.example").read_text(encoding="utf-8")
