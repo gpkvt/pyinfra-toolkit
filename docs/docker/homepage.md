@@ -23,24 +23,101 @@ See the [wizard guide](../docker-config-wizards.md) for all options.
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.
 
-```python
+\`\`\`python
 docker = {
     "homepage": {
         "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag; pin a version for reproducible upgrades.
-        "port": 8020,  # Host web interface port.
-        "domain": "homepage.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
-        "environment": {},  # Non-secret environment defaults; encrypted vault values override matching keys.
-        "settings": {},  # Homepage settings.yaml content.
-        "services": {},  # Homepage services.yaml content.
-        "bookmarks": {},  # Homepage bookmarks.yaml content.
-        "widgets": {},  # Homepage widgets.yaml content.
-        "docker": {},  # Homepage Docker integration configuration.
-        "kubernetes": {},  # Homepage Kubernetes integration configuration.
-        "proxmox": {},  # Homepage Proxmox integration configuration.
-        "glances": {},  # Optional host Glances metrics service configuration.
+        "port": 8020,  # Loopback web interface port published by this task.
+        "domain": "homepage.example.com",  # Hostname allowed by Homepage; match the reverse-proxy hostname.
+        "environment": {  # Non-secret values available for {{HOMEPAGE_VAR_*}} substitutions.
+            "HOMEPAGE_VAR_SITE_NAME": "Home Lab",  # Reusable public label; keep credentials out of this mapping.
+        },
+        "settings": {  # Rendered as settings.yaml; controls dashboard appearance and group layout.
+            "title": "{{HOMEPAGE_VAR_SITE_NAME}}",
+            "theme": "dark",
+            "color": "slate",
+            "language": "en",
+            "target": "_blank",
+            "statusStyle": "dot",
+            "layout": {
+                "Infrastructure": {"style": "row", "columns": 3},
+                "Applications": {"style": "row", "columns": 3},
+            },
+        },
+        "services": [  # Rendered as services.yaml; each top-level item is a group of dashboard cards.
+            {
+                "Infrastructure": [
+                    {
+                        "Proxmox": {
+                            "href": "https://proxmox.example.com:8006",
+                            "description": "Virtualization host",
+                            "siteMonitor": "https://proxmox.example.com:8006",
+                        }
+                    },
+                    {
+                        "Host metrics": {
+                            "widget": {
+                                "type": "glances",
+                                "url": "http://host.docker.internal:61208",
+                                "version": 4,
+                                "metric": "info",
+                            }
+                        }
+                    },
+                ]
+            },
+            {
+                "Applications": [
+                    {
+                        "Forgejo": {
+                            "icon": "forgejo.png",
+                            "href": "https://git.example.com",
+                            "description": "Self-hosted Git service",
+                            "widget": {
+                                "type": "forgejo",
+                                "url": "https://git.example.com",
+                                "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}",
+                            },
+                        }
+                    },
+                    {
+                        "Linkwarden": {
+                            "icon": "linkwarden.png",
+                            "href": "https://links.example.com",
+                            "description": "Bookmarks and reading list",
+                            "siteMonitor": "https://links.example.com",
+                        }
+                    },
+                ]
+            },
+        ],
+        "bookmarks": [  # Rendered as bookmarks.yaml; compact links grouped separately from services.
+            {
+                "Development": [
+                    {"GitHub": {"abbr": "GH", "href": "https://github.com/"}},
+                    {"Python": {"abbr": "PY", "href": "https://docs.python.org/3/"}},
+                ]
+            },
+        ],
+        "widgets": [  # Rendered as widgets.yaml; these are global header widgets, not service widgets.
+            {"datetime": {"text_size": "xl", "format": {"dateStyle": "long", "timeStyle": "short"}}},
+            {"resources": {"cpu": True, "memory": True, "disk": "/"}},
+            {"search": {"provider": "duckduckgo", "target": "_blank"}},
+        ],
+        "glances": {  # Optional host Glances web service used by the Host metrics service card above.
+            "bind_address": "172.17.0.1",  # Docker host-gateway address used by the Homepage container.
+            "port": 61208,  # Glances web API port; allow access only from trusted local containers.
+        },
+        # Do not add docker until a restricted Docker socket proxy is available; this task does not mount the Docker socket.
+        # Add kubernetes only after its kubeconfig/service-account access is deliberately mounted for Homepage.
+        # Add proxmox only with a separately managed API token; put its secret in the encrypted vault, never here.
     },
 }
-```
+\`\`\`
+
+This is a working starting point rather than a list of empty placeholders: services, bookmarks and widgets are lists because Homepage expects YAML sequences for those files. The Forgejo widget reads its API key from the encrypted HOMEPAGE_VAR_FORGEJO_API_KEY environment value shown below. The Glances service is enabled by the glances mapping and is queried through host.docker.internal.
+
+The Docker, Kubernetes and Proxmox integration files are intentionally omitted. This deployment does not mount the Docker socket or Kubernetes credentials, and Proxmox needs a separately provisioned API token. Enabling those integrations without arranging their access would produce a misleading or insecure example.
 
 ## Encrypted secrets
 
