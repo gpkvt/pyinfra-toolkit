@@ -19,8 +19,8 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "timetagger": {
-        "port": 8080,
-        "rfp_compatibility": False
+        "port": 8080  # Host web interface port.,
+        "rfp_compatibility": False  # Opt-in Firefox/Mullvad compatibility patch.
     }
 }
 ```
@@ -39,7 +39,7 @@ Store this object at `hosts.<inventory-host>.docker.timetagger` in `secrets.json
 
 Run commands locally and paste their output into `gpg-vault edit`.
 
-- credentials: create a bcrypt hash using `PASSWORD="$(openssl rand -hex 24)"; htpasswd -bnBC 12 YOUR_USERNAME "$PASSWORD"` then store `YOUR_USERNAME:<hash>`.
+- credentials: install `apache2-utils`, then run `read -rsp 'Password: ' PASSWORD; printf '\\n'; htpasswd -bnBC 12 YOUR_USERNAME "$PASSWORD"` and store `YOUR_USERNAME:<bcrypt-hash>`. The password is entered interactively and is not printed.
 
 ## Operations and maintenance
 
