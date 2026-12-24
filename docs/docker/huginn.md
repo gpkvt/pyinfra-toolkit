@@ -22,9 +22,9 @@ docker = {
         "image": "ghcr.io/huginn/huginn-single-process:latest",
         "postgres_image": "postgres:16-alpine",
         "port": 8028,
-        "domain": null,
+        "domain": None,
         "seed_username": "admin",
-        "enable_smokescreen": true
+        "enable_smokescreen": True
     }
 }
 ```
