@@ -2,6 +2,7 @@
 """Shared interactive configuration and encrypted-secret editor for Docker services."""
 
 import argparse
+from contextlib import ExitStack
 import ast
 import base64
 import fcntl
@@ -250,8 +251,14 @@ def safe_read(path, private=False):
         info = path.lstat()
     except FileNotFoundError:
         return None
-    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
-            or (private and info.st_mode & 0o077) or info.st_size > MAX_CONFIG_SIZE):
+    unsafe = (
+        not stat.S_ISREG(info.st_mode),
+        info.st_uid != os.getuid(),
+        info.st_nlink != 1,
+        private and bool(info.st_mode & 0o077),
+        info.st_size > MAX_CONFIG_SIZE,
+    )
+    if any(unsafe):
         raise ConfigError(f"Refusing unsafe file: {path}")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     descriptor = os.open(path, flags)
@@ -734,9 +741,9 @@ def lock_vault_directory(vault):
     descriptor = os.open(vault.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except OSError as error:
         os.close(descriptor)
-        raise ConfigError("Another vault writer is active; retry after it finishes")
+        raise ConfigError("Another vault writer is active; retry after it finishes") from error
     return descriptor
 
 
@@ -769,92 +776,87 @@ def main(service, argv=None):
 
     config_path = Path(os.path.abspath(args.config or ROOT / "group_data" / f"{args.host}.py"))
     vault = Path(os.path.abspath(args.vault))
-    lock_fd = None
-    temporary_context = None
     try:
-        config_bytes = safe_read(config_path)
-        if config_bytes is None:
-            raise ConfigError(f"Host data file does not exist: {config_path}")
-        config_source = config_bytes.decode("utf-8")
-        tree = ast.parse(config_source)
-        docker_nodes = [
-            node.value for node in tree.body
-            if (isinstance(node, ast.Assign) and any(
-                isinstance(target, ast.Name) and target.id == "docker" for target in node.targets
-            )) or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
-                   and node.target.id == "docker")
-        ]
-        if len(docker_nodes) > 1:
-            raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
-        try:
-            current_docker = ast.literal_eval(docker_nodes[0]) if docker_nodes else {}
-        except (ValueError, TypeError, SyntaxError) as error:
-            raise ConfigError("The host data docker assignment must contain literal values only") from error
-        if not isinstance(current_docker, dict):
-            raise ConfigError("The host data docker assignment must be a dictionary")
-        current_service = current_docker.get(service, {})
-        if not isinstance(current_service, dict):
-            raise ConfigError(f"docker.{service} must be a dictionary")
-        updated_config = prompt_config(service, current_service)
-        updated_source = update_config_source(config_source, service, updated_config)
-        config_changed = updated_source != config_source
+        with ExitStack() as cleanup:
+            config_bytes = safe_read(config_path)
+            if config_bytes is None:
+                raise ConfigError(f"Host data file does not exist: {config_path}")
+            config_source = config_bytes.decode("utf-8")
+            tree = ast.parse(config_source)
+            docker_nodes = [
+                node.value for node in tree.body
+                if (isinstance(node, ast.Assign) and any(
+                    isinstance(target, ast.Name) and target.id == "docker" for target in node.targets
+                )) or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                       and node.target.id == "docker")
+            ]
+            if len(docker_nodes) > 1:
+                raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
+            try:
+                current_docker = ast.literal_eval(docker_nodes[0]) if docker_nodes else {}
+            except (ValueError, TypeError, SyntaxError) as error:
+                raise ConfigError("The host data docker assignment must contain literal values only") from error
+            if not isinstance(current_docker, dict):
+                raise ConfigError("The host data docker assignment must be a dictionary")
+            current_service = current_docker.get(service, {})
+            if not isinstance(current_service, dict):
+                raise ConfigError(f"docker.{service} must be a dictionary")
+            updated_config = prompt_config(service, current_service)
+            updated_source = update_config_source(config_source, service, updated_config)
+            config_changed = updated_source != config_source
 
-        secret_changed = 0
-        updated_secrets = None
-        vault_source = None
-        plaintext = None
-        temporary = None
-        if SECRETS.get(service):
-            if not vault.parent.is_dir():
-                raise ConfigError(f"Vault directory does not exist: {vault.parent}")
-            lock_fd = lock_vault_directory(vault)
-            temporary_context = tempfile.TemporaryDirectory(prefix="pyinfra-docker-wizard-")
-            temporary = Path(temporary_context.name)
-            os.chmod(temporary, 0o700)
-            document, vault_source, plaintext = load_vault(vault, temporary)
-            docker_scope = secret_scope(document, args.host)
-            updated_service, secret_changed = prompt_secrets(service, docker_scope)
-            if updated_service != docker_scope.get(service, {}):
-                docker_scope[service] = updated_service
-            updated_secrets = document
+            secret_changed = 0
+            updated_secrets = None
+            vault_source = None
+            plaintext = None
+            temporary = None
+            if SECRETS.get(service):
+                if not vault.parent.is_dir():
+                    raise ConfigError(f"Vault directory does not exist: {vault.parent}")
+                lock_fd = lock_vault_directory(vault)
+                cleanup.callback(os.close, lock_fd)
+                temporary = Path(cleanup.enter_context(
+                    tempfile.TemporaryDirectory(prefix="pyinfra-docker-wizard-")
+                ))
+                os.chmod(temporary, 0o700)
+                document, vault_source, plaintext = load_vault(vault, temporary)
+                docker_scope = secret_scope(document, args.host)
+                updated_service, secret_changed = prompt_secrets(service, docker_scope)
+                if updated_service != docker_scope.get(service, {}):
+                    docker_scope[service] = updated_service
+                updated_secrets = document
 
-        vault_changed = secret_changed > 0 or vault_source == "plaintext"
-        print(f"Service: {service}")
-        print(f"Host data: {'will be updated' if config_changed else 'unchanged'}")
-        vault_status = "plaintext vault conversion required" if vault_source == "plaintext" else (
-            f"{secret_changed} value(s) prepared" if secret_changed else "unchanged"
-        )
-        print(f"Encrypted secrets: {vault_status}")
-        if not args.write:
-            print("Preview only; no files were changed. Re-run with --write to apply.")
+            vault_changed = secret_changed > 0 or vault_source == "plaintext"
+            print(f"Service: {service}")
+            print(f"Host data: {'will be updated' if config_changed else 'unchanged'}")
+            vault_status = "plaintext vault conversion required" if vault_source == "plaintext" else (
+                f"{secret_changed} value(s) prepared" if secret_changed else "unchanged"
+            )
+            print(f"Encrypted secrets: {vault_status}")
+            if not args.write:
+                print("Preview only; no files were changed. Re-run with --write to apply.")
+                return 0
+            if not config_changed and not vault_changed:
+                print("No changes required.")
+                return 0
+            confirmation = input(f"Type {service!r} to write the configuration and encrypted secrets: ")
+            if confirmation != service:
+                print("Cancelled; no files were changed.")
+                return 1
+
+            # Detect edits made while the wizard was collecting values. Do this
+            # before replacing either file so a stale preview cannot clobber work.
+            if safe_read(config_path) != config_bytes:
+                raise ConfigError("Host data changed while the wizard was open; rerun and review the current file")
+            if vault_changed and updated_secrets is not None:
+                # Vault changes are committed first. A later host-data write failure
+                # leaves unused credentials in the vault, never a config without secrets.
+                save_vault(updated_secrets, vault, vault_source, plaintext, temporary)
+            if config_changed:
+                mode = stat.S_IMODE(config_path.stat().st_mode)
+                atomic_write(config_path, updated_source.encode("utf-8"), mode)
+            print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
             return 0
-        if not config_changed and not vault_changed:
-            print("No changes required.")
-            return 0
-        confirmation = input(f"Type {service!r} to write the configuration and encrypted secrets: ")
-        if confirmation != service:
-            print("Cancelled; no files were changed.")
-            return 1
-
-        # Detect edits made while the wizard was collecting values. Do this
-        # before replacing either file so a stale preview cannot clobber work.
-        if safe_read(config_path) != config_bytes:
-            raise ConfigError("Host data changed while the wizard was open; rerun and review the current file")
-        if vault_changed and updated_secrets is not None:
-            # Vault changes are committed first. A later host-data write failure
-            # leaves unused credentials in the vault, never a config without secrets.
-            save_vault(updated_secrets, vault, vault_source, plaintext, temporary)
-        if config_changed:
-            mode = stat.S_IMODE(config_path.stat().st_mode)
-            atomic_write(config_path, updated_source.encode("utf-8"), mode)
-        print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
-        return 0
     except (ConfigError, OSError, UnicodeError, SyntaxError, ValueError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    finally:
-        if temporary_context is not None:
-            temporary_context.cleanup()
-        if lock_fd is not None:
-            os.close(lock_fd)
-
