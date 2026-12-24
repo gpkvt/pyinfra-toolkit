@@ -188,6 +188,15 @@ def test_optional_external_placeholders_are_removed_when_skipped(monkeypatch):
     assert updated == {"environment": {}}
 
 
+
+def test_credential_like_nested_config_keys_are_refused():
+    """Homepage API keys and similar values must not be written to plaintext host data."""
+    with pytest.raises(wizard.ConfigError, match="encrypted secrets"):
+        wizard.validate_config_option("environment", {}, {"HOMEPAGE_VAR_API_KEY": "synthetic-token"})
+    with pytest.raises(wizard.ConfigError, match="encrypted secrets"):
+        wizard.validate_config_option("widgets", {}, {"weather": {"apiKey": "synthetic-token"}})
+
+
 def test_external_secret_validation_rejects_env_unsafe_characters():
     with pytest.raises(wizard.ConfigError):
         wizard.validate_secret("homepage", ["environment", "HOMEPAGE_VAR_API_KEY"], "bad'key")
