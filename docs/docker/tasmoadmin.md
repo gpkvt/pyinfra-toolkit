@@ -19,9 +19,9 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "tasmoadmin": {
-        "image": "ghcr.io/tasmoadmin/tasmoadmin:latest"  # Container image/tag; pin a version for reproducible upgrades.,
-        "port": 8016  # Host web interface port.
-    }
+        "image": "ghcr.io/tasmoadmin/tasmoadmin:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "port": 8016,  # Host web interface port.
+    },
 }
 ```
 
