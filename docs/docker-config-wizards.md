@@ -38,6 +38,8 @@ hash rather than the plaintext admin token; TimeTagger uses `htpasswd` from
 
 - Public options are written only under `docker.<service>` in the selected
   host-data Python file. Every generated option has an inline explanation.
+- Credential-like keys nested in public JSON options are rejected so API keys,
+  passwords and tokens cannot accidentally be written to plaintext host data.
 - Modern vaults store secrets under
   `hosts.<inventory-host>.docker.<service>`. Existing shared, other-host and
   unrelated service entries are preserved.
