@@ -74,7 +74,7 @@ docker = {
                             "href": "https://git.example.com",
                             "description": "Self-hosted Git service",
                             "widget": {
-                                "type": "forgejo",
+                                "type": "gitea",
                                 "url": "https://git.example.com",
                                 "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}",
                             },
@@ -115,9 +115,9 @@ docker = {
 }
 ```
 
-This is a working starting point rather than a list of empty placeholders: services, bookmarks and widgets are lists because Homepage expects YAML sequences for those files. The Forgejo widget reads its API key from the encrypted HOMEPAGE_VAR_FORGEJO_API_KEY environment value shown below. The Glances service is enabled by the glances mapping and is queried through host.docker.internal.
+This is a working starting point rather than a list of empty placeholders: services, bookmarks and widgets are lists because Homepage expects YAML sequences for those files. Homepage uses its Gitea widget for Forgejo; the widget reads its API key from the encrypted HOMEPAGE_VAR_FORGEJO_API_KEY environment value shown below. The Glances service is enabled by the glances mapping and is queried through host.docker.internal.
 
-The Docker, Kubernetes and Proxmox integration files are intentionally omitted. This deployment does not mount the Docker socket or Kubernetes credentials, and Proxmox needs a separately provisioned API token. Enabling those integrations without arranging their access would produce a misleading or insecure example.
+The Docker, Kubernetes and Proxmox integration files are intentionally omitted. This deployment does not mount the Docker socket or a Kubernetes kubeconfig, and Proxmox needs an additional API-token configuration file. Enable these integrations only after adding and securing the required mounts and credentials; the service wizard does not currently provision those integration files.
 
 ## Encrypted secrets
 
