@@ -604,8 +604,8 @@ def prompt_timetagger(existing):
         validate_secret("timetagger", ["credentials"], current)
         return current
     username = input("TimeTagger username: ").strip()
-    if not username or any(char in username for char in (":", "\n", "\r")):
-        raise ConfigError("TimeTagger username is invalid")
+    if not re.fullmatch(r"[A-Za-z0-9_.@+-]+", username):
+        raise ConfigError("TimeTagger username must use letters, digits, dot, underscore, at-sign or hyphen")
     password = getpass.getpass("TimeTagger password (hidden): ")
     if not password:
         raise ConfigError("TimeTagger password must not be empty")
@@ -613,7 +613,7 @@ def prompt_timetagger(existing):
     if not program:
         raise ConfigError("Install apache2-utils (htpasswd) to generate TimeTagger bcrypt credentials")
     result = subprocess.run([program, "-niB", "-C", "12", username], input=password + "\n",
-                            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False, timeout=30)
     if result.returncode:
         raise ConfigError("htpasswd could not generate the TimeTagger credential")
     value = result.stdout.rstrip("\n")
@@ -849,7 +849,7 @@ def main(service, argv=None):
             atomic_write(config_path, updated_source.encode("utf-8"), mode)
         print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
         return 0
-    except (ConfigError, OSError, UnicodeError, SyntaxError, ValueError) as error:
+    except (ConfigError, OSError, UnicodeError, SyntaxError, ValueError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
     finally:
