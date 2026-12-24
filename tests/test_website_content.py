@@ -78,7 +78,7 @@ def test_navigation_includes_project_references():
 
 
 def test_every_dispatched_docker_service_has_an_operator_guide():
-    """Every service module has a stable, individually linkable documentation section."""
+    """Every service module has a complete, individually linkable documentation section."""
     guide = DOCKER_SERVICES.read_text(encoding="utf-8")
     service_modules = sorted(
         path.stem for path in DOCKER_TASKS.glob("*.py") if path.name != "__init__.py"
@@ -86,17 +86,20 @@ def test_every_dispatched_docker_service_has_an_operator_guide():
 
     assert service_modules
     for service in service_modules:
-        assert f"{{#{service}}}" in guide, f"Missing Docker service guide for {service}"
-
-    for section in (
-        "Purpose:",
-        "Enable and configure:",
-        "Secrets:",
-        "Optional configuration and integrations:",
-        "Persistent data:",
-        "Maintenance:",
-    ):
-        assert section in guide
+        anchor = guide.find(f"{{#{service}}}")
+        assert anchor >= 0, f"Missing Docker service guide for {service}"
+        section_start = guide.rfind("\\n### ", 0, anchor) + 1
+        section_end = guide.find("\\n### ", anchor)
+        section = guide[section_start:section_end if section_end >= 0 else None]
+        for heading in (
+            "Purpose:",
+            "Enable and configure:",
+            "Optional configuration and integrations:",
+            "Persistent data:",
+            "Maintenance:",
+        ):
+            assert heading in section, f"{service} guide is missing {heading}"
+        assert "secret" in section.lower(), f"{service} guide does not describe secret handling"
 
 
 def test_docker_overview_links_to_service_operator_guide():
