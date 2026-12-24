@@ -74,7 +74,29 @@ nav:
   - Overview: index.md
   - Tasks: tasks-overview.md
   - Docker: docker.md
-  - Docker services: docker-services.md
+  - Docker services:
+      - Service catalog: docker-services.md
+      - AdGuard Home: docker/adguard_home.md
+      - AppFlowy: docker/appflowy.md
+      - Firefly III: docker/firefly-iii.md
+      - Forgejo: docker/forgejo.md
+      - Grav: docker/grav.md
+      - Home Assistant: docker/homeassistant.md
+      - Homepage: docker/homepage.md
+      - Huginn: docker/huginn.md
+      - Linkwarden: docker/linkwarden.md
+      - MDMesh: docker/mdmesh.md
+      - Miniflux: docker/miniflux.md
+      - Nextcloud + ONLYOFFICE: docker/nextcloud.md
+      - NocoDB: docker/nocodb.md
+      - Paperless-ngx: docker/paperless.md
+      - Portainer: docker/portainer.md
+      - Snipe-IT: docker/snipe-it.md
+      - TasmoAdmin: docker/tasmoadmin.md
+      - TimeTagger: docker/timetagger.md
+      - Vaultwarden: docker/vaultwarden.md
+      - Wallabag: docker/wallabag.md
+      - WG-Easy: docker/wg-easy.md
   - Configuration: configuration.md
   - Deployment: deployment.md
   - Reference:
