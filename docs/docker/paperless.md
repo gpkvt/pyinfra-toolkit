@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up database, data, media, consume and export directories. Keep the UID/GID consistent across restores. Use Paperless's documented backup/restore procedure and avoid modifying files while an import is processing.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/paperless.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.

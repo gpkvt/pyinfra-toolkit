@@ -23,7 +23,7 @@ dev = [
 
 [tool.pylint.main]
 # pre-commit can lint subdirectory files in separate batches.
-init-hook = "import os, sys; sys.path[:0] = [os.getcwd(), os.path.join(os.getcwd(), 'scripts'), os.path.join(os.getcwd(), 'apps/pyinfra-manager/backend')]"
+init-hook = "import os, sys; sys.path[:0] = [os.getcwd(), os.path.join(os.getcwd(), 'scripts'), os.path.join(os.getcwd(), 'scripts/docker'), os.path.join(os.getcwd(), 'apps/pyinfra-manager/backend')]"
 
 [tool.pylint.imports]
 # The installed pyinfra dependency must remain third-party even in a checkout

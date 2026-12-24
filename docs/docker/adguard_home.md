@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up both directories, especially `conf/AdGuardHome.yaml`. Review upstream release notes before changing the image tag. Host networking means port 53 and the setup/UI ports must be checked against existing host listeners.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/adguard_home.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. All supported task options and defaults are listed below. Keep unrelated service entries intact.

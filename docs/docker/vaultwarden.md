@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up the complete data directory and preserve the encryption/configuration keys. Verify backup restores before upgrading; client compatibility and database migrations should be checked against upstream release notes.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/vaultwarden.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.

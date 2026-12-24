@@ -74,6 +74,7 @@ nav:
   - Overview: index.md
   - Tasks: tasks-overview.md
   - Docker: docker.md
+  - Docker config wizards: docker-config-wizards.md
   - Docker services:
       - Service catalog: docker-services.md
       - AdGuard Home: docker/adguard_home.md

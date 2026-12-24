@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up the complete data directory, including server keys and peer configurations. Keep a secure offline copy of recovery material. After upgrades, verify existing peer profiles and client connectivity before removing old backups.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/wg-easy.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.
@@ -27,21 +34,13 @@ docker = {
 
 ## Encrypted secrets
 
-Store this object at `hosts.<inventory-host>.docker.wg-easy` in `secrets.json.gpg`. Replace placeholders; never commit live credentials.
+This service does not consume deployment secrets from the vault. Configure
+application accounts through the service's own UI. The wizard does not create
+or rotate application credentials.
 
 ```json
-{
-  "image": "ghcr.io/wg-easy/wg-easy:15",
-  "ui_port": 51821
-}
+{}
 ```
-
-### Generate values
-
-Run commands locally and paste their output into `gpg-vault edit`.
-
-- image: `openssl rand -hex 32`
-- ui_port: `openssl rand -hex 32`
 
 ## Operations and maintenance
 

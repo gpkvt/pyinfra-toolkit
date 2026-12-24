@@ -12,6 +12,13 @@
 
 **Maintenance:** Back up PostgreSQL and all runtime directories together. Bootstrap SQL is downloaded from the same tagged release as the images; seeding occurs only for a confirmed fresh database. Inconsistent databases fail closed and are never overwritten. Review release notes and pin versions before planned upgrades.
 
+## Populate with the service wizard
+
+Run `./scripts/docker/mdmesh.py` for an interactive preview. Add `--write` to
+persist the reviewed host configuration and supported encrypted secrets. The
+wizard retains existing values by default and never prints generated secrets.
+See the [wizard guide](../docker-config-wizards.md) for all options.
+
 ## Complete host configuration
 
 Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; the example domain is a placeholder hostname to replace; keep other service entries intact.
@@ -45,7 +52,13 @@ Store this object at `hosts.<inventory-host>.docker.mdmesh` in `secrets.json.gpg
 }
 ```
 
-This task does not consume deployment secrets from the vault. Configure administrator accounts and optional credentials in the application UI.
+The task requires all three values in the encrypted vault before deployment. The initial administrator password is used only for first-time bootstrap; changing it later is managed by MDMesh.
+
+### Generate values
+
+- database_password: `openssl rand -hex 32`
+- hash_secret: `openssl rand -hex 32`
+- admin_password: `openssl rand -hex 32`
 
 ## Operations and maintenance
 
