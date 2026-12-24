@@ -134,5 +134,5 @@ def test_docker_wizard_guide_documents_preview_and_explicit_writes():
     guide = (ROOT / "docs" / "docker-config-wizards.md").read_text(encoding="utf-8")
 
     for phrase in ("--write", "--dry-run", "hosts.<inventory-host>.docker.<service>",
-                   "AES-256 GPG", "never printed"):
+                   "AES-256 symmetric GPG", "never printed"):
         assert phrase in guide
