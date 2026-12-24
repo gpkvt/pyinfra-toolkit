@@ -24,10 +24,10 @@ docker = {
         "domain": "mdm.example.com",  # Public hostname or URL; align it with the reverse proxy and application URL.
         "port": 8030,  # Host web interface port.
         "admin_email": "admin@mdm.example.com",  # Initial administrator email used during first-time setup.
-        "trusted_proxies": [
+        "trusted_proxies": [  # Actual reverse-proxy source CIDRs trusted by MDMesh.
             "127.0.0.1/32",
             "::1/128"
-        ],  # Actual reverse-proxy source CIDRs trusted by MDMesh.
+        ],
         "github_repo": "MDMesh-app/MDMesh",  # GitHub owner/repository used to resolve MDMesh releases.
     },
 }
