@@ -40,8 +40,9 @@ def test_homepage_example_keeps_api_credentials_out_of_host_data():
     """Homepage options may be documented, but API credentials stay in the encrypted vault."""
     example = (ROOT / "group_data/@local.py.example").read_text()
     assert '"homepage": {' in example
-    assert '"environment": {},' in example
-    assert "HOMEPAGE_VAR_" not in example
+    assert '"HOMEPAGE_VAR_SITE_NAME": "Home Lab"' in example
+    assert '"key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"' in example
+    assert "REPLACE_WITH_FORGEJO_API_KEY" not in example
 
 
 def test_appflowy_nginx_preserves_caddy_scheme_and_client_ip():
