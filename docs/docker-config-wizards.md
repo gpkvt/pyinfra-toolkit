@@ -38,9 +38,11 @@ hash rather than the plaintext admin token; TimeTagger uses `htpasswd` from
 
 - Public options are written only under `docker.<service>` in the selected
   host-data Python file. Every generated option has an inline explanation.
-- Secrets are written only under
-  `hosts.<inventory-host>.docker.<service>` in the encrypted vault. Existing
-  shared, other-host and unrelated service entries are preserved.
+- Modern vaults store secrets under
+  `hosts.<inventory-host>.docker.<service>`. Existing shared, other-host and
+  unrelated service entries are preserved.
+- Legacy flat vaults stay flat: the wizard adds `docker.<service>` at the
+  existing top level rather than silently migrating secret scopes.
 - The wizard uses the same AES-256 symmetric GPG format and directory lock as
   `gpg-vault`. Decrypted JSON is held only in a private temporary directory.
 - If the installer-created plaintext `secrets.json` exists without an
