@@ -19,11 +19,11 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "paperless": {
-        "image": "ghcr.io/paperless-ngx/paperless-ngx:latest",
-        "port": 8022,
-        "domain": "paperless.21x9.org",
-        "uid": 1000,
-        "gid": 1000
+        "image": "ghcr.io/paperless-ngx/paperless-ngx:latest"  # Container image/tag; pin a version for reproducible upgrades.,
+        "port": 8022  # Host web interface port.,
+        "domain": "paperless.21x9.org"  # Public hostname or URL; keep it aligned with reverse-proxy and application URLs.,
+        "uid": 1000  # Host UID used for Paperless file ownership.,
+        "gid": 1000  # Host GID used for Paperless file ownership.
     }
 }
 ```
