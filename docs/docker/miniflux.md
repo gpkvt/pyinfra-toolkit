@@ -19,13 +19,13 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "miniflux": {
-        "postgres_version": "SET_TO_EXISTING_DATABASE_MAJOR",
+        "postgres_version": 16,
         "port": 8080
     }
 }
 ```
 
-Set `postgres_version` to the major version already used by the existing database; do not change it during a routine upgrade.
+`postgres_version` is mandatory. Set it to the major version already used by the existing database; do not change it during a routine upgrade.
 
 ## Encrypted secrets
 
