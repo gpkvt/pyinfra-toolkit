@@ -427,7 +427,7 @@ docker = {
     #             {"Host metrics": {"widget": {"type": "glances", "url": "http://host.docker.internal:61208", "version": 4, "metric": "info"}}},  # Read host metrics from the optional Glances service.
     #         ]},
     #         {"Applications": [  # Application group.
-    #             {"Forgejo": {"href": "https://git.example.com", "description": "Self-hosted Git", "widget": {"type": "forgejo", "url": "https://git.example.com", "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"}}},  # Widget key is injected from encrypted vault environment.
+    #             {"Forgejo": {"href": "https://git.example.com", "description": "Self-hosted Git", "widget": {"type": "gitea", "url": "https://git.example.com", "key": "{{HOMEPAGE_VAR_FORGEJO_API_KEY}}"}}},  # Widget key is injected from encrypted vault environment.
     #             {"Linkwarden": {"href": "https://links.example.com", "description": "Bookmarks and reading list"}},  # Link to Linkwarden.
     #         ]},
     #     ],
