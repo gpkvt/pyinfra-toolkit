@@ -41,6 +41,18 @@ def test_every_dispatched_service_has_a_dedicated_entrypoint():
         assert os.access(ROOT / "scripts" / "docker" / f"{service}.py", os.X_OK)
 
 
+def test_homepage_wizard_defaults_match_homepage_yaml_types():
+    """Homepage group and widget files use sequences, while settings stay mappings."""
+    defaults = wizard.CONFIG["homepage"]
+    assert defaults["settings"]["default"] == {}
+    assert defaults["services"]["default"] == []
+    assert defaults["bookmarks"]["default"] == []
+    assert defaults["widgets"]["default"] == []
+    assert defaults["docker"]["default"] == {}
+    assert defaults["kubernetes"]["default"] == {}
+    assert defaults["proxmox"]["default"] == {}
+
+
 def test_update_existing_service_preserves_other_configuration_and_comments():
     source = (
         "username = 'operator'\n"
