@@ -82,3 +82,25 @@ def test_server_vpn_requires_wireguard_configuration_and_secrets(pyinfra_task_ha
     with pytest.raises(ValueError, match="requires wireguard_config"):
         harness.load("server/vpn.py")
     assert not harness.included
+
+
+def test_server_firewall_opens_configured_wireguard_listener(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({
+        "server": {"vpn": {"enabled": True}, "firewall": {"rules": {}}},
+        "wireguard_config": {"wg0": {"interface": {"ListenPort": 51820}}},
+    })
+    harness.load("server/firewall.py")
+    assert harness.host.data["ufw"]["wireguard-wg0"] == {
+        "action": "Allow", "rule": "51820/udp",
+    }
+
+
+def test_server_role_tasks_are_discoverable_for_partial_deployments():
+    from helpers.task_selection import selectable_tasks
+    from pathlib import Path
+
+    tasks = selectable_tasks(Path(__file__).resolve().parents[1])
+    assert {"tasks/server/deploy.py", "tasks/server/firewall.py", "tasks/server/vpn.py",
+            "tasks/server/ssh.py", "tasks/server/nginx.py", "tasks/ufw.py",
+            "tasks/wireguard.py"} <= tasks
