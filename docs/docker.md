@@ -16,6 +16,10 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 
 | Service | Default host endpoint | Persistent host data |
 | --- | --- | --- |
+| Grafana | `127.0.0.1:8031` | `grafana/data/` |
+| Prometheus | `127.0.0.1:9090` | `prometheus/config/`, `data/` |
+| Redis | `127.0.0.1:6379` | `redis/data/` |
+| RabbitMQ | AMQP `127.0.0.1:5672`, management `127.0.0.1:15672` | `rabbitmq/data/` |
 | Huginn | `127.0.0.1:8028` | `huginn/postgres/` |
 | Miniflux | `127.0.0.1:8080` | `miniflux/db/` |
 | TimeTagger | `127.0.0.1:8080` | `timetagger/` |
