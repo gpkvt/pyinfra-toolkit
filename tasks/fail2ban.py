@@ -2,6 +2,7 @@
 
 from pyinfra import host
 from pyinfra.operations import apt, files, server
+from pyinfra.operations.util import any_changed
 
 from helpers.fail2ban_config import options
 
@@ -25,7 +26,7 @@ if config.get("enabled", False):
         running=True,
         enabled=True,
         restarted=True,
-        _if=jail.did_change,
+        _if=any_changed(*jail),
         _sudo=True,
     )
     server.service(
