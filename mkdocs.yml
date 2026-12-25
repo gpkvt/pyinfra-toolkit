@@ -74,7 +74,6 @@ nav:
   - Overview: index.md
   - Tasks: tasks-overview.md
   - Docker: docker.md
-  - Fail2ban: fail2ban.md
   - Docker config wizards: docker-config-wizards.md
   - Docker services:
       - Service catalog: docker-services.md
@@ -89,9 +88,6 @@ nav:
       - DNSCrypt Proxy: docker/dnscrypt_proxy.md
       - Dropbear SSH: docker/dropbear.md
       - Postfix SMTP relay: docker/postfix.md
-      - Mosquitto MQTT: docker/mosquitto.md
-      - DNSCrypt Proxy: docker/dnscrypt_proxy.md
-      - Dropbear SSH: docker/dropbear.md
       - Prometheus: docker/prometheus.md
       - Redis: docker/redis.md
       - RabbitMQ: docker/rabbitmq.md
@@ -116,6 +112,8 @@ nav:
   - Configuration:
       - Overview: configuration.md
       - Workstation: configuration/workstation.md
+      - Server: server-examples.md
+      - Fail2ban: fail2ban.md
       - System and network: configuration/system.md
       - Services: configuration/services.md
       - Portable preferences: configuration/preferences.md
@@ -124,7 +122,6 @@ nav:
       - Configuration examples: configuration-examples.md
       - System and user samples: system-examples.md
       - Workstation samples: workstation-examples.md
-      - Server samples: server-examples.md
       - Docker samples: docker-examples.md
       - Command reference: command-reference.md
       - Feature reference: feature-reference.md
