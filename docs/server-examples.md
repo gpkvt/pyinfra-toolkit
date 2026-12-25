@@ -80,7 +80,9 @@ When a configured interface includes an integer `ListenPort`, the server
 firewall automatically permits that UDP port. Review the resulting rule and
 add custom rules for any additional VPN traffic or routing requirements. Keep endpoint addresses,
 peer AllowedIPs, routing and DNS consistent with the intended topology.
-Do not place private keys in group data.
+Do not place private keys in group data. The role enables configured interfaces
+but does not stop or remove unconfigured interfaces; retire old
+`wg-quick@` services manually after verifying that they are role-managed.
 
 ## OpenSSH server
 
@@ -96,7 +98,8 @@ and keepalive settings).
 working public-key login and that its key is present in
 `ssh_authorized_keys`. The default policy can lock out password-only
 accounts. If changing `Port`, update the firewall rule at the same time.
-The task does not remove existing users or authorized keys.
+The task does not remove existing users or authorized keys. Disabling a role
+feature does not uninstall its package or stop a previously managed service.
 
 ## Nginx
 
