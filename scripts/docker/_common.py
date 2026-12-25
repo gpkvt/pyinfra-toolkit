@@ -664,7 +664,7 @@ def validate_config_option(key, expected, value):
     elif isinstance(expected, int):
         valid = isinstance(value, int) and not isinstance(value, bool)
     elif isinstance(expected, str):
-        valid = isinstance(value, str) and bool(value)
+        valid = isinstance(value, str) and (bool(value) or expected == "")
     elif isinstance(expected, list):
         valid = isinstance(value, list)
     elif isinstance(expected, dict):
