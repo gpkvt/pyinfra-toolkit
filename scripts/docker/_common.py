@@ -704,7 +704,7 @@ def validate_config_option(key, expected, value):
             raise ConfigError("mynetworks contains an invalid IP address or CIDR") from error
     if key == "authorized_keys" and (not value or any(
         not isinstance(item, str) or not re.fullmatch(
-            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\\r\\n]+)?",
+            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
             item,
         ) or len(item.split()[1]) < 20 for item in value
     )):
