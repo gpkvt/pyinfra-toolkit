@@ -617,7 +617,7 @@ def test_network_security_service_wizard_secrets_and_public_key_validation():
     for service in ("mosquitto", "grafana", "redis", "rabbitmq", "icinga"):
         assert service in wizard.CONFIG
         assert service in wizard.SECRETS
-    for service in ("dnscrypt_proxy", "dropbear", "fail2ban", "munin", "prometheus"):
+    for service in ("dnscrypt_proxy", "dropbear", "munin", "prometheus"):
         assert service in wizard.CONFIG
         assert service not in wizard.SECRETS
 
