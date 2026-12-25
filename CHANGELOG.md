@@ -121,6 +121,12 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 - Standardize local development checks, Python dependency management, documentation builds and repository naming.
 - Remove obsolete deployed sync-tool migration cleanup; preserve existing deployed files and links.
 
+## [25.12.2026]
+
+### Added
+- Add opt-in Icinga 2 with Icinga Web 2 and MariaDB, Munin master monitoring, and loopback-only Postfix outbound SMTP relay Docker tasks.
+- Add encrypted Icinga/Web and Postfix upstream credentials, host bind-mount persistence, service dispatch, examples, operator docs and regression coverage.
+
 ## [03.12.2026]
 
 ### Inventory synchronization and quality
