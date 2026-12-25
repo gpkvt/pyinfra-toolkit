@@ -26,4 +26,3 @@ Authentication tokens/credentials belong in encrypted vault, not application con
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
