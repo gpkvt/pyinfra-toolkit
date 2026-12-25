@@ -16,7 +16,7 @@ docker = {
 
 ## Encrypted secrets
 
-When password_enabled is true (default), store password at hosts.<inventory-host>.docker.redis in the encrypted vault. If it is false, the wizard skips credential prompts and the task omits requirepass; use that mode only on an isolated trusted network:
+When password_enabled is true (default), store password at hosts.YOUR_HOST.docker.redis in the encrypted vault. If it is false, the wizard skips credential prompts and the task omits requirepass; use that mode only on an isolated trusted network:
 
 ```json
 {
