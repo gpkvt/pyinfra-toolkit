@@ -240,3 +240,24 @@ def test_nested_cosmic_custom_file_alias_and_conflicts():
     errors = feature_errors(inventory)
     assert any("must be a mapping" in error for error in errors)
     assert "synthetic-private-value" not in repr(errors)
+
+
+@pytest.mark.parametrize("server, message", [
+    (None, "server: expected dictionary"),
+    ({"enabled": "yes"}, "server.enabled: expected bool"),
+    ({"firewall": []}, "server.firewall: expected dictionary"),
+    ({"vpn": {"enabled": "true"}}, "server.vpn.enabled: expected bool"),
+    ({"ssh": {"options": []}}, "server.ssh.options: expected dictionary"),
+    ({"nginx": {"sites": []}}, "server.nginx.sites: expected dictionary"),
+    ({"firewall": {"rules": []}}, "server.firewall.rules: expected dictionary"),
+])
+def test_invalid_server_role_configuration_is_rejected(server, message):
+    target = SimpleNamespace(name="node", data={"server": server})
+    errors = feature_errors(inventory_for([target], {}))
+    assert any(message in error for error in errors)
+
+
+def test_missing_or_disabled_server_role_is_valid():
+    target = SimpleNamespace(name="node", data={"server": {"enabled": False}})
+    assert not feature_errors(inventory_for([target], {}))
+    assert not feature_errors(inventory_for([], {}))
