@@ -42,3 +42,22 @@ The task is intended to reconcile desired host state without unnecessary changes
 - [Secrets management](../secrets.md)
 - [Task overview](../tasks-overview.md)
 - [Task pages index](index.md)
+
+
+## Service-specific behavior and configuration
+
+The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+
+**Purpose:** Read-it-later service for saving web articles and reading them later.
+
+**Enable and configure:** Add `docker.wallabag`. Options: `image` (default `wallabag/wallabag:latest`), `port` (8017) and `domain` (default `https://wallabag.21x9.org`).
+
+**Secrets:** No deployment secret is injected by the task. Configure the initial account and any OAuth/API integrations in Wallabag.
+
+**Optional configuration and integrations:** Set the public HTTPS URL consistently with the reverse proxy. Browser/mobile clients can use the Wallabag application endpoints; restrict account creation and access according to the application's settings.
+
+**Persistent data:** `~/.docker/wallabag/data/` and `images/` (host bind mounts).
+
+**Maintenance:** Back up both data and images directories. Preserve the full application data set when restoring, and review upstream release notes before changing the image.
+
+See the [complete service guide](../docker/wallabag.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
