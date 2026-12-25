@@ -18,7 +18,7 @@ def test_mosquitto_defaults_and_loopback_publish_overrides():
     assert mosquitto_options({"listen_address": "::1"})["listen_address"] == "[::1]"
 
 
-@pytest.mark.parametrize("address", ["0.0.0.0", "192.0.2.1", "999.1.1.1", "not-an-ip"])
+@pytest.mark.parametrize("address", ["0.0.0.0", "192.0.2.1", "999.1.1.1", "not-an-ip", 123])
 def test_mosquitto_refuses_non_loopback_or_invalid_publish_address(address):
     with pytest.raises(ValueError, match="loopback"):
         mosquitto_options({"listen_address": address})
