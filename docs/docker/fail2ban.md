@@ -2,6 +2,10 @@
 
 Fail2ban watches configured authentication logs and updates firewall rules to temporarily block abusive source addresses. The container uses host networking and NET_ADMIN/NET_RAW because its firewall actions must affect the host namespace. Host logs are mounted read-only.
 
+## Server role integration
+
+Fail2ban can complement the server role's [OpenSSH server](../server-examples.md#openSSH-server) and firewall policy. Review the [server role guide](../server-examples.md) before enabling host firewall actions; keep trusted administrator addresses excluded from bans.
+
 ## Complete host configuration
 
 ```python
