@@ -3,14 +3,14 @@
 ## Scope and acceptance
 
 - [x] Read current repository AGENTS.md and inspect Docker task/helper/dispatcher patterns, tests, examples and documentation.
-- [ ] Add opt-in Docker service modules for Mosquitto MQTT, DNSCrypt Proxy, Dropbear SSH and Fail2ban; retain standard shared service lifecycle and direct partial task selection.
-- [ ] Use host bind mounts under `~/.docker/<service>/`, never named volumes; no automated deletion of persistent data.
-- [ ] Default to least exposure: Mosquitto authentication enabled and localhost-bound; DNSCrypt localhost-bound with TCP/UDP; Dropbear localhost-bound, public-key-only access, no password secrets; Fail2ban host networking with narrowly scoped NET_ADMIN/NET_RAW, read-only host log mounts and persistent jail config.
-- [ ] Keep all non-secret config validated against injection / unsafe Compose values; store any credentials in encrypted host secrets and private env only.
-- [ ] Add helper tests for defaults, overrides, validation and secret handling, plus dispatcher coverage.
-- [ ] Add commented host-data examples, encrypted vault example if needed, individual operator docs, Docker catalog/nav/endpoint/task reference and changelog.
-- [ ] Review complete changes and run focused tests, syntax, pre-commit, pytest and documentation build where possible; verify CI against latest PR head.
-- [ ] Update PR #764 with scope, risk notes, and exact check results. No merge authorized.
+- [x] Add opt-in Docker service modules for Mosquitto MQTT, DNSCrypt Proxy, Dropbear SSH and Fail2ban; retain standard shared service lifecycle and direct partial task selection.
+- [x] Use host bind mounts under `~/.docker/<service>/`, never named volumes; no automated deletion of persistent data.
+- [x] Default to least exposure: Mosquitto authentication enabled and localhost-bound; DNSCrypt localhost-bound with TCP/UDP; Dropbear localhost-bound, public-key-only access, no password secrets; Fail2ban host networking with narrowly scoped NET_ADMIN/NET_RAW, read-only host log mounts and persistent jail config.
+- [x] Keep all non-secret config validated against injection / unsafe Compose values; store any credentials in encrypted host secrets and private env only.
+- [x] Add helper tests for defaults, overrides, validation and secret handling, plus dispatcher coverage.
+- [x] Add commented host-data examples, encrypted vault example if needed, individual operator docs, Docker catalog/nav/endpoint/task reference and changelog.
+- [ ] Review complete changes and run focused tests, syntax, pre-commit, pytest and documentation build where possible; verify CI against latest PR head (local clone unavailable; GitHub pytest/pre-commit currently running).
+- [x] Update PR #764 with scope and risk notes. Final check results to be updated after CI. No merge authorized.
 
 ## Implementation notes
 
