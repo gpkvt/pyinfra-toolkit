@@ -1,6 +1,6 @@
 # AppArmor profile hardening
 
-**Task module:** Task module: `tasks/apparmor.py` · Dedicated operator reference
+**Task module:** `tasks/apparmor.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ System packages/service and profile enforcement; deployment gate is in deploy.py
 
 ## Configuration
 
-**Configuration consumed:** `apparmor_profiles`, ` apparmor_enabled (default true)`.
+**Configuration consumed:** `apparmor_profiles`, `apparmor_enabled (default true)`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

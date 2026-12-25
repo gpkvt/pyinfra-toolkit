@@ -1,10 +1,11 @@
 # Wallabag
 
-**Task module:** Task module: `tasks/docker/wallabag.py` · Area: Docker services
+**Task module:** `tasks/docker/wallabag.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Read-it-later service for saving web articles and reading them later.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Read-it-later service for saving web articles and reading them later.
 
 **Enable and configure:** Add `docker.wallabag`. Options: `image` (default `wallabag/wallabag:latest`), `port` (8017) and `domain` (default `https://wallabag.21x9.org`).
 

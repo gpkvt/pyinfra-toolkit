@@ -1,6 +1,6 @@
 # Hardened SSH client configuration
 
-**Task module:** Task module: `tasks/ssh_config.py` · Dedicated operator reference
+**Task module:** `tasks/ssh_config.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ OpenSSH first-obtained values mean global Host * baseline may override later hos
 
 ## Configuration
 
-**Configuration consumed:** `ssh_config`, ` username`, ` homedir`.
+**Configuration consumed:** `ssh_config`, `username`, `homedir`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

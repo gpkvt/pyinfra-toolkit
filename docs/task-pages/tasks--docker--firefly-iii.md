@@ -1,10 +1,11 @@
 # Firefly Iii
 
-**Task module:** Task module: `tasks/docker/firefly-iii.py` · Area: Docker services
+**Task module:** `tasks/docker/firefly-iii.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Personal finance manager with MariaDB, scheduled cron jobs and an optional FinTS importer UI.
+
 
 ## Enablement and dependencies
 
@@ -19,10 +20,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Personal finance manager with MariaDB, scheduled cron jobs and an optional FinTS importer UI.
 
 **Enable and configure:** Add `docker["firefly-iii"]`. Options: `image` (default `fireflyiii/core:latest`), `port` (8023), `domain` (`firefly.21x9.org`), `fints_image` (default `docker.io/benkl/firefly-iii-fints-importer:latest`), `fints_port` (8024), `fints_domain` (`fints.21x9.org`), `fints_patch_tan` (default `True`) and `fints_bank_sync` (default `"off"`). The FinTS importer is a separate interface and should be protected at least as carefully as the finance application.
 

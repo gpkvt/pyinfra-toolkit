@@ -1,6 +1,6 @@
 # COSMIC dock settings
 
-**Task module:** Task module: `tasks/workstation/cosmic/dock.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/cosmic/dock.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ COSMIC helper-based config reconciliation; only enabled workstation hosts.
 
 ## Configuration
 
-**Configuration consumed:** `cosmic.enabled`, ` cosmic.dock settings`.
+**Configuration consumed:** `cosmic.enabled`, `cosmic.dock settings`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

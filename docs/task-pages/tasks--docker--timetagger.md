@@ -1,10 +1,11 @@
 # Timetagger
 
-**Task module:** Task module: `tasks/docker/timetagger.py` · Area: Docker services
+**Task module:** `tasks/docker/timetagger.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Self-hosted time tracking and timesheet application.
+
 
 ## Enablement and dependencies
 
@@ -19,10 +20,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Self-hosted time tracking and timesheet application.
 
 **Enable and configure:** Add `docker.timetagger`. Options: `port` (8080) and `rfp_compatibility` (default `False`). The compatibility flag deploys a local launcher patch for a specific Firefox/Mullvad compatibility issue; it is opt-in.
 

@@ -1,6 +1,6 @@
 # User-scoped Flatpak apps
 
-**Task module:** Task module: `tasks/flatpak.py` · Dedicated operator reference
+**Task module:** `tasks/flatpak.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Retries installs/updates up to three times, reports failures and retries on futu
 
 ## Configuration
 
-**Configuration consumed:** `flatpak_packages`, ` Flatpak executable detected at initialization`.
+**Configuration consumed:** `flatpak_packages`, `Flatpak executable detected at initialization`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

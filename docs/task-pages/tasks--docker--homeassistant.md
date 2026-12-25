@@ -1,10 +1,11 @@
 # Homeassistant
 
-**Task module:** Task module: `tasks/docker/homeassistant.py` · Area: Docker services
+**Task module:** `tasks/docker/homeassistant.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Home automation platform for integrations, devices, dashboards and automations.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Home automation platform for integrations, devices, dashboards and automations.
 
 **Enable and configure:** Add `docker.homeassistant = {}`. Optional `image` defaults to `ghcr.io/home-assistant/home-assistant:stable`. It uses host networking for LAN discovery and listens on TCP 8123; this is not a loopback-only published port.
 

@@ -1,6 +1,6 @@
 # VSCodium extensions and user settings
 
-**Task module:** Task module: `tasks/vscodium.py` · Dedicated operator reference
+**Task module:** `tasks/vscodium.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Optional task gate; additive extension installation and merge-based settings.
 
 ## Configuration
 
-**Configuration consumed:** `vscodium`, ` vscodium_enabled (default true)`, ` username`, ` homedir`.
+**Configuration consumed:** `vscodium`, `vscodium_enabled (default true)`, `username`, `homedir`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

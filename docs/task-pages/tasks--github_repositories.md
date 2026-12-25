@@ -1,6 +1,6 @@
 # GitHub repository checkout management
 
-**Task module:** Task module: `tasks/github_repositories.py` · Dedicated operator reference
+**Task module:** `tasks/github_repositories.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Existing working trees are not fetched, switched or modified; origin mismatch is
 
 ## Configuration
 
-**Configuration consumed:** `github_repositories`, ` username`, ` homedir`.
+**Configuration consumed:** `github_repositories`, `username`, `homedir`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

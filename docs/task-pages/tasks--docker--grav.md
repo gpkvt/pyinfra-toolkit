@@ -1,10 +1,11 @@
 # Grav
 
-**Task module:** Task module: `tasks/docker/grav.py` · Area: Docker services
+**Task module:** `tasks/docker/grav.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Flat-file content management system for websites.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Flat-file content management system for websites.
 
 **Enable and configure:** Add `docker.grav`. Options: `image` (default `getgrav/grav:1.7`), `port` (8080), `channel` (`"stable"`), `setup` (`True`), `scheduler` (`True`) and `fix_permissions` (`True`).
 

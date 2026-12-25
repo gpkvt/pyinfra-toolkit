@@ -1,6 +1,6 @@
 # Docker Compose container helper
 
-**Task module:** Task module: `tasks/docker_container.py` · Dedicated operator reference
+**Task module:** `tasks/docker_container.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Shared Compose deployment helper; persistent data stays under {{ homedir }}/.doc
 
 ## Configuration
 
-**Configuration consumed:** `docker service dictionaries`, ` shared Docker config`.
+**Configuration consumed:** `docker service dictionaries`, `shared Docker config`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

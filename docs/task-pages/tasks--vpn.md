@@ -1,6 +1,6 @@
 # Conditional WireGuard activation
 
-**Task module:** Task module: `tasks/vpn.py` · Dedicated operator reference
+**Task module:** `tasks/vpn.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Uses IPv4 facts and network-aware gate; core APT installs wireguard-tools.
 
 ## Configuration
 
-**Configuration consumed:** `local_network_cidr`, ` wireguard_interface`, ` vpn_enabled (default true)`.
+**Configuration consumed:** `local_network_cidr`, `wireguard_interface`, `vpn_enabled (default true)`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

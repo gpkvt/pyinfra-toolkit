@@ -1,6 +1,6 @@
 # tmux user configuration
 
-**Task module:** Task module: `tasks/tmux.py` · Dedicated operator reference
+**Task module:** `tasks/tmux.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ User config sync; existing tmux sessions are not forcibly reloaded.
 
 ## Configuration
 
-**Configuration consumed:** `tmux`, ` tmux_settings`, ` username`, ` usergroup`.
+**Configuration consumed:** `tmux`, `tmux_settings`, `username`, `usergroup`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

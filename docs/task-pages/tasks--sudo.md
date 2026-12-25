@@ -1,6 +1,6 @@
 # Custom sudoers policy
 
-**Task module:** Task module: `tasks/sudo.py` · Dedicated operator reference
+**Task module:** `tasks/sudo.py` · Dedicated operator reference
 
 ## Overview
 

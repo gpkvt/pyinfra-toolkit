@@ -1,6 +1,6 @@
 # COSMIC mouse/touchpad settings
 
-**Task module:** Task module: `tasks/workstation/cosmic/input.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/cosmic/input.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Managed settings only; preview live supported settings with sync-cosmic.
 
 ## Configuration
 
-**Configuration consumed:** `cosmic.enabled`, ` cosmic.input settings`.
+**Configuration consumed:** `cosmic.enabled`, `cosmic.input settings`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

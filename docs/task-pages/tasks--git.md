@@ -1,6 +1,6 @@
 # Git and user configuration
 
-**Task module:** Task module: `tasks/git.py` · Dedicated operator reference
+**Task module:** `tasks/git.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ User-owned config deployment; GitHub CLI must be separately installed/authentica
 
 ## Configuration
 
-**Configuration consumed:** `Git host data`, ` username`, ` usergroup`, ` secrets.git_credentials`.
+**Configuration consumed:** `Git host data`, `username`, `usergroup`, `secrets.git_credentials`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

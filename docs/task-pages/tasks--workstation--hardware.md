@@ -1,6 +1,6 @@
 # Firmware and CPU microcode tools
 
-**Task module:** Task module: `tasks/workstation/hardware.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/hardware.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Opt-in; firmware update execution remains an operator decision.
 
 ## Configuration
 
-**Configuration consumed:** `hardware.enabled`, ` hardware.cpu_vendor (intel, amd or unset)`.
+**Configuration consumed:** `hardware.enabled`, `hardware.cpu_vendor (intel, amd or unset)`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

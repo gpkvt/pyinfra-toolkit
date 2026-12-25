@@ -1,6 +1,6 @@
 # WireGuard installation and interface config
 
-**Task module:** Task module: `tasks/wireguard.py` · Dedicated operator reference
+**Task module:** `tasks/wireguard.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Configuration and activation are separate tasks; restrict config permissions and
 
 ## Configuration
 
-**Configuration consumed:** `wireguard_config`, ` wireguard_enabled (default true)`, ` secrets.wireguard`.
+**Configuration consumed:** `wireguard_config`, `wireguard_enabled (default true)`, `secrets.wireguard`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

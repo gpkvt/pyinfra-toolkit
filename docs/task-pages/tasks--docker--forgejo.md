@@ -1,10 +1,11 @@
 # Forgejo
 
-**Task module:** Task module: `tasks/docker/forgejo.py` · Area: Docker services
+**Task module:** `tasks/docker/forgejo.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Self-hosted Git forge for repositories, issues, pull requests and CI integrations.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Self-hosted Git forge for repositories, issues, pull requests and CI integrations.
 
 **Enable and configure:** Add `docker.forgejo`. Options: `image` (default `codeberg.org/forgejo/forgejo:17`), `port` (8027), `ssh_port` (2222), `ssh_server` (default `False`) and `domain` (default `forgejo.21x9.org`). The HTTP interface is loopback-bound. The SSH host port is published for Git transport; the container SSH server option is separately configurable.
 

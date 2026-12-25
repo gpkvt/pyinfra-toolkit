@@ -1,6 +1,6 @@
 # Printer and scanner support
 
-**Task module:** Task module: `tasks/workstation/peripherals.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/peripherals.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Opt-in; service enablement follows print selection.
 
 ## Configuration
 
-**Configuration consumed:** `peripherals.enabled`, ` printing`, ` scanning`.
+**Configuration consumed:** `peripherals.enabled`, `printing`, `scanning`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

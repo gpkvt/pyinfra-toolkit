@@ -1,10 +1,11 @@
 # Mdmesh
 
-**Task module:** Task module: `tasks/docker/mdmesh.py` · Area: Docker services
+**Task module:** `tasks/docker/mdmesh.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Self-hosted Android mobile-device management (MDM). It manages Android endpoints only; it is not a Linux endpoint manager.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Self-hosted Android mobile-device management (MDM). It manages Android endpoints only; it is not a Linux endpoint manager.
 
 **Enable and configure:** Add `docker.mdmesh` with a valid public `domain`; without the domain the task is skipped. Options: `version` (default `"latest"`, or pin a semantic version), `domain` (hostname only, no scheme or port), `port` (8030), `admin_email` (default `admin@<domain>`), `trusted_proxies` (default loopback CIDRs), `image_owner` and `github_repo`. The web edge binds to loopback and should be published through the existing Caddy HTTPS proxy.
 

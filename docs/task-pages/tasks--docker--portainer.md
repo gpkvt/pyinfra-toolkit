@@ -1,10 +1,11 @@
 # Portainer
 
-**Task module:** Task module: `tasks/docker/portainer.py` · Area: Docker services
+**Task module:** `tasks/docker/portainer.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Web UI for administering Docker containers, images, networks and related resources.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Web UI for administering Docker containers, images, networks and related resources.
 
 **Enable and configure:** Add `docker.portainer`. Options: `image` (default `portainer/portainer-ce:lts`) and `port` (9000).
 

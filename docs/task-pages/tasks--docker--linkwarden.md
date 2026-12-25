@@ -1,10 +1,11 @@
 # Linkwarden
 
-**Task module:** Task module: `tasks/docker/linkwarden.py` · Area: Docker services
+**Task module:** `tasks/docker/linkwarden.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Self-hosted bookmark and web-page archiving/reading service, backed by PostgreSQL and Meilisearch.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Self-hosted bookmark and web-page archiving/reading service, backed by PostgreSQL and Meilisearch.
 
 **Enable and configure:** Add `docker.linkwarden`. Options: `image` (default `ghcr.io/linkwarden/linkwarden:latest`), `port` (8021), `domain` (`linkwarden.21x9.org`) and `blacklist` (bookmark IDs excluded from Homepage bookmark synchronization).
 

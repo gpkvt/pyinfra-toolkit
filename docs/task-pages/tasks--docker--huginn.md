@@ -1,10 +1,11 @@
 # Huginn
 
-**Task module:** Task module: `tasks/docker/huginn.py` · Area: Docker services
+**Task module:** `tasks/docker/huginn.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Event-driven automation platform built from agents that monitor, transform and act on events; includes web and threaded worker services with PostgreSQL.
+
 
 ## Enablement and dependencies
 
@@ -19,10 +20,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Event-driven automation platform built from agents that monitor, transform and act on events; includes web and threaded worker services with PostgreSQL.
 
 **Enable and configure:** Add `docker.huginn` and set the required public `domain`. Options: `image` (default `ghcr.io/huginn/huginn-single-process:latest`), `postgres_image` (default `postgres:16-alpine`), `port` (8028), `seed_username` (default `admin`) and `enable_smokescreen` (default `True`). The PostgreSQL major version is configurable; changing it requires a database migration, not merely an image pull.
 

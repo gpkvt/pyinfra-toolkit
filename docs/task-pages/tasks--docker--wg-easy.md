@@ -1,10 +1,11 @@
 # Wg Easy
 
-**Task module:** Task module: `tasks/docker/wg-easy.py` · Area: Docker services
+**Task module:** `tasks/docker/wg-easy.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Web-based management UI for WireGuard VPN peers and configuration.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Web-based management UI for WireGuard VPN peers and configuration.
 
 **Enable and configure:** Add `docker["wg-easy"]`. Options: `image` (default `ghcr.io/wg-easy/wg-easy:15`) and `ui_port` (default 51821). The UI is loopback-bound; WireGuard listens on UDP 51820. WG-Easy v15 asks for the public endpoint during its initial setup wizard rather than using the legacy `WG_HOST` environment variable.
 

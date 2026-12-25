@@ -1,10 +1,11 @@
 # Nocodb
 
-**Task module:** Task module: `tasks/docker/nocodb.py` · Area: Docker services
+**Task module:** `tasks/docker/nocodb.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+No-code database interface for creating applications and collaborating on structured data.
+
 
 ## Enablement and dependencies
 
@@ -15,10 +16,6 @@ See the inclusion condition in the deployment [task reference](../tasks.md) and 
 See the task-specific guide linked below for the configuration schema and defaults.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** No-code database interface for creating applications and collaborating on structured data.
 
 **Enable and configure:** Add `docker.nocodb`. Options: `image` (default `nocodb/nocodb:latest`), `port` (8019) and `domain` (default `https://nocodb.21x9.org`; include the scheme).
 

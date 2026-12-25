@@ -1,6 +1,6 @@
 # Operating-system baseline settings
 
-**Task module:** Task module: `tasks/system.py` · Dedicated operator reference
+**Task module:** `tasks/system.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ System-wide changes; review USB policy and kernel settings before remote deploym
 
 ## Configuration
 
-**Configuration consumed:** `hostname`, ` timezone`, ` locale`, ` editor`, ` keyboard`, ` sysctl`, ` udev`, ` usbguard`, ` visual_editor`.
+**Configuration consumed:** `hostname`, `timezone`, `locale`, `editor`, `keyboard`, `sysctl`, `udev`, `usbguard`, `visual_editor`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

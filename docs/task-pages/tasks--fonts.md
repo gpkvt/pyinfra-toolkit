@@ -1,6 +1,6 @@
 # Font packages and optional Powerline fonts
 
-**Task module:** Task module: `tasks/fonts.py` · Dedicated operator reference
+**Task module:** `tasks/fonts.py` · Dedicated operator reference
 
 ## Overview
 

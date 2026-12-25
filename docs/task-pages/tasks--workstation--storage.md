@@ -1,6 +1,6 @@
 # SMART and NVMe monitoring tools
 
-**Task module:** Task module: `tasks/workstation/storage.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/storage.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Opt-in; target disk selection matters, checks do not automatically repair/format
 
 ## Configuration
 
-**Configuration consumed:** `storage.enabled`, ` storage.health_checks`.
+**Configuration consumed:** `storage.enabled`, `storage.health_checks`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

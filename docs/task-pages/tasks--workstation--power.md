@@ -1,6 +1,6 @@
 # Workstation power management
 
-**Task module:** Task module: `tasks/workstation/power.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/power.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Mutually exclusive power managers; opt-in and reconciles package/service state.
 
 ## Configuration
 
-**Configuration consumed:** `power.enabled`, ` power.manager (tlp or power-profiles-daemon)`.
+**Configuration consumed:** `power.enabled`, `power.manager (tlp or power-profiles-daemon)`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

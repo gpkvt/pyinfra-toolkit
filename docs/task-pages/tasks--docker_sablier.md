@@ -1,6 +1,6 @@
 # On-demand Docker startup
 
-**Task module:** Task module: `tasks/docker_sablier.py` · Dedicated operator reference
+**Task module:** `tasks/docker_sablier.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Sablier container/provider/Compose labels. Keep always-on jobs, device check-ins
 
 ## Configuration
 
-**Configuration consumed:** `docker`, ` docker_sablier.enabled`, ` per-service docker.<service>.sablier`.
+**Configuration consumed:** `docker`, `docker_sablier.enabled`, `per-service docker.<service>.sablier`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

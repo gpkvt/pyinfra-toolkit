@@ -1,6 +1,6 @@
 # User script synchronization
 
-**Task module:** Task module: `tasks/scripts.py` · Dedicated operator reference
+**Task module:** `tasks/scripts.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Excludes __pycache__, *.pyc and *.pyo; preserves existing destination files/link
 
 ## Configuration
 
-**Configuration consumed:** `username`, ` usergroup`, ` homedir`.
+**Configuration consumed:** `username`, `usergroup`, `homedir`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

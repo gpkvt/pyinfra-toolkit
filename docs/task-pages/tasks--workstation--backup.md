@@ -1,6 +1,6 @@
 # Workstation backup tooling
 
-**Task module:** Task module: `tasks/workstation/backup.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/backup.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Optional role; configure and initialize repository separately, schedule/restore 
 
 ## Configuration
 
-**Configuration consumed:** `backup.enabled`, ` backup.schedule`, ` backup.freshness_max_age_hours`, ` backup.failure_unit`, ` repository/backend options`.
+**Configuration consumed:** `backup.enabled`, `backup.schedule`, `backup.freshness_max_age_hours`, `backup.failure_unit`, `repository/backend options`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

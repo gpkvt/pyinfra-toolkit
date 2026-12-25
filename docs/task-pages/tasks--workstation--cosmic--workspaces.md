@@ -1,6 +1,6 @@
 # COSMIC workspace configuration
 
-**Task module:** Task module: `tasks/workstation/cosmic/workspaces.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/cosmic/workspaces.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Opt-in; saved layouts and display state are handled by COSMIC deploy orchestrati
 
 ## Configuration
 
-**Configuration consumed:** `cosmic.enabled`, ` cosmic.workspaces settings`.
+**Configuration consumed:** `cosmic.enabled`, `cosmic.workspaces settings`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

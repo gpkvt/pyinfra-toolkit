@@ -1,10 +1,11 @@
 # Vaultwarden
 
-**Task module:** Task module: `tasks/docker/vaultwarden.py` · Area: Docker services
+**Task module:** `tasks/docker/vaultwarden.py` · Area: Docker services
 
 ## Overview
 
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+Lightweight Bitwarden-compatible password manager server.
+
 
 ## Enablement and dependencies
 
@@ -19,10 +20,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
-
-The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
-
-**Purpose:** Lightweight Bitwarden-compatible password manager server.
 
 **Enable and configure:** Add `docker.vaultwarden`. Options: `image` (default `vaultwarden/server:latest`), `port` (8018) and `domain` (default `https://vaultwarden.21x9.org`).
 

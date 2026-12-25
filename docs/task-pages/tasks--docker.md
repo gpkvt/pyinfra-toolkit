@@ -1,6 +1,6 @@
 # Docker engine and service dispatch
 
-**Task module:** Task module: `tasks/docker.py` · Dedicated operator reference
+**Task module:** `tasks/docker.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Shared Docker config resolver and Compose helper; dispatches configured services
 
 ## Configuration
 
-**Configuration consumed:** `docker_install`, ` docker`, ` docker_power_monitor`, ` docker_sablier`.
+**Configuration consumed:** `docker_install`, `docker`, `docker_power_monitor`, `docker_sablier`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

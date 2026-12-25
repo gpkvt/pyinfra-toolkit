@@ -1,6 +1,6 @@
 # Retired managed Docker services cleanup
 
-**Task module:** Task module: `tasks/docker_cleanup.py` · Dedicated operator reference
+**Task module:** `tasks/docker_cleanup.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Ownership-aware cleanup stops/removes only obsolete managed containers/units; pr
 
 ## Configuration
 
-**Configuration consumed:** `Current docker service definitions`, ` no separate enable key`.
+**Configuration consumed:** `Current docker service definitions`, `no separate enable key`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

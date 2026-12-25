@@ -1,6 +1,6 @@
 # Proton applications
 
-**Task module:** Task module: `tasks/proton.py` · Dedicated operator reference
+**Task module:** `tasks/proton.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Optional feature; source/version settings are configurable and installation is r
 
 ## Configuration
 
-**Configuration consumed:** `proton`, ` Proton Drive CLI version option`.
+**Configuration consumed:** `proton`, `Proton Drive CLI version option`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

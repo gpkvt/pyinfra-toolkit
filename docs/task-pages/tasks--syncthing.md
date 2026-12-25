@@ -1,6 +1,6 @@
 # User-level Syncthing
 
-**Task module:** Task module: `tasks/syncthing.py` · Dedicated operator reference
+**Task module:** `tasks/syncthing.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Loopback GUI default; selected devices/folders are additive and data is not dele
 
 ## Configuration
 
-**Configuration consumed:** `syncthing.enabled`, ` syncthing.gui_address`, ` devices`, ` folders`.
+**Configuration consumed:** `syncthing.enabled`, `syncthing.gui_address`, `devices`, `folders`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

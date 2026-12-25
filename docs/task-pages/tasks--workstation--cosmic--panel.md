@@ -1,6 +1,6 @@
 # COSMIC panel and applets
 
-**Task module:** Task module: `tasks/workstation/cosmic/panel.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/cosmic/panel.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ COSMIC config helpers; validate applet identifiers/settings against installed de
 
 ## Configuration
 
-**Configuration consumed:** `cosmic.enabled`, ` cosmic.panel settings`.
+**Configuration consumed:** `cosmic.enabled`, `cosmic.panel settings`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

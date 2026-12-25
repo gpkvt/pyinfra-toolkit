@@ -1,6 +1,6 @@
 # COSMIC role orchestration
 
-**Task module:** Task module: `tasks/workstation/cosmic/deploy.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/cosmic/deploy.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Only runs as enabled workstation role; orchestration preserves independent subfe
 
 ## Configuration
 
-**Configuration consumed:** `cosmic.enabled`, ` nested cosmic feature settings`.
+**Configuration consumed:** `cosmic.enabled`, `nested cosmic feature settings`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

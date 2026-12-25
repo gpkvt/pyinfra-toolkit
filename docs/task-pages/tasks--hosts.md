@@ -1,6 +1,6 @@
 # Managed /etc/hosts mappings
 
-**Task module:** Task module: `tasks/hosts.py` · Dedicated operator reference
+**Task module:** `tasks/hosts.py` · Dedicated operator reference
 
 ## Overview
 

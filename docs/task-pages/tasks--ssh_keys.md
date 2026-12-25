@@ -1,6 +1,6 @@
 # SSH keypairs and authorized keys
 
-**Task module:** Task module: `tasks/ssh_keys.py` · Dedicated operator reference
+**Task module:** `tasks/ssh_keys.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Supports Ed25519 and RSA >=3072 bits; incomplete keypair state fails safely for 
 
 ## Configuration
 
-**Configuration consumed:** `ssh_keys`, ` ssh_authorized_keys`, ` ssh_authorized_keys_enabled`, ` secrets.ssh`.
+**Configuration consumed:** `ssh_keys`, `ssh_authorized_keys`, `ssh_authorized_keys_enabled`, `secrets.ssh`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

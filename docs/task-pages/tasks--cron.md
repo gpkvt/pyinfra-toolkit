@@ -1,6 +1,6 @@
 # Named cron jobs
 
-**Task module:** Task module: `tasks/cron.py` · Dedicated operator reference
+**Task module:** `tasks/cron.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Stable cron_name updates existing entries; rejects duplicate names, multiline va
 
 ## Configuration
 
-**Configuration consumed:** `cron_jobs`, ` username`, ` usergroup`.
+**Configuration consumed:** `cron_jobs`, `username`, `usergroup`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

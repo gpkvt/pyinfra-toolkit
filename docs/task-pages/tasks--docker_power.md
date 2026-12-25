@@ -1,6 +1,6 @@
 # Docker battery monitor
 
-**Task module:** Task module: `tasks/docker_power.py` · Dedicated operator reference
+**Task module:** `tasks/docker_power.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Systemd monitor and validated container-name config; disabled/restored lifecycle
 
 ## Configuration
 
-**Configuration consumed:** `docker`, ` docker_power_monitor`, ` docker_power_save`.
+**Configuration consumed:** `docker`, `docker_power_monitor`, `docker_power_save`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

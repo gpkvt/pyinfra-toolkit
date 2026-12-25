@@ -1,6 +1,6 @@
 # APT repositories and packages
 
-**Task module:** Task module: `tasks/apt.py` · Dedicated operator reference
+**Task module:** `tasks/apt.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ APT keyrings, sources and package operations; disabled repository entries remain
 
 ## Configuration
 
-**Configuration consumed:** `apt_sources`, ` apt_packages`.
+**Configuration consumed:** `apt_sources`, `apt_packages`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

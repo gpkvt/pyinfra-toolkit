@@ -1,6 +1,6 @@
 # UFW firewall policy
 
-**Task module:** Task module: `tasks/ufw.py` · Dedicated operator reference
+**Task module:** `tasks/ufw.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Rejects unknown profile names/actions/malformed custom rules; compares existing 
 
 ## Configuration
 
-**Configuration consumed:** `ufw.enabled`, ` ufw application rules`, ` custom rule definitions`.
+**Configuration consumed:** `ufw.enabled`, `ufw application rules`, `custom rule definitions`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

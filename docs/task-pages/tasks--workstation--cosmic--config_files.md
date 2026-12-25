@@ -1,6 +1,6 @@
 # COSMIC config-file synchronization
 
-**Task module:** Task module: `tasks/workstation/cosmic/config_files.py` · Dedicated operator reference
+**Task module:** `tasks/workstation/cosmic/config_files.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ Preserves unmanaged files; source assets/templates and helper behavior define ex
 
 ## Configuration
 
-**Configuration consumed:** `cosmic.enabled`, ` config file selections/settings`.
+**Configuration consumed:** `cosmic.enabled`, `config file selections/settings`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 

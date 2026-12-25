@@ -1,6 +1,6 @@
 # Midnight Commander
 
-**Task module:** Task module: `tasks/mc.py` · Dedicated operator reference
+**Task module:** `tasks/mc.py` · Dedicated operator reference
 
 ## Overview
 
@@ -12,7 +12,7 @@ User-owned config/package task; uses common initialization identity.
 
 ## Configuration
 
-**Configuration consumed:** `username`, ` usergroup`.
+**Configuration consumed:** `username`, `usergroup`.
 
 See the [configuration guide](../configuration.md) and [feature reference](../feature-reference.md) for accepted structures, defaults and feature gates.
 
