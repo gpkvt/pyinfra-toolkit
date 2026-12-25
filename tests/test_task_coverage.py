@@ -276,7 +276,9 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
         )
     else:
         data = {}
-        if relative_path == "tasks/caddy.py":
+        if relative_path == "tasks/fail2ban.py":
+            data = {"fail2ban": {"enabled": True}}
+        elif relative_path == "tasks/caddy.py":
             monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
             monkeypatch.setattr(
                 builtins,
