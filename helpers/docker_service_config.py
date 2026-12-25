@@ -39,6 +39,8 @@ def private_environment(service, options, credentials, version=None):
         return {**public, **private}
     if service == "vaultwarden":
         return {"ADMIN_TOKEN": credentials["admin_token"]} if credentials.get("admin_token") else {}
+    if service == "postfix" and not credentials:
+        return {}
     if service not in ENV_KEYS:
         return None
     keys = ENV_KEYS[service]
@@ -254,7 +256,7 @@ def munin_options(options):
 def postfix_options(options):
     """Read explicit Postfix relay Compose options."""
     relayhost = options.get("relayhost", "")
-    if not isinstance(relayhost, str) or any(c in relayhost for c in ("\\n", "\\r", "\\x00", " ", ";")):
+    if not isinstance(relayhost, str) or any(c in relayhost for c in ("\n", "\r", "\x00", " ", ";")):
         raise ValueError("Postfix relayhost must be a hostname or host:port without spaces or shell separators")
     hostname = options.get("hostname", "mailrelay.example.invalid")
     domains = options.get("allowed_sender_domains", "example.invalid")
