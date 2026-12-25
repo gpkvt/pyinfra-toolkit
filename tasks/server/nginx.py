@@ -13,7 +13,7 @@ if not isinstance(sites, dict):
 for name, content in sites.items():
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name):
         raise ValueError("Nginx site names must be safe filenames (letters, digits, dot, underscore or hyphen)")
-    if not isinstance(content, str) or not content.strip() or any(ord(char) < 32 and char not in "\\n\\t\\r" for char in content):
+    if not isinstance(content, str) or not content.strip() or re.search(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]", content):
         raise ValueError(f"Nginx site {name!r} must contain non-empty text without control characters")
 
 apt.packages(name="Install Nginx", packages=["nginx"])
