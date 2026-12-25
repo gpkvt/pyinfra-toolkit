@@ -121,7 +121,7 @@ if selected_tasks is not None and not selected_tasks <= selectable_tasks(Path(__
 def include_selected(path):
     """Preserve the normal configuration gates and order for selected tasks."""
     if path == "tasks/server/deploy.py":
-        if server_role_enabled or server_task_selection:
+        if server_ssh_enabled and (selected_tasks is None or server_ssh_selection):
             local.include(path)
     elif path == "tasks/server/firewall.py":
         if selected_tasks is None or path in selected_tasks or (server_firewall_enabled and server_ufw_selection):
@@ -153,9 +153,6 @@ server_role_enabled = server_config.get("enabled", False)
 server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)
 server_vpn_enabled = server_role_enabled and server_config.get("vpn", {}).get("enabled", False)
 server_ssh_enabled = server_role_enabled and server_config.get("ssh", {}).get("enabled", False)
-server_task_selection = selected_tasks is not None and any(
-    task.startswith("tasks/server/") for task in selected_tasks
-)
 server_ufw_selection = selected_tasks is not None and "tasks/ufw.py" in selected_tasks
 server_ssh_selection = selected_tasks is not None and "tasks/server/ssh.py" in selected_tasks
 server_manages_wireguard = server_vpn_enabled and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks)
