@@ -1,0 +1,12 @@
+services:
+  grafana:
+    image: {{ image }}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{{ port }}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: {{ admin_user }}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:?Set Grafana admin password in encrypted secrets}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - {{ homedir }}/.docker/grafana/data:/var/lib/grafana
