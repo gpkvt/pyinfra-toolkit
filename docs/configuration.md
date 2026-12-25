@@ -17,7 +17,7 @@ cp group_data/workstation.py.example group_data/workstation.py
 cp group_data/server.py.example group_data/server.py
 ```
 
-Edit the local host file and the role files assigned to that host. Replace every identity placeholder, verify hardware and network settings, and explicitly enable only the workstation features required on that host. Keep credentials, private keys, USB device rules, real hostnames, IP addresses and other machine-specific data in the ignored local files. Do not force-add these files to Git.
+Edit the local host file and the role files assigned to that host. Replace every identity placeholder, verify hardware and network settings, and explicitly enable only the workstation and server features required on that host. Keep credentials, private keys, USB device rules, real hostnames, IP addresses and other machine-specific data in the ignored local files. Do not force-add these files to Git.
 
 ## Which files are used?
 
