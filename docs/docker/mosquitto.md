@@ -1,35 +1,38 @@
 # Mosquitto MQTT broker
 
-Eclipse Mosquitto is an MQTT 5 / 3.1.1 / 3.1 message broker for IoT and application messaging. This task uses the official `eclipse-mosquitto` image and requires username/password authentication; anonymous access is disabled.
+Eclipse Mosquitto is an MQTT 5 / 3.1.1 / 3.1 message broker. The task uses the official image and requires username/password authentication; anonymous access is disabled.
 
-## Enable and configure
+## Complete host configuration
 
-Add to the local host data under `docker`:
+\`\`\`python
+docker = {
+    "mosquitto": {
+        "image": "eclipse-mosquitto:2",  # Official Mosquitto image and tag.
+        "port": 1883,  # Loopback MQTT TCP host port.
+        "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
+    },
+}
+\`\`\`
 
-```python
-"mosquitto": {
-    "image": "eclipse-mosquitto:2",  # Official Mosquitto image/tag.
-    "port": 1883,  # Host TCP port; defaults to loopback only.
-    "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
-},
-```
+## Encrypted secrets
 
-Required encrypted secrets at `hosts.<inventory-host>.docker.mosquitto`:
+Store username and password at hosts.<inventory-host>.docker.mosquitto:
 
-```json
+\`\`\`json
 {
     "username": "REPLACE_WITH_MQTT_USERNAME",
     "password": "REPLACE_WITH_AT_LEAST_20_RANDOM_CHARACTERS"
 }
-```
+\`\`\`
 
-The password is supplied through the private mode-0600 Compose `.env`. At container startup, the official image's `mosquitto_passwd` utility regenerates a password file in persistent data and then starts the broker. The password is not embedded in Compose config or deployment logs.
+The password is injected through the private mode-0600 Compose .env. Startup regenerates the broker password file using mosquitto_passwd, then starts the broker. The secret is not embedded in Compose config or deployment logs.
 
-## Endpoint and storage
+## Operations and maintenance
 
-- MQTT TCP: `127.0.0.1:1883` by default (host port configurable, loopback binding enforced).
-- Configuration: `~/.docker/mosquitto/config/mosquitto.conf`
-- Broker persistence/password file: `~/.docker/mosquitto/data/`
-- Logs: `~/.docker/mosquitto/log/`
+- MQTT TCP: 127.0.0.1:1883 by default.
+- Configuration: ~/.docker/mosquitto/config/mosquitto.conf; broker persistence/password file: ~/.docker/mosquitto/data/; logs: ~/.docker/mosquitto/log/.
+- The generated config enables persistence, requires authentication and disables anonymous access.
+- The default listener has no TLS. Keep it loopback-only or use a reviewed TLS/network setup for remote clients; do not open it to the Internet.
+- Back up the data directory and encrypted vault together.
 
-The generated configuration enables persistence, requires authentication and disables anonymous access. The default listener is not TLS-protected; keep it on loopback or a trusted private network. For remote clients, configure TLS and network access deliberately rather than opening this default port to the Internet. Back up the data directory and encrypted vault together.
+Setup wizard: ./scripts/docker/mosquitto.py. Review its preview, use --write to save host configuration/vault, then run a pyinfra dry run before deployment.
