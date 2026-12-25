@@ -7,7 +7,7 @@ required by that host. Keep host-specific values in its host data file.
 
 ## Related server services
 
-The server role combines host-level access and network policy with optional service deployments. Use the role's [OpenSSH server](#openSSH-server) for the primary SSH daemon, and review these related service guides before enabling additional endpoints or mail delivery:
+The server role combines host-level access and network policy with optional service deployments. Use the role's [OpenSSH server](#openssh-server) for the primary SSH daemon, and review these related service guides before enabling additional endpoints or mail delivery:
 
 - [Dropbear SSH](docker/dropbear.md) — optional lightweight secondary SSH endpoint; it does not replace OpenSSH.
 - [Fail2ban](docker/fail2ban.md) — intrusion prevention for authentication logs; review host firewall privileges and trusted administrator addresses.
