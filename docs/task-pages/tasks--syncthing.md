@@ -4,7 +4,7 @@
 
 ## Overview
 
-Installs Syncthing, enables syncthing@<username>, manages GUI listen address and selected devices/additive folder sharing.
+Installs Syncthing, enables `syncthing@<username>`, manages GUI listen address and selected devices/additive folder sharing.
 
 ## Enablement and dependencies
 
@@ -26,4 +26,5 @@ Device IDs are identifiers, not passwords; GUI credentials should be protected i
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
+
 
