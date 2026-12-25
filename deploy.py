@@ -165,14 +165,14 @@ include_selected("tasks/system.py")
 # Server services are opt-in and run after shared SSH policy reconciliation.
 server_config = host.data.get("server", {})
 if server_config.get("enabled", False):
-    for feature, task in (
-        ("firewall", "firewall.py"),
-        ("vpn", "vpn.py"),
-        ("ssh", "ssh.py"),
-        ("nginx", "nginx.py"),
-    ):
-        if server_config.get(feature, {}).get("enabled", False):
-            include_selected(f"tasks/server/{task}")
+    if server_config.get("firewall", {}).get("enabled", False):
+        include_selected("tasks/server/firewall.py")
+    if server_config.get("vpn", {}).get("enabled", False):
+        include_selected("tasks/server/vpn.py")
+    if server_config.get("ssh", {}).get("enabled", False):
+        include_selected("tasks/server/ssh.py")
+    if server_config.get("nginx", {}).get("enabled", False):
+        include_selected("tasks/server/nginx.py")
 include_selected("tasks/ssh_keys.py")
 include_selected("tasks/git.py")
 include_selected("tasks/fonts.py")
