@@ -339,6 +339,25 @@ docker = {
     #     "amqp_port": 5672,  # Loopback host port for AMQP clients.
     #     "management_port": 15672,  # Loopback host port for management UI.
     # },
+    # "icinga": {  # Icinga 2 monitoring core with Icinga Web 2 and MariaDB; passwords belong in encrypted secrets.
+    #     "icinga_image": "icinga/icinga2:latest",  # Official Icinga 2 core image/tag.
+    #     "web_image": "icinga/icingaweb2:latest",  # Official Icinga Web 2 image/tag.
+    #     "database_image": "mariadb:11",  # MariaDB image/tag for Icinga Web authentication/config.
+    #     "api_port": 5665,  # Loopback Icinga 2 API port; only expose to trusted monitoring clients.
+    #     "web_port": 8032,  # Loopback Icinga Web UI port.
+    # },
+    # "munin": {  # Munin host/network graphs; configuration and generated data persist locally.
+    #     "image": "munin/munin:latest",  # Munin container image/tag; verify the selected image's support status.
+    #     "port": 8033,  # Loopback web UI port.
+    # },
+    # "postfix": {  # Outbound SMTP relay only; not a public mail server or authenticated client submission service.
+    #     "image": "ghcr.io/bokysan/postfix:latest",  # Postfix relay image/tag.
+    #     "port": 1587,  # Loopback host submission port mapped to container port 587.
+    #     "hostname": "mailrelay.example.com",  # Fully qualified relay hostname for Postfix.
+    #     "relayhost": "smtp.example.com:587",  # Upstream SMTP relay; empty means direct delivery is attempted.
+    #     "allowed_sender_domains": "example.com",  # Sender domains this relay accepts.
+    #     "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs; narrow for your Docker networks.
+    # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
     #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
     #     "port": 8080,  # Web interface port published on the host.
