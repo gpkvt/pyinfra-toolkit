@@ -75,6 +75,7 @@
   "scripts/config-backup.py": "utility",
   "scripts/docker/__init__.py": "utility",
   "scripts/docker/_common.py": "utility",
+  "scripts/docker/_service_config.py": "utility",
   "scripts/docker/adguard_home.py": "utility",
   "scripts/docker/appflowy.py": "utility",
   "scripts/docker/dnscrypt_proxy.py": "utility",
