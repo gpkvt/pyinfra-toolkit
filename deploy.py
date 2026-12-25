@@ -76,6 +76,11 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/proton.py",
     "tasks/samba.py",
     "tasks/scripts.py",
+    "tasks/server/deploy.py",
+    "tasks/server/firewall.py",
+    "tasks/server/nginx.py",
+    "tasks/server/ssh.py",
+    "tasks/server/vpn.py",
     "tasks/ssh_config.py",
     "tasks/ssh_keys.py",
     "tasks/sudo.py",
@@ -127,6 +132,9 @@ def include_selected(path):
     elif path == "tasks/workstation/cosmic/deploy.py":
         if any(task.startswith("tasks/workstation/cosmic/") for task in selected_tasks):
             local.include(path)
+    elif path == "tasks/server/deploy.py":
+        if any(task.startswith("tasks/server/") for task in selected_tasks):
+            local.include(path)
 
 
 # Mandatory read-only preflight, including partial deployments and dry runs.
@@ -141,7 +149,20 @@ wireguard_interface = host.data.get("wireguard_interface")
 include_selected("tasks/apt.py")
 include_selected("tasks/hosts.py")
 include_selected("tasks/sudo.py")
+include_selected("tasks/server/deploy.py")
 include_selected("tasks/system.py")
+
+# Server services are opt-in and run after shared SSH policy reconciliation.
+server_config = host.data.get("server", {})
+if server_config.get("enabled", False):
+    for feature, task in (
+        ("firewall", "firewall.py"),
+        ("vpn", "vpn.py"),
+        ("ssh", "ssh.py"),
+        ("nginx", "nginx.py"),
+    ):
+        if server_config.get(feature, {}).get("enabled", False):
+            include_selected(f"tasks/server/{task}")
 include_selected("tasks/ssh_keys.py")
 include_selected("tasks/git.py")
 include_selected("tasks/fonts.py")
