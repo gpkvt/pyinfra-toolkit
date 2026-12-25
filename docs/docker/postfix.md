@@ -19,7 +19,7 @@ docker = {
 
 ## Encrypted secrets
 
-Optional upstream authentication values belong in hosts.<inventory-host>.docker.postfix:
+Optional upstream authentication values belong in hosts.YOUR_HOST.docker.postfix:
 
 ```json
 {
