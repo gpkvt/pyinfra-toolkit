@@ -26,4 +26,3 @@ Private keys and peer secrets belong in encrypted secrets.wireguard.
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
