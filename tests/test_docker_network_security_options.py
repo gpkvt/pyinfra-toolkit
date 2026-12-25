@@ -79,3 +79,5 @@ def test_mosquitto_private_environment_validates_and_selects_credentials():
         private_environment("mosquitto", {}, {"username": "client", "password": "short"})
     with pytest.raises(ValueError, match="username"):
         private_environment("mosquitto", {}, {"username": "bad user", "password": "synthetic-mqtt-password-long"})
+    with pytest.raises(ValueError, match="control characters"):
+        private_environment("mosquitto", {}, {"username": "client", "password": "synthetic-mqtt-password-long\\ninvalid"})
