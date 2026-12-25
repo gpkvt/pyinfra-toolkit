@@ -168,42 +168,24 @@ def test_dispatchers_include_child_task_modules():
         if kind in {"deployment", "dispatcher"}
     ],
 )
-def test_every_task_module_evaluates_in_a_pyinfra_context(
-    pyinfra_task_harness, monkeypatch, relative_path
-):  # pylint: disable=R0912,R0915
-    """Evaluate every deployable module, including nested service tasks."""
-    module_path = relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path
-    calls_before = len(pyinfra_task_harness.calls)
-    includes_before = len(pyinfra_task_harness.included)
-    if relative_path.startswith(("tasks/docker/", "tests/fixtures/")):
-        monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
-        service = Path(relative_path).stem
-        docker_config = {service: {}}
-        if service == "miniflux":
-            docker_config[service] = {"postgres_version": 12}
-        if service == "huginn":
-            docker_config[service] = {"domain": "huginn.example.com"}
-        if service == "mdmesh":
-            docker_config[service] = {
-                "version": "0.5.0",
-                "domain": "mdm.example.com",
-            }
-        if service == "ci-smoke":
-            docker_config[service] = {
-                "image": "alpine:3.21",
-                "app_services": ["smoke"],
-            }
-        if service == "dropbear":
-            docker_config[service] = {
-                "authorized_keys": [
-                    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 ci@test"
-                ],
-            }
-
-        monkeypatch.setattr(
-            builtins,
-            "secrets",
-            {
+def _docker_task_fixture(service):
+    """Provide deterministic host config and synthetic vault values for Docker task coverage."""
+    docker_config = {service: {}}
+    if service == "miniflux":
+        docker_config[service] = {"postgres_version": 12}
+    if service == "huginn":
+        docker_config[service] = {"domain": "huginn.example.com"}
+    if service == "mdmesh":
+        docker_config[service] = {"version": "0.5.0", "domain": "mdm.example.com"}
+    if service == "ci-smoke":
+        docker_config[service] = {"image": "alpine:3.21", "app_services": ["smoke"]}
+    if service == "dropbear":
+        docker_config[service] = {
+            "authorized_keys": [
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 ci@test"
+            ],
+        }
+    secrets_data =             {
                 "docker": {
                     "appflowy": {
                         "postgres_password": "a" * 40,
@@ -267,12 +249,22 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
 
                 }
             },
-            raising=False,
-        )
+    return {"docker": docker_config, "secrets": secrets_data}
+
+
+def test_every_task_module_evaluates_in_a_pyinfra_context(
+    pyinfra_task_harness, monkeypatch, relative_path
+):  # pylint: disable=R0912,R0915
+    """Evaluate every deployable module, including nested service tasks."""
+    calls_before = len(pyinfra_task_harness.calls)
+    includes_before = len(pyinfra_task_harness.included)
+    if relative_path.startswith(("tasks/docker/", "tests/fixtures/")):
+        docker_fixture = _docker_task_fixture(Path(relative_path).stem)
+        monkeypatch.setattr(builtins, "secrets", docker_fixture["secrets"], raising=False)
         pyinfra_task_harness.load(
-            module_path,
+            relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path,
             {
-                "docker": docker_config,
+                "docker": docker_fixture["docker"],
                 "docker_sablier": {"enabled": False},
                 "docker_power_monitor": False,
             },
