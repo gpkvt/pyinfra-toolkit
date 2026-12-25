@@ -60,7 +60,7 @@ def test_documentation_has_no_inline_html():
 def test_configuration_landing_page_introduces_its_topic_links():
     """The configuration overview introduces the focused subpages."""
     content = (DOCS / "configuration.md").read_text(encoding="utf-8")
-    sections = content.split("\\n\\n")
+    sections = content.split("\n\n")
 
     assert sections[0].startswith("# Host configuration")
     assert sections[1].strip() and not sections[1].startswith("#")
