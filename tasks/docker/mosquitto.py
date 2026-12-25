@@ -1,5 +1,7 @@
 """Deploy an authenticated, loopback-only Eclipse Mosquitto MQTT broker."""
 
+import re
+
 from pyinfra import host
 from pyinfra.operations import files
 from helpers.docker_service_config import mosquitto_options, private_environment
@@ -11,7 +13,7 @@ required = ("username", "password")
 missing = [key for key in required if not mosquitto_secrets.get(key)]
 if missing:
     raise ValueError("Mosquitto requires encrypted username and password under docker.mosquitto: " + ", ".join(missing))
-if not isinstance(mosquitto_secrets["username"], str) or not __import__("re").fullmatch(
+if not isinstance(mosquitto_secrets["username"], str) or not re.fullmatch(
     r"[A-Za-z0-9_-]{1,64}", mosquitto_secrets["username"]
 ):
     raise ValueError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
