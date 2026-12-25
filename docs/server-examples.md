@@ -35,8 +35,9 @@ deploys the configuration with root-only access and enables each
 `wg-quick@INTERFACE` service at boot. It does not use the workstation VPN
 logic that starts a client tunnel only when outside a local network.
 
-Add a firewall rule for each server-side UDP `ListenPort` if it is not
-automatically represented in your UFW policy. Keep endpoint addresses,
+When a configured interface includes an integer `ListenPort`, the server
+firewall automatically permits that UDP port. Review the resulting rule and
+add custom rules for any additional VPN traffic or routing requirements. Keep endpoint addresses,
 peer AllowedIPs, routing and DNS consistent with the intended topology.
 Do not place private keys in group data.
 
