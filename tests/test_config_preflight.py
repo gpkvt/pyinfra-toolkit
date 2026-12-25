@@ -287,3 +287,15 @@ def test_server_ssh_policy_conflict_is_rejected_during_preflight():
     })
     errors = feature_errors(inventory_for([target], {}))
     assert any("server.ssh conflicts with portable_preferences.sshd" in error for error in errors)
+
+
+def test_disabled_server_master_gate_ignores_nested_service_requirements():
+    target = SimpleNamespace(name="node", data={
+        "server": {
+            "enabled": False,
+            "vpn": {"enabled": True},
+            "ssh": {"enabled": True, "options": {"PasswordAuthentication": "yes"}},
+            "nginx": {"enabled": True, "sites": {"../unsafe": "not a server block"}},
+        },
+    })
+    assert not feature_errors(inventory_for([target], {}))
