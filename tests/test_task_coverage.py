@@ -193,6 +193,12 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                 "image": "alpine:3.21",
                 "app_services": ["smoke"],
             }
+        if service == "dropbear":
+            docker_config[service] = {
+                "authorized_keys": [
+                    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 ci@test"
+                ],
+            }
 
         monkeypatch.setattr(
             builtins,
@@ -249,6 +255,16 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                         "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
                     },
                     "timetagger": {"credentials": "ci:$2a$08$fake-hash"},
+                    "grafana": {"admin_password": "ci-grafana-admin-password-123"},
+                    "redis": {"password": "ci_redis_password_long_enough_123"},
+                    "rabbitmq": {"username": "ciworker", "password": "ci-rabbitmq-password-123"},
+                    "icinga": {
+                        "web_admin_password": "ci-icinga-web-admin-password",
+                        "database_password": "ci-icinga-database-password",
+                        "database_root_password": "ci-icinga-root-database-password",
+                    },
+                    "mosquitto": {"username": "ci_mqtt", "password": "ci-mqtt-password-long-enough-123"},
+
                 }
             },
             raising=False,
