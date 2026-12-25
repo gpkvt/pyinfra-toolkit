@@ -5,6 +5,7 @@ The deployment is built from reusable Python modules under `tasks/`. `deploy.py`
 - **Core baseline:** Common operating-system, account and user-environment configuration included in a full deployment.
 - **Optional features:** Network services, application tooling and integrations selected by host/group data.
 - **Workstation role:** Desktop, hardware and maintenance features explicitly enabled per host.
+- **Server role:** Firewall, WireGuard server, hardened OpenSSH server and Nginx site configuration.
 - **Docker:** Shared Compose lifecycle and separately documented application services.
 
 ## Task areas
@@ -16,15 +17,16 @@ The deployment is built from reusable Python modules under `tasks/`. `deploy.py`
 | Network and services | WireGuard configuration and conditional activation, Syncthing, MPD, Samba, UFW, Caddy/Dehydrated, AppArmor and cron jobs. | Configure the corresponding host/group keys such as `wireguard_config`, `local_network_cidr`, `syncthing`, `mpd`, `samba`, `ufw`, `apparmor_profiles` and `cron_jobs`. | WireGuard file creation does not itself start the interface. VPN activation is conditional on the target network. Syncthing sharing is additive; it does not delete user data. Firewall definitions are validated rather than silently ignored. |
 | Docker runtime and lifecycle | Docker installation, Compose deployment, systemd user units, managed-container cleanup, battery-aware stopping and Sablier on-demand startup. | Enable services under `docker`; configure `docker_sablier` for Sablier. | Persistent data uses host bind mounts under `~/.docker/<service>/`; cleanup preserves data and volumes. Sablier and the battery monitor are mutually exclusive. |
 | Workstation role | Backup, power management, firmware/microcode tools, disk health checks, printer/scanner support, desktop utilities, maintenance tools and LiMusic. | Each top-level feature requires `enabled: True`; defaults live in `group_data/workstation.py`. | Backup repositories are not initialized automatically. Firmware updates are not applied automatically. Power selects either TLP or Power Profiles Daemon. |
+| Server role | UFW firewall policy, WireGuard interfaces enabled at boot, hardened OpenSSH server and Nginx virtual hosts. | Set `server.enabled: True`, then enable individual features in `group_data/server.py`. | SSH password login is disabled by default; verify key-based access first. Firewall opens SSH by default and HTTP(S) when Nginx is enabled. Review VPN ports and routing. See [server examples](server-examples.md). |
 | COSMIC desktop | Appearance, config-file synchronization, dock, panel/applets, input devices, shortcuts, window management and workspaces. | Configure the `cosmic` mapping and explicitly enable the required components. | Use `python scripts/sync-cosmic.py --dry-run` to preview supported live settings; add `--write` to update group data. Unsupported or ambiguous values remain unchanged. |
 
-For exact options, defaults and task inclusion conditions, use the linked [task reference](tasks.md), [feature reference](feature-reference.md), [configuration guide](configuration.md) and [workstation examples](workstation-examples.md). Docker applications have their own [service catalog](docker-services.md) and per-service guides; those service guides remain the authoritative source for ports, storage, credentials and service-specific options.
+For exact options, defaults and task inclusion conditions, use the linked [task reference](tasks.md), [feature reference](feature-reference.md), [configuration guide](configuration.md) and [workstation examples](workstation-examples.md), [server examples](server-examples.md). Docker applications have their own [service catalog](docker-services.md) and per-service guides; those service guides remain the authoritative source for ports, storage, credentials and service-specific options.
 
 ## How task selection works
 
 1. **Inventory resolution:** Inventory membership determines the target and the applicable host/group data.
 2. **Safety preflight:** `deploy.py` checks active configuration sources for duplicate top-level keys before initialization, including partial and dry-run deployments.
-3. **Task selection:** Baseline modules are included by the deployment entry point. Optional modules are selected from their configuration gates; workstation features additionally require their nested `enabled: True`.
+3. **Task selection:** Baseline modules are included by the deployment entry point. Optional modules are selected from their configuration gates; workstation features additionally require their nested `enabled: True`; server services require both `server.enabled` and their nested `enabled: True`.
 4. **Reconciliation:** Tasks compare desired and actual state before changes. Repeated runs with unchanged inputs should converge without unnecessary rewrites, restarts or package operations.
 
 Configure features in host or group data rather than editing task modules. Keep credentials, tokens, passwords and private keys in the encrypted secrets source; never put decrypted values in inventory examples, documentation or diagnostic output. Review network exposure, firewall policy, VPN routing and privileged container settings before enabling related features.
