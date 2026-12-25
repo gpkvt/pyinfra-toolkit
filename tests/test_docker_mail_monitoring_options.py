@@ -49,6 +49,18 @@ def test_postfix_auth_is_optional_but_requires_both_credentials():
         private_environment("postfix", {}, {"relayhost_username": "synthetic-user"})
 
 
+def test_grafana_icinga_passwords_and_optional_redis_auth():
+    assert private_environment("redis", {"password_enabled": False}, {}) == {}
+    with pytest.raises(ValueError, match="Grafana admin password"):
+        private_environment("grafana", {}, {"admin_password": "short"})
+    with pytest.raises(ValueError, match="Icinga passwords"):
+        private_environment("icinga", {}, {
+            "web_admin_password": "short",
+            "database_password": "synthetic-db-password-123",
+            "database_root_password": "synthetic-root-password-123",
+        })
+
+
 def test_icinga_and_postfix_private_environment_selection():
     assert private_environment("icinga", {}, {
         "web_admin_password": "synthetic-web-password-123",
