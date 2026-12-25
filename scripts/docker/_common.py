@@ -119,6 +119,11 @@ CONFIG = {
         "postgres_version": option(12, "Required PostgreSQL major version; match the existing database."),
         "port": option(8080, "Web interface host port."),
     },
+    "minio": {
+        "image": option("quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z", "MinIO image and pinned release tag."),
+        "api_port": option(9000, "Loopback-only S3 API port."),
+        "console_port": option(9001, "Loopback-only MinIO console port."),
+    },
     "nextcloud": {
         "image": option("nextcloud:apache", "Nextcloud image and release tag."),
         "postgres_image": option("postgres:17-alpine", "PostgreSQL image; major upgrades require a migration."),
@@ -215,6 +220,10 @@ SECRETS = {
         secret("admin_username", kind="text", required=True, default="admin@example.com"),
         secret("admin_password", size=24),
         secret("postgres_password", size=32),
+    ],
+    "minio": [
+        secret("root_user", kind="text", required=True, default="minio-admin"),
+        secret("root_password", size=32),
     ],
     "nextcloud": [
         secret("postgres_password", size=32),

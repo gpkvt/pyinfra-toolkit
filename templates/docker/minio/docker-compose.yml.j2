@@ -1,0 +1,13 @@
+services:
+  minio:
+    restart: unless-stopped
+    image: {{ image }}
+    command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:{{ api_port }}:9000"
+      - "127.0.0.1:{{ console_port }}:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MinIO root user in encrypted secrets}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MinIO root password in encrypted secrets}
+    volumes:
+      - {{ homedir }}/.docker/minio/data:/data

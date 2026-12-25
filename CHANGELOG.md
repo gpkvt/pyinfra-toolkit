@@ -156,6 +156,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ### Added
 - Add safe preview/write synchronization for Mullvad Browser extensions and managed preferences.
 - Add opt-in Huginn with separate web/worker containers, PostgreSQL, encrypted credentials, persistent host bind mounts, loopback publishing and Caddy guidance.
+- Add opt-in MinIO S3-compatible object storage with loopback API/console, persistent host bind data, encrypted root credentials and a preview-first configuration wizard.
 - Add GitHub Actions for pytest, pre-commit and strict MkDocs checks; keep GitHub Pages publishing manual-only.
 
 ### Changed and fixed

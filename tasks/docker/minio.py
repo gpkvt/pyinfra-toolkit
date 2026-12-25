@@ -1,0 +1,31 @@
+"""Deploy MinIO S3-compatible object storage using the shared Compose/systemd helper."""
+
+from pyinfra import host
+from helpers.docker_service_config import minio_options, private_environment
+from tasks.docker import deploy_docker_service
+
+minio = host.data.get("docker", {}).get("minio", {})
+minio_secrets = secrets.get("docker", {}).get("minio", {})  # pylint: disable=undefined-variable
+
+required_secrets = ("root_user", "root_password")
+missing_secrets = [key for key in required_secrets if not minio_secrets.get(key)]
+if missing_secrets:
+    raise ValueError(
+        "MinIO requires these encrypted secrets under docker.minio: "
+        + ", ".join(missing_secrets)
+    )
+if not isinstance(minio_secrets["root_user"], str) or len(minio_secrets["root_user"]) < 3:
+    raise ValueError("MinIO root_user must be a string of at least 3 characters")
+if not isinstance(minio_secrets["root_password"], str) or len(minio_secrets["root_password"]) < 8:
+    raise ValueError("MinIO root_password must be a string of at least 8 characters")
+
+deploy_docker_service(
+    service="minio",
+    description="MinIO Object Storage",
+    homedir=homedir,  # pylint: disable=undefined-variable
+    compose_services=["minio"],
+    username=host.data.get("username", "root"),
+    usergroup=host.data.get("usergroup", "root"),
+    private_env=private_environment("minio", minio, minio_secrets),
+    **minio_options(minio),
+)
