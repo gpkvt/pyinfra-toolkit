@@ -4,6 +4,11 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:{{ port }}:80"
+    environment:
+      TZ: {{ timezone }}
+      NODES: {{ nodes }}
     volumes:
       - {{ homedir }}/.docker/munin/data:/var/lib/munin
-      - {{ homedir }}/.docker/munin/config:/etc/munin
+      - {{ homedir }}/.docker/munin/log:/var/log/munin
+      - {{ homedir }}/.docker/munin/config:/etc/munin/munin-conf.d
+      - {{ homedir }}/.docker/munin/plugins:/etc/munin/plugin-conf.d
