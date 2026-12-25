@@ -6,6 +6,8 @@ Use these examples to assemble host and group data for a Debian or Ubuntu target
 - **Host data** — set account details, packages and scheduled jobs.
 - **Optional features** — configure workstation and server roles, plus Docker endpoints.
 
+MinIO is configured under `docker.minio`; its root username and password belong in the encrypted vault. See [MinIO Docker service](docker/minio.md) for ports, image override, storage and full example.
+
 Open the collapsible samples for [system and user features](system-examples.md), [workstation and COSMIC features](workstation-examples.md), [server services](server-examples.md) or [Docker applications and lifecycle](docker-examples.md).
 
 ## Local and remote inventory
