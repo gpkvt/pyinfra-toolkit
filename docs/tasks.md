@@ -36,10 +36,6 @@ power = {
 
 Keep credentials and other sensitive values in the encrypted secrets file. Review each feature's configuration and operational notes before enabling it, especially for network access, firewall policy, VPN routing and privileged containers.
 
-## Individual task pages
-
-Every Python module under `tasks/` has a dedicated operator page covering its role, enablement, configuration references, secret-handling notes and helpers. [Browse all task pages](task-pages/index.md). The implementation and linked task/feature references remain authoritative for exact option schemas and behavior.
-
 ## Task reference
 
 The sections below describe the task modules, their inclusion conditions and the configuration keys they consume. Treat the implementation and templates as authoritative when checking accepted values or exact behavior.
