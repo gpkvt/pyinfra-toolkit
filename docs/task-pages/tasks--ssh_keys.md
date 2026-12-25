@@ -26,4 +26,3 @@ Key passphrases/private material use encrypted secrets.ssh; never log or commit 
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
