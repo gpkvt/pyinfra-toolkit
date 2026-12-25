@@ -7,13 +7,15 @@
 Self-hosted collaborative workspace and knowledge platform. The deployed stack includes Cloud, GoTrue, PostgreSQL/pgvector, Redis, MinIO, AI, Worker, Search, Web, Admin and Nginx components.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.appflowy` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.appflowy` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/appflowy.md) for full examples.
+
 
 ## Service details
 
@@ -26,8 +28,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 **Persistent data:** `~/.docker/appflowy/postgres/`, `minio/`, `search/`, plus the private `.env` and generated `nginx.conf` under `~/.docker/appflowy/`. Redis is intentionally not persisted.
 
 **Maintenance:** Back up PostgreSQL, MinIO and Search state together with the private environment file. Treat Redis as transient. Follow AppFlowy's release and migration guidance before changing the stack version.
-
-See the [complete service guide](../docker/appflowy.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

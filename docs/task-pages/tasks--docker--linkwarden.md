@@ -7,13 +7,15 @@
 Self-hosted bookmark and web-page archiving/reading service, backed by PostgreSQL and Meilisearch.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.linkwarden` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.linkwarden` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/linkwarden.md) for full examples.
+
 
 ## Service details
 
@@ -26,8 +28,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 **Persistent data:** `~/.docker/linkwarden/postgres/`, `data/` and `meili/`.
 
 **Maintenance:** Back up the PostgreSQL database and Linkwarden file storage together; include Meilisearch data if retaining the existing index is important (it can otherwise require reindexing). Preserve the vault keys across restore.
-
-See the [complete service guide](../docker/linkwarden.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

@@ -7,13 +7,15 @@
 Self-hosted Android mobile-device management (MDM). It manages Android endpoints only; it is not a Linux endpoint manager.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.mdmesh` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.mdmesh` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/mdmesh.md) for full examples.
+
 
 ## Service details
 
@@ -26,8 +28,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 **Persistent data:** `~/.docker/mdmesh/postgres/`, `server/`, `caddy/data/`, `caddy/config/`, `backups/` and bootstrap assets under `bootstrap/`.
 
 **Maintenance:** Back up PostgreSQL and all runtime directories together. Bootstrap SQL is downloaded from the same tagged release as the images; seeding occurs only for a confirmed fresh database. Inconsistent databases fail closed and are never overwritten. Review release notes and pin versions before planned upgrades.
-
-See the [complete service guide](../docker/mdmesh.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

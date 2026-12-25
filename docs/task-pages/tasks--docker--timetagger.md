@@ -7,17 +7,15 @@
 Self-hosted time tracking and timesheet application.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.timetagger` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.timetagger` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/timetagger.md) for full examples.
 
-## Task-specific sensitive values
-
-The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
 
@@ -30,8 +28,6 @@ The task reference identifies secret or credential handling for this module. Sto
 **Persistent data:** `~/.docker/timetagger/` (application data and private `.env`).
 
 **Maintenance:** Back up the application data directory and preserve the credential hash in the vault. If disabling the compatibility patch, recreate/reconcile the container as documented so the upstream launcher is restored.
-
-See the [complete service guide](../docker/timetagger.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

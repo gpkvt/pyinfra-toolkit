@@ -7,17 +7,15 @@
 Personal cloud for files, calendar, contacts and collaboration, with ONLYOFFICE Document Server for browser-based document editing. The stack includes PostgreSQL and Redis/Valkey-compatible cache.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.nextcloud` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.nextcloud` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/nextcloud.md) for full examples.
 
-## Task-specific sensitive values
-
-The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
 
@@ -30,8 +28,6 @@ The task reference identifies secret or credential handling for this module. Sto
 **Persistent data:** `~/.docker/nextcloud/postgres/` and `data/`; Redis cache is not persisted.
 
 **Maintenance:** Back up PostgreSQL and the complete Nextcloud data directory together. Use Nextcloud's maintenance mode or another documented consistent backup procedure. Follow Nextcloud upgrade paths and app compatibility requirements; upgrade ONLYOFFICE separately and verify connector compatibility.
-
-See the [complete service guide](../docker/nextcloud.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

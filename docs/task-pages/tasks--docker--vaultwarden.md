@@ -7,17 +7,15 @@
 Lightweight Bitwarden-compatible password manager server.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.vaultwarden` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.vaultwarden` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/vaultwarden.md) for full examples.
 
-## Task-specific sensitive values
-
-The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
 
@@ -30,8 +28,6 @@ The task reference identifies secret or credential handling for this module. Sto
 **Persistent data:** `~/.docker/vaultwarden/`.
 
 **Maintenance:** Back up the complete data directory and preserve the encryption/configuration keys. Verify backup restores before upgrading; client compatibility and database migrations should be checked against upstream release notes.
-
-See the [complete service guide](../docker/vaultwarden.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

@@ -7,17 +7,15 @@
 Document management and OCR platform, with PostgreSQL, Valkey, Gotenberg and Tika supporting services.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.paperless` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.paperless` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/paperless.md) for full examples.
 
-## Task-specific sensitive values
-
-The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
 
@@ -30,8 +28,6 @@ The task reference identifies secret or credential handling for this module. Sto
 **Persistent data:** `~/.docker/paperless/postgres/`, `data/`, `media/`, `consume/` and `export/`.
 
 **Maintenance:** Back up database, data, media, consume and export directories. Keep the UID/GID consistent across restores. Use Paperless's documented backup/restore procedure and avoid modifying files while an import is processing.
-
-See the [complete service guide](../docker/paperless.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

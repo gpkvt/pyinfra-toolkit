@@ -7,13 +7,15 @@
 No-code database interface for creating applications and collaborating on structured data.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.nocodb` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.nocodb` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/nocodb.md) for full examples.
+
 
 ## Service details
 
@@ -26,8 +28,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 **Persistent data:** `~/.docker/nocodb/data/`.
 
 **Maintenance:** Back up the data directory and any external databases that NocoDB connects to (those databases are not backed up by this service). Review upstream migration notes before upgrades.
-
-See the [complete service guide](../docker/nocodb.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

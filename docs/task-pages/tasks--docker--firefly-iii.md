@@ -7,17 +7,15 @@
 Personal finance manager with MariaDB, scheduled cron jobs and an optional FinTS importer UI.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker["firefly-iii"]` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker["firefly-iii"]` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/firefly-iii.md) for full examples.
 
-## Task-specific sensitive values
-
-The task reference identifies secret or credential handling for this module. Store secret values only in the encrypted vault and use the linked task/configuration guide for the exact schema; never copy live credentials into docs, inventory examples or logs.
 
 ## Service details
 
@@ -30,8 +28,6 @@ The task reference identifies secret or credential handling for this module. Sto
 **Persistent data:** `~/.docker/firefly-iii/database/`, `upload/` and `fints/`; private environment file and Compose configuration also live in the service directory.
 
 **Maintenance:** Back up the MariaDB database, uploads and FinTS importer configuration. Do not delete the importer directory to troubleshoot authentication; it contains bank connection configuration. Run imports only after reviewing the upstream importer release and the repository's documented patch behavior.
-
-See the [complete service guide](../docker/firefly-iii.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 

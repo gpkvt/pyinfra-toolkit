@@ -7,13 +7,15 @@
 Customizable start page/dashboard aggregating links, service status and optional widgets.
 
 
-## Enablement and dependencies
+## Enablement
 
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+Optional Docker service. Enable with `docker.homepage` in host/group data; full deployment dispatch and dependencies are covered in the [task reference](../tasks.md).
+
 
 ## Configuration
 
-See the task-specific guide linked below for the configuration schema and defaults.
+Set `docker.homepage` in host/group data. Service-specific options and important tweaks are summarized below; see the [service guide](../docker/homepage.md) for full examples.
+
 
 ## Service details
 
@@ -26,8 +28,6 @@ See the task-specific guide linked below for the configuration schema and defaul
 **Persistent data:** `~/.docker/homepage/config/`, `public/icons/` and `public/images/`.
 
 **Maintenance:** Back up the config directory and private environment values. Keep API keys scoped read-only where possible and rotate them through the source service. Review widget compatibility after Homepage upgrades.
-
-See the [complete service guide](../docker/homepage.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
 
 ## Further reading
 
