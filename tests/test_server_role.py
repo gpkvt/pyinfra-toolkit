@@ -2,8 +2,6 @@
 
 import pytest
 
-from conftest import load_module
-
 
 def test_server_role_is_disabled_by_default(pyinfra_task_harness):
     harness = pyinfra_task_harness
@@ -18,7 +16,7 @@ def test_nginx_rejects_unsafe_site_names(pyinfra_task_harness, name):
     harness.host.data.update({"server": {"nginx": {"sites": {name: "server {}"}}}})
     with pytest.raises(ValueError, match="safe filenames"):
         harness.load("server/nginx.py")
-    assert not harness.calls["apt"]
+    assert not harness.calls
 
 
 def test_nginx_rejects_empty_site_content_before_package_changes(pyinfra_task_harness):
@@ -36,7 +34,9 @@ def test_nginx_validates_and_reconciles_sites(pyinfra_task_harness):
     assert any(call[1] == "packages" and "nginx" in call[2]["packages"] for call in harness.calls)
     assert any(call[1] == "template" and call[2]["dest"] == "/etc/nginx/sites-available/example" for call in harness.calls)
     assert any(call[1] == "link" and call[2]["path"] == "/etc/nginx/sites-enabled/example" for call in harness.calls)
-    assert any(call[1] == "shell" and "nginx -t" in call[2]["commands"][0] for call in harness.calls)
+    assert any(call[1] == "shell" and call[2]["commands"] == ["nginx -t"] for call in harness.calls)
+    reload = next(call for call in harness.calls if call[1] == "shell" and call[2]["commands"] == ["systemctl reload nginx"])
+    assert reload[2]["_if"]() is False
 
 
 def test_server_ssh_policy_uses_existing_validated_preferences(pyinfra_task_harness):
@@ -74,3 +74,11 @@ def test_server_firewall_refuses_ambiguous_legacy_ufw_configuration(pyinfra_task
     harness.host.data.update({"server": {"firewall": {"rules": {}}}, "ufw": {"ssh": "Allow"}})
     with pytest.raises(ValueError, match="server.firewall.rules"):
         harness.load("server/firewall.py")
+
+
+def test_server_vpn_requires_wireguard_configuration_and_secrets(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"vpn": {"enabled": True}}})
+    with pytest.raises(ValueError, match="requires wireguard_config"):
+        harness.load("server/vpn.py")
+    assert not harness.included
