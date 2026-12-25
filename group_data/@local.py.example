@@ -378,7 +378,7 @@ docker = {
     # "fail2ban": {  # Intrusion prevention with host firewall integration; host networking and NET_ADMIN/NET_RAW are required.
     #     "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
     #     "ignoreip": "127.0.0.1/8 ::1",  # Trusted source IPs/CIDRs excluded from bans; add your admin IP/LAN carefully.
-    #     "sshd_enabled": False,  # Enable only after confirming auth logs and adding trusted admin IPs to ignoreip.
+    #     "sshd_enabled": False,  # Enable only if host /var/log/auth.log exists and trusted admin IPs are added to ignoreip.
     #     "maxretry": 5,  # Failed SSH logins allowed in the findtime window before ban.
     #     "findtime": "10m",  # Fail2ban duration window.
     #     "bantime": "1h",  # Ban duration.
