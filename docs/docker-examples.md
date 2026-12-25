@@ -227,6 +227,172 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     }
     ```
 
+
+??? example "Grafana"
+
+    Keep the dashboard loopback-only by default and store its administrator password in the encrypted vault.
+
+    ```python
+    docker = {
+        "grafana": {
+            "image": "grafana/grafana:latest",  # Grafana image/tag.
+            "port": 8031,  # Loopback UI port.
+            "admin_user": "admin",  # Initial admin username.
+        },
+    }
+    ```
+
+??? example "Prometheus"
+
+    The default scrape configuration monitors Prometheus itself; add targets and exporters in the tracked config source.
+
+    ```python
+    docker = {
+        "prometheus": {
+            "image": "prom/prometheus:latest",  # Prometheus image/tag.
+            "port": 9090,  # Loopback query/UI port.
+            "retention": "15d",  # TSDB retention duration.
+        },
+    }
+    ```
+
+??? example "Redis"
+
+    Authentication is enabled by default and uses the encrypted vault password. Disable it only on an isolated trusted network.
+
+    ```python
+    docker = {
+        "redis": {
+            "image": "redis:7-alpine",  # Redis image/tag.
+            "port": 6379,  # Loopback Redis protocol port.
+            "password_enabled": True,  # Require vault-backed password.
+        },
+    }
+    ```
+
+??? example "RabbitMQ"
+
+    Store the bootstrap username/password in the encrypted vault and create separate application users/vhosts.
+
+    ```python
+    docker = {
+        "rabbitmq": {
+            "image": "rabbitmq:4-management",  # Broker image with management UI.
+            "amqp_port": 5672,  # Loopback AMQP port.
+            "management_port": 15672,  # Loopback management UI port.
+        },
+    }
+    ```
+
+??? example "Icinga 2 with Icinga Web 2"
+
+    This is a starter core/Web/MariaDB stack. First-run Icinga API credentials and monitoring backend setup remain manual.
+
+    ```python
+    docker = {
+        "icinga": {
+            "icinga_image": "icinga/icinga2:latest",  # Icinga 2 core image/tag.
+            "web_image": "icinga/icingaweb2:latest",  # Icinga Web image/tag.
+            "database_image": "mariadb:11",  # MariaDB image/major version.
+            "api_port": 5665,  # Loopback API port.
+            "web_port": 8032,  # Loopback Web UI port.
+        },
+    }
+    ```
+
+??? example "Munin"
+
+    Configure monitored Munin Node hosts; this task deploys the master and graph UI only.
+
+    ```python
+    docker = {
+        "munin": {
+            "image": "dockurr/munin:latest",  # Munin master image/tag.
+            "port": 8033,  # Loopback graph UI port.
+            "nodes": "server:192.0.2.10,nas:192.0.2.20",  # Node name:address[:port] list.
+            "timezone": "UTC",  # IANA timezone.
+        },
+    }
+    ```
+
+??? example "Postfix outbound relay"
+
+    This is a local outbound relay only. Narrow trusted source networks and configure upstream SMTP credentials in the encrypted vault if needed.
+
+    ```python
+    docker = {
+        "postfix": {
+            "image": "ghcr.io/bokysan/postfix:latest",  # Relay image/tag.
+            "port": 1587,  # Loopback host submission port.
+            "hostname": "mailrelay.example.invalid",  # Postfix hostname.
+            "relayhost": "smtp.example.invalid:587",  # Optional upstream host:port.
+            "allowed_sender_domains": "example.invalid",  # Space-separated sender domains.
+            "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs.
+        },
+    }
+    ```
+
+??? example "Mosquitto MQTT"
+
+    MQTT authentication is mandatory. Store username/password in encrypted secrets; anonymous access is disabled.
+
+    ```python
+    docker = {
+        "mosquitto": {
+            "image": "eclipse-mosquitto:2",  # Official Mosquitto image/tag.
+            "port": 1883,  # Loopback MQTT TCP port.
+            "listen_address": "127.0.0.1",  # Loopback bind only.
+        },
+    }
+    ```
+
+??? example "DNSCrypt Proxy"
+
+    Configure the local system resolver or a DNS forwarder separately. This task does not change host DNS or DHCP settings.
+
+    ```python
+    docker = {
+        "dnscrypt_proxy": {
+            "image": "klutchell/dnscrypt-proxy:latest",  # Multi-architecture DNSCrypt image/tag.
+            "port": 5353,  # Alternate loopback DNS TCP/UDP port.
+            "listen_address": "127.0.0.1",  # Loopback bind only.
+            "timezone": "UTC",  # IANA timezone.
+        },
+    }
+    ```
+
+??? example "Dropbear SSH"
+
+    Requires one or more valid public keys. Password authentication is disabled; the endpoint binds to loopback by default.
+
+    ```python
+    docker = {
+        "dropbear": {
+            "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag.
+            "port": 2222,  # Loopback SSH port mapped to container port 22.
+            "listen_address": "127.0.0.1",  # Loopback bind only.
+            "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # Replace with real public key.
+        },
+    }
+    ```
+
+??? example "Fail2ban"
+
+    The container uses host networking and NET_ADMIN/NET_RAW to alter host firewall rules. Its SSH jail is disabled until explicitly enabled; add admin IPs to ignoreip and verify auth.log before activation.
+
+    ```python
+    docker = {
+        "fail2ban": {
+            "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
+            "ignoreip": "127.0.0.1/8 ::1",  # Trusted IPs/CIDRs excluded from bans.
+            "sshd_enabled": False,  # Enable only after confirming auth.log and trusted admin allowlist.
+            "maxretry": 5,  # Failed logins before ban.
+            "findtime": "10m",  # Failure window.
+            "bantime": "1h",  # Ban duration.
+        },
+    }
+    ```
+
 ## Lifecycle and endpoints
 
 ??? example "Docker installation"
