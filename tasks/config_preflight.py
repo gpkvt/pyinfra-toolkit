@@ -134,19 +134,19 @@ def mpd_mapping_errors(value):
     return problems
 
 
-def server_ssh_errors(data, server):
+def server_ssh_errors(data, server, role_enabled):
     """Validate server sshd options and reject competing preference ownership."""
     ssh = server.get("ssh", {})
     if not isinstance(ssh, dict):
         return []
     problems = []
     portable = data.get("portable_preferences", {})
-    if ssh.get("enabled", False) and isinstance(portable, dict) and "sshd" in portable:
+    if role_enabled and ssh.get("enabled", False) and isinstance(portable, dict) and "sshd" in portable:
         problems.append("server.ssh conflicts with portable_preferences.sshd; use server.ssh.options")
     options = ssh.get("options", {})
     if not isinstance(options, dict):
         problems.append("server.ssh.options: expected dictionary")
-    elif ssh.get("enabled", False):
+    elif role_enabled and ssh.get("enabled", False):
         defaults = {
             "PermitRootLogin": "no",
             "PasswordAuthentication": "no",
@@ -163,7 +163,7 @@ def server_ssh_errors(data, server):
     return problems
 
 
-def server_nginx_errors(server):
+def server_nginx_errors(server, role_enabled):
     """Validate Nginx site names and configuration text before deployment."""
     nginx = server.get("nginx", {})
     if not isinstance(nginx, dict):
@@ -172,6 +172,8 @@ def server_nginx_errors(server):
     sites = nginx.get("sites", {})
     if not isinstance(sites, dict):
         return ["server.nginx.sites: expected dictionary"]
+    if not role_enabled or not nginx.get("enabled", False):
+        return problems
     for name, content in sites.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name):
             problems.append("server.nginx.sites: contains an unsafe site filename")
@@ -184,7 +186,7 @@ def server_nginx_errors(server):
     return problems
 
 
-def server_firewall_errors(data, server):
+def server_firewall_errors(data, server, role_enabled):
     """Validate server UFW policy ownership and rule mapping."""
     firewall = server.get("firewall", {})
     if not isinstance(firewall, dict):
@@ -192,16 +194,17 @@ def server_firewall_errors(data, server):
     problems = []
     if "rules" in firewall and not isinstance(firewall["rules"], dict):
         problems.append("server.firewall.rules: expected dictionary")
-    if firewall.get("enabled", False) and data.get("ufw"):
+    if role_enabled and firewall.get("enabled", False) and data.get("ufw"):
         problems.append("server.firewall conflicts with top-level ufw; use server.firewall.rules")
     return problems
 
 
-def server_vpn_errors(data, server):
+def server_vpn_errors(data, server, role_enabled):
     """Require a non-empty WireGuard interface mapping for the server VPN role."""
     vpn = server.get("vpn", {})
     if (
-        isinstance(vpn, dict)
+        role_enabled
+        and isinstance(vpn, dict)
         and vpn.get("enabled", False)
         and (not isinstance(data.get("wireguard_config"), dict) or not data.get("wireguard_config"))
     ):
@@ -218,10 +221,11 @@ def server_role_errors(data):
     for feature in SERVER_FEATURES:
         if feature in server:
             problems.extend(mapping_errors(server[feature], f"server.{feature}"))
-    problems.extend(server_ssh_errors(data, server))
-    problems.extend(server_nginx_errors(server))
-    problems.extend(server_firewall_errors(data, server))
-    problems.extend(server_vpn_errors(data, server))
+    role_enabled = server.get("enabled") is True
+    problems.extend(server_ssh_errors(data, server, role_enabled))
+    problems.extend(server_nginx_errors(server, role_enabled))
+    problems.extend(server_firewall_errors(data, server, role_enabled))
+    problems.extend(server_vpn_errors(data, server, role_enabled))
     return problems
 
 
