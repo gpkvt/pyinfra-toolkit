@@ -497,8 +497,40 @@ def preference_plan(family, settings, script):
     return needs_change, apply_command, payload, privileges
 
 
+def apply_preference_plan(family, plan):
+    """Apply one preference plan and conditionally reload server sshd."""
+    needed, command, payload, privileges = plan
+    operation = server.shell(
+        name=f"Configure {family} persistent preferences",
+        commands=[command],
+        _stdin=payload,
+        _if=needed,
+        **privileges,
+    )
+    if (
+        family == "sshd"
+        and host.data.get("server", {}).get("enabled", False)
+        and host.data.get("server", {}).get("ssh", {}).get("enabled", False)
+    ):
+        server.shell(
+            name="Validate OpenSSH configuration before restart",
+            commands=["sshd -t"],
+            _if=operation.did_change,
+            _sudo=True,
+        )
+        server.service(
+            name="Restart OpenSSH after sshd policy changes",
+            service="ssh",
+            running=True,
+            enabled=True,
+            restarted=True,
+            _if=operation.did_change,
+            _sudo=True,
+        )
+
+
 def configure_portable_preferences(settings):
-    """Apply selected preferences only on drift; reload server sshd only after a policy change."""
+    """Apply preferences only on drift; reload server sshd only after a policy change."""
     desired = normalize_preferences(settings)
     if not any(desired.values()):
         return
@@ -509,33 +541,8 @@ def configure_portable_preferences(settings):
             plan = preference_plan(family, settings_values, script)
             if plan[0]():
                 plans.append((family, plan))
-    sshd_operation = None
-    for family, (needed, command, payload, privileges) in plans:
-        operation = server.shell(name=f"Configure {family} persistent preferences", commands=[command],
-                                 _stdin=payload, _if=needed, **privileges)
-        if family == "sshd":
-            sshd_operation = operation
-    if (
-        sshd_operation is not None
-        and host.data.get("server", {}).get("enabled", False)
-        and host.data.get("server", {}).get("ssh", {}).get("enabled", False)
-    ):
-        server.shell(
-            name="Validate OpenSSH configuration before restart",
-            commands=["sshd -t"],
-            _if=sshd_operation.did_change,
-            _sudo=True,
-        )
-        server.service(
-            name="Restart OpenSSH after sshd policy changes",
-            service="ssh",
-            running=True,
-            enabled=True,
-            restarted=True,
-            _if=sshd_operation.did_change,
-            _sudo=True,
-        )
-
+    for family, plan in plans:
+        apply_preference_plan(family, plan)
 
 def configure_rclone_crypt(settings):
     """Reconcile selected vault-backed crypt definitions after other preferences."""
