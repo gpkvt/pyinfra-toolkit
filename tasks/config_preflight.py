@@ -48,8 +48,8 @@ Preflight checks duplicate, obsolete and invalid configuration keys before
 loading secrets or preparing operations. Resolve reported errors before retrying.
 """
 
-from collections import defaultdict
 import re
+from collections import defaultdict
 
 from helpers import github_repositories
 from helpers.cosmic_preferences import config_files
