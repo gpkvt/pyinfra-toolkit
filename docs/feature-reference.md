@@ -63,7 +63,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | Powerline — tasks/powerline.py | powerline is truthy. | Deploys Powerline prompt configuration. |
 | Samba — tasks/samba.py | samba is truthy and samba.enabled (default false). | Installs on-demand file shares with automatic trusted LAN/Wi-Fi detection and an isolated offline hotspot fallback; fixed LAN/VPN mode remains available. Samba remains stopped/masked until explicitly started. See [Samba](samba.md). |
 | UFW — tasks/ufw.py | ufw is truthy and ufw.enabled (default true). | Applies firewall policy and rules. Review remote SSH access before enabling. |
-| Docker — tasks/docker.py, tasks/docker_container.py | docker is truthy. | Installs/configures Docker and dispatches Compose services, including Grafana, Prometheus, Redis, RabbitMQ, Icinga 2 with Icinga Web 2, Munin, Postfix SMTP relay, Mosquitto MQTT, DNSCrypt Proxy, Dropbear SSH and Fail2ban. DNS/SSH services remain loopback-only by default; Fail2ban uses host networking and firewall capabilities. Persistent data uses host bind mounts below the configured home directory's .docker/. |
+| Docker — tasks/docker.py, tasks/docker_container.py | docker is truthy. | Installs/configures Docker and dispatches Compose services, including Grafana, Prometheus, Redis, RabbitMQ, Icinga 2 with Icinga Web 2, Munin, Postfix SMTP relay, Mosquitto MQTT, DNSCrypt Proxy, Dropbear SSH. DNS/SSH services remain loopback-only by default. Persistent data uses host bind mounts below the configured home directory's .docker/. |
 | Docker cleanup — tasks/docker_cleanup.py | Full deployment, including an empty docker mapping. | Retires removed service keys; stops and removes managed Compose containers and networks while preserving volumes, images, project directories and configuration. See [Docker services](docker.md). |
 | Docker battery monitor — tasks/docker_power.py | Docker is enabled and docker_power_monitor (default true). | Battery-aware container stop/restore behavior; mutually exclusive with Sablier. |
 | Sablier — tasks/docker_sablier.py | Docker is enabled and docker_sablier.enabled is true. | On-demand container startup; disables the battery monitor and restores containers previously stopped by it. |
@@ -162,7 +162,7 @@ Enable Docker applications by adding a service mapping below docker. Each servic
 | mosquitto | tasks/docker/mosquitto.py | Authenticated MQTT broker; encrypted credentials and persistent data. |
 | dnscrypt_proxy | tasks/docker/dnscrypt_proxy.py | DNSCrypt encrypted resolver on loopback TCP/UDP alternate port. |
 | dropbear | tasks/docker/dropbear.py | Lightweight public-key-only SSH endpoint on loopback. |
-| fail2ban | tasks/docker/fail2ban.py | Host intrusion prevention; host firewall capabilities and read-only log mounts, SSH jail off by default. |
+| fail2ban | tasks/fail2ban.py | Native host intrusion prevention daemon with configurable SSH jail and trusted-IP exclusions. |
 
 All persistent service state is stored in host directories under the configured user's `.docker/<service>/`. These are bind mounts, not Docker-managed named volumes. Supporting containers may intentionally use ephemeral storage; inspect Compose templates before relying on data durability. Most web interfaces bind to loopback for Caddy; AdGuard and VPN protocol ports are deliberate exceptions. See [Docker services](docker.md) for ports, storage, Caddy, Sablier and lifecycle behavior.
 
@@ -225,7 +225,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/docker/mosquitto.py | Authenticated Mosquitto MQTT service. |
 | tasks/docker/dnscrypt_proxy.py | DNSCrypt Proxy resolver. |
 | tasks/docker/dropbear.py | Dropbear SSH service. |
-| tasks/docker/fail2ban.py | Fail2ban host firewall service. |
+| tasks/fail2ban.py | Native Fail2ban system daemon. |
 | tasks/docker_container.py | Docker service dispatcher. |
 | tasks/docker_power.py | Docker battery monitor. |
 | tasks/docker_sablier.py | Sablier deployment. |
