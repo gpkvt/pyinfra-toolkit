@@ -43,6 +43,12 @@ def test_postfix_rejects_malformed_relayhost(relayhost):
         postfix_options({"relayhost": relayhost})
 
 
+def test_postfix_auth_is_optional_but_requires_both_credentials():
+    assert private_environment("postfix", {}, {}) == {}
+    with pytest.raises(ValueError, match="Missing or invalid Docker vault credential"):
+        private_environment("postfix", {}, {"relayhost_username": "synthetic-user"})
+
+
 def test_icinga_and_postfix_private_environment_selection():
     assert private_environment("icinga", {}, {
         "web_admin_password": "synthetic-web-password-123",
