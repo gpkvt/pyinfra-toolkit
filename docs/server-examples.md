@@ -109,7 +109,8 @@ Enable `server.nginx.enabled` to install and enable Nginx. Each key in
 configuration text. The task creates a matching `pyinfra-toolkit-*` symlink in
 `sites-enabled`, validates the resulting configuration with `nginx -t`,
 and reloads Nginx only when a managed site file changes. It does not remove
-the distribution's default site or unrelated virtual hosts.
+the distribution's default site, unrelated virtual hosts or old site files whose
+entries were removed from inventory.
 
 ```python
 server["nginx"] = {
@@ -145,3 +146,7 @@ Replace `SERVER_HOST` with an inventory target. Review firewall changes,
 SSH access, VPN routing and Nginx syntax before applying. Direct task
 invocation bypasses the role's configuration preflight and service gates;
 use `deploy.py` for normal server-role deployment.
+
+The role is additive and non-destructive: disabling a feature does not uninstall
+its package, delete its UFW rules, stop an existing VPN interface or remove old
+Nginx site files. Retire resources manually only after confirming ownership.
