@@ -195,6 +195,7 @@ if (
     host.data.get("wireguard_config")
     and secrets.get("wireguard")
     and host.data.get("wireguard_enabled", True)
+    and not (server_config.get("enabled", False) and server_config.get("vpn", {}).get("enabled", False))
 ):
     include_selected("tasks/wireguard.py")
 
@@ -202,6 +203,7 @@ if (
     local_network_cidr
     and wireguard_interface
     and host.data.get("vpn_enabled", True)
+    and not (server_config.get("enabled", False) and server_config.get("vpn", {}).get("enabled", False))
 ):
     include_selected("tasks/vpn.py")
 
@@ -227,7 +229,10 @@ if samba_config and samba_config.get("enabled", False):
     include_selected("tasks/samba.py")
 
 ufw_config = host.data.get("ufw", {})
-if ufw_config and ufw_config.get("enabled", True):
+if (
+    ufw_config and ufw_config.get("enabled", True)
+    and not (server_config.get("enabled", False) and server_config.get("firewall", {}).get("enabled", False))
+):
     include_selected("tasks/ufw.py")
 
 if host.data.get("docker"):
