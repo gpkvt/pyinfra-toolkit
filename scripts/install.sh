@@ -242,7 +242,7 @@ main() {
         fi
     fi
     if [ -z "$proton_settings" ] && [ "$remote_only" = no ]; then
-        for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
+        for config in group_data/@local.py group_data/workstation.py group_data/server.py group_data/apt-sync-exclude.txt; do
             check_example "$config" "$config.example"
         done
         if ! file_present secrets.json.gpg; then
