@@ -6,10 +6,10 @@ from tasks.docker import deploy_docker_service
 
 icinga = host.data.get("docker", {}).get("icinga", {})
 icinga_secrets = secrets.get("docker", {}).get("icinga", {})  # pylint: disable=undefined-variable
-required = ("web_admin_password", "database_password")
+required = ("web_admin_password", "database_password", "database_root_password")
 missing = [key for key in required if not icinga_secrets.get(key)]
 if missing:
-    raise ValueError("Icinga requires encrypted web_admin_password and database_password under docker.icinga: "
+    raise ValueError("Icinga requires encrypted web_admin_password, database_password and database_root_password under docker.icinga: "
                      + ", ".join(missing))
 if any(not isinstance(icinga_secrets[key], str) or len(icinga_secrets[key]) < 16 for key in required):
     raise ValueError("Icinga passwords must be at least 16 characters")
