@@ -4,7 +4,7 @@ Fail2ban watches configured authentication logs and updates firewall rules to te
 
 ## Server role integration
 
-Fail2ban can complement the server role's [OpenSSH server](../server-examples.md#openSSH-server) and firewall policy. Review the [server role guide](../server-examples.md) before enabling host firewall actions; keep trusted administrator addresses excluded from bans.
+Fail2ban can complement the server role's [OpenSSH server](../server-examples.md#openssh-server) and firewall policy. Review the [server role guide](../server-examples.md) before enabling host firewall actions; keep trusted administrator addresses excluded from bans.
 
 ## Complete host configuration
 
