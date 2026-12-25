@@ -256,7 +256,7 @@ def munin_options(options):
 def postfix_options(options):
     """Read explicit Postfix relay Compose options."""
     relayhost = options.get("relayhost", "")
-    if not isinstance(relayhost, str) or any(c in relayhost for c in ("\n", "\r", "\x00", " ", ";")):
+    if not isinstance(relayhost, str) or (relayhost and not re.fullmatch(r"(?:[A-Za-z0-9.-]+(?::[0-9]{1,5})?|\[[0-9a-fA-F:]+\](?::[0-9]{1,5})?)", relayhost)):
         raise ValueError("Postfix relayhost must be a hostname or host:port without spaces or shell separators")
     hostname = options.get("hostname", "mailrelay.example.invalid")
     domains = options.get("allowed_sender_domains", "example.invalid")
