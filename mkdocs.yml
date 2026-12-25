@@ -84,6 +84,10 @@ nav:
       - Grafana: docker/grafana.md
       - Icinga 2 + Icinga Web 2: docker/icinga.md
       - Munin: docker/munin.md
+      - Mosquitto MQTT: docker/mosquitto.md
+      - DNSCrypt Proxy: docker/dnscrypt_proxy.md
+      - Dropbear SSH: docker/dropbear.md
+      - Fail2ban: docker/fail2ban.md
       - Postfix SMTP relay: docker/postfix.md
       - Prometheus: docker/prometheus.md
       - Redis: docker/redis.md
