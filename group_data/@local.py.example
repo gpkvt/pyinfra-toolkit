@@ -383,6 +383,11 @@ docker = {
     #     "findtime": "10m",  # Fail2ban duration window.
     #     "bantime": "1h",  # Ban duration.
     # },
+    # "minio": {  # S3-compatible object storage; root credentials belong in encrypted secrets.
+    #     "image": "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z",  # Pin the official MinIO release image.
+    #     "api_port": 9000,  # Loopback-only S3 API host port.
+    #     "console_port": 9001,  # Loopback-only web console host port.
+    # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
     #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
     #     "port": 8080,  # Web interface port published on the host.
