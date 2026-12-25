@@ -319,6 +319,26 @@ docker = {
     #     "enable_smokescreen": True,  # Block outbound requests to private/link-local networks.
     #
     # },
+    # "grafana": {  # Grafana dashboards and monitoring UI; admin password belongs in encrypted secrets.
+    #     "image": "grafana/grafana:latest",  # Grafana image tag; pin a reviewed version for reproducible upgrades.
+    #     "port": 8031,  # Loopback host port for the dashboard.
+    #     "admin_user": "admin",  # Initial admin username; set a unique encrypted admin_password.
+    # },
+    # "prometheus": {  # Prometheus metrics collection; scrape config and TSDB data persist locally.
+    #     "image": "prom/prometheus:latest",  # Prometheus image tag.
+    #     "port": 9090,  # Loopback host port for query/UI.
+    #     "retention": "15d",  # Time-series retention duration (Prometheus duration syntax).
+    # },
+    # "redis": {  # Standalone Redis; encrypted password is enabled by default.
+    #     "image": "redis:7-alpine",  # Redis image/tag; review major upgrades and persistence compatibility.
+    #     "port": 6379,  # Loopback host port for Redis protocol.
+    #     "password_enabled": True,  # Require encrypted docker.redis.password; set False only on trusted isolated networks.
+    # },
+    # "rabbitmq": {  # RabbitMQ AMQP broker and management UI; user/password belong in encrypted secrets.
+    #     "image": "rabbitmq:4-management",  # RabbitMQ image with management plugin.
+    #     "amqp_port": 5672,  # Loopback host port for AMQP clients.
+    #     "management_port": 15672,  # Loopback host port for management UI.
+    # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
     #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
     #     "port": 8080,  # Web interface port published on the host.
