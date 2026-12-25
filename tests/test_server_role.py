@@ -24,7 +24,7 @@ def test_nginx_rejects_empty_site_content_before_package_changes(pyinfra_task_ha
     harness.host.data.update({"server": {"nginx": {"sites": {"example": "  "}}}})
     with pytest.raises(ValueError, match="non-empty text"):
         harness.load("server/nginx.py")
-    assert not harness.calls["apt"]
+    assert not harness.calls
 
 
 def test_nginx_validates_and_reconciles_sites(pyinfra_task_harness):
