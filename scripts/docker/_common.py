@@ -613,6 +613,23 @@ def validate_secret(service, path, value):
         raise ConfigError("Firefly III cron_token must be exactly 32 characters")
     elif service == "vaultwarden" and name == "admin_token" and not value.startswith("$argon2id$"):
         raise ConfigError("Vaultwarden admin_token must be an Argon2id PHC hash")
+    elif service == "grafana" and name == "admin_password" and len(value) < 16:
+        raise ConfigError("Grafana admin_password must be at least 16 characters")
+    elif service == "redis" and name == "password":
+        if len(value) < 16 or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+            raise ConfigError("Redis password must be at least 16 URL-safe characters")
+    elif service == "rabbitmq":
+        if name == "username" and not re.fullmatch(r"[A-Za-z0-9]+", value):
+            raise ConfigError("RabbitMQ username must be alphanumeric")
+        if name == "password" and len(value) < 16:
+            raise ConfigError("RabbitMQ password must be at least 16 characters")
+    elif service == "icinga" and len(value) < 16:
+        raise ConfigError(f"Icinga {name} must be at least 16 characters")
+    elif service == "mosquitto":
+        if name == "username" and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
+            raise ConfigError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
+        if name == "password" and len(value) < 20:
+            raise ConfigError("Mosquitto password must be at least 20 characters")
     elif service == "timetagger" and name == "credentials":
         username, separator, password_hash = value.partition(":")
         if not separator or not username or not password_hash.startswith(("$2a$", "$2b$", "$2y$")):
@@ -662,6 +679,21 @@ def validate_config_option(key, expected, value):
         raise ConfigError("postgres_version must be a positive major version")
     if key in ("uid", "gid") and value < 0:
         raise ConfigError(f"{key} must not be negative")
+    if key == "listen_address":
+        try:
+            if not ipaddress.ip_address(value).is_loopback:
+                raise ConfigError("listen_address must be loopback-only")
+        except ValueError as error:
+            raise ConfigError("listen_address must be a loopback IPv4 or IPv6 address") from error
+    if key == "ignoreip" and not re.fullmatch(r"[A-Za-z0-9.:/ ]+", value):
+        raise ConfigError("ignoreip must contain only IP addresses/CIDRs separated by spaces")
+    if key == "authorized_keys" and (not value or any(
+        not isinstance(item, str) or not re.fullmatch(
+            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\\r\\n]+)?",
+            item,
+        ) for item in value
+    )):
+        raise ConfigError("authorized_keys must contain valid SSH public-key lines")
     if key == "fints_bank_sync" and value not in ("off", "booked", "effective"):
         raise ConfigError("fints_bank_sync must be off, booked or effective")
     if isinstance(value, (dict, list)):
@@ -789,6 +821,11 @@ def prompt_secrets(service, docker_scope, revealed=None):
             changed_paths.add(tuple(path))
             if revealed is not None and spec["kind"] != "timetagger":
                 revealed[label] = value
+    if service == "postfix":
+        has_user = bool(updated.get("relayhost_username"))
+        has_password = bool(updated.get("relayhost_password"))
+        if has_user != has_password:
+            raise ConfigError("Postfix upstream SMTP authentication requires both relayhost_username and relayhost_password")
     return updated, len(changed_paths)
 
 
