@@ -26,7 +26,7 @@ if config.get("enabled", False):
         running=True,
         enabled=True,
         restarted=True,
-        _if=any_changed(*jail),
+        _if=any_changed(jail),
         _sudo=True,
     )
     server.service(
