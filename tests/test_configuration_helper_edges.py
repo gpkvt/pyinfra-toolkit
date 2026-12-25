@@ -86,7 +86,8 @@ def test_homepage_widgets_ignore_non_urls_and_deduplicate_api_paths():
 def test_static_selection_ignores_dynamic_and_non_task_includes(tmp_path):
     source = '''\nraise RuntimeError("never execute")\nlocal.include("tasks/core.py")\ninclude_selected("tasks/other.py")\nlocal.include("outside.py")\nlocal.include("tasks/not-python.txt")\nlocal.include()\nlocal.include(12)\nlocal.include(dynamic_path)\nprint("tasks/ignored.py")\n"not a call"\nif enabled:\n    local.include("tasks/conditional.py")\nfor value in dynamic_iterable:\n    pass\nfor pair in (("feature", "valid.py"), ("one",), "invalid", (dynamic, "bad.py"), (1, "bad.py"), ("x", 1)):\n    pass\n'''
     (tmp_path / "deploy.py").write_text(source, encoding="utf-8")
-    for path in ("tasks/docker_container.py", "tasks/workstation/cosmic/deploy.py"):
+    for path in ("tasks/docker_container.py", "tasks/workstation/cosmic/deploy.py",
+                 "tasks/server/firewall.py", "tasks/server/vpn.py"):
         dispatcher = tmp_path / path
         dispatcher.parent.mkdir(parents=True, exist_ok=True)
         dispatcher.write_text('local.include("tasks/child.py")\n', encoding="utf-8")
