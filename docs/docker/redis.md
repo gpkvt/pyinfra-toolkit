@@ -1,27 +1,35 @@
 # Redis
 
-**Purpose:** Standalone Redis key-value store, cache and queue backend. Enable with `docker.redis`. Data uses a persistent host bind mount at `~/.docker/redis/data/` and AOF persistence.
+Redis is a standalone key-value store, cache and queue backend. Persistence uses AOF and a host bind mount.
 
-## Host configuration
+## Complete host configuration
 
-Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Every option has an inline comment.
-
-```python
+\`\`\`python
 docker = {
     "redis": {
         "image": "redis:7-alpine",  # Redis image/tag; review major upgrades and persistence compatibility.
-        "port": 6379,  # Loopback host port for Redis protocol.
-        "password_enabled": True,  # Require encrypted docker.redis.password; set False only on trusted isolated networks.
+        "port": 6379,  # Loopback Redis protocol host port.
+        "password_enabled": True,  # Require encrypted Redis password; disable only on isolated trusted networks.
     },
 }
-```
+\`\`\`
 
 ## Encrypted secrets
 
-When `password_enabled` is true (default), store `password` at `hosts.<inventory-host>.docker.redis` in the encrypted vault. Use at least 16 characters, ideally generated randomly. The password is supplied to Redis via the private .env and its startup command; do not use this standalone instance as a publicly accessible cache.
+When password_enabled is true (default), store password at hosts.<inventory-host>.docker.redis in the encrypted vault:
 
-## Access and operations
+\`\`\`json
+{
+    "password": "REPLACE_WITH_AT_LEAST_16_URL_SAFE_CHARACTERS"
+}
+\`\`\`
 
-Redis binds to `127.0.0.1:6379`. Data is stored under `~/.docker/redis/data/`. Status/logs: `systemctl --user status redis.service`, `journalctl --user -u redis.service`. Back up AOF/data and encrypted secrets. Applications should use separate ACL users and least-privilege credentials when appropriate; the configured password is the bootstrap/default protection.
+## Operations and maintenance
 
-See [Docker lifecycle](../docker.md), [service catalog](../docker-services.md) and [secrets](../secrets.md).
+- Redis TCP: 127.0.0.1:6379 by default.
+- Data/AOF: ~/.docker/redis/data/.
+- Status/logs: systemctl --user status redis.service and journalctl --user -u redis.service.
+- The bootstrap password is not a replacement for application ACLs; create separate least-privilege users when needed.
+- Never expose the unauthenticated instance to the public Internet. Back up AOF/data and encrypted secrets together.
+
+Setup wizard: ./scripts/docker/redis.py. Review its preview, use --write to save host configuration/vault, then run a pyinfra dry run before deployment.
