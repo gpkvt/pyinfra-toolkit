@@ -30,7 +30,7 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true", help="Emit machine-readable results")
     args = parser.parse_args(argv)
     repository = repository_root()
-    paths = args.inventory or [path for name in ("@local.py", "workstation.py", "server.py")
+    paths = args.inventory or [path for name in ("@local.py", "workstation.py")
                                if (path := repository / "group_data" / name).is_file()]
     try:
         if not paths:
