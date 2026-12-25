@@ -26,4 +26,3 @@ No service secret. Restrict container names to intended managed workloads.
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
