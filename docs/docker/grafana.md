@@ -1,27 +1,36 @@
 # Grafana
 
-**Purpose:** Monitoring dashboards and visualization. Enable with `docker.grafana`; data and dashboards persist in `~/.docker/grafana/data/`.
+Grafana provides monitoring dashboards and visualization. Enable it by adding docker.grafana to host data.
 
-## Host configuration
+## Complete host configuration
 
-Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Every option has an inline comment.
-
-```python
+\`\`\`python
 docker = {
     "grafana": {
-        "image": "grafana/grafana:latest",  # Grafana image tag; pin a reviewed version for reproducible upgrades.
-        "port": 8031,  # Loopback host port for the dashboard.
-        "admin_user": "admin",  # Initial admin username; set a unique encrypted admin_password.
+        "image": "grafana/grafana:latest",  # Grafana image and release tag.
+        "port": 8031,  # Loopback dashboard host port.
+        "admin_user": "admin",  # Initial Grafana administrator username.
     },
 }
-```
+\`\`\`
 
 ## Encrypted secrets
 
-Store `admin_password` at `hosts.<inventory-host>.docker.grafana` in the encrypted vault. Use a strong random password. The task injects it through the private service .env file; it is not stored in Compose.
+Store admin_password at hosts.<inventory-host>.docker.grafana in the encrypted vault:
 
-## Access and operations
+\`\`\`json
+{
+    "admin_password": "REPLACE_WITH_STRONG_RANDOM_PASSWORD"
+}
+\`\`\`
 
-Grafana binds to `127.0.0.1:8031`; publish through a trusted HTTPS reverse proxy or VPN. Sign in with the configured initial admin username and password, then rotate credentials and provision least-privilege users. Status/logs: `systemctl --user status grafana.service`, `journalctl --user -u grafana.service`. Back up `~/.docker/grafana/data/` and the encrypted vault.
+The password is injected through a private mode-0600 Compose .env file, never into the Compose template or plaintext host data.
 
-See [Docker lifecycle](../docker.md), [service catalog](../docker-services.md) and [secrets](../secrets.md).
+## Operations and maintenance
+
+- Dashboard: http://127.0.0.1:8031 by default; use a trusted reverse proxy/VPN for remote access.
+- Persistent dashboards and state: ~/.docker/grafana/data/.
+- Status/logs: systemctl --user status grafana.service and journalctl --user -u grafana.service.
+- Back up data and encrypted secrets together; pin a reviewed image tag for controlled upgrades.
+
+Setup wizard: ./scripts/docker/grafana.py. Review its preview, use --write to save host configuration/vault, then run a pyinfra dry run before deployment.
