@@ -2,6 +2,8 @@
 
 import pytest
 
+from helpers.dropbear_config import options as dropbear_options
+
 from helpers.docker_service_config import fail2ban_options, private_environment
 
 
@@ -42,7 +44,6 @@ def test_mosquitto_private_environment_validates_and_selects_credentials():
         private_environment("mosquitto", {}, {"username": "client", "password": "synthetic-mqtt-password-long\ninvalid"})
 
 
-from helpers.dropbear_config import options as dropbear_options
 
 
 SSH_KEY = (
