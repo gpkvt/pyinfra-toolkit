@@ -14,6 +14,9 @@ ENV_KEYS = {
     "nextcloud": {"POSTGRES_PASSWORD": "postgres_password", "NEXTCLOUD_ADMIN_USER": "admin_user",
                   "NEXTCLOUD_ADMIN_PASSWORD": "admin_password", "ONLYOFFICE_JWT_SECRET": "onlyoffice_jwt_secret"},
     "miniflux": {"POSTGRES_PASSWORD": "postgres_password", "ADMIN_PASSWORD": "admin_password"},
+    "grafana": {"GF_SECURITY_ADMIN_PASSWORD": "admin_password"},
+    "redis": {"REDIS_PASSWORD": "password"},
+    "rabbitmq": {"RABBITMQ_DEFAULT_USER": "username", "RABBITMQ_DEFAULT_PASS": "password"},
     "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
     "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
     "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
@@ -173,6 +176,45 @@ def mdmesh_options(options, version=None):
         "port": options.get("port", 8030),
         "trusted_proxies": options.get("trusted_proxies", ["127.0.0.1/32", "::1/128"]),
         "github_repo": options.get("github_repo", "MDMesh-app/MDMesh"),
+    })
+
+
+def grafana_options(options):
+    """Read Grafana Compose options."""
+    return checked_options({
+        "image": options.get("image", "grafana/grafana:latest"),
+        "port": options.get("port", 8031),
+        "admin_user": options.get("admin_user", "admin"),
+    })
+
+
+def prometheus_options(options):
+    """Read Prometheus Compose options."""
+    return checked_options({
+        "image": options.get("image", "prom/prometheus:latest"),
+        "port": options.get("port", 9090),
+        "retention": options.get("retention", "15d"),
+    })
+
+
+def redis_options(options):
+    """Read Redis Compose options."""
+    password = options.get("password_enabled", True)
+    if not isinstance(password, bool):
+        raise ValueError("Redis password_enabled must be boolean")
+    return checked_options({
+        "image": options.get("image", "redis:7-alpine"),
+        "port": options.get("port", 6379),
+        "password_enabled": password,
+    })
+
+
+def rabbitmq_options(options):
+    """Read RabbitMQ Compose options."""
+    return checked_options({
+        "image": options.get("image", "rabbitmq:4-management"),
+        "amqp_port": options.get("amqp_port", 5672),
+        "management_port": options.get("management_port", 15672),
     })
 
 
