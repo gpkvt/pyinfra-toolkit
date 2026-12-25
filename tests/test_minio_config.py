@@ -2,6 +2,8 @@
 
 import pytest
 
+import pytest
+
 from helpers.docker_service_config import minio_options, private_environment, env_text
 
 
