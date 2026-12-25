@@ -1,24 +1,26 @@
 # DNSCrypt Proxy
 
-DNSCrypt Proxy is a local DNS resolver that encrypts and authenticates upstream DNS traffic using DNSCrypt and/or DNS-over-HTTPS, depending on the image's bundled resolver configuration. The task uses the multi-architecture `klutchell/dnscrypt-proxy` image.
+DNSCrypt Proxy is an encrypted upstream DNS resolver. This task uses a multi-architecture DNSCrypt Proxy image and listens on an alternate local port rather than claiming host port 53.
 
-## Enable and configure
+## Complete host configuration
 
-Add to local host data under `docker`:
+\`\`\`python
+docker = {
+    "dnscrypt_proxy": {
+        "image": "klutchell/dnscrypt-proxy:latest",  # DNSCrypt Proxy multi-architecture image and tag.
+        "port": 5353,  # Loopback resolver TCP/UDP host port; container listens on 5053.
+        "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
+        "timezone": "UTC",  # IANA timezone for resolver container.
+    },
+}
+\`\`\`
 
-```python
-"dnscrypt_proxy": {
-    "image": "klutchell/dnscrypt-proxy:latest",  # DNSCrypt Proxy image/tag.
-    "port": 5353,  # Alternate host resolver port; container listens on 5053 TCP and UDP.
-    "listen_address": "127.0.0.1",  # Loopback only; prevents an open recursive resolver.
-    "timezone": "UTC",  # IANA timezone.
-},
-```
+## Operations and maintenance
 
-## Endpoint and use
+- DNS TCP/UDP: 127.0.0.1:5353 by default, mapped to container port 5053.
+- Configure a local client or DNS forwarder to use this endpoint explicitly; it does not change system DNS or DHCP settings.
+- Host port 53 is not claimed by default. Change the port only after checking existing DNS listeners.
+- Resolver/server selection comes from the image's bundled configuration. Review its upstream providers and privacy policy; DNS queries still expose metadata to the chosen encrypted-DNS provider.
+- The resolver has no durable query database; no Docker-managed volume is used. Use an explicit image tag for controlled updates.
 
-- DNS TCP/UDP: `127.0.0.1:5353` by default, mapped to container port 5053.
-- Configure a local client or resolver forwarder to use this endpoint explicitly; it does not automatically replace system DNS or change DHCP settings.
-- Host port 53 is intentionally not claimed by default. Change the port only after checking host resolver services and DNS listeners.
-
-The resolver's upstream/server selection is provided by the image. Review upstream image configuration and privacy policy before relying on it; use an explicit image tag for controlled updates. DNS requests are sent to selected upstream encrypted-DNS providers, so resolver choice and query metadata remain a privacy consideration. This service has no durable query database; no Docker-managed volume is used.
+Setup wizard: ./scripts/docker/dnscrypt_proxy.py. Review its preview, use --write to save host configuration, then run a pyinfra dry run before deployment.
