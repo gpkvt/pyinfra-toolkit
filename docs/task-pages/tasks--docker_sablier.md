@@ -26,4 +26,3 @@ No task-level credential; app secrets remain service vault values.
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
