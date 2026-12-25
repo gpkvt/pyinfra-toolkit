@@ -4,9 +4,9 @@ Use these examples to assemble host and group data for a Debian or Ubuntu target
 
 - **Inventory** — define local and SSH targets.
 - **Host data** — set account details, packages and scheduled jobs.
-- **Optional features** — configure workstation services and Docker endpoints.
+- **Optional features** — configure workstation and server roles, plus Docker endpoints.
 
-Open the collapsible samples for [system and user features](system-examples.md), [workstation and COSMIC features](workstation-examples.md) or [Docker applications and lifecycle](docker-examples.md).
+Open the collapsible samples for [system and user features](system-examples.md), [workstation and COSMIC features](workstation-examples.md), [server services](server-examples.md) or [Docker applications and lifecycle](docker-examples.md).
 
 ## Local and remote inventory
 
