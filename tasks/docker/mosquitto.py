@@ -20,6 +20,8 @@ if not isinstance(mosquitto_secrets["username"], str) or not re.fullmatch(
 if not isinstance(mosquitto_secrets["password"], str) or len(mosquitto_secrets["password"]) < 20:
     raise ValueError("Mosquitto password must be at least 20 characters without control characters")
 
+private_env = private_environment("mosquitto", mosquitto, mosquitto_secrets)
+
 service_home = f"{homedir}/.docker/mosquitto"  # pylint: disable=undefined-variable
 for directory in ("data", "log"):
     ensure_numeric_directory(f"{service_home}/{directory}", 1883, 1883, "750")
@@ -47,6 +49,6 @@ deploy_docker_service(
     compose_services=["mosquitto"],
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),
-    private_env=private_environment("mosquitto", mosquitto, mosquitto_secrets),
+    private_env=private_env,
     **mosquitto_options(mosquitto),
 )
