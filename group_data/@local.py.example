@@ -375,7 +375,6 @@ docker = {
     #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
     #     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
     # },
-    # "fail2ban": {  # Intrusion prevention with host firewall integration; host networking and NET_ADMIN/NET_RAW are required.
     #     "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
     #     "ignoreip": "127.0.0.1/8 ::1",  # Trusted source IPs/CIDRs excluded from bans; add your admin IP/LAN carefully.
     #     "sshd_enabled": False,  # Enable only if host /var/log/auth.log exists and trusted admin IPs are added to ignoreip.
