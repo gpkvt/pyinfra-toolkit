@@ -42,3 +42,22 @@ The task is intended to reconcile desired host state without unnecessary changes
 - [Secrets management](../secrets.md)
 - [Task overview](../tasks-overview.md)
 - [Task pages index](index.md)
+
+
+## Service-specific behavior and configuration
+
+The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+
+**Purpose:** No-code database interface for creating applications and collaborating on structured data.
+
+**Enable and configure:** Add `docker.nocodb`. Options: `image` (default `nocodb/nocodb:latest`), `port` (8019) and `domain` (default `https://nocodb.21x9.org`; include the scheme).
+
+**Secrets:** No deployment secret is currently injected by the task. Configure NocoDB user accounts, database connection credentials and integration tokens in the application; keep external credentials in the vault if referenced by other managed tasks.
+
+**Optional configuration and integrations:** Configure external database connections in the NocoDB UI. Ensure the public URL and reverse-proxy URL agree, especially for redirects and callbacks.
+
+**Persistent data:** `~/.docker/nocodb/data/`.
+
+**Maintenance:** Back up the data directory and any external databases that NocoDB connects to (those databases are not backed up by this service). Review upstream migration notes before upgrades.
+
+See the [complete service guide](../docker/nocodb.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.

@@ -42,3 +42,22 @@ The task is intended to reconcile desired host state without unnecessary changes
 - [Secrets management](../secrets.md)
 - [Task overview](../tasks-overview.md)
 - [Task pages index](index.md)
+
+
+## Service-specific behavior and configuration
+
+The following operational details are maintained from the service guide so this task page documents real behavior, configuration and data handling rather than only linking to references.
+
+**Purpose:** Web UI for administering Docker containers, images, networks and related resources.
+
+**Enable and configure:** Add `docker.portainer`. Options: `image` (default `portainer/portainer-ce:lts`) and `port` (9000).
+
+**Secrets:** No deployment secret is injected. Set up the Portainer administrator account during first-run onboarding and manage credentials through Portainer.
+
+**Optional configuration and integrations:** Portainer mounts the Docker socket and therefore has administrative control over the Docker host. Keep it restricted to loopback behind a trusted authenticated reverse proxy or VPN; do not expose it directly to the Internet.
+
+**Persistent data:** `~/.docker/portainer/data/`.
+
+**Maintenance:** Back up the data directory and preserve Portainer's encryption key/configuration if separately configured. Treat Portainer upgrades as privileged host-management changes and review release notes before applying them.
+
+See the [complete service guide](../docker/portainer.md) for the full host-data example, encrypted-secret schema, wizard and maintenance commands.
