@@ -87,6 +87,7 @@ def test_icinga_and_postfix_private_environment_selection():
     (munin_options, {"timezone": "UTC;bad"}, "IANA timezone"),
     (postfix_options, {"hostname": "bad host"}, "DNS hostname"),
     (postfix_options, {"allowed_sender_domains": "example.com;bad"}, "DNS domains"),
+    (postfix_options, {"mynetworks": "not-cidr"}, "invalid IP address"),
     (postfix_options, {"port": 0}, "valid TCP port"),
 ])
 def test_new_service_helpers_reject_invalid_compose_values(helper, options, message):
