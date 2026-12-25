@@ -19,9 +19,10 @@ for name, content in sites.items():
 apt.packages(name="Install Nginx", packages=["nginx"])
 site_operations = []
 for name, content in sorted(sites.items()):
-    site_operations.append(files.put(
+    site_operations.append(files.template(
         name=f"Configure Nginx site {name}",
-        src=content,
+        src="templates/server/nginx-site.conf.j2",
+        config={"content": content},
         dest=f"/etc/nginx/sites-available/{name}",
         user="root",
         group="root",
