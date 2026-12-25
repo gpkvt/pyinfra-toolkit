@@ -169,8 +169,6 @@ def _docker_task_fixture(service):
         docker_config[service] = {"postgres_version": 12}
     if service == "minio":
         docker_config[service] = {"image": "quay.io/minio/minio:test", "api_port": 9000, "console_port": 9001}
-    if service == "minio":
-        docker_config[service] = {"image": "quay.io/minio/minio:test", "api_port": 9000, "console_port": 9001}
     if service == "huginn":
         docker_config[service] = {"domain": "huginn.example.com"}
     if service == "mdmesh":
@@ -214,7 +212,6 @@ def _docker_task_fixture(service):
                 "admin_username": "ci-admin",
                 "admin_password": "ci-miniflux-admin",
             },
-            "minio": {"root_user": "ci-minio-admin", "root_password": "ci-minio-password-long"},
             "minio": {"root_user": "ci-minio-admin", "root_password": "ci-minio-password-long"},
             "mdmesh": {
                 "database_password": "m" * 40,
