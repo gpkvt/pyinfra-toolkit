@@ -988,13 +988,9 @@ def main(service, argv=None):
                 os.chmod(temporary, 0o700)
                 document, vault_source, plaintext = load_vault(vault, temporary)
                 docker_scope = secret_scope(document, args.host)
-                manage_secrets = not (service == "redis" and not updated_config.get("password_enabled", True))
-                if manage_secrets:
-                    updated_service, secret_changed = prompt_secrets(
-                        service, docker_scope, revealed_secrets if args.show_secrets else None, updated_config
-                    )
-                else:
-                    updated_service, secret_changed = docker_scope.get(service, {}), 0
+                updated_service, secret_changed = prompt_secrets(
+                    service, docker_scope, revealed_secrets if args.show_secrets else None, updated_config
+                )
                 if updated_service != docker_scope.get(service, {}):
                     docker_scope[service] = updated_service
                 updated_secrets = document
