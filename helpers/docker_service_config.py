@@ -381,7 +381,7 @@ def dropbear_options(options):
         not isinstance(key, str) or not key.isprintable() or not re.fullmatch(
             r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
             key,
-        ) for key in keys
+        ) or len(key.split()[1]) < 20 for key in keys
     ):
         raise ValueError("Dropbear requires a list of valid SSH public-key lines in authorized_keys")
     return checked_options(result)
