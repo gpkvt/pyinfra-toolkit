@@ -4,7 +4,7 @@ Redis is a standalone key-value store, cache and queue backend. Persistence uses
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "redis": {
         "image": "redis:7-alpine",  # Redis image/tag; review major upgrades and persistence compatibility.
@@ -12,17 +12,17 @@ docker = {
         "password_enabled": True,  # Require encrypted Redis password; disable only on isolated trusted networks.
     },
 }
-\`\`\`
+```
 
 ## Encrypted secrets
 
 When password_enabled is true (default), store password at hosts.<inventory-host>.docker.redis in the encrypted vault:
 
-\`\`\`json
+```json
 {
     "password": "REPLACE_WITH_AT_LEAST_16_URL_SAFE_CHARACTERS"
 }
-\`\`\`
+```
 
 ## Operations and maintenance
 
