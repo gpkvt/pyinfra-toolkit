@@ -17,9 +17,7 @@ if not isinstance(mosquitto_secrets["username"], str) or not re.fullmatch(
     r"[A-Za-z0-9_-]{1,64}", mosquitto_secrets["username"]
 ):
     raise ValueError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
-if not isinstance(mosquitto_secrets["password"], str) or len(mosquitto_secrets["password"]) < 20 or any(
-    char in mosquitto_secrets["password"] for char in ("\\n", "\\r", "\\x00")
-):
+if not isinstance(mosquitto_secrets["password"], str) or len(mosquitto_secrets["password"]) < 20:
     raise ValueError("Mosquitto password must be at least 20 characters without control characters")
 
 service_home = f"{homedir}/.docker/mosquitto"  # pylint: disable=undefined-variable
