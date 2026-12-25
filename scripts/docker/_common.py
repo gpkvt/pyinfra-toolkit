@@ -633,13 +633,6 @@ def validate_config_option(key, expected, value):
                 ipaddress.ip_network(network.strip(), strict=False)
         except ValueError as error:
             raise ConfigError("mynetworks contains an invalid IP address or CIDR") from error
-    if key == "authorized_keys" and (not value or any(
-        not isinstance(item, str) or not re.fullmatch(
-            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
-            item,
-        ) or len(item.split()[1]) < 20 for item in value
-    )):
-        raise ConfigError("authorized_keys must contain valid SSH public-key lines")
     if key == "fints_bank_sync" and value not in ("off", "booked", "effective"):
         raise ConfigError("fints_bank_sync must be off, booked or effective")
     if isinstance(value, (dict, list)):
