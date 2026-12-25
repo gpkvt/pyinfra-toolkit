@@ -6,7 +6,7 @@ This page indexes every deployment feature and Python task module. It explains w
 - **Configuration:** Host and role settings
 - **Task modules:** Implementation reference
 
-Use this page to discover capabilities; use [Host configuration](configuration.md), [Task reference](tasks.md), [Docker services](docker.md), [System configuration](system.md), [Samba](samba.md), and [Secrets management](secrets.md) for detailed settings and safety notes. The current implementation in deploy.py, each task module and its template remains authoritative.
+Use this page to discover capabilities; use [Host configuration](configuration.md), [Task reference](tasks.md), [Docker services](docker.md), [System configuration](system.md), [Samba](samba.md), [server role samples](server-examples.md), and [Secrets management](secrets.md) for detailed settings and safety notes. The current implementation in deploy.py, each task module and its template remains authoritative.
 
 ## Repository and deployment model
 
@@ -21,7 +21,7 @@ Use this page to discover capabilities; use [Host configuration](configuration.m
 | Static assets | files/ | Files copied or synchronized by tasks. |
 | Secrets | secrets.json.gpg | Encrypted credentials and private keys, selected by inventory hostname. |
 
-A feature is selected through host/group data, not by editing deploy.py. A non-empty mapping/list is not always equivalent to a Boolean. The tracked examples are conservative; workstation features and Samba are disabled by default.
+A feature is selected through host/group data, not by editing deploy.py. A non-empty mapping/list is not always equivalent to a Boolean. The tracked examples are conservative; workstation and server role features and Samba are disabled by default.
 
 ## Core tasks: always included
 
@@ -72,6 +72,19 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 | Mullvad extensions — tasks/mullvad_extensions.py | mullvad_extensions or mullvad_browser_prefs is truthy and mullvad_browser_enabled (default true). | Installs configured extensions and reconciles managed browser/about:config preferences in user.js. |
 | VSCodium settings and extensions — tasks/vscodium.py | vscodium is truthy and vscodium_enabled (default true). | Installs missing extension IDs and merges configured user settings, keybindings, snippets and selected existing named profiles. |
 | Proton — tasks/proton.py | proton is truthy. | Selects Proton applications and installation sources. Drive CLI follows the latest stable release by default; optional drive_cli_version pins a release. |
+
+## Server role features
+
+See the [server configuration samples](server-examples.md). Assign hosts to the `server` inventory group and copy `group_data/server.py.example` to `group_data/server.py`. The master role and each service are opt-in.
+
+| Feature | Module | Configuration | Effect / limitations |
+| --- | --- | --- | --- |
+| Firewall | `tasks/server/firewall.py` and `tasks/ufw.py` | `server.enabled`, `server.firewall.enabled`, `server.firewall.rules` | Denies unsolicited incoming traffic, allows outgoing traffic and SSH by default; opens HTTP(S) for enabled Nginx and configured WireGuard UDP listener ports. |
+| WireGuard server | `tasks/server/vpn.py` and `tasks/wireguard.py` | `server.vpn.enabled`, `wireguard_config`, `secrets.wireguard` | Deploys interface configs and enables `wg-quick@INTERFACE` at boot. Does not use workstation network-detection activation. |
+| OpenSSH server | `tasks/server/deploy.py`, `tasks/server/ssh.py`, `tasks/system.py` | `server.ssh.enabled`, `server.ssh.options` | Installs/enables sshd and applies a validated hardened policy. Password and keyboard-interactive authentication are disabled by default; verify key access first. |
+| Nginx | `tasks/server/nginx.py` | `server.nginx.enabled`, `server.nginx.sites` | Installs/enables Nginx, manages named site files and symlinks, validates with `nginx -t`, and reloads only when managed files or links change. Unrelated/default sites are preserved. |
+
+The server role reuses the shared UFW, WireGuard configuration and portable sshd preference implementations. Review firewall exposure, VPN routing and SSH recovery access before applying changes.
 
 ## Workstation role features
 
