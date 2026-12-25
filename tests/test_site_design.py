@@ -19,7 +19,12 @@ def test_mkdocs_uses_documentation_navigation_and_system_theme():
     assert 'scheme: slate' in config
     assert "Overview: index.md" in config
     assert "Docker: docker.md" in config
-    assert "Configuration: configuration.md" in config
+    assert "  - Configuration:\\n" in config
+    assert "      - Overview: configuration.md" in config
+    assert "      - Workstation: configuration/workstation.md" in config
+    assert "      - System and network: configuration/system.md" in config
+    assert "      - Services: configuration/services.md" in config
+    assert "      - Portable preferences: configuration/preferences.md" in config
     assert "Upstream pyinfra: upstream.md" in config
     assert "Manrope" not in config
     assert "DM Mono" not in config
