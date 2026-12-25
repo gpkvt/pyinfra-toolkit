@@ -5,10 +5,10 @@ services:
     ports:
       - "127.0.0.1:{{ port }}:587"
     environment:
-      HOSTNAME: {{ hostname }}
-      RELAYHOST: {{ relayhost }}
-      ALLOWED_SENDER_DOMAINS: {{ allowed_sender_domains }}
-      MYNETWORKS: {{ mynetworks }}
+      HOSTNAME: "{{ hostname }}"
+      RELAYHOST: "{{ relayhost }}"
+      ALLOWED_SENDER_DOMAINS: "{{ allowed_sender_domains }}"
+      MYNETWORKS: "{{ mynetworks }}"
       RELAYHOST_USERNAME: ${RELAYHOST_USERNAME:-}
       RELAYHOST_PASSWORD: ${RELAYHOST_PASSWORD:-}
     volumes:
