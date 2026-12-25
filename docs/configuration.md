@@ -7,7 +7,7 @@ Configure each machine with tracked examples and private local data. Keep featur
 - **secrets:** Encrypted credentials
 
 
-Host-specific desired state is stored as Python data in `group_data/`. pyinfra exposes the values for a target through `host.data`. Real machine configuration is intentionally untracked: `.gitignore` excludes `group_data/@local.py` and `group_data/workstation.py`. The repository tracks portable templates at `group_data/@local.py.example` and `group_data/workstation.py.example` instead.
+Host-specific desired state is stored as Python data in `group_data/`. pyinfra exposes the values for a target through `host.data`. Real machine configuration is intentionally untracked: `.gitignore` excludes `group_data/@local.py`, `group_data/workstation.py` and `group_data/server.py`. The repository tracks portable templates at the corresponding `.example` paths instead.
 
 After cloning, create local copies before deploying:
 
@@ -17,7 +17,7 @@ cp group_data/workstation.py.example group_data/workstation.py
 cp group_data/server.py.example group_data/server.py
 ```
 
-Edit both files for the target machine. Replace every identity placeholder, verify hardware and network settings, and explicitly enable only the workstation features required on that host. Keep credentials, private keys, USB device rules, real hostnames, IP addresses and other machine-specific data in the ignored local files. Do not force-add these files to Git.
+Edit the local host file and the role files assigned to that host. Replace every identity placeholder, verify hardware and network settings, and explicitly enable only the workstation features required on that host. Keep credentials, private keys, USB device rules, real hostnames, IP addresses and other machine-specific data in the ignored local files. Do not force-add these files to Git.
 
 ## Which files are used?
 
