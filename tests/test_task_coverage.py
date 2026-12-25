@@ -175,12 +175,6 @@ def _docker_task_fixture(service):
         docker_config[service] = {"version": "0.5.0", "domain": "mdm.example.com"}
     if service == "ci-smoke":
         docker_config[service] = {"image": "alpine:3.21", "app_services": ["smoke"]}
-    if service == "dropbear":
-        docker_config[service] = {
-            "authorized_keys": [
-                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 ci@test"
-            ],
-        }
     secrets_data = {
         "docker": {
             "appflowy": {
