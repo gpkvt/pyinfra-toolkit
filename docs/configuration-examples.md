@@ -103,7 +103,7 @@ mpd = {
 
 On a separate client machine, enable only `mpd.client.enabled`. See [MPD configuration](configuration.md#music-player-daemon-mpd) for remote access restrictions and library permissions.
 
-Keep each applicable top-level key in one place. For example, to vary `peripherals` by host, move it out of the shared group and define it per host. See [workstation parameters](configuration.md#feature-settings), [COSMIC components](feature-reference.md#cosmic-subfeatures) and [backup configuration](configuration.md#restic-backup-to-proton-drive).
+Keep each applicable top-level key in one place. For example, to vary `peripherals` by host, move it out of the shared group and define it per host. See [workstation parameters](configuration/workstation.md#feature-settings), [COSMIC components](feature-reference.md#cosmic-subfeatures) and [backup configuration](configuration.md#restic-backup-to-proton-drive).
 
 ## Docker service with a generated endpoint
 

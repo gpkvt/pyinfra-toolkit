@@ -185,7 +185,7 @@ All persistent service data uses direct host-directory bind mounts below `~/.doc
 
 ### Browser and editor extensions
 
-Mullvad extension downloads are defined by extension IDs and URLs. The supplied local configuration includes Wallabagger for connecting the browser to the self-hosted Wallabag instance. VSCodium extension installation is additive: already-installed extensions are detected and left in place. VSCodium user settings are optionally merged without replacing unmanaged keys; see [VSCodium reverse sync](configuration.md#vscodium-reverse-sync). Review external download sources before enabling either task.
+Mullvad extension downloads are defined by extension IDs and URLs. The supplied local configuration includes Wallabagger for connecting the browser to the self-hosted Wallabag instance. VSCodium extension installation is additive: already-installed extensions are detected and left in place. VSCodium user settings are optionally merged without replacing unmanaged keys; see [VSCodium reverse sync](configuration/preferences.md#vscodium-reverse-sync). Review external download sources before enabling either task.
 
 ### Proton
 
