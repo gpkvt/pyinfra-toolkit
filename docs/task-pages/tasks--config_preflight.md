@@ -4,9 +4,9 @@
 
 ## Purpose and behavior
 
-`tasks/config_preflight.py` — Aborts preparation on duplicate top-level configuration keys across active sources; no operations or secret reads. — [Duplicate configuration keys](configuration.md#duplicate-configuration-keys)
+`tasks/config_preflight.py` — Aborts preparation on duplicate top-level configuration keys across active sources; no operations or secret reads. — [Duplicate configuration keys](../configuration.md#duplicate-configuration-keys)
 
-tasks/config_preflight.py — Reject duplicate keys across loaded configuration sources. — [Duplicate configuration keys](configuration.md#duplicate-configuration-keys); no target operations.
+tasks/config_preflight.py — Reject duplicate keys across loaded configuration sources. — [Duplicate configuration keys](../configuration.md#duplicate-configuration-keys); no target operations.
 
 tasks/config_preflight.py — Mandatory read-only configuration collision check.
 
@@ -28,7 +28,7 @@ No task-specific secret field is explicitly identified in the matching task-refe
 
 ## Helpers, templates and assets
 
-Shared initialization and orchestration are handled by [`deploy.py`](../../deploy.py) and [`common.py`](../../common.py). Review the module and referenced templates/files for any task-specific helpers.
+Shared initialization and orchestration are handled by [`deploy.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/deploy.py) and [`common.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/common.py). Review the module and referenced templates/files for any task-specific helpers.
 
 - Static task assets and templates are under `files/` and `templates/`; use the actual paths referenced by the module as the source of truth.
 - Repository maintenance/sync helpers live under `scripts/`; deployed user utilities live under `files/scripts/`.

@@ -30,7 +30,7 @@ The task reference identifies secret or credential handling for this module. Sto
 
 ## Helpers, templates and assets
 
-Shared initialization and orchestration are handled by [`deploy.py`](../../deploy.py) and [`common.py`](../../common.py). Review the module and referenced templates/files for any task-specific helpers.
+Shared initialization and orchestration are handled by [`deploy.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/deploy.py) and [`common.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/common.py). Review the module and referenced templates/files for any task-specific helpers.
 
 - Static task assets and templates are under `files/` and `templates/`; use the actual paths referenced by the module as the source of truth.
 - Repository maintenance/sync helpers live under `scripts/`; deployed user utilities live under `files/scripts/`.

@@ -6,7 +6,7 @@
 
 `tasks/scripts.py` — Synchronizes `files/scripts/` into the configured user's scripts directory and creates command links. This includes `gpg-vault`, the helper for managing `secrets.json.gpg`. Generated Python cache directories (`__pycache__`) and bytecode (`*.pyc`, `*.pyo`) are excluded from uploads and command links. Existing destination files and links are preserved; legacy sync utilities and their links are no longer checked or removed. — `username`, `usergroup`
 
-tasks/scripts.py — User scripts and command links, including gpg-vault. — username, usergroup; see [Secrets](secrets.md).
+tasks/scripts.py — User scripts and command links, including gpg-vault. — username, usergroup; see [Secrets](../secrets.md).
 
 tasks/scripts.py — User scripts and command links.
 
@@ -28,7 +28,7 @@ The task reference identifies secret or credential handling for this module. Sto
 
 ## Helpers, templates and assets
 
-Shared initialization and orchestration are handled by [`deploy.py`](../../deploy.py) and [`common.py`](../../common.py). Review the module and referenced templates/files for any task-specific helpers.
+Shared initialization and orchestration are handled by [`deploy.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/deploy.py) and [`common.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/common.py). Review the module and referenced templates/files for any task-specific helpers.
 
 - Static task assets and templates are under `files/` and `templates/`; use the actual paths referenced by the module as the source of truth.
 - Repository maintenance/sync helpers live under `scripts/`; deployed user utilities live under `files/scripts/`.
