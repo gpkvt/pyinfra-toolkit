@@ -71,7 +71,7 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/docker/mosquitto.py",
     "tasks/docker/dnscrypt_proxy.py",
     "tasks/docker/dropbear.py",
-    "tasks/docker/fail2ban.py",
+    "tasks/fail2ban.py",
     "tasks/docker_cleanup.py",
     "tasks/docker_container.py",
     "tasks/docker_power.py",
