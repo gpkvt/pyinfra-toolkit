@@ -1,26 +1,29 @@
 # Fail2ban host intrusion prevention
 
-Fail2ban watches configured authentication logs and updates firewall rules to temporarily block abusive source addresses. The container uses `ghcr.io/crazy-max/fail2ban`, host networking and `NET_ADMIN`/`NET_RAW` because its firewall actions must affect the host network namespace. Host logs are mounted read-only.
+Fail2ban watches configured authentication logs and updates firewall rules to temporarily block abusive source addresses. The container uses host networking and NET_ADMIN/NET_RAW because its firewall actions must affect the host namespace. Host logs are mounted read-only.
 
-## Enable and configure
+## Complete host configuration
 
-Add to local host data under `docker`:
+\`\`\`python
+docker = {
+    "fail2ban": {
+        "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image and tag.
+        "ignoreip": "127.0.0.1/8 ::1",  # Trusted IPs/CIDRs excluded from bans; add your admin source carefully.
+        "sshd_enabled": True,  # Enable SSH jail; requires /var/log/auth.log or a reviewed journald setup.
+        "maxretry": 5,  # Failed SSH logins allowed within findtime before ban.
+        "findtime": "10m",  # Fail2ban failure-counting window.
+        "bantime": "1h",  # Fail2ban ban duration.
+    },
+}
+\`\`\`
 
-```python
-"fail2ban": {
-    "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
-    "ignoreip": "127.0.0.1/8 ::1 192.0.2.10",  # Loopback and trusted admin source IP/CIDRs excluded from bans; replace example with your actual admin source.
-    "sshd_enabled": True,  # Enable SSH jail; requires /var/log/auth.log or a reviewed journald configuration.
-    "maxretry": 5,  # Failed login attempts before ban.
-    "findtime": "10m",  # Count failures within this duration.
-    "bantime": "1h",  # Ban duration.
-},
-```
+## Operations and maintenance
 
-The task generates `~/.docker/fail2ban/data/jail.d/sshd.local`. Persistent configuration and ban database are under `~/.docker/fail2ban/data/`; add custom `.local` jail files there. Host logs at `/var/log` and `/var/log/journal` are read-only bind mounts.
+- No published web port; host network and firewall capabilities are required.
+- Persistent config and ban database: ~/.docker/fail2ban/data/. Host /var/log is mounted read-only.
+- The generated SSH jail targets host INPUT. It does not automatically protect Docker-published app ports; those need a reviewed DOCKER-USER/nftables forward jail.
+- **This service can block real host traffic.** Before enabling it, add the current remote management IP/trusted networks to ignoreip, confirm authentication logs exist and retain console/out-of-band recovery access. Incorrect jail thresholds or a missing allowlist can lock administrators out.
+- Debian/Ubuntu hosts without /var/log/auth.log need rsyslog or a reviewed journald setup; do not assume the SSH jail works on journal-only systems.
+- Fail2ban requires host networking and elevated firewall capabilities by design. Service retirement preserves its config and data.
 
-## Security and operations
-
-**This service can block real host traffic.** Before enabling it, add the current remote management IP and trusted networks to `ignoreip`, confirm your SSH authentication logs exist, and retain console/out-of-band recovery access. Incorrect jail thresholds or a missing allowlist can lock administrators out. On Debian/Ubuntu hosts without `/var/log/auth.log`, configure rsyslog or use a reviewed journald backend/image setup; do not assume the SSH jail works on journal-only systems.
-
-Fail2ban uses host networking and elevated firewall capabilities by design. It does not expose a listening web port. Rules and ban state are retained; service retirement stops/removes the managed container but preserves its configuration/data. Docker-published container traffic may require a separate `DOCKER-USER`/nftables forward jail; the generated default SSH jail targets host `INPUT` only. Do not rely on UFW alone to filter Docker-published ports.
+Setup wizard: ./scripts/docker/fail2ban.py. Review its preview, use --write to save host configuration, then run a pyinfra dry run before deployment.
