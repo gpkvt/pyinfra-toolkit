@@ -19,7 +19,10 @@ for interface, settings in (
 ):
     if not isinstance(interface, str) or not re.fullmatch(r"[A-Za-z0-9_=+.-]{1,15}", interface):
         raise ValueError("Invalid WireGuard interface name in server configuration")
-    listen_port = settings.get("interface", {}).get("ListenPort") if isinstance(settings, dict) else None
+    interface_config = settings.get("interface", {}) if isinstance(settings, dict) else {}
+    if not isinstance(interface_config, dict):
+        raise ValueError(f"Invalid WireGuard interface settings for {interface}")
+    listen_port = interface_config.get("ListenPort")
     if listen_port is not None:
         if not isinstance(listen_port, int) or isinstance(listen_port, bool) or not 1 <= listen_port <= 65535:
             raise ValueError(f"Invalid WireGuard ListenPort for {interface}")
