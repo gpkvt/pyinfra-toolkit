@@ -103,6 +103,7 @@ nav:
       - Linkwarden: docker/linkwarden.md
       - MDMesh: docker/mdmesh.md
       - Miniflux: docker/miniflux.md
+      - MinIO: docker/minio.md
       - Nextcloud + ONLYOFFICE: docker/nextcloud.md
       - NocoDB: docker/nocodb.md
       - Paperless-ngx: docker/paperless.md
