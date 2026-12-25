@@ -51,7 +51,7 @@ desktop = {"enabled": False}
 maintenance = {"enabled": False}
 ```
 
-COSMIC configuration uses the top-level `cosmic` dictionary; only its component dictionaries remain nested. Keep the complete dictionary in one applicable group or host file. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Selected saved display layouts are supported through `cosmic.display_layouts` and optional hardware-matched first-install seeding through `cosmic.display_seed_edids`. See [COSMIC saved display layouts](#cosmic-saved-display-layouts).
+COSMIC configuration uses the top-level `cosmic` dictionary; only its component dictionaries remain nested. Keep the complete dictionary in one applicable group or host file. The COSMIC deployment includes independently gated appearance, window management, input, shortcuts, panel, dock and workspace modules. Selected saved display layouts are supported through `cosmic.display_layouts` and optional hardware-matched first-install seeding through `cosmic.display_seed_edids`. See [COSMIC saved display layouts](preferences.md#cosmic-saved-display-layouts).
 
 Optional custom COSMIC configuration directories can be synchronized with `cosmic.config_files`. Each entry is a mapping with a repository-relative `src` directory and a destination `dest` relative to the configured user's home directory:
 
