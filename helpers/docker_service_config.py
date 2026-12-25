@@ -244,8 +244,10 @@ def icinga_options(options):
 def munin_options(options):
     """Read explicit Munin Compose options."""
     return checked_options({
-        "image": options.get("image", "munin/munin:latest"),
+        "image": options.get("image", "dockurr/munin:latest"),
         "port": options.get("port", 8033),
+        "nodes": options.get("nodes", ""),
+        "timezone": options.get("timezone", "UTC"),
     })
 
 
