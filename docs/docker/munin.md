@@ -4,7 +4,7 @@ Munin collects host/network metrics from Munin Node agents and displays historic
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "munin": {
         "image": "dockurr/munin:latest",  # Munin master image and tag.
@@ -13,7 +13,7 @@ docker = {
         "timezone": "UTC",  # IANA timezone for graphs and scheduling.
     },
 }
-\`\`\`
+```
 
 ## Operations and maintenance
 
