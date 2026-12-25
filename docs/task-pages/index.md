@@ -1,6 +1,6 @@
 # Individual task pages
 
-This directory contains a dedicated operator page for every Python module under `tasks/`, including core tasks, optional features, Docker service modules, workstation features and COSMIC components. Each page gives a concise task-specific overview, enablement notes, configuration keys and important tweaks. Shared run instructions, secret-handling rules, helper locations and safety conventions are documented once below; linked reference pages and source code remain authoritative for full schemas and implementation details.
+This directory contains dedicated operator pages for core tasks, optional features, Docker lifecycle helpers, workstation features and COSMIC components. Docker application services are documented separately in the [Docker service guides](../docker-services.md). Each page gives a concise task-specific overview, enablement notes, configuration keys and important tweaks. Shared run instructions, secret-handling rules, helper locations and safety conventions are documented once below; linked reference pages and source code remain authoritative for full schemas and implementation details.
 
 ## How to use individual task pages
 
@@ -79,30 +79,6 @@ Keep credentials, tokens, private keys, passwords and other sensitive values in 
 - [`tasks/vscodium.py`](./tasks--vscodium.md)
 - [`tasks/wireguard.py`](./tasks--wireguard.md)
 - [`tasks/zsh.py`](./tasks--zsh.md)
-
-## Docker services
-
-- [`tasks/docker/adguard_home.py`](./tasks--docker--adguard_home.md)
-- [`tasks/docker/appflowy.py`](./tasks--docker--appflowy.md)
-- [`tasks/docker/firefly-iii.py`](./tasks--docker--firefly-iii.md)
-- [`tasks/docker/forgejo.py`](./tasks--docker--forgejo.md)
-- [`tasks/docker/grav.py`](./tasks--docker--grav.md)
-- [`tasks/docker/homeassistant.py`](./tasks--docker--homeassistant.md)
-- [`tasks/docker/homepage.py`](./tasks--docker--homepage.md)
-- [`tasks/docker/huginn.py`](./tasks--docker--huginn.md)
-- [`tasks/docker/linkwarden.py`](./tasks--docker--linkwarden.md)
-- [`tasks/docker/mdmesh.py`](./tasks--docker--mdmesh.md)
-- [`tasks/docker/miniflux.py`](./tasks--docker--miniflux.md)
-- [`tasks/docker/nextcloud.py`](./tasks--docker--nextcloud.md)
-- [`tasks/docker/nocodb.py`](./tasks--docker--nocodb.md)
-- [`tasks/docker/paperless.py`](./tasks--docker--paperless.md)
-- [`tasks/docker/portainer.py`](./tasks--docker--portainer.md)
-- [`tasks/docker/snipe-it.py`](./tasks--docker--snipe-it.md)
-- [`tasks/docker/tasmoadmin.py`](./tasks--docker--tasmoadmin.md)
-- [`tasks/docker/timetagger.py`](./tasks--docker--timetagger.md)
-- [`tasks/docker/vaultwarden.py`](./tasks--docker--vaultwarden.md)
-- [`tasks/docker/wallabag.py`](./tasks--docker--wallabag.md)
-- [`tasks/docker/wg-easy.py`](./tasks--docker--wg-easy.md)
 
 ## Workstation role
 
