@@ -6,7 +6,7 @@
 
 `tasks/cron.py` — Non-empty `cron_jobs` — Installs the cron package, ensures the daemon is enabled/running, and manages named user/root crontab entries.
 
-Cron — tasks/cron.py — cron_jobs is non-empty. — Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs).
+Cron — tasks/cron.py — cron_jobs is non-empty. — Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](../tasks.md#cron-jobs).
 
 tasks/cron.py — Named cron jobs.
 
@@ -28,7 +28,7 @@ No task-specific secret field is explicitly identified in the matching task-refe
 
 ## Helpers, templates and assets
 
-Shared initialization and orchestration are handled by [`deploy.py`](../../deploy.py) and [`common.py`](../../common.py). Review the module and referenced templates/files for any task-specific helpers.
+Shared initialization and orchestration are handled by [`deploy.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/deploy.py) and [`common.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/common.py). Review the module and referenced templates/files for any task-specific helpers.
 
 - Static task assets and templates are under `files/` and `templates/`; use the actual paths referenced by the module as the source of truth.
 - Repository maintenance/sync helpers live under `scripts/`; deployed user utilities live under `files/scripts/`.
