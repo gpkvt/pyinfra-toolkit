@@ -70,7 +70,7 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/docker/postfix.py",
     "tasks/docker/mosquitto.py",
     "tasks/docker/dnscrypt_proxy.py",
-    "tasks/docker/dropbear.py",
+    "tasks/dropbear.py",
     "tasks/docker/fail2ban.py",
     "tasks/docker_cleanup.py",
     "tasks/docker_container.py",
@@ -254,6 +254,8 @@ if (
     and not server_manages_ufw
 ):
     include_selected("tasks/ufw.py")
+if host.data.get("dropbear", {}).get("enabled", False) or (selected_tasks and "tasks/dropbear.py" in selected_tasks):
+    include_selected("tasks/dropbear.py")
 
 if host.data.get("docker"):
     include_selected("tasks/docker.py")
