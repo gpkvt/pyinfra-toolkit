@@ -358,6 +358,31 @@ docker = {
     #     "allowed_sender_domains": "example.com",  # Sender domains this relay accepts.
     #     "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs; narrow for your Docker networks.
     # },
+    # "mosquitto": {  # MQTT broker; authenticated access is mandatory and credentials belong in encrypted secrets.
+    #     "image": "eclipse-mosquitto:2",  # Official Mosquitto image/tag.
+    #     "port": 1883,  # Host TCP port; defaults to loopback only.
+    #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
+    # },
+    # "dnscrypt_proxy": {  # DNSCrypt encrypted DNS resolver; not a DHCP/DNS management service.
+    #     "image": "klutchell/dnscrypt-proxy:latest",  # Multi-architecture DNSCrypt Proxy image/tag.
+    #     "port": 5353,  # Alternate host resolver port (container listens on 5053 TCP/UDP).
+    #     "listen_address": "127.0.0.1",  # Loopback only; avoid exposing an open recursive resolver.
+    #     "timezone": "UTC",  # IANA timezone for resolver container.
+    # },
+    # "dropbear": {  # Lightweight SSH endpoint; requires explicit authorized public keys, disables password login.
+    #     "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag; review upstream version and support.
+    #     "port": 2222,  # Host TCP port; defaults to loopback only.
+    #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
+    #     "authorized_keys": ["ssh-ed25519 AAAA_REPLACE_WITH_PUBLIC_KEY user@host"],  # SSH public keys only; never paste private keys.
+    # },
+    # "fail2ban": {  # Intrusion prevention with host firewall integration; host networking and NET_ADMIN/NET_RAW are required.
+    #     "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
+    #     "ignoreip": "127.0.0.1/8 ::1",  # Trusted source IPs/CIDRs excluded from bans; add your admin IP/LAN carefully.
+    #     "sshd_enabled": True,  # Enable SSH jail; requires host /var/log/auth.log or a reviewed journald setup.
+    #     "maxretry": 5,  # Failed SSH logins allowed in the findtime window before ban.
+    #     "findtime": "10m",  # Fail2ban duration window.
+    #     "bantime": "1h",  # Ban duration.
+    # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
     #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
     #     "port": 8080,  # Web interface port published on the host.
