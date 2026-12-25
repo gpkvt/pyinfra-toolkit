@@ -2,6 +2,10 @@
 
 This task deploys a Postfix relay for trusted application containers. It is not a full public mail server, does not provide end-user authenticated SMTP submission, and should not receive mail from arbitrary Internet hosts.
 
+## Server role integration
+
+Postfix is an optional outbound SMTP relay that can complement server-hosted applications. See the [server role guide](../server-examples.md) for host firewall, SSH, VPN and Nginx configuration; this relay remains separately configured under `docker.postfix`.
+
 ## Complete host configuration
 
 ```python
