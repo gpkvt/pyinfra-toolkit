@@ -7,7 +7,6 @@ from pyinfra.operations import server
 
 from helpers.wireguard_config import validated_interfaces
 
-config = host.data.get("server", {}).get("vpn", {})
 wireguard_config = host.data.get("wireguard_config", {})
 wireguard_secrets = secrets.get("wireguard", {})  # pylint: disable=undefined-variable
 interfaces = validated_interfaces(wireguard_config, wireguard_secrets)
