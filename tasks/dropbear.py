@@ -7,7 +7,12 @@ from pyinfra.operations.util import any_changed
 from helpers.dropbear_config import options
 
 config = host.data.get("dropbear", {})
-if config.get("enabled", False):
+if not isinstance(config, dict):
+    raise ValueError("Dropbear configuration must be a mapping")
+enabled = config.get("enabled", False)
+if not isinstance(enabled, bool):
+    raise ValueError("Dropbear enabled must be boolean")
+if enabled:
     settings = options(config)
     apt.packages(name="Install native Dropbear SSH daemon", packages=["dropbear"], _sudo=True)
     files.directory(
