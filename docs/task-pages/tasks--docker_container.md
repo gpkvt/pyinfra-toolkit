@@ -8,7 +8,7 @@ Creates/reconciles configured Compose services, persistent bind mounts, containe
 
 ## Enablement and dependencies
 
-Shared Compose deployment helper; persistent data stays under {{ homedir }}/.docker/<service>/.
+Shared Compose deployment helper; persistent data stays under `{{ homedir }}/.docker/<service>/`.
 
 ## Configuration
 
