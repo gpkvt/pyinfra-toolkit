@@ -310,6 +310,8 @@ def postfix_options(options):
 
 def _loopback_address(value, service):
     """Validate a host publish address as an actual loopback IP."""
+    if not isinstance(value, str):
+        raise ValueError(f"{service} listen_address must be a loopback IPv4 or IPv6 address")
     try:
         address = ipaddress.ip_address(value)
     except (TypeError, ValueError) as error:
