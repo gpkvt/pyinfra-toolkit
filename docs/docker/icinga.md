@@ -4,7 +4,7 @@ This starter single-node stack deploys Icinga 2, Icinga Web 2 and MariaDB. It do
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "icinga": {
         "icinga_image": "icinga/icinga2:latest",  # Icinga 2 core image and tag.
@@ -14,19 +14,19 @@ docker = {
         "web_port": 8032,  # Loopback Icinga Web UI host port.
     },
 }
-\`\`\`
+```
 
 ## Encrypted secrets
 
 Store these values at hosts.<inventory-host>.docker.icinga in the encrypted vault:
 
-\`\`\`json
+```json
 {
     "web_admin_password": "REPLACE_WITH_STRONG_RANDOM_PASSWORD",
     "database_password": "REPLACE_WITH_DISTINCT_STRONG_PASSWORD",
     "database_root_password": "REPLACE_WITH_ANOTHER_STRONG_PASSWORD"
 }
-\`\`\`
+```
 
 All passwords must be at least 16 characters and unique. They are rendered into a private mode-0600 Compose .env.
 
