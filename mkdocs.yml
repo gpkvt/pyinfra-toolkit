@@ -76,80 +76,80 @@ nav:
   - Individual task pages:
       - Index: task-pages/index.md
       - System and optional features:
-        - Apparmor: task-pages/tasks--apparmor.md
-        - Apt: task-pages/tasks--apt.md
-        - Caddy: task-pages/tasks--caddy.md
-        - Config Preflight: task-pages/tasks--config_preflight.md
-        - Cron: task-pages/tasks--cron.md
-        - Docker: task-pages/tasks--docker.md
-        - Docker Cleanup: task-pages/tasks--docker_cleanup.md
-        - Docker Container: task-pages/tasks--docker_container.md
-        - Docker Power: task-pages/tasks--docker_power.md
-        - Docker Sablier: task-pages/tasks--docker_sablier.md
-        - Flatpak: task-pages/tasks--flatpak.md
-        - Fonts: task-pages/tasks--fonts.md
-        - Git: task-pages/tasks--git.md
-        - Github Repositories: task-pages/tasks--github_repositories.md
-        - Hosts: task-pages/tasks--hosts.md
-        - Mc: task-pages/tasks--mc.md
-        - Mpd: task-pages/tasks--mpd.md
-        - Mullvad Extensions: task-pages/tasks--mullvad_extensions.md
-        - Powerline: task-pages/tasks--powerline.md
-        - Proton: task-pages/tasks--proton.md
-        - Samba: task-pages/tasks--samba.md
-        - Scripts: task-pages/tasks--scripts.md
-        - Ssh Config: task-pages/tasks--ssh_config.md
-        - Ssh Keys: task-pages/tasks--ssh_keys.md
-        - Sudo: task-pages/tasks--sudo.md
-        - Syncthing: task-pages/tasks--syncthing.md
-        - System: task-pages/tasks--system.md
-        - Tmux: task-pages/tasks--tmux.md
-        - Ufw: task-pages/tasks--ufw.md
-        - Vpn: task-pages/tasks--vpn.md
-        - Vscodium: task-pages/tasks--vscodium.md
-        - Wireguard: task-pages/tasks--wireguard.md
-        - Zsh: task-pages/tasks--zsh.md
+          - Apparmor: task-pages/tasks--apparmor.md
+          - Apt: task-pages/tasks--apt.md
+          - Caddy: task-pages/tasks--caddy.md
+          - Config Preflight: task-pages/tasks--config_preflight.md
+          - Cron: task-pages/tasks--cron.md
+          - Docker: task-pages/tasks--docker.md
+          - Docker Cleanup: task-pages/tasks--docker_cleanup.md
+          - Docker Container: task-pages/tasks--docker_container.md
+          - Docker Power: task-pages/tasks--docker_power.md
+          - Docker Sablier: task-pages/tasks--docker_sablier.md
+          - Flatpak: task-pages/tasks--flatpak.md
+          - Fonts: task-pages/tasks--fonts.md
+          - Git: task-pages/tasks--git.md
+          - Github Repositories: task-pages/tasks--github_repositories.md
+          - Hosts: task-pages/tasks--hosts.md
+          - Mc: task-pages/tasks--mc.md
+          - Mpd: task-pages/tasks--mpd.md
+          - Mullvad Extensions: task-pages/tasks--mullvad_extensions.md
+          - Powerline: task-pages/tasks--powerline.md
+          - Proton: task-pages/tasks--proton.md
+          - Samba: task-pages/tasks--samba.md
+          - Scripts: task-pages/tasks--scripts.md
+          - Ssh Config: task-pages/tasks--ssh_config.md
+          - Ssh Keys: task-pages/tasks--ssh_keys.md
+          - Sudo: task-pages/tasks--sudo.md
+          - Syncthing: task-pages/tasks--syncthing.md
+          - System: task-pages/tasks--system.md
+          - Tmux: task-pages/tasks--tmux.md
+          - Ufw: task-pages/tasks--ufw.md
+          - Vpn: task-pages/tasks--vpn.md
+          - Vscodium: task-pages/tasks--vscodium.md
+          - Wireguard: task-pages/tasks--wireguard.md
+          - Zsh: task-pages/tasks--zsh.md
       - Docker services:
-        - Docker / Adguard Home: task-pages/tasks--docker--adguard_home.md
-        - Docker / Appflowy: task-pages/tasks--docker--appflowy.md
-        - Docker / Firefly Iii: task-pages/tasks--docker--firefly-iii.md
-        - Docker / Forgejo: task-pages/tasks--docker--forgejo.md
-        - Docker / Grav: task-pages/tasks--docker--grav.md
-        - Docker / Homeassistant: task-pages/tasks--docker--homeassistant.md
-        - Docker / Homepage: task-pages/tasks--docker--homepage.md
-        - Docker / Huginn: task-pages/tasks--docker--huginn.md
-        - Docker / Linkwarden: task-pages/tasks--docker--linkwarden.md
-        - Docker / Mdmesh: task-pages/tasks--docker--mdmesh.md
-        - Docker / Miniflux: task-pages/tasks--docker--miniflux.md
-        - Docker / Nextcloud: task-pages/tasks--docker--nextcloud.md
-        - Docker / Nocodb: task-pages/tasks--docker--nocodb.md
-        - Docker / Paperless: task-pages/tasks--docker--paperless.md
-        - Docker / Portainer: task-pages/tasks--docker--portainer.md
-        - Docker / Snipe It: task-pages/tasks--docker--snipe-it.md
-        - Docker / Tasmoadmin: task-pages/tasks--docker--tasmoadmin.md
-        - Docker / Timetagger: task-pages/tasks--docker--timetagger.md
-        - Docker / Vaultwarden: task-pages/tasks--docker--vaultwarden.md
-        - Docker / Wallabag: task-pages/tasks--docker--wallabag.md
-        - Docker / Wg Easy: task-pages/tasks--docker--wg-easy.md
+          - AdGuard Home: task-pages/tasks--docker--adguard_home.md
+          - AppFlowy: task-pages/tasks--docker--appflowy.md
+          - Firefly III: task-pages/tasks--docker--firefly-iii.md
+          - Forgejo: task-pages/tasks--docker--forgejo.md
+          - Grav: task-pages/tasks--docker--grav.md
+          - Home Assistant: task-pages/tasks--docker--homeassistant.md
+          - Homepage: task-pages/tasks--docker--homepage.md
+          - Huginn: task-pages/tasks--docker--huginn.md
+          - Linkwarden: task-pages/tasks--docker--linkwarden.md
+          - MDMesh: task-pages/tasks--docker--mdmesh.md
+          - Miniflux: task-pages/tasks--docker--miniflux.md
+          - Nextcloud: task-pages/tasks--docker--nextcloud.md
+          - NocoDB: task-pages/tasks--docker--nocodb.md
+          - Paperless: task-pages/tasks--docker--paperless.md
+          - Portainer: task-pages/tasks--docker--portainer.md
+          - Snipe-IT: task-pages/tasks--docker--snipe-it.md
+          - TasmoAdmin: task-pages/tasks--docker--tasmoadmin.md
+          - TimeTagger: task-pages/tasks--docker--timetagger.md
+          - Vaultwarden: task-pages/tasks--docker--vaultwarden.md
+          - Wallabag: task-pages/tasks--docker--wallabag.md
+          - WG-Easy: task-pages/tasks--docker--wg-easy.md
       - Workstation role:
-        - Workstation / Backup: task-pages/tasks--workstation--backup.md
-        - Workstation / Desktop: task-pages/tasks--workstation--desktop.md
-        - Workstation / Hardware: task-pages/tasks--workstation--hardware.md
-        - Workstation / Limusic: task-pages/tasks--workstation--limusic.md
-        - Workstation / Maintenance: task-pages/tasks--workstation--maintenance.md
-        - Workstation / Peripherals: task-pages/tasks--workstation--peripherals.md
-        - Workstation / Power: task-pages/tasks--workstation--power.md
-        - Workstation / Storage: task-pages/tasks--workstation--storage.md
+          - Backup: task-pages/tasks--workstation--backup.md
+          - Desktop: task-pages/tasks--workstation--desktop.md
+          - Hardware: task-pages/tasks--workstation--hardware.md
+          - Limusic: task-pages/tasks--workstation--limusic.md
+          - Maintenance: task-pages/tasks--workstation--maintenance.md
+          - Peripherals: task-pages/tasks--workstation--peripherals.md
+          - Power: task-pages/tasks--workstation--power.md
+          - Storage: task-pages/tasks--workstation--storage.md
       - COSMIC components:
-        - Workstation / Cosmic / Appearance: task-pages/tasks--workstation--cosmic--appearance.md
-        - Workstation / Cosmic / Config Files: task-pages/tasks--workstation--cosmic--config_files.md
-        - Workstation / Cosmic / Deploy: task-pages/tasks--workstation--cosmic--deploy.md
-        - Workstation / Cosmic / Dock: task-pages/tasks--workstation--cosmic--dock.md
-        - Workstation / Cosmic / Input: task-pages/tasks--workstation--cosmic--input.md
-        - Workstation / Cosmic / Panel: task-pages/tasks--workstation--cosmic--panel.md
-        - Workstation / Cosmic / Shortcuts: task-pages/tasks--workstation--cosmic--shortcuts.md
-        - Workstation / Cosmic / Window Management: task-pages/tasks--workstation--cosmic--window_management.md
-        - Workstation / Cosmic / Workspaces: task-pages/tasks--workstation--cosmic--workspaces.md
+          - Appearance: task-pages/tasks--workstation--cosmic--appearance.md
+          - Config Files: task-pages/tasks--workstation--cosmic--config_files.md
+          - Deploy: task-pages/tasks--workstation--cosmic--deploy.md
+          - Dock: task-pages/tasks--workstation--cosmic--dock.md
+          - Input: task-pages/tasks--workstation--cosmic--input.md
+          - Panel: task-pages/tasks--workstation--cosmic--panel.md
+          - Shortcuts: task-pages/tasks--workstation--cosmic--shortcuts.md
+          - Window Management: task-pages/tasks--workstation--cosmic--window_management.md
+          - Workspaces: task-pages/tasks--workstation--cosmic--workspaces.md
   - Docker: docker.md
   - Docker config wizards: docker-config-wizards.md
   - Docker services:
