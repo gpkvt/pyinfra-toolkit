@@ -16,7 +16,7 @@ docker = {
 
 ## Encrypted secrets
 
-Store username and password at hosts.<inventory-host>.docker.rabbitmq in the encrypted vault:
+Store username and password at hosts.YOUR_HOST.docker.rabbitmq in the encrypted vault:
 
 ```json
 {
