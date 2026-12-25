@@ -10,7 +10,13 @@ if not isinstance(rules, dict):
 # Preserve remote access by allowing SSH unless the operator explicitly
 # supplies a different ssh rule. HTTP(S) are opened only for enabled Nginx.
 managed = {"ssh": "Allow", **rules}
-for interface, settings in host.data.get("wireguard_config", {}).items():
+for interface, settings in (
+    host.data.get("wireguard_config", {}).items()
+    if host.data.get("server", {}).get("vpn", {}).get("enabled", False)
+    else ()
+):
+    if not isinstance(interface, str) or not __import__("re").fullmatch(r"[A-Za-z0-9_=+.-]{1,15}", interface):
+        raise ValueError("Invalid WireGuard interface name in server configuration")
     listen_port = settings.get("interface", {}).get("ListenPort") if isinstance(settings, dict) else None
     if listen_port is not None:
         if not isinstance(listen_port, int) or isinstance(listen_port, bool) or not 1 <= listen_port <= 65535:
