@@ -44,3 +44,25 @@ The task is intended to reconcile desired host state without unnecessary changes
 - [Secrets management](../secrets.md)
 - [Task overview](../tasks-overview.md)
 - [Task pages index](index.md)
+
+
+## Implementation details
+
+### Module documentation
+
+Manage configured user and root crontab entries.
+
+Configuration uses host.data["cron_jobs"], a list of jobs with a stable
+name, command, scope ("user" or "root"), and a cron schedule. User-scoped
+jobs are installed in the configured deployment user's crontab; root-scoped
+jobs are installed in root's crontab. The cron daemon is installed and kept
+running whenever at least one job is configured.
+
+### Configuration consumed by this task
+
+- Task configuration is read from the loaded host/group data and any vault values explicitly referenced by this module. Defaults and gates are the ones in the implementation; unset optional values remain disabled or use their declared fallback.
+- [Inspect the actual configuration reads and defaults in `tasks/cron.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/tasks/cron.py). Do not place credentials in plaintext inventory; values read from `secrets` belong in the encrypted vault.
+
+### Operations, helpers and assets
+
+This module's operation flow, imported helpers, templates and file assets are defined by its source. Review those concrete imports and operation names before a focused deployment; preview with `pyinfra inventory.py deploy.py --dry --diff` to see which operations and conditions apply.
