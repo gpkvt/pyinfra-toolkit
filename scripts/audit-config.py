@@ -189,7 +189,7 @@ def main(argv=None):
     if not 1 <= args.verify_timeout <= 86400:
         parser.error("--verify-timeout must be 1–86400 seconds")
     repository = repository_root()
-    paths = args.inventory or [path for name in ("@local.py", "workstation.py")
+    paths = args.inventory or [path for name in ("@local.py", "workstation.py", "server.py")
                                if (path := repository / "group_data" / name).is_file()]
     try:
         if not paths:
