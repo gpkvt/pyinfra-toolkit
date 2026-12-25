@@ -1,0 +1,11 @@
+services:
+  dropbear:
+    image: {{ image }}
+    restart: unless-stopped
+    ports:
+      - "{{ listen_address }}:{{ port }}:22/tcp"
+    environment:
+      DROPBEAR_CONFIG: "-R -s"
+    volumes:
+      - {{ homedir }}/.docker/dropbear:/etc/dropbear
+      - {{ homedir }}/.docker/dropbear/authorized_keys:/root/.ssh/authorized_keys:ro
