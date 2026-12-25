@@ -2,9 +2,7 @@
 
 import pytest
 
-from helpers.docker_service_config import (
-    dnscrypt_options, fail2ban_options, mosquitto_options, private_environment,
-)
+from helpers.docker_service_config import fail2ban_options, private_environment
 
 
 def test_fail2ban_defaults_and_threshold_overrides():
