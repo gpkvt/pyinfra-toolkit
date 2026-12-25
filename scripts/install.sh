@@ -134,7 +134,7 @@ summary() {
         return
     fi
     printf '%s\n' '  From the installation directory:' \
-        '  1. Review inventory.py and group_data/@local.py, workstation.py and apt-sync-exclude.txt.'
+        '  1. Review inventory.py and group_data/@local.py, workstation.py, server.py and apt-sync-exclude.txt.'
     if [ -f secrets.json.gpg ]; then
         printf '%s\n' '  2. Review the existing encrypted vault if needed.'
         if [ -f secrets.json ]; then
@@ -274,7 +274,7 @@ main() {
             status KEEP 'Recovered encrypted vault.'
         fi
     else
-        for config in group_data/@local.py group_data/workstation.py group_data/apt-sync-exclude.txt; do
+        for config in group_data/@local.py group_data/workstation.py group_data/server.py group_data/apt-sync-exclude.txt; do
             seed_config "$config" "$config.example"
         done
         stage 5 'Secrets'
