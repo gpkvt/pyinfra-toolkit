@@ -22,4 +22,3 @@ See the [configuration guide](../configuration.md) and [feature reference](../fe
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
