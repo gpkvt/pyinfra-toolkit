@@ -4,7 +4,7 @@ Dropbear is a compact SSH server for an additional endpoint; it does not replace
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "dropbear": {
         "image": "tozd/dropbear:alpine-322",  # Dropbear image and release tag.
@@ -13,7 +13,7 @@ docker = {
         "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
     },
 }
-\`\`\`
+```
 
 At least one valid public key is required. Password authentication is disabled by the generated DROPBEAR_CONFIG=-R -s; the image generates host keys on first start. Do not configure this service with an empty/shared key list.
 
