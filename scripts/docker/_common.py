@@ -686,8 +686,14 @@ def validate_config_option(key, expected, value):
                 raise ConfigError("listen_address must be loopback-only")
         except ValueError as error:
             raise ConfigError("listen_address must be a loopback IPv4 or IPv6 address") from error
-    if key == "ignoreip" and not re.fullmatch(r"[A-Za-z0-9.:/ ]+", value):
-        raise ConfigError("ignoreip must contain only IP addresses/CIDRs separated by spaces")
+    if key == "ignoreip":
+        if not re.fullmatch(r"[A-Za-z0-9.:/ ]+", value):
+            raise ConfigError("ignoreip must contain only IP addresses/CIDRs separated by spaces")
+        try:
+            for network in value.split():
+                ipaddress.ip_network(network, strict=False)
+        except ValueError as error:
+            raise ConfigError("ignoreip contains an invalid IP address or CIDR") from error
     if key == "authorized_keys" and (not value or any(
         not isinstance(item, str) or not re.fullmatch(
             r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\\r\\n]+)?",
