@@ -57,7 +57,7 @@ def test_fail2ban_defaults_and_threshold_overrides():
 
 @pytest.mark.parametrize(("options", "message"), [
     ({"ignoreip": "127.0.0.1;rm"}, "IP addresses"),
-    ({"ignoreip": "not-an-address"}, "invalid IP address"),
+    ({"ignoreip": "999.999.999.999"}, "invalid IP address"),
     ({"sshd_enabled": "yes"}, "must be boolean"),
     ({"maxretry": 0}, "1 to 100"),
     ({"findtime": "0m"}, "positive duration"),
