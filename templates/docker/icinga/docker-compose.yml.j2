@@ -21,6 +21,11 @@ services:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set Icinga database password in encrypted secrets}
     volumes:
       - {{ homedir }}/.docker/icinga/db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
   icingaweb:
     image: {{ web_image }}
     restart: unless-stopped
@@ -52,5 +57,7 @@ services:
     volumes:
       - {{ homedir }}/.docker/icinga/icingaweb:/data
     depends_on:
-      - icinga2
-      - db
+      icinga2:
+        condition: service_started
+      db:
+        condition: service_healthy
