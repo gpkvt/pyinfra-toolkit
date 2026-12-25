@@ -1,0 +1,99 @@
+# Server role configuration samples
+
+Assign server hosts to an inventory group named `server` and copy
+`group_data/server.py.example` to `group_data/server.py`. The role is
+opt-in: set `server["enabled"] = True`, then enable only the services
+required by that host. Keep host-specific values in its host data file.
+
+## Firewall
+
+The server firewall uses the existing UFW task. It denies unsolicited
+incoming traffic, allows outgoing traffic and permits SSH by default before
+activating UFW. When Nginx is enabled, TCP ports 80 and 443 are also allowed.
+Additional rules use the same named UFW format as the general firewall
+configuration:
+
+```python
+server["firewall"] = {
+    "enabled": True,  # Install and enable UFW with deny-incoming defaults.
+    "rules": {
+        "admin-https": {"action": "Allow", "rule": "8443/tcp"},  # Permit an additional HTTPS listener.
+    },  # Named rules are reconciled by the shared UFW task.
+}
+```
+
+If SSH listens on a non-standard port, explicitly replace the default
+`ssh` rule with a custom rule for that port. Review the effective UFW rules
+and keep an existing management path available before deployment.
+
+## WireGuard VPN
+
+Enable `server.vpn.enabled` and configure `wireguard_config` in the
+applicable host data. Matching interface private keys and peer credentials
+must be stored under `secrets.wireguard` in the encrypted vault. The role
+deploys the configuration with root-only access and enables each
+`wg-quick@INTERFACE` service at boot. It does not use the workstation VPN
+logic that starts a client tunnel only when outside a local network.
+
+Add a firewall rule for each server-side UDP `ListenPort` if it is not
+automatically represented in your UFW policy. Keep endpoint addresses,
+peer AllowedIPs, routing and DNS consistent with the intended topology.
+Do not place private keys in group data.
+
+## OpenSSH server
+
+Enable `server.ssh.enabled` to install and start `openssh-server`. The
+managed sshd drop-in defaults to public-key authentication, disables
+password and keyboard-interactive authentication, denies root login,
+disables empty passwords and X11 forwarding, and disables TCP forwarding.
+Supported overrides are validated against the existing
+`portable_preferences.sshd` schema (including `Port`, `MaxAuthTries`
+and keepalive settings).
+
+**Before enabling this feature**, verify that the deployment account has a
+working public-key login and that its key is present in
+`ssh_authorized_keys`. The default policy can lock out password-only
+accounts. If changing `Port`, update the firewall rule at the same time.
+The task does not remove existing users or authorized keys.
+
+## Nginx
+
+Enable `server.nginx.enabled` to install and enable Nginx. Each key in
+`server.nginx.sites` is a safe filename under
+`/etc/nginx/sites-available`; each value is the complete Nginx server-block
+configuration text. The task creates a matching symlink in
+`sites-enabled`, validates the resulting configuration with `nginx -t`,
+and reloads Nginx only when a managed site file changes. It does not remove
+the distribution's default site or unrelated virtual hosts.
+
+```python
+server["nginx"] = {
+    "enabled": True,  # Install and enable Nginx.
+    "sites": {
+        "example": """server {
+    listen 80;
+    server_name example.test;
+    location / {
+        return 200 'managed by pyinfra-toolkit';
+    }
+}""",  # Complete Nginx server block; replace the example hostname and content.
+    },  # Site names become files and symlinks; existing unrelated sites are preserved.
+}
+```
+
+Do not put passwords, API tokens or private keys in site configuration.
+Use protected files and application-specific secret mechanisms instead.
+
+## Preview and run
+
+Preview the normal orchestrated deployment before applying it:
+
+```bash
+pyinfra inventory.py deploy.py --limit SERVER_HOST --dry --diff
+pyinfra inventory.py deploy.py --limit SERVER_HOST --diff
+```
+
+Replace `SERVER_HOST` with an inventory target. Review firewall changes,
+SSH access, VPN routing and Nginx syntax before applying. Direct task
+invocation bypasses the role's configuration preflight and service gates;
+use `deploy.py` for normal server-role deployment.
