@@ -311,9 +311,7 @@ def test_server_role_is_not_selected_for_disabled_or_missing_configuration(monke
 def test_partial_server_task_selection_preserves_role_gates(monkeypatch):
     task = "tasks/server/nginx.py"
     monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", task)
-    assert run_deploy(monkeypatch, {"server": {"enabled": True, "nginx": {"enabled": True}}}) == [
-        "tasks/server/deploy.py", task,
-    ]
+    assert run_deploy(monkeypatch, {"server": {"enabled": True, "nginx": {"enabled": True}}}) == [task]
     assert run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}}) == []
 
 
