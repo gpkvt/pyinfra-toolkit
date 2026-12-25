@@ -9,8 +9,8 @@ required by that host. Keep host-specific values in its host data file.
 
 The server role combines host-level access and network policy with optional service deployments. Use the role's [OpenSSH server](#openssh-server) for the primary SSH daemon, and review these related service guides before enabling additional endpoints or mail delivery:
 
-- [Dropbear SSH](docker/dropbear.md) — optional lightweight secondary SSH endpoint; it does not replace OpenSSH.
-- [Fail2ban](docker/fail2ban.md) — intrusion prevention for authentication logs; review host firewall privileges and trusted administrator addresses.
+- [Dropbear SSH](dropbear.md) — optional native lightweight secondary SSH daemon; it does not replace OpenSSH.
+- [Fail2ban](fail2ban.md) — native host intrusion prevention for authentication logs; review trusted administrator addresses before enabling the SSH jail.
 - [Postfix SMTP relay](docker/postfix.md) — loopback-only outbound relay for trusted applications, not a public inbound mail server.
 
 The guides describe each service's own configuration and prerequisites. They are separate opt-in features; linking them here does not enable them automatically.
