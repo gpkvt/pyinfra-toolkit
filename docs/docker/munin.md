@@ -1,25 +1,26 @@
 # Munin
 
-Munin collects host and network metrics from Munin Node agents and displays historical graphs. This task deploys the [dockurr Munin master image](https://github.com/dockur/munin); it does not install Munin Node on monitored systems.
+Munin collects host/network metrics from Munin Node agents and displays historical graphs. This task deploys the Munin master UI; it does not install nodes on monitored systems.
 
-## Enable and configure
+## Complete host configuration
 
-Add to the local host data under `docker`:
+\`\`\`python
+docker = {
+    "munin": {
+        "image": "dockurr/munin:latest",  # Munin master image and tag.
+        "port": 8033,  # Loopback graph UI host port.
+        "nodes": "server:192.0.2.10,nas:192.0.2.20",  # Comma-separated monitored node name:address[:port] list.
+        "timezone": "UTC",  # IANA timezone for graphs and scheduling.
+    },
+}
+\`\`\`
 
-```python
-"munin": {
-    "image": "dockurr/munin:latest",  # Munin master image/tag.
-    "port": 8033,  # Loopback HTTP port.
-    "nodes": "server:192.0.2.10,nas:192.0.2.20",  # Node name:address list; empty uses the image defaults.
-    "timezone": "UTC",  # IANA timezone for graph and cron scheduling.
-},
-```
+## Operations and maintenance
 
-The `nodes` setting uses comma-separated `name:address[:port]` entries. Install/configure Munin Node on each target and restrict its TCP/4949 listener to the Munin master address.
+- Graph UI: http://127.0.0.1:8033.
+- Node list is passed to the image as a comma-separated name:address[:port] value; an empty list leaves image defaults.
+- Persistent state/config/log/plugin directories: ~/.docker/munin/data/, log/, config/ and plugins/.
+- Install/configure Munin Node on each monitored target and restrict TCP/4949 to the master source.
+- Keep the web UI behind a trusted reverse proxy/VPN and review the selected image's support status before production.
 
-## Endpoint and storage
-
-- Web UI: `http://127.0.0.1:8033` by default.
-- Persistent state: `~/.docker/munin/data/`, `log/`, `config/` and `plugins/`.
-
-All state is stored in host bind mounts. The service is loopback-only by default and should be published only through a trusted reverse proxy/VPN. Review custom node/plugin configuration and keep node agents restricted to trusted sources.
+Setup wizard: ./scripts/docker/munin.py. Review its preview, use --write to save host configuration, then run a pyinfra dry run before deployment.
