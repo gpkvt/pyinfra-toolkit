@@ -160,14 +160,6 @@ def test_dispatchers_include_child_task_modules():
 
 
 
-@pytest.mark.parametrize(
-    "relative_path",
-    [
-        path
-        for path, kind in json.loads(MANIFEST.read_text(encoding="utf-8")).items()
-        if kind in {"deployment", "dispatcher"}
-    ],
-)
 def _docker_task_fixture(service):
     """Provide deterministic host config and synthetic vault values for Docker task coverage."""
     docker_config = {service: {}}
@@ -251,6 +243,14 @@ def _docker_task_fixture(service):
     return {"docker": docker_config, "secrets": secrets_data}
 
 
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        path
+        for path, kind in json.loads(MANIFEST.read_text(encoding="utf-8")).items()
+        if kind in {"deployment", "dispatcher"}
+    ],
+)
 def test_every_task_module_evaluates_in_a_pyinfra_context(
     pyinfra_task_harness, monkeypatch, relative_path
 ):  # pylint: disable=R0912,R0915
