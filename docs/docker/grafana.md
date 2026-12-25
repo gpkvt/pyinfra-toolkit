@@ -4,7 +4,7 @@ Grafana provides monitoring dashboards and visualization. Enable it by adding do
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "grafana": {
         "image": "grafana/grafana:latest",  # Grafana image and release tag.
@@ -12,17 +12,17 @@ docker = {
         "admin_user": "admin",  # Initial Grafana administrator username.
     },
 }
-\`\`\`
+```
 
 ## Encrypted secrets
 
 Store admin_password at hosts.<inventory-host>.docker.grafana in the encrypted vault:
 
-\`\`\`json
+```json
 {
     "admin_password": "REPLACE_WITH_STRONG_RANDOM_PASSWORD"
 }
-\`\`\`
+```
 
 The password is injected through a private mode-0600 Compose .env file, never into the Compose template or plaintext host data.
 
