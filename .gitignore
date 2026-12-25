@@ -13,6 +13,7 @@ package-lock.json
 # Machine-specific configuration (copy the tracked .example files locally).
 group_data/@local.py
 group_data/workstation.py
+group_data/server.py
 group_data/apt-sync-exclude.txt
 .pyinfra-remote-inventory
 
