@@ -14,8 +14,8 @@ def test_mosquitto_defaults_and_loopback_publish_overrides():
     assert mosquitto_options({}) == {
         "image": "eclipse-mosquitto:2", "port": 1883, "listen_address": "127.0.0.1",
     }
-    assert mosquitto_options({"port": 11883, "listen_address": "::1"})["port"] == 11883
-    assert mosquitto_options({"listen_address": "::1"})["listen_address"] == "::1"
+    assert mosquitto_options({"port": 11883, "listen_address": "[::1]"})["port"] == 11883
+    assert mosquitto_options({"listen_address": "::1"})["listen_address"] == "[::1]"
 
 
 @pytest.mark.parametrize("address", ["0.0.0.0", "192.0.2.1", "999.1.1.1", "not-an-ip"])
