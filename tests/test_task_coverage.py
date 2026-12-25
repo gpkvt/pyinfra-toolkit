@@ -276,7 +276,9 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
         )
     else:
         data = {}
-        if relative_path == "tasks/caddy.py":
+        if relative_path == "tasks/dropbear.py":
+            data = {"dropbear": {"enabled": True, "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 ci@test"]}}
+        elif relative_path == "tasks/caddy.py":
             monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
             monkeypatch.setattr(
                 builtins,
