@@ -373,7 +373,7 @@ docker = {
     #     "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag; review upstream version and support.
     #     "port": 2222,  # Host TCP port; defaults to loopback only.
     #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
-    #     "authorized_keys": ["ssh-ed25519 AAAA_REPLACE_WITH_PUBLIC_KEY user@host"],  # SSH public keys only; never paste private keys.
+    #     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
     # },
     # "fail2ban": {  # Intrusion prevention with host firewall integration; host networking and NET_ADMIN/NET_RAW are required.
     #     "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
