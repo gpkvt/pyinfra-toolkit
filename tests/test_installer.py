@@ -436,5 +436,6 @@ if [ "$1" = sync ]; then exit 0; fi
     result = run_installer()
     assert result.returncode == 0, result.stderr
     assert not (destination / "group_data/@local.py").exists()
+    assert not (destination / "group_data/server.py").exists()
     assert not (destination / "secrets.json").exists()
     assert "INVENTORY=protondrive" in result.stdout
