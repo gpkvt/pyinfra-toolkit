@@ -1,6 +1,48 @@
 # Individual task pages
 
-This directory contains a dedicated operator page for every Python module under `tasks/`, including core tasks, optional features, Docker service modules, workstation features and COSMIC components. Pages summarize the task reference, configuration location, secret handling and relevant shared helpers; source code and linked reference pages remain authoritative for exact accepted values and implementation details.
+This directory contains a dedicated operator page for every Python module under `tasks/`, including core tasks, optional features, Docker service modules, workstation features and COSMIC components. Each page gives a concise task-specific overview, enablement notes, configuration keys and important tweaks. Shared run instructions, secret-handling rules, helper locations and safety conventions are documented once below; linked reference pages and source code remain authoritative for full schemas and implementation details.
+
+## How to use individual task pages
+
+Each page is a short operator overview: what the module manages, when it is included, which configuration keys or service settings affect it, and any task-specific caveats. Use the linked task, feature, configuration or service guide for full schemas and examples.
+
+### Run a task
+
+Most deployment task modules can be run directly against the inventory to preview or apply only that module:
+
+```sh
+pyinfra inventory.py tasks/apt.py --dry --diff
+pyinfra inventory.py tasks/apt.py
+```
+
+Replace `tasks/apt.py` with the module path shown on the page. The first command is a dry-run preview; the second applies the selected module. Direct invocation is useful for focused work but **does not run deploy.py's configuration preflight, task inclusion/feature gates, or full orchestration**. Check prerequisites and dependencies first. Some modules are intentionally not independently runnable (for example, mandatory safety checks or internal dispatch/helper tasks); their pages explain this.
+
+To preview the complete orchestrated deployment, including all selected tasks and their ordering, use:
+
+```sh
+pyinfra inventory.py deploy.py --dry --diff
+```
+
+Review the planned operations before applying privileged, network, firewall, service or storage changes.
+
+### Configuration and tweaks
+
+- Set task options in the applicable host or group data file. The repository's `.example` files are templates; copy/adapt their settings in your inventory rather than editing examples as live config.
+- The task page lists configuration keys and notable options; the [configuration guide](../configuration.md), [configuration examples](../configuration-examples.md), [task reference](../tasks.md) and [feature reference](../feature-reference.md) define accepted structures, defaults and enablement conditions.
+- Optional features are gated by deployment configuration. A direct task run can bypass those gates, so confirm that the task is intended for the target before invoking it.
+- Every group-data example option must have an inline explanatory comment.
+
+### Secrets and sensitive state
+
+Keep credentials, tokens, private keys, passwords and other sensitive values in the encrypted vault (or a documented protected application configuration), not plain inventory, tracked examples, docs or logs. Task pages call out any known task-specific secret keys; the [secrets guide](../secrets.md) documents vault structure and workflows. Never expose decrypted vault values in diffs or diagnostics.
+
+### Shared implementation and safety
+
+- `deploy.py` provides deployment orchestration and task ordering; `common.py` handles shared initialization and helpers.
+- Repository inventory/configuration sync tools are in `scripts/`; deployed system utilities are in `files/scripts/`; task-specific templates/assets are in `templates/` or `files/` where used. Docker modules share the Docker dispatch/container/cleanup helpers documented in the [Docker guide](../docker-services.md).
+- Tasks are intended to be idempotent: unchanged declared and actual state should result in no changes. Inspect dry-run output, preserve unrelated state and user data, and avoid focused runs that skip necessary prerequisites. Docker persistent data is stored in host bind mounts under `~/.docker/<service>/`; do not remove data or unrelated containers as part of service maintenance.
+
+---
 
 ## System and optional features
 

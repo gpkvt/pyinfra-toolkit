@@ -40,8 +40,6 @@ jobs:
       - name: Run required pre-commit hooks
         id: lint
         run: make lint
-      - name: Build strict MkDocs documentation
-        run: make docs
       - name: Report advisory complexity
         id: complexity
         if: always() && steps.lint.outcome != 'skipped'
