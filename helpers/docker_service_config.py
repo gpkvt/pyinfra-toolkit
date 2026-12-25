@@ -17,6 +17,8 @@ ENV_KEYS = {
     "grafana": {"GF_SECURITY_ADMIN_PASSWORD": "admin_password"},
     "redis": {"REDIS_PASSWORD": "password"},
     "rabbitmq": {"RABBITMQ_DEFAULT_USER": "username", "RABBITMQ_DEFAULT_PASS": "password"},
+    "icinga": {"ICINGAWEB_ADMIN_PASSWORD": "web_admin_password", "ICINGAWEB_DB_PASSWORD": "database_password", "MARIADB_ROOT_PASSWORD": "database_root_password"},
+    "postfix": {"RELAYHOST_USERNAME": "relayhost_username", "RELAYHOST_PASSWORD": "relayhost_password"},
     "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
     "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
     "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
@@ -227,6 +229,44 @@ def rabbitmq_options(options):
         "management_port": options.get("management_port", 15672),
     })
 
+
+def icinga_options(options):
+    """Read explicit Icinga 2 and Icinga Web 2 Compose options."""
+    return checked_options({
+        "icinga_image": options.get("icinga_image", "icinga/icinga2:latest"),
+        "web_image": options.get("web_image", "icinga/icingaweb2:latest"),
+        "database_image": options.get("database_image", "mariadb:11"),
+        "api_port": options.get("api_port", 5665),
+        "web_port": options.get("web_port", 8032),
+    })
+
+
+def munin_options(options):
+    """Read explicit Munin Compose options."""
+    return checked_options({
+        "image": options.get("image", "munin/munin:latest"),
+        "port": options.get("port", 8033),
+    })
+
+
+def postfix_options(options):
+    """Read explicit Postfix relay Compose options."""
+    relayhost = options.get("relayhost", "")
+    if not isinstance(relayhost, str) or any(c in relayhost for c in ("\\n", "\\r", "\\x00", " ", ";")):
+        raise ValueError("Postfix relayhost must be a hostname or host:port without spaces or shell separators")
+    hostname = options.get("hostname", "mailrelay.example.invalid")
+    domains = options.get("allowed_sender_domains", "example.invalid")
+    networks = options.get("mynetworks", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")
+    if any(not isinstance(value, str) or not value or not value.isprintable() for value in (hostname, domains, networks)):
+        raise ValueError("Postfix hostname, sender domains and trusted networks must be printable non-empty strings")
+    return checked_options({
+        "image": options.get("image", "ghcr.io/bokysan/postfix:latest"),
+        "port": options.get("port", 1587),
+        "hostname": hostname,
+        "relayhost": relayhost,
+        "allowed_sender_domains": domains,
+        "mynetworks": networks,
+    })
 
 def miniflux_options(options, credentials=None):
     """Read the explicit miniflux template options."""
