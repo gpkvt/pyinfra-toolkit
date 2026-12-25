@@ -61,6 +61,7 @@ The example file documents the current data shape:
 | `hosts.<hostname>.notification_secrets.<channel>` | `tasks/system.py` | HTTPS `url` and optional bearer `token` for an explicitly configured failure notification channel. Kept in a root-owned 0600 file; never printed in deployment diffs. |
 | `hosts.<hostname>.dehydrated` | `tasks/caddy.py` | Hetzner DNS API token used by Caddy's Dehydrated DNS-01 certificate workflow. |
 | `hosts.<hostname>.docker.huginn` | `tasks/docker/huginn.py` | Required PostgreSQL password, persistent application token, seed administrator password and signup invitation code. |
+| `hosts.<hostname>.docker.minio` | `tasks/docker/minio.py` | MinIO root username and password; use strong unique credentials and create separate least-privilege application users. |
 | `hosts.<hostname>.docker.miniflux` | `tasks/docker/miniflux.py` | Miniflux admin and PostgreSQL credentials. |
 | `hosts.<hostname>.docker.nextcloud` | `tasks/docker/nextcloud.py` | PostgreSQL password, initial Nextcloud administrator username/password, and shared ONLYOFFICE JWT secret. |
 | `hosts.<hostname>.docker.paperless` | `tasks/docker/paperless.py` | PostgreSQL password and Paperless secret key. |
