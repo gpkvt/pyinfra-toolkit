@@ -18,7 +18,7 @@ deploy_docker_service(
     service="icinga",
     description="Icinga 2 Monitoring and Icinga Web 2",
     homedir=homedir,  # pylint: disable=undefined-variable
-    compose_services=["icinga2", "icingaweb", "db"],
+    compose_services=["icinga2", "db", "icingaweb"],
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),
     private_env=private_environment("icinga", icinga, icinga_secrets),
