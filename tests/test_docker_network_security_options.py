@@ -5,9 +5,6 @@ import pytest
 from helpers.docker_service_config import dnscrypt_options, mosquitto_options, private_environment
 
 
-SSH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 tester@host"
-
-
 def test_mosquitto_defaults_and_loopback_publish_overrides():
     assert mosquitto_options({}) == {
         "image": "eclipse-mosquitto:2", "port": 1883, "listen_address": "127.0.0.1",
