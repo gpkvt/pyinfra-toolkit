@@ -35,6 +35,7 @@ def test_postfix_relay_defaults_and_overrides():
     assert configured["relayhost"] == "smtp.example.net:587"
     assert configured["hostname"] == "mx.example.net"
     assert configured["port"] == 11587
+    assert postfix_options({"allowed_sender_domains": "example.net example.org"})["allowed_sender_domains"] == "example.net example.org"
 
 
 @pytest.mark.parametrize("relayhost", ["bad host", "smtp.example;evil", "smtp.example\\nother", "smtp.example\\x00"])
