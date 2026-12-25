@@ -45,6 +45,8 @@ def private_environment(service, options, credentials, version=None):
         return {}
     if service not in ENV_KEYS:
         return None
+    if service == "redis" and not options.get("password_enabled", True):
+        return {}
     keys = ENV_KEYS[service]
     if any(not isinstance(credentials.get(key), str) or not credentials[key] for key in keys.values()):
         raise ValueError("Missing or invalid Docker vault credential")
@@ -52,8 +54,6 @@ def private_environment(service, options, credentials, version=None):
         raise ValueError("Grafana admin password must be at least 16 characters")
     if service == "icinga" and any(len(value) < 16 for value in credentials.values()):
         raise ValueError("Icinga passwords must be at least 16 characters")
-    if service == "redis" and not options.get("password_enabled", True):
-        return {}
     if service == "redis":
         if len(credentials["password"]) < 16:
             raise ValueError("Redis password must be at least 16 characters")
