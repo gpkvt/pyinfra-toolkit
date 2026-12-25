@@ -520,6 +520,12 @@ def configure_portable_preferences(settings):
         and host.data.get("server", {}).get("enabled", False)
         and host.data.get("server", {}).get("ssh", {}).get("enabled", False)
     ):
+        server.shell(
+            name="Validate OpenSSH configuration before restart",
+            commands=["sshd -t"],
+            _if=sshd_operation.did_change,
+            _sudo=True,
+        )
         server.service(
             name="Restart OpenSSH after sshd policy changes",
             service="ssh",
