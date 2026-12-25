@@ -6,7 +6,7 @@
 [![Pre-commit](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pre-commit.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pre-commit.yml)
 [![Manager check](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/manager-check.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/manager-check.yml)
 
-Declarative Linux infrastructure and workstation automation powered by [pyinfra](https://pyinfra.com/), targeting Debian and Ubuntu. Manage local and remote hosts through reusable tasks, inventory and host-specific configuration.
+Declarative Linux infrastructure, server and workstation automation powered by [pyinfra](https://pyinfra.com/), targeting Debian and Ubuntu. Manage local and remote hosts through reusable tasks, inventory and host-specific configuration.
 
 ## Features
 
