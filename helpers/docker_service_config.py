@@ -1,5 +1,6 @@
 """Pure Compose template inputs and private environment rendering shared with deployment."""
 
+import ipaddress
 import json
 import re
 
@@ -305,6 +306,17 @@ def postfix_options(options):
         "allowed_sender_domains": domains,
         "mynetworks": networks,
     })
+
+
+def _loopback_address(value, service):
+    """Validate a host publish address as an actual loopback IP."""
+    try:
+        address = ipaddress.ip_address(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{service} listen_address must be a loopback IPv4 or IPv6 address") from error
+    if not address.is_loopback:
+        raise ValueError(f"{service} listen_address must be loopback-only")
+    return str(address)
 
 
 def mosquitto_options(options):
