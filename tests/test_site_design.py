@@ -19,7 +19,7 @@ def test_mkdocs_uses_documentation_navigation_and_system_theme():
     assert 'scheme: slate' in config
     assert "Overview: index.md" in config
     assert "Docker: docker.md" in config
-    assert "  - Configuration:\\n" in config
+    assert "  - Configuration:\n" in config
     assert "      - Overview: configuration.md" in config
     assert "      - Workstation: configuration/workstation.md" in config
     assert "      - System and network: configuration/system.md" in config
