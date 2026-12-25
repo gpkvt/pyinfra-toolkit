@@ -26,4 +26,3 @@ Samba account passwords belong in encrypted vault; avoid plaintext share credent
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
