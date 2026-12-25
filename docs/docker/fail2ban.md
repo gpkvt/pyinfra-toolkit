@@ -4,7 +4,7 @@ Fail2ban watches configured authentication logs and updates firewall rules to te
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "fail2ban": {
         "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image and tag.
@@ -15,7 +15,7 @@ docker = {
         "bantime": "1h",  # Fail2ban ban duration.
     },
 }
-\`\`\`
+```
 
 ## Operations and maintenance
 
