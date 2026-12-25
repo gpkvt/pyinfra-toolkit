@@ -278,3 +278,12 @@ def test_server_vpn_requires_nonempty_wireguard_configuration():
     })
     errors = feature_errors(inventory_for([target], {}))
     assert any("server.vpn.enabled requires wireguard_config" in error for error in errors)
+
+
+def test_server_ssh_policy_conflict_is_rejected_during_preflight():
+    target = SimpleNamespace(name="node", data={
+        "server": {"enabled": True, "ssh": {"enabled": True}},
+        "portable_preferences": {"sshd": {"Port": 22}},
+    })
+    errors = feature_errors(inventory_for([target], {}))
+    assert any("server.ssh conflicts with portable_preferences.sshd" in error for error in errors)
