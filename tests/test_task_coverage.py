@@ -163,6 +163,8 @@ def test_dispatchers_include_child_task_modules():
 def _docker_task_fixture(service):
     """Provide deterministic host config and synthetic vault values for Docker task coverage."""
     docker_config = {service: {}}
+    if service == "docker_container":
+        docker_config = {"ci-smoke": {"app_services": ["smoke"]}}
     if service == "miniflux":
         docker_config[service] = {"postgres_version": 12}
     if service == "huginn":
