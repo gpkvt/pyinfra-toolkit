@@ -36,8 +36,8 @@ def test_nginx_validates_and_reconciles_sites(pyinfra_task_harness):
     harness.host.data.update({"server": {"nginx": {"sites": {"example": "server { listen 80; }"}}}})
     harness.load("server/nginx.py")
     assert any(call[1] == "packages" and "nginx" in call[2]["packages"] for call in harness.calls)
-    assert any(call[1] == "template" and call[2]["dest"] == "/etc/nginx/sites-available/example" for call in harness.calls)
-    assert any(call[1] == "link" and call[2]["path"] == "/etc/nginx/sites-enabled/example" for call in harness.calls)
+    assert any(call[1] == "template" and call[2]["dest"] == "/etc/nginx/sites-available/pyinfra-toolkit-example" for call in harness.calls)
+    assert any(call[1] == "link" and call[2]["path"] == "/etc/nginx/sites-enabled/pyinfra-toolkit-example" for call in harness.calls)
     assert any(call[1] == "shell" and call[2]["commands"] == ["nginx -t"] for call in harness.calls)
     reload = next(call for call in harness.calls if call[1] == "shell" and call[2]["commands"] == ["systemctl reload nginx"])
     assert reload[2]["_if"]() is False
