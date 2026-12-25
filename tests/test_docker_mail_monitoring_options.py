@@ -17,8 +17,11 @@ def test_icinga_defaults_and_image_port_overrides():
 
 
 def test_munin_image_and_port_defaults():
-    assert munin_options({}) == {"image": "munin/munin:latest", "port": 8033}
-    assert munin_options({"image": "munin:stable", "port": 18033}) == {"image": "munin:stable", "port": 18033}
+    assert munin_options({}) == {"image": "dockurr/munin:latest", "port": 8033, "nodes": "", "timezone": "UTC"}
+    assert munin_options({"image": "munin:stable", "port": 18033, "nodes": "host:10.0.0.2",
+                          "timezone": "Europe/Amsterdam"}) == {
+        "image": "munin:stable", "port": 18033, "nodes": "host:10.0.0.2", "timezone": "Europe/Amsterdam"
+    }
 
 
 def test_postfix_relay_defaults_and_overrides():
