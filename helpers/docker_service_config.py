@@ -14,6 +14,7 @@ ENV_KEYS = {
     "nextcloud": {"POSTGRES_PASSWORD": "postgres_password", "NEXTCLOUD_ADMIN_USER": "admin_user",
                   "NEXTCLOUD_ADMIN_PASSWORD": "admin_password", "ONLYOFFICE_JWT_SECRET": "onlyoffice_jwt_secret"},
     "miniflux": {"POSTGRES_PASSWORD": "postgres_password", "ADMIN_PASSWORD": "admin_password"},
+    "minio": {"MINIO_ROOT_USER": "root_user", "MINIO_ROOT_PASSWORD": "root_password"},
     "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
     "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
     "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
@@ -173,6 +174,15 @@ def mdmesh_options(options, version=None):
         "port": options.get("port", 8030),
         "trusted_proxies": options.get("trusted_proxies", ["127.0.0.1/32", "::1/128"]),
         "github_repo": options.get("github_repo", "MDMesh-app/MDMesh"),
+    })
+
+
+def minio_options(options):
+    """Read explicit MinIO Compose options."""
+    return checked_options({
+        "image": options.get("image", "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z"),
+        "api_port": options.get("api_port", 9000),
+        "console_port": options.get("console_port", 9001),
     })
 
 
