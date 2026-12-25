@@ -74,6 +74,7 @@ nav:
   - Overview: index.md
   - Tasks: tasks-overview.md
   - Docker: docker.md
+  - Fail2ban: fail2ban.md
   - Docker config wizards: docker-config-wizards.md
   - Docker services:
       - Service catalog: docker-services.md
@@ -87,7 +88,6 @@ nav:
       - Mosquitto MQTT: docker/mosquitto.md
       - DNSCrypt Proxy: docker/dnscrypt_proxy.md
       - Dropbear SSH: docker/dropbear.md
-      - Fail2ban: docker/fail2ban.md
       - Postfix SMTP relay: docker/postfix.md
       - Mosquitto MQTT: docker/mosquitto.md
       - DNSCrypt Proxy: docker/dnscrypt_proxy.md
