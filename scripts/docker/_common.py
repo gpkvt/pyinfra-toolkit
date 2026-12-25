@@ -203,7 +203,7 @@ CONFIG = {
         "port": option(1587, "Loopback SMTP host port mapped to container submission port 587."),
         "hostname": option("mailrelay.example.invalid", "Fully qualified relay hostname."),
         "relayhost": option("", "Optional upstream SMTP host:port; empty attempts direct delivery."),
-        "allowed_sender_domains": option("example.invalid", "Comma-separated allowed sender domains."),
+        "allowed_sender_domains": option("example.invalid", "Space-separated allowed sender domains."),
         "mynetworks": option("127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16", "Trusted source CIDRs; narrow to the actual relay clients."),
     },
     "mosquitto": {
