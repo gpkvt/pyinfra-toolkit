@@ -11,7 +11,7 @@ docker = {
         "port": 1587,  # Loopback SMTP host port mapped to container submission port 587.
         "hostname": "mailrelay.example.invalid",  # Fully qualified relay hostname.
         "relayhost": "smtp.example.invalid:587",  # Optional upstream SMTP host:port; empty attempts direct delivery.
-        "allowed_sender_domains": "example.invalid",  # Comma-separated allowed sender domains.
+        "allowed_sender_domains": "example.invalid",  # Space-separated allowed sender domains.
         "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs; narrow to actual relay clients.
     },
 }
