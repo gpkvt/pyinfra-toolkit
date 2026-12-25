@@ -118,28 +118,28 @@ if selected_tasks is not None and not selected_tasks <= selectable_tasks(Path(__
     raise ValueError("Unsupported partial deployment task")
 
 
+server_config = host.data.get("server", {})
+server_role_enabled = server_config.get("enabled", False)
+server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)
+server_vpn_enabled = server_role_enabled and server_config.get("vpn", {}).get("enabled", False)
+server_ssh_enabled = server_role_enabled and server_config.get("ssh", {}).get("enabled", False)
+server_task_selection = selected_tasks is not None and any(
+    task.startswith("tasks/server/") for task in selected_tasks
+)
+server_ufw_selection = selected_tasks is not None and "tasks/ufw.py" in selected_tasks
+server_ssh_selection = selected_tasks is not None and "tasks/server/ssh.py" in selected_tasks
+
+
 def include_selected(path):
     """Preserve the normal configuration gates and order for selected tasks."""
     if path == "tasks/server/deploy.py":
-        if host.data.get("server", {}).get("enabled", False) or (
-            selected_tasks is not None and any(task.startswith("tasks/server/") for task in selected_tasks)
-        ):
+        if server_role_enabled or server_task_selection:
             local.include(path)
     elif path == "tasks/server/firewall.py":
-        if selected_tasks is None or path in selected_tasks or (
-            selected_tasks is not None
-            and "tasks/ufw.py" in selected_tasks
-            and host.data.get("server", {}).get("enabled", False)
-            and host.data.get("server", {}).get("firewall", {}).get("enabled", False)
-        ):
+        if selected_tasks is None or path in selected_tasks or (server_firewall_enabled and server_ufw_selection):
             local.include(path)
     elif path == "tasks/system.py":
-        if selected_tasks is None or path in selected_tasks or (
-            selected_tasks is not None
-            and "tasks/server/ssh.py" in selected_tasks
-            and host.data.get("server", {}).get("enabled", False)
-            and host.data.get("server", {}).get("ssh", {}).get("enabled", False)
-        ):
+        if selected_tasks is None or path in selected_tasks or (server_ssh_enabled and server_ssh_selection):
             local.include(path)
     elif selected_tasks is None or path in selected_tasks:
         local.include(path)
@@ -171,8 +171,7 @@ include_selected("tasks/server/deploy.py")
 include_selected("tasks/system.py")
 
 # Server services are opt-in and run after shared SSH policy reconciliation.
-server_config = host.data.get("server", {})
-if server_config.get("enabled", False):
+if server_role_enabled:
     if server_config.get("firewall", {}).get("enabled", False):
         include_selected("tasks/server/firewall.py")
     if server_config.get("vpn", {}).get("enabled", False):
@@ -203,11 +202,7 @@ if (
     host.data.get("wireguard_config")
     and secrets.get("wireguard")
     and host.data.get("wireguard_enabled", True)
-    and not (
-        server_config.get("enabled", False)
-        and server_config.get("vpn", {}).get("enabled", False)
-        and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks)
-    )
+    and not (server_vpn_enabled and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks))
 ):
     include_selected("tasks/wireguard.py")
 
@@ -215,7 +210,7 @@ if (
     local_network_cidr
     and wireguard_interface
     and host.data.get("vpn_enabled", True)
-    and not (server_config.get("enabled", False) and server_config.get("vpn", {}).get("enabled", False))
+    and not (server_vpn_enabled and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks))
 ):
     include_selected("tasks/vpn.py")
 
@@ -244,13 +239,8 @@ ufw_config = host.data.get("ufw", {})
 if (
     ufw_config and ufw_config.get("enabled", True)
     and not (
-        server_config.get("enabled", False)
-        and server_config.get("firewall", {}).get("enabled", False)
-        and (
-            selected_tasks is None
-            or "tasks/server/firewall.py" in selected_tasks
-            or "tasks/ufw.py" in selected_tasks
-        )
+        server_firewall_enabled
+        and (selected_tasks is None or "tasks/server/firewall.py" in selected_tasks or server_ufw_selection)
     )
 ):
     include_selected("tasks/ufw.py")
