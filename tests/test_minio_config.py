@@ -21,6 +21,21 @@ def test_minio_options_allow_image_and_port_overrides():
     }
 
 
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"api_port": 0},
+        {"console_port": 65536},
+        {"api_port": True},
+        {"api_port": 9001, "console_port": 9001},
+        {"image": "example/minio:test; touch /tmp/pwned"},
+    ],
+)
+def test_minio_options_reject_invalid_ports_and_image_references(options):
+    with pytest.raises(ValueError):
+        minio_options(options)
+
+
 def test_minio_private_environment_maps_encrypted_credentials():
     credentials = {"root_user": "minio-admin", "root_password": "synthetic-password-value"}
     assert private_environment("minio", {}, credentials) == {
