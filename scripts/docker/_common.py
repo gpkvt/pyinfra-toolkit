@@ -706,7 +706,7 @@ def validate_config_option(key, expected, value):
         not isinstance(item, str) or not re.fullmatch(
             r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\\r\\n]+)?",
             item,
-        ) for item in value
+        ) or len(item.split()[1]) < 20 for item in value
     )):
         raise ConfigError("authorized_keys must contain valid SSH public-key lines")
     if key == "fints_bank_sync" and value not in ("off", "booked", "effective"):
