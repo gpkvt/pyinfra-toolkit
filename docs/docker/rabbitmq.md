@@ -4,7 +4,7 @@ RabbitMQ provides an AMQP message broker and management UI.
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "rabbitmq": {
         "image": "rabbitmq:4-management",  # RabbitMQ image with management UI.
@@ -12,18 +12,18 @@ docker = {
         "management_port": 15672,  # Loopback management UI host port.
     },
 }
-\`\`\`
+```
 
 ## Encrypted secrets
 
 Store username and password at hosts.<inventory-host>.docker.rabbitmq in the encrypted vault:
 
-\`\`\`json
+```json
 {
     "username": "REPLACE_WITH_ALPHANUMERIC_USERNAME",
     "password": "REPLACE_WITH_AT_LEAST_16_RANDOM_CHARACTERS"
 }
-\`\`\`
+```
 
 ## Operations and maintenance
 
