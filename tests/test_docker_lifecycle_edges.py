@@ -10,7 +10,7 @@ import pytest
 SERVICES = (
     "miniflux", "huginn", "timetagger", "grav", "forgejo", "adguard_home", "portainer", "tasmoadmin",
     "wallabag", "vaultwarden", "nocodb", "linkwarden", "homeassistant", "homepage", "appflowy",
-    "paperless", "firefly-iii", "snipe-it", "wg-easy", "mdmesh",
+    "paperless", "firefly-iii", "snipe-it", "wg-easy", "mdmesh", "grafana", "prometheus", "redis", "rabbitmq",
 )
 
 
