@@ -1,6 +1,6 @@
 # Server role configuration samples
 
-Assign server hosts to an inventory group named `server` and copy
+Add the target names to an inventory group named `server` (for example, `server = ["web01"]`), then copy
 `group_data/server.py.example` to `group_data/server.py`. The role is
 opt-in: set `server["enabled"] = True`, then enable only the services
 required by that host. Keep host-specific values in its host data file.
