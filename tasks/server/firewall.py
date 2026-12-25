@@ -10,6 +10,14 @@ if not isinstance(rules, dict):
 # Preserve remote access by allowing SSH unless the operator explicitly
 # supplies a different ssh rule. HTTP(S) are opened only for enabled Nginx.
 managed = {"ssh": "Allow", **rules}
+for interface, settings in host.data.get("wireguard_config", {}).items():
+    listen_port = settings.get("interface", {}).get("ListenPort") if isinstance(settings, dict) else None
+    if listen_port is not None:
+        if not isinstance(listen_port, int) or isinstance(listen_port, bool) or not 1 <= listen_port <= 65535:
+            raise ValueError(f"Invalid WireGuard ListenPort for {interface}")
+        managed.setdefault(f"wireguard-{interface}", {
+            "action": "Allow", "rule": f"{listen_port}/udp",
+        })
 if host.data.get("server", {}).get("nginx", {}).get("enabled", False):
     managed.setdefault("http", {"action": "Allow", "rule": "80/tcp"})
     managed.setdefault("https", {"action": "Allow", "rule": "443/tcp"})
