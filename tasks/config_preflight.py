@@ -148,6 +148,9 @@ def feature_errors(inventory):
                     problems.extend(mapping_errors(server[feature], f"server.{feature}"))
             ssh = server.get("ssh", {})
             if isinstance(ssh, dict):
+                portable = data.get("portable_preferences", {})
+                if ssh.get("enabled", False) and isinstance(portable, dict) and "sshd" in portable:
+                    problems.append("server.ssh conflicts with portable_preferences.sshd; use server.ssh.options")
                 options = ssh.get("options", {})
                 if not isinstance(options, dict):
                     problems.append("server.ssh.options: expected dictionary")
