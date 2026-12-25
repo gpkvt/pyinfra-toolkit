@@ -255,8 +255,8 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | --- | --- | --- |
 | hostname, username, usergroup, homedir | Host identity and user paths. | [Common settings](configuration.md#common-settings) |
 | timezone, locale, keyboard, editor, visual_editor | OS defaults and environment. | [Common settings](configuration.md#common-settings), [System](system.md) |
-| hostnames | Managed hosts-file mappings. | [Network](configuration.md#network-and-name-resolution) |
-| local_network_cidr, wireguard_interface, wireguard_enabled, vpn_enabled, wireguard_config | WireGuard and VPN activation. | [Network](configuration.md#network-and-name-resolution) |
+| hostnames | Managed hosts-file mappings. | [Network](configuration/system.md#network-and-name-resolution) |
+| local_network_cidr, wireguard_interface, wireguard_enabled, vpn_enabled, wireguard_config | WireGuard and VPN activation. | [Network](configuration/system.md#network-and-name-resolution) |
 | apt_packages, apt_sources, flatpak_packages | Package sources and application IDs. | [Packages](configuration.md#packages-and-repositories) |
 | sysctl, udev, usbguard, sudoers_rules | Kernel, device, USB and privilege policy. | [System](system.md) |
 | github_repositories | Clone missing GitHub repositories into home-relative paths. | [GitHub repository checkouts](configuration.md#github-repository-checkouts) |
@@ -265,8 +265,8 @@ The host schema is group_data/@local.py.example; the workstation schema is group
 | cron_jobs | Named user/root cron entries. | [Cron jobs](tasks.md#cron-jobs) |
 | samba | On-demand LAN/Wi-Fi or isolated temporary hotspot shares, fixed LAN/VPN mode and idle timeout. | [Samba](samba.md) |
 | mpd | Independent server and client installation; server mode (system ALSA or user PipeWire), music path, optional system ACL management, bind address and port. | [MPD](configuration.md#music-player-daemon-mpd) |
-| syncthing | User-level Syncthing, GUI address, devices and folders. | [Syncthing](configuration.md#syncthing) |
-| ufw | Firewall defaults and rules. | [Firewall](configuration.md#firewall) |
+| syncthing | User-level Syncthing, GUI address, devices and folders. | [Syncthing](configuration/services.md#syncthing) |
+| ufw | Firewall defaults and rules. | [Firewall](configuration/services.md#firewall) |
 | docker_install, docker_power_monitor, docker, docker_power_save | Docker installation, services and battery-aware containers. | [Docker](docker.md) |
 | docker_sablier | On-demand container sessions and provider strategy. | [Docker/Sablier](docker.md#optional-lifecycle-integrations) |
 | caddy_config, caddy_enabled, caddy_versions | Reverse proxy and Caddy plugin. | [Docker](docker.md), [Caddy/Sablier](configuration.md#caddy-and-sablier) |
