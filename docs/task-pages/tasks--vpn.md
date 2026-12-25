@@ -26,4 +26,3 @@ No direct secret read; depends on wireguard task config and vault peer values.
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
