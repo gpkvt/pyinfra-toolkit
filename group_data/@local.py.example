@@ -375,13 +375,7 @@ docker = {
     #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
     #     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
     # },
-    # "fail2ban": {  # Intrusion prevention with host firewall integration; host networking and NET_ADMIN/NET_RAW are required.
-    #     "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
-    #     "ignoreip": "127.0.0.1/8 ::1",  # Trusted source IPs/CIDRs excluded from bans; add your admin IP/LAN carefully.
     #     "sshd_enabled": False,  # Enable only if host /var/log/auth.log exists and trusted admin IPs are added to ignoreip.
-    #     "maxretry": 5,  # Failed SSH logins allowed in the findtime window before ban.
-    #     "findtime": "10m",  # Fail2ban duration window.
-    #     "bantime": "1h",  # Ban duration.
     # },
     # "minio": {  # S3-compatible object storage; root credentials belong in encrypted secrets.
     #     "image": "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z",  # Pin the official MinIO release image.
@@ -605,6 +599,15 @@ syncthing = {}  # Syncthing settings; an empty mapping keeps the GUI on its safe
 
 # Firewall is deliberately disabled in this example.
 ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH access before deployment.
+fail2ban = {}  # Optional native Fail2ban daemon; see docs/fail2ban.md and allowlist trusted SSH admin sources before enabling.
+# fail2ban = {
+#     "enabled": True,  # Install and enable the native Fail2ban system service.
+#     "ignoreip": "127.0.0.1/8 ::1 192.0.2.10",  # Trusted source IPs/CIDRs excluded from bans; replace example.
+#     "sshd_enabled": True,  # Enable SSH jail; verify systemd journal logs and SSH access first.
+#     "maxretry": 5,  # Failed login attempts allowed during findtime before ban.
+#     "findtime": "10m",  # Observation window (s, m, h, d or w).
+#     "bantime": "1h",  # Ban duration (s, m, h, d or w).
+# }
 # Supported keys: "ssh", "kdeconnect", "localsend" and "chromecast-dlna".
 # Example: {
 #     "ssh": "Allow",
