@@ -18,7 +18,7 @@ docker = {
 
 ## Encrypted secrets
 
-Store these values at hosts.<inventory-host>.docker.icinga in the encrypted vault:
+Store these values at hosts.YOUR_HOST.docker.icinga in the encrypted vault:
 
 ```json
 {
