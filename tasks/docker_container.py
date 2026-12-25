@@ -93,6 +93,15 @@ if "redis" in container and wanted("redis"):
 if "rabbitmq" in container and wanted("rabbitmq"):
     local.include("tasks/docker/rabbitmq.py")
 
+if "icinga" in container and wanted("icinga"):
+    local.include("tasks/docker/icinga.py")
+
+if "munin" in container and wanted("munin"):
+    local.include("tasks/docker/munin.py")
+
+if "postfix" in container and wanted("postfix"):
+    local.include("tasks/docker/postfix.py")
+
 if "mosquitto" in container and wanted("mosquitto"):
     local.include("tasks/docker/mosquitto.py")
 
