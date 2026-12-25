@@ -90,7 +90,7 @@ The server role reuses the shared UFW, WireGuard configuration and portable sshd
 
 See the [workstation configuration samples](workstation-examples.md).
 
-Workstation tasks require the matching top-level feature dictionary with enabled: true. The sample inventory assigns @local to the workstation group. Shared features are disabled in group_data/workstation.py.example; backup is disabled in group_data/@local.py.example.
+Workstation tasks require the matching top-level feature dictionary with enabled: true. The sample inventory assigns @local to the workstation group; add server targets to the `server` group to load server defaults. Shared features are disabled in group_data/workstation.py.example and group_data/server.py.example; backup is disabled in group_data/@local.py.example.
 
 | Feature | Module | Configuration | Effect / limitations |
 | --- | --- | --- | --- |
