@@ -49,7 +49,7 @@ def test_dropbear_rejects_missing_or_malformed_authorized_keys(keys):
 def test_fail2ban_defaults_and_threshold_overrides():
     assert fail2ban_options({}) == {
         "image": "ghcr.io/crazy-max/fail2ban:latest",
-        "ignoreip": "127.0.0.1/8 ::1", "sshd_enabled": True,
+        "ignoreip": "127.0.0.1/8 ::1", "sshd_enabled": False,
         "maxretry": 5, "findtime": "10m", "bantime": "1h",
     }
     assert fail2ban_options({"sshd_enabled": False, "maxretry": 8, "bantime": "2h"})["maxretry"] == 8
