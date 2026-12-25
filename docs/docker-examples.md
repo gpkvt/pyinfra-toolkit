@@ -376,25 +376,6 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     }
     ```
 
-??? example "Fail2ban"
-
-    The container uses host networking and NET_ADMIN/NET_RAW to alter host firewall rules. Its SSH jail is disabled until explicitly enabled; add admin IPs to ignoreip and verify auth.log before activation.
-
-    ```python
-    docker = {
-        "fail2ban": {
-            "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
-            "ignoreip": "127.0.0.1/8 ::1",  # Trusted IPs/CIDRs excluded from bans.
-            "sshd_enabled": False,  # Enable only after confirming auth.log and trusted admin allowlist.
-            "maxretry": 5,  # Failed logins before ban.
-            "findtime": "10m",  # Failure window.
-            "bantime": "1h",  # Ban duration.
-        },
-    }
-    ```
-
-## Lifecycle and endpoints
-
 ??? example "Docker installation"
 
     Set docker_install to False when Docker and the Compose plugin are managed separately. An application entry selects the service.
