@@ -44,7 +44,7 @@ The configuration preflight runs first on every full or partial deploy.py run, i
 
 ## Optional feature gates
 
-See the [network and access samples](system-examples.md#network-and-access), [user and desktop app samples](system-examples.md#user-and-desktop-applications) and [Docker lifecycle samples](docker-examples.md#lifecycle-and-endpoints).
+See the [network and access samples](system-examples.md#network-and-access), [user and desktop app samples](system-examples.md#user-and-desktop-applications) and [Docker lifecycle integrations](docker.md#optional-lifecycle-integrations).
 
 These are the inclusion conditions currently evaluated by deploy.py. “Truthy” means present and non-empty unless a Boolean/default is stated.
 
