@@ -4,7 +4,7 @@ Eclipse Mosquitto is an MQTT 5 / 3.1.1 / 3.1 message broker. The task uses the o
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "mosquitto": {
         "image": "eclipse-mosquitto:2",  # Official Mosquitto image and tag.
@@ -12,18 +12,18 @@ docker = {
         "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
     },
 }
-\`\`\`
+```
 
 ## Encrypted secrets
 
 Store username and password at hosts.<inventory-host>.docker.mosquitto:
 
-\`\`\`json
+```json
 {
     "username": "REPLACE_WITH_MQTT_USERNAME",
     "password": "REPLACE_WITH_AT_LEAST_20_RANDOM_CHARACTERS"
 }
-\`\`\`
+```
 
 The password is injected through the private mode-0600 Compose .env. Startup regenerates the broker password file using mosquitto_passwd, then starts the broker. The secret is not embedded in Compose config or deployment logs.
 
