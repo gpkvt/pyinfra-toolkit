@@ -6,10 +6,10 @@ from tasks.docker import deploy_docker_service
 
 postfix = host.data.get("docker", {}).get("postfix", {})
 postfix_secrets = secrets.get("docker", {}).get("postfix", {})  # pylint: disable=undefined-variable
-if postfix.get("relayhost_username") and not postfix_secrets.get("relayhost_password"):
-    raise ValueError("Postfix relayhost_username requires encrypted relayhost_password under docker.postfix")
-if postfix_secrets.get("relayhost_password") and not postfix.get("relayhost_username"):
-    raise ValueError("Postfix relayhost_password requires docker.postfix.relayhost_username")
+has_relay_user = bool(postfix_secrets.get("relayhost_username"))
+has_relay_password = bool(postfix_secrets.get("relayhost_password"))
+if has_relay_user != has_relay_password:
+    raise ValueError("Postfix upstream SMTP authentication requires both encrypted relayhost_username and relayhost_password")
 
 deploy_docker_service(
     service="postfix",
