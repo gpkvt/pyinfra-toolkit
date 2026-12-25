@@ -185,70 +185,69 @@ def _docker_task_fixture(service):
                 "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 ci@test"
             ],
         }
-    secrets_data =             {
-                "docker": {
-                    "appflowy": {
-                        "postgres_password": "a" * 40,
-                        "admin_password": "b" * 40,
-                        "jwt_secret": "c" * 40,
-                        "minio_access_key": "d" * 20,
-                        "minio_secret_key": "e" * 40,
-                    },
-                    "firefly-iii": {
-                        "database_password": "ci-database",
-                        "mysql_root_password": "ci-mysql-root",
-                        "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                        "cron_token": "f" * 32,
-                    },
-                    "linkwarden": {
-                        "postgres_password": "ci-linkwarden-db",
-                        "nextauth_secret": "ci-linkwarden-nextauth",
-                        "meili_master_key": "ci-linkwarden-meili",
-                    },
-                    "huginn": {
-                        "postgres_password": "a" * 32,
-                        "app_secret_token": "b" * 64,
-                        "seed_password": "c" * 32,
-                        "invitation_code": "d" * 32,
-                    },
-                    "miniflux": {
-                        "postgres_password": "ci-miniflux-db",
-                        "admin_username": "ci-admin",
-                        "admin_password": "ci-miniflux-admin",
-                    },
-                    "mdmesh": {
-                        "database_password": "m" * 40,
-                        "hash_secret": "h" * 40,
-                        "admin_password": "a" * 40,
-                    },
-                    "nextcloud": {
-                        "postgres_password": "ci-nextcloud-db",
-                        "admin_user": "ci-admin",
-                        "admin_password": "ci-nextcloud-admin",
-                        "onlyoffice_jwt_secret": "ci-nextcloud-jwt",
-                    },
-                    "paperless": {
-                        "postgres_password": "ci-postgres",
-                        "secret_key": "ci-paperless-secret",
-                    },
-                    "snipe-it": {
-                        "database_password": "ci-database",
-                        "mysql_root_password": "ci-mysql-root",
-                        "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                    },
-                    "timetagger": {"credentials": "ci:$2a$08$fake-hash"},
-                    "grafana": {"admin_password": "ci-grafana-admin-password-123"},
-                    "redis": {"password": "ci_redis_password_long_enough_123"},
-                    "rabbitmq": {"username": "ciworker", "password": "ci-rabbitmq-password-123"},
-                    "icinga": {
-                        "web_admin_password": "ci-icinga-web-admin-password",
-                        "database_password": "ci-icinga-database-password",
-                        "database_root_password": "ci-icinga-root-database-password",
-                    },
-                    "mosquitto": {"username": "ci_mqtt", "password": "ci-mqtt-password-long-enough-123"},
-
-                }
+    secrets_data = {
+        "docker": {
+            "appflowy": {
+                "postgres_password": "a" * 40,
+                "admin_password": "b" * 40,
+                "jwt_secret": "c" * 40,
+                "minio_access_key": "d" * 20,
+                "minio_secret_key": "e" * 40,
             },
+            "firefly-iii": {
+                "database_password": "ci-database",
+                "mysql_root_password": "ci-mysql-root",
+                "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "cron_token": "f" * 32,
+            },
+            "linkwarden": {
+                "postgres_password": "ci-linkwarden-db",
+                "nextauth_secret": "ci-linkwarden-nextauth",
+                "meili_master_key": "ci-linkwarden-meili",
+            },
+            "huginn": {
+                "postgres_password": "a" * 32,
+                "app_secret_token": "b" * 64,
+                "seed_password": "c" * 32,
+                "invitation_code": "d" * 32,
+            },
+            "miniflux": {
+                "postgres_password": "ci-miniflux-db",
+                "admin_username": "ci-admin",
+                "admin_password": "ci-miniflux-admin",
+            },
+            "mdmesh": {
+                "database_password": "m" * 40,
+                "hash_secret": "h" * 40,
+                "admin_password": "a" * 40,
+            },
+            "nextcloud": {
+                "postgres_password": "ci-nextcloud-db",
+                "admin_user": "ci-admin",
+                "admin_password": "ci-nextcloud-admin",
+                "onlyoffice_jwt_secret": "ci-nextcloud-jwt",
+            },
+            "paperless": {
+                "postgres_password": "ci-postgres",
+                "secret_key": "ci-paperless-secret",
+            },
+            "snipe-it": {
+                "database_password": "ci-database",
+                "mysql_root_password": "ci-mysql-root",
+                "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            },
+            "timetagger": {"credentials": "ci:$2a$08$fake-hash"},
+            "grafana": {"admin_password": "ci-grafana-admin-password-123"},
+            "redis": {"password": "ci_redis_password_long_enough_123"},
+            "rabbitmq": {"username": "ciworker", "password": "ci-rabbitmq-password-123"},
+            "icinga": {
+                "web_admin_password": "ci-icinga-web-admin-password",
+                "database_password": "ci-icinga-database-password",
+                "database_root_password": "ci-icinga-root-database-password",
+            },
+            "mosquitto": {"username": "ci_mqtt", "password": "ci-mqtt-password-long-enough-123"},
+        }
+    }
     return {"docker": docker_config, "secrets": secrets_data}
 
 
