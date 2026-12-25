@@ -9,6 +9,7 @@ Configuration:
   inventory.py                    Hosts, groups and connection settings
   group_data/@local.py            Local host settings
   group_data/workstation.py       Shared workstation settings
+  group_data/server.py            Shared server settings
   group_data/*.py.example         Examples; copy only when missing, then review
   secrets.json.gpg                Encrypted credentials (gpg-vault create/edit)
   Enable only needed features; keep private inventory and secrets out of Git.
@@ -47,10 +48,12 @@ Preflight checks duplicate, obsolete and invalid configuration keys before
 loading secrets or preparing operations. Resolve reported errors before retrying.
 """
 
+import re
 from collections import defaultdict
 
 from helpers import github_repositories
 from helpers.cosmic_preferences import config_files
+from helpers.portable_preferences import normalize as normalize_preferences
 
 
 def print_usage():
@@ -92,6 +95,9 @@ def configuration_conflicts(inventory):
                 )
     return conflicts
 
+# Feature dictionaries consumed by role dispatchers.
+SERVER_FEATURES = ("firewall", "vpn", "ssh", "nginx")
+
 # Feature dictionaries consumed by the workstation dispatcher.
 WORKSTATION_FEATURES = (
     "backup", "power", "hardware", "storage", "peripherals", "desktop",
@@ -128,12 +134,109 @@ def mpd_mapping_errors(value):
     return problems
 
 
+def server_ssh_errors(data, server, role_enabled):
+    """Validate server sshd options and reject competing preference ownership."""
+    ssh = server.get("ssh", {})
+    if not isinstance(ssh, dict):
+        return []
+    problems = []
+    portable = data.get("portable_preferences", {})
+    if role_enabled and ssh.get("enabled", False) and isinstance(portable, dict) and "sshd" in portable:
+        problems.append("server.ssh conflicts with portable_preferences.sshd; use server.ssh.options")
+    options = ssh.get("options", {})
+    if not isinstance(options, dict):
+        problems.append("server.ssh.options: expected dictionary")
+    elif role_enabled and ssh.get("enabled", False):
+        defaults = {
+            "PermitRootLogin": "no",
+            "PasswordAuthentication": "no",
+            "KbdInteractiveAuthentication": "no",
+            "PubkeyAuthentication": "yes",
+            "PermitEmptyPasswords": "no",
+            "X11Forwarding": "no",
+            "AllowTcpForwarding": "no",
+        }
+        try:
+            normalize_preferences({"sshd": {**defaults, **options}})
+        except ValueError:
+            problems.append("server.ssh.options: contains an unsupported or invalid sshd setting")
+    return problems
+
+
+def server_nginx_errors(server, role_enabled):
+    """Validate Nginx site names and configuration text before deployment."""
+    nginx = server.get("nginx", {})
+    if not isinstance(nginx, dict):
+        return []
+    problems = []
+    sites = nginx.get("sites", {})
+    if not isinstance(sites, dict):
+        return ["server.nginx.sites: expected dictionary"]
+    if not role_enabled or not nginx.get("enabled", False):
+        return problems
+    for name, content in sites.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name):
+            problems.append("server.nginx.sites: contains an unsafe site filename")
+            break
+        if not isinstance(content, str) or not content.strip() or any(
+            ord(char) < 32 and char not in (chr(10), chr(9), chr(13)) for char in content
+        ):
+            problems.append("server.nginx.sites: each site must contain non-empty text without control characters")
+            break
+    return problems
+
+
+def server_firewall_errors(data, server, role_enabled):
+    """Validate server UFW policy ownership and rule mapping."""
+    firewall = server.get("firewall", {})
+    if not isinstance(firewall, dict):
+        return []
+    problems = []
+    if "rules" in firewall and not isinstance(firewall["rules"], dict):
+        problems.append("server.firewall.rules: expected dictionary")
+    if role_enabled and firewall.get("enabled", False) and data.get("ufw"):
+        problems.append("server.firewall conflicts with top-level ufw; use server.firewall.rules")
+    return problems
+
+
+def server_vpn_errors(data, server, role_enabled):
+    """Require a non-empty WireGuard interface mapping for the server VPN role."""
+    vpn = server.get("vpn", {})
+    if (
+        role_enabled
+        and isinstance(vpn, dict)
+        and vpn.get("enabled", False)
+        and (not isinstance(data.get("wireguard_config"), dict) or not data.get("wireguard_config"))
+    ):
+        return ["server.vpn.enabled requires wireguard_config"]
+    return []
+
+
+def server_role_errors(data):
+    """Validate the server role and its independently enabled service mappings."""
+    server = data.get("server", {})
+    problems = mapping_errors(server, "server")
+    if not isinstance(server, dict):
+        return problems
+    for feature in SERVER_FEATURES:
+        if feature in server:
+            problems.extend(mapping_errors(server[feature], f"server.{feature}"))
+    role_enabled = server.get("enabled") is True
+    problems.extend(server_ssh_errors(data, server, role_enabled))
+    problems.extend(server_nginx_errors(server, role_enabled))
+    problems.extend(server_firewall_errors(data, server, role_enabled))
+    problems.extend(server_vpn_errors(data, server, role_enabled))
+    return problems
+
+
 def feature_errors(inventory):
     """Validate effective feature settings for every active host before initialization."""
     errors = []
     for target in sorted(inventory.get_active_hosts(), key=lambda item: item.name):
         data = target.data
         prefix = f"Host {ascii(target.name)}: "
+        problems = server_role_errors(data)
+        errors.extend(prefix + problem for problem in problems)
         for feature in WORKSTATION_FEATURES:
             value = data.get(feature, {})
             problems = mapping_errors(value, feature)

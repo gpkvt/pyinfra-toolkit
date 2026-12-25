@@ -87,6 +87,17 @@ Use `python scripts/sync-cosmic.py --dry-run` to preview supported live COSMIC s
 | `tasks/proton.py` | `proton` | Installs/configures selected Proton applications using the configured distribution sources. |
 | `tasks/cron.py` | Non-empty `cron_jobs` | Installs the cron package, ensures the daemon is enabled/running, and manages named user/root crontab entries. |
 
+## Server role tasks
+
+The server role is enabled with `server.enabled: True`; each service also requires its own `enabled: True`. Shared defaults are provided by `group_data/server.py.example`. See [server configuration samples](server-examples.md) for setup, security implications and invocation.
+
+| Module | Responsibility | Configuration |
+| --- | --- | --- |
+| `tasks/server/firewall.py` | Adapts the server firewall policy to the shared UFW task; permits SSH by default, HTTP(S) for enabled Nginx and configured WireGuard UDP listener ports. | `server.firewall.enabled`, `server.firewall.rules` |
+| `tasks/server/vpn.py` | Deploys validated WireGuard interface configurations and enables each `wg-quick@INTERFACE` service at boot. | `server.vpn.enabled`, `wireguard_config`, encrypted `secrets.wireguard` |
+| `tasks/server/deploy.py` / `tasks/server/ssh.py` | Validates and stages hardened sshd preferences through the shared system task, then installs and enables OpenSSH server. | `server.ssh.enabled`, `server.ssh.options` |
+| `tasks/server/nginx.py` | Installs Nginx, manages named site configuration files and symlinks, validates with `nginx -t`, and reloads only when managed sites change. | `server.nginx.enabled`, `server.nginx.sites` |
+
 ## Workstation role tasks
 
 The modules below are included by `deploy.py` only when the matching top-level feature dictionary in `host.data` has `enabled: True`. Shared defaults are defined in `group_data/workstation.py`; backup is defined in `group_data/@local.py`. Inventory membership determines which hosts receive group data.
@@ -102,7 +113,7 @@ The modules below are included by `deploy.py` only when the matching top-level f
 | `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `maintenance.enabled` |
 | `tasks/workstation/limusic.py` | Installs the latest stable Limusic x86-64 AppImage, verifies its published SHA-256 digest, deploys the matching upstream icon and creates a user-level desktop launcher discoverable by COSMIC. The AppImage retains its self-updater. | `limusic.enabled` |
 
-The tracked `group_data/workstation.py.example` and host-specific backup example disable every workstation feature by default. Copy it to the ignored `group_data/workstation.py` and explicitly enable the features required by each host. Review the group data before assigning additional hosts to the workstation group. Limusic is also disabled by default; set `limusic["enabled"] = True` to install it for the configured user. The task uses the latest stable x86-64 AppImage from [Limusic releases](https://github.com/SimoHypers/limusic/releases), checks the release-published SHA-256 digest, installs the matching application icon under `~/.local/share/icons/`, and writes `~/.local/share/applications/limusic.desktop` so COSMIC can find it. The AppImage is stored in `~/.local/opt/limusic/` and keeps Limusic's built-in updater; the task downloads a new stable release only when the release tag changes.
+The tracked `group_data/workstation.py.example` and `group_data/server.py.example` disable their respective role features by default. Copy it to the ignored `group_data/workstation.py` and explicitly enable the features required by each host. Review the group data before assigning additional hosts to the workstation group. Limusic is also disabled by default; set `limusic["enabled"] = True` to install it for the configured user. The task uses the latest stable x86-64 AppImage from [Limusic releases](https://github.com/SimoHypers/limusic/releases), checks the release-published SHA-256 digest, installs the matching application icon under `~/.local/share/icons/`, and writes `~/.local/share/applications/limusic.desktop` so COSMIC can find it. The AppImage is stored in `~/.local/opt/limusic/` and keeps Limusic's built-in updater; the task downloads a new stable release only when the release tag changes.
 
 
 ### Cron jobs

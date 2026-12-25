@@ -4,9 +4,9 @@ Use these examples to assemble host and group data for a Debian or Ubuntu target
 
 - **Inventory** — define local and SSH targets.
 - **Host data** — set account details, packages and scheduled jobs.
-- **Optional features** — configure workstation services and Docker endpoints.
+- **Optional features** — configure workstation and server roles, plus Docker endpoints.
 
-Open the collapsible samples for [system and user features](system-examples.md), [workstation and COSMIC features](workstation-examples.md) or [Docker applications and lifecycle](docker-examples.md).
+Open the collapsible samples for [system and user features](system-examples.md), [workstation and COSMIC features](workstation-examples.md), [server services](server-examples.md) or [Docker applications and lifecycle](docker-examples.md).
 
 ## Local and remote inventory
 
@@ -26,6 +26,7 @@ production = [
     ),
 ]
 workstation = ["@local"]
+server = ["lab-node"]
 ```
 
 | Parameter | Value in this example | Purpose |
@@ -36,6 +37,7 @@ workstation = ["@local"]
 | `ssh_user` | `deploy` | SSH login account. |
 | `_sudo` | `True` | Run privileged operations using sudo. |
 | `workstation` | `["@local"]` | Load `group_data/workstation.py` for the local target. |
+| `server` | `["lab-node"]` | Load `group_data/server.py` for the remote server target. |
 
 Preview only the remote target with `uv run pyinfra lab.py deploy.py --limit lab-node --dry --diff`. Review the applicable data files and test access first. See [Host configuration](configuration.md#which-files-are-used) for loading rules and [Secrets](secrets.md) for target-scoped credentials.
 

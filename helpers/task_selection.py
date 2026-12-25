@@ -57,6 +57,11 @@ def selectable_tasks(root):
     """Discover deployment entrypoints without executing configuration or tasks."""
     tree = ast.parse((root / "deploy.py").read_text(encoding="utf-8"))
     paths = _literal_includes(tree) | _workstation_task_paths(tree)
-    for dispatcher in ("tasks/docker_container.py", "tasks/workstation/cosmic/deploy.py"):
+    for dispatcher in (
+        "tasks/docker_container.py",
+        "tasks/workstation/cosmic/deploy.py",
+        "tasks/server/firewall.py",
+        "tasks/server/vpn.py",
+    ):
         paths.update(_literal_includes(ast.parse((root / dispatcher).read_text(encoding="utf-8"))))
     return {path for path in paths if path.startswith("tasks/") and path.endswith(".py")}

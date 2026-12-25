@@ -7,22 +7,23 @@ Configure each machine with tracked examples and private local data. Keep featur
 - **secrets:** Encrypted credentials
 
 
-Host-specific desired state is stored as Python data in `group_data/`. pyinfra exposes the values for a target through `host.data`. Real machine configuration is intentionally untracked: `.gitignore` excludes `group_data/@local.py` and `group_data/workstation.py`. The repository tracks portable templates at `group_data/@local.py.example` and `group_data/workstation.py.example` instead.
+Host-specific desired state is stored as Python data in `group_data/`. pyinfra exposes the values for a target through `host.data`. Real machine configuration is intentionally untracked: `.gitignore` excludes `group_data/@local.py`, `group_data/workstation.py` and `group_data/server.py`. The repository tracks portable templates at the corresponding `.example` paths instead.
 
 After cloning, create local copies before deploying:
 
 ```bash
 cp group_data/@local.py.example group_data/@local.py
 cp group_data/workstation.py.example group_data/workstation.py
+cp group_data/server.py.example group_data/server.py
 ```
 
-Edit both files for the target machine. Replace every identity placeholder, verify hardware and network settings, and explicitly enable only the workstation features required on that host. Keep credentials, private keys, USB device rules, real hostnames, IP addresses and other machine-specific data in the ignored local files. Do not force-add these files to Git.
+Edit the local host file and the role files assigned to that host. Replace every identity placeholder, verify hardware and network settings, and explicitly enable only the workstation and server features required on that host. Keep credentials, private keys, USB device rules, real hostnames, IP addresses and other machine-specific data in the ignored local files. Do not force-add these files to Git.
 
 ## Which files are used?
 
 Pyinfra loads configuration for the groups a target actually belongs to. The local connector automatically assigns `@local` to the `@local` group, so it receives the ignored `group_data/@local.py`. For a remote target named `web01`, assign it to a group named `web01` if you want to use `group_data/web01.py`. Inventory groups can also add shared configuration for a role or class of hosts. For example, `workstation = ["@local"]` in `inventory.py` makes `@local` a member of the `workstation` group, so pyinfra also loads the ignored `group_data/workstation.py`. Group data and host data are both available through `host.data`; keep shared role settings in the workstation file and distinct host-specific settings in the local file.
 
-The workstation group is optional and supplies shared role defaults. Any host can enable a feature in its own host data. Pyinfra resolves duplicate top-level keys as whole values, not recursive merges. The toolkit rejects duplicate top-level keys across the active configuration sources rather than permitting silent overrides. Define each key in only one source applicable to a target.
+The workstation and server groups are optional and supply shared role defaults. Copy `group_data/server.py.example` to `group_data/server.py` for shared server settings; see [server role examples](server-examples.md). Any host can enable a feature in its own host data. Pyinfra resolves duplicate top-level keys as whole values, not recursive merges. The toolkit rejects duplicate top-level keys across the active configuration sources rather than permitting silent overrides. Define each key in only one source applicable to a target.
 
 Keep configuration data separate from task logic. Put private keys, passwords, API tokens and credential-bearing URLs in the encrypted secrets file, not in group data. Use the deployed `gpg-vault` command to manage that file without routinely handling plaintext manually. See [Secrets management](secrets.md).
 

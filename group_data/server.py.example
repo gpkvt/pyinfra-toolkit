@@ -1,0 +1,24 @@
+"""Portable defaults for hosts assigned to the server inventory group.
+
+Copy to group_data/server.py and enable only the services required by the
+server. Keep private keys and credentials in the encrypted secrets source.
+"""
+
+server = {  # Master opt-in and service selection for server hosts.
+    "enabled": False,  # Enables the server role; all individual services remain opt-in.
+    "firewall": {
+        "enabled": False,  # Installs UFW, denies unsolicited incoming traffic and allows outgoing traffic.
+        "rules": {},  # Additional named UFW rules; use {"action": "Allow", "rule": "443/tcp"} for custom ports.
+    },
+    "vpn": {
+        "enabled": False,  # Deploys configured WireGuard interfaces and enables them at boot.
+    },
+    "ssh": {
+        "enabled": False,  # Installs and enables OpenSSH server with a hardened managed sshd drop-in.
+        "options": {},  # Optional supported sshd overrides; see portable_preferences.sshd in the system reference.
+    },
+    "nginx": {
+        "enabled": False,  # Installs and enables Nginx; HTTP(S) are opened by the server firewall when enabled.
+        "sites": {},  # Map safe site filenames to complete Nginx server-block configuration text.
+    },
+}

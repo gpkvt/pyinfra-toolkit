@@ -76,6 +76,11 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/proton.py",
     "tasks/samba.py",
     "tasks/scripts.py",
+    "tasks/server/deploy.py",
+    "tasks/server/firewall.py",
+    "tasks/server/nginx.py",
+    "tasks/server/ssh.py",
+    "tasks/server/vpn.py",
     "tasks/ssh_config.py",
     "tasks/ssh_keys.py",
     "tasks/sudo.py",
@@ -115,7 +120,16 @@ if selected_tasks is not None and not selected_tasks <= selectable_tasks(Path(__
 
 def include_selected(path):
     """Preserve the normal configuration gates and order for selected tasks."""
-    if selected_tasks is None or path in selected_tasks:
+    if path == "tasks/server/deploy.py":
+        if server_ssh_enabled and (selected_tasks is None or server_ssh_selection):
+            local.include(path)
+    elif path == "tasks/server/firewall.py":
+        if selected_tasks is None or path in selected_tasks or (server_firewall_enabled and server_ufw_selection):
+            local.include(path)
+    elif path == "tasks/system.py":
+        if selected_tasks is None or path in selected_tasks or (server_ssh_enabled and server_ssh_selection):
+            local.include(path)
+    elif selected_tasks is None or path in selected_tasks:
         local.include(path)
     elif path in ("tasks/docker.py", "tasks/docker_sablier.py", "tasks/docker_container.py"):
         if (any(task.startswith("tasks/docker/") for task in selected_tasks)
@@ -134,6 +148,19 @@ def include_selected(path):
 if preflight_error := deployment_inventory_error(host.inventory):
     raise PyinfraError(preflight_error)
 initialize(host, check_flatpak=True)
+server_config = host.data.get("server", {})
+server_role_enabled = server_config.get("enabled", False)
+server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)
+server_vpn_enabled = server_role_enabled and server_config.get("vpn", {}).get("enabled", False)
+server_ssh_enabled = server_role_enabled and server_config.get("ssh", {}).get("enabled", False)
+server_ufw_selection = selected_tasks is not None and "tasks/ufw.py" in selected_tasks
+server_ssh_selection = selected_tasks is not None and "tasks/server/ssh.py" in selected_tasks
+server_manages_wireguard = server_vpn_enabled and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks)
+server_manages_ufw = server_firewall_enabled and (
+    selected_tasks is None or "tasks/server/firewall.py" in selected_tasks or server_ufw_selection
+)
+
+
 local_network_cidr = host.data.get("local_network_cidr")
 wireguard_interface = host.data.get("wireguard_interface")
 
@@ -141,7 +168,19 @@ wireguard_interface = host.data.get("wireguard_interface")
 include_selected("tasks/apt.py")
 include_selected("tasks/hosts.py")
 include_selected("tasks/sudo.py")
+include_selected("tasks/server/deploy.py")
 include_selected("tasks/system.py")
+
+# Server services are opt-in and run after shared SSH policy reconciliation.
+if server_role_enabled:
+    if server_config.get("firewall", {}).get("enabled", False):
+        include_selected("tasks/server/firewall.py")
+    if server_config.get("vpn", {}).get("enabled", False):
+        include_selected("tasks/server/vpn.py")
+    if server_config.get("ssh", {}).get("enabled", False):
+        include_selected("tasks/server/ssh.py")
+    if server_config.get("nginx", {}).get("enabled", False):
+        include_selected("tasks/server/nginx.py")
 include_selected("tasks/ssh_keys.py")
 include_selected("tasks/git.py")
 include_selected("tasks/fonts.py")
@@ -164,6 +203,7 @@ if (
     host.data.get("wireguard_config")
     and secrets.get("wireguard")
     and host.data.get("wireguard_enabled", True)
+    and not server_manages_wireguard
 ):
     include_selected("tasks/wireguard.py")
 
@@ -171,6 +211,7 @@ if (
     local_network_cidr
     and wireguard_interface
     and host.data.get("vpn_enabled", True)
+    and not (server_vpn_enabled and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks))
 ):
     include_selected("tasks/vpn.py")
 
@@ -196,7 +237,10 @@ if samba_config and samba_config.get("enabled", False):
     include_selected("tasks/samba.py")
 
 ufw_config = host.data.get("ufw", {})
-if ufw_config and ufw_config.get("enabled", True):
+if (
+    ufw_config and ufw_config.get("enabled", True)
+    and not server_manages_ufw
+):
     include_selected("tasks/ufw.py")
 
 if host.data.get("docker"):

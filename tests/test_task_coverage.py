@@ -67,6 +67,8 @@ def test_coverage_entries_use_supported_execution_kinds():
             "tasks/workstation/cosmic/deploy.py",
             "tasks/config_preflight.py",
             "tasks/docker_container.py",
+            "tasks/server/firewall.py",
+            "tasks/server/vpn.py",
         }
     )
     assert coverage.get("tasks/workstation/cosmic/deploy.py") == "dispatcher"
@@ -315,6 +317,21 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
             command = github_repositories.target_command(source, "status", "/home/tester", "tester", config)
             pyinfra_task_harness.explicit_facts["Command", command] = json.dumps({"example/project": "missing"})
             pyinfra_task_harness.enable_strict_facts()
+        elif relative_path == "tasks/server/deploy.py":
+            data = {"server": {"enabled": True, "ssh": {"enabled": True}}}
+        elif relative_path == "tasks/server/vpn.py":
+            monkeypatch.setattr(
+                builtins,
+                "secrets",
+                {"wireguard": {"wg0": {"privatekey": "synthetic-ci-key", "peers": []}}},
+                raising=False,
+            )
+            data = {
+                "server": {"enabled": True, "vpn": {"enabled": True}},
+                "wireguard_config": {
+                    "wg0": {"interface": {"Address": ["10.80.0.1/24"], "ListenPort": 51820}},
+                },
+            }
         elif relative_path == "tasks/cron.py":
             data = {
                 "username": "tester",
