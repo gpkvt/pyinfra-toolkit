@@ -76,7 +76,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Storage inspection"
 
-    Install smartmontools and nvme-cli for manual diagnostics. Set `smartd: True` to start and enable the distribution's smartmontools service for supported SATA/SAS/NVMe drives. Existing smartd configuration controls its polling and notifications; this does not rewrite it. Optionally configure selected independent SMART/NVMe health checks with `health_checks` (see [storage monitoring](configuration.md#storage-health-monitoring)). Monitoring can wake disks. Omission or false leaves existing smartd service state alone.
+    Install smartmontools and nvme-cli for manual diagnostics. Set `smartd: True` to start and enable the distribution's smartmontools service for supported SATA/SAS/NVMe drives. Existing smartd configuration controls its polling and notifications; this does not rewrite it. Optionally configure selected independent SMART/NVMe health checks with `health_checks` (see [storage monitoring](configuration/preferences.md#storage-health-monitoring)). Monitoring can wake disks. Omission or false leaves existing smartd service state alone.
 
     ```python
     storage = {"enabled": True}
@@ -100,7 +100,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Default applications and XDG directories"
 
-    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers and login-time entries, see [custom desktop launchers](configuration.md#custom-desktop-launchers) and [desktop autostart](configuration.md#desktop-autostart).
+    Merge these keys into the existing desktop dictionary. Empty mappings leave preferences unchanged. MIME and directory settings use the standard `~/.config/mimeapps.list` and `~/.config/user-dirs.dirs` files; desktop-specific overrides may take precedence. Application IDs must already be installed and selected directories must already exist (the task does not move data or create user folders). `.` means the home directory. Preview discovered preferences with `python3 scripts/sync-desktop.py`. For launchers and login-time entries, see [custom desktop launchers](configuration/preferences.md#custom-desktop-launchers) and [desktop autostart](configuration/preferences.md#desktop-autostart).
 
     ```python
     desktop = {
@@ -142,7 +142,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "Window management"
 
-    Merge window_management into the existing cosmic dictionary. See [saved display layouts and extended settings](configuration.md#cosmic-saved-display-layouts).
+    Merge window_management into the existing cosmic dictionary. See [saved display layouts and extended settings](configuration/preferences.md#cosmic-saved-display-layouts).
 
     ```python
     cosmic = {
