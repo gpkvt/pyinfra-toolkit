@@ -42,6 +42,7 @@ def sandbox_fixture(tmp_path, monkeypatch):
     (remote / "group_data").mkdir()
     for name in ("pyproject.toml", "deploy.py", "inventory.py",
                  "group_data/@local.py.example", "group_data/workstation.py.example",
+                 "group_data/server.py.example",
                  "group_data/apt-sync-exclude.txt.example"):
         (remote / name).write_text(f"# {name}\n", encoding="utf-8")
     (remote / "secrets.json.gpg.example").write_text(
@@ -93,7 +94,7 @@ def test_fresh_install_and_repeat_preserve_local_data(sandbox):
     result = run_installer()
     assert result.returncode == 0, result.stderr
     original_head = git("rev-parse", "HEAD", cwd=destination)
-    for name in ("@local.py", "workstation.py", "apt-sync-exclude.txt"):
+    for name in ("@local.py", "workstation.py", "server.py", "apt-sync-exclude.txt"):
         path = destination / "group_data" / name
         assert path.read_bytes() == (remote / "group_data" / f"{name}.example").read_bytes()
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -128,6 +129,7 @@ def test_custom_directory_and_dev(sandbox):
     result = run_installer("--dir", str(destination), "--dev", "--no-apt")
     assert result.returncode == 0, result.stderr
     assert (destination / "group_data" / "workstation.py").is_file()
+    assert (destination / "group_data" / "server.py").is_file()
     assert log.read_text(encoding="utf-8").strip() == f"{destination}|sync --inexact --extra dev"
 
 
@@ -166,6 +168,7 @@ def test_uv_failure_does_not_seed_config_and_retry_works(sandbox, monkeypatch):
     destination = home / "pyinfra-toolkit"
     assert (destination / ".git").exists()
     assert not (destination / "group_data" / "@local.py").exists()
+    assert not (destination / "group_data" / "server.py").exists()
     assert not (destination / "secrets.json").exists()
     monkeypatch.delenv("FAIL_UV")
     assert run_installer().returncode == 0
@@ -422,7 +425,7 @@ def test_repeated_remote_only_install_does_not_seed_local_configuration(sandbox)
     home, _, bin_dir, _ = sandbox
     assert run_installer().returncode == 0
     destination = home / "pyinfra-toolkit"
-    for name in ("group_data/@local.py", "group_data/workstation.py",
+    for name in ("group_data/@local.py", "group_data/workstation.py", "group_data/server.py",
                  "group_data/apt-sync-exclude.txt", "secrets.json"):
         (destination / name).unlink()
     (destination / ".pyinfra-remote-inventory").write_text("/fixture/settings.json\n", encoding="utf-8")
