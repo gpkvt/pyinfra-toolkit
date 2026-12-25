@@ -10,7 +10,7 @@ docker = {
         "image": "tozd/dropbear:alpine-322",  # Dropbear image and release tag.
         "port": 2222,  # Loopback SSH TCP host port mapped to container port 22.
         "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
-        "authorized_keys": ["ssh-ed25519 AAAA_REPLACE_WITH_PUBLIC_KEY user@host"],  # SSH public keys only; never paste private keys.
+        "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
     },
 }
 \`\`\`
