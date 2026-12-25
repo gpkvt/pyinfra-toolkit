@@ -98,7 +98,12 @@ nav:
       - Vaultwarden: docker/vaultwarden.md
       - Wallabag: docker/wallabag.md
       - WG-Easy: docker/wg-easy.md
-  - Configuration: configuration.md
+  - Configuration:
+      - Overview: configuration.md
+      - Workstation: configuration/workstation.md
+      - System and network: configuration/system.md
+      - Services: configuration/services.md
+      - Portable preferences: configuration/preferences.md
   - Deployment: deployment.md
   - Reference:
       - Configuration examples: configuration-examples.md
