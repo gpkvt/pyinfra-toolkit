@@ -234,23 +234,41 @@ def rabbitmq_options(options):
 
 def icinga_options(options):
     """Read explicit Icinga 2 and Icinga Web 2 Compose options."""
-    return checked_options({
+    result = {
         "icinga_image": options.get("icinga_image", "icinga/icinga2:latest"),
         "web_image": options.get("web_image", "icinga/icingaweb2:latest"),
         "database_image": options.get("database_image", "mariadb:11"),
         "api_port": options.get("api_port", 5665),
         "web_port": options.get("web_port", 8032),
-    })
+    }
+    for key in ("icinga_image", "web_image", "database_image"):
+        if not isinstance(result[key], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result[key]):
+            raise ValueError(f"Invalid Icinga image reference for {key}")
+    for key in ("api_port", "web_port"):
+        if isinstance(result[key], bool) or not isinstance(result[key], int) or not 1 <= result[key] <= 65535:
+            raise ValueError(f"Icinga {key} must be a valid TCP port")
+    return checked_options(result)
 
 
 def munin_options(options):
     """Read explicit Munin Compose options."""
-    return checked_options({
+    result = {
         "image": options.get("image", "dockurr/munin:latest"),
         "port": options.get("port", 8033),
         "nodes": options.get("nodes", ""),
         "timezone": options.get("timezone", "UTC"),
-    })
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Munin image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("Munin port must be a valid TCP port")
+    if not isinstance(result["nodes"], str) or (result["nodes"] and not re.fullmatch(
+        r"[A-Za-z0-9_.-]+:[A-Za-z0-9.:_-]+(?:,[A-Za-z0-9_.-]+:[A-Za-z0-9.:_-]+)*", result["nodes"]
+    )):
+        raise ValueError("Munin nodes must be comma-separated name:address[:port] entries")
+    if not isinstance(result["timezone"], str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*", result["timezone"]):
+        raise ValueError("Munin timezone must be an IANA timezone name")
+    return checked_options(result)
 
 
 def postfix_options(options):
@@ -261,11 +279,21 @@ def postfix_options(options):
     hostname = options.get("hostname", "mailrelay.example.invalid")
     domains = options.get("allowed_sender_domains", "example.invalid")
     networks = options.get("mynetworks", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")
-    if any(not isinstance(value, str) or not value or not value.isprintable() for value in (hostname, domains, networks)):
-        raise ValueError("Postfix hostname, sender domains and trusted networks must be printable non-empty strings")
+    image = options.get("image", "ghcr.io/bokysan/postfix:latest")
+    port = options.get("port", 1587)
+    if not isinstance(hostname, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", hostname):
+        raise ValueError("Postfix hostname must be a valid DNS hostname")
+    if not isinstance(domains, str) or not re.fullmatch(r"[A-Za-z0-9.-]+(?:,[A-Za-z0-9.-]+)*", domains):
+        raise ValueError("Postfix sender domains must be comma-separated DNS domains")
+    if not isinstance(networks, str) or not re.fullmatch(r"[A-Za-z0-9.:/,-]+", networks):
+        raise ValueError("Postfix mynetworks must be a comma-separated CIDR list")
+    if not isinstance(image, str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", image):
+        raise ValueError("Invalid Postfix image reference")
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("Postfix port must be a valid TCP port")
     return checked_options({
-        "image": options.get("image", "ghcr.io/bokysan/postfix:latest"),
-        "port": options.get("port", 1587),
+        "image": image,
+        "port": port,
         "hostname": hostname,
         "relayhost": relayhost,
         "allowed_sender_domains": domains,
