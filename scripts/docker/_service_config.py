@@ -65,12 +65,6 @@ CONFIG = {
         "listen_address": option("127.0.0.1", "Host bind address; only loopback IPv4/IPv6 is accepted."),
         "timezone": option("UTC", "IANA timezone for resolver container."),
     },
-    "dropbear": {
-        "image": option("tozd/dropbear:alpine-322", "Dropbear image and release tag."),
-        "port": option(2222, "Loopback SSH TCP host port mapped to container port 22."),
-        "listen_address": option("127.0.0.1", "Host bind address; only loopback IPv4/IPv6 is accepted."),
-        "authorized_keys": option([], "List of authorized SSH public-key lines; password authentication is disabled."),
-    },
     "fail2ban": {
         "image": option("ghcr.io/crazy-max/fail2ban:latest", "Fail2ban image and tag."),
         "ignoreip": option("127.0.0.1/8 ::1", "Trusted source IPs/CIDRs excluded from bans; add administrator access sources."),
