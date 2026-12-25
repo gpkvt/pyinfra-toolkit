@@ -142,6 +142,7 @@ Enable Docker applications by adding a service mapping below docker. Each servic
 | linkwarden | tasks/docker/linkwarden.py | Bookmark manager; PostgreSQL, Meilisearch and app secret. |
 | mdmesh | tasks/docker/mdmesh.py | Android-only MDM; PostgreSQL, server, edge and supervisor. |
 | miniflux | tasks/docker/miniflux.py | RSS reader with PostgreSQL companion and explicit database major version. |
+| minio | tasks/docker/minio.py | S3-compatible object storage with encrypted root credentials and persistent host bind data. |
 | nocodb | tasks/docker/nocodb.py | No-code database frontend. |
 | paperless | tasks/docker/paperless.py | Paperless-ngx; database, data/media/consume/export directories and secrets. |
 | portainer | tasks/docker/portainer.py | Docker management UI; privileged host control. |
@@ -191,6 +192,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | scripts/sync-linkwarden.py | Bookmark synchronization helper. |
 | tasks/docker/mdmesh.py | MDMesh Android MDM. |
 | tasks/docker/miniflux.py | Miniflux. |
+| tasks/docker/minio.py | MinIO object storage. |
 | tasks/docker/nextcloud.py | Nextcloud with PostgreSQL, Valkey cache and ONLYOFFICE Document Server. |
 | tasks/docker/nocodb.py | NocoDB. |
 | tasks/docker/paperless.py | Paperless-ngx. |
