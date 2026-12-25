@@ -225,3 +225,12 @@ Caddy validates its configuration before startup and runs Dehydrated only when v
 Caddy's entrypoint starts with the minimal `NET_BIND_SERVICE`, `SETUID` and `SETGID` capabilities, runs Dehydrated when initial validation fails and on its daily timer as the configured deployment user, then starts Caddy as that same non-root user with only the ambient `NET_BIND_SERVICE` capability needed for ports 80 and 443. The Compose service drops all other capabilities and keeps `no-new-privileges` enabled. Caddy's persistent configuration, Dehydrated state, certificates, data and runtime state use explicit host bind mounts from directories below `~/.docker/caddy/`. Sablier and Caddy are deployed only when Docker and their corresponding configuration gates are enabled. Existing host Caddy installations are not migrated, stopped, or uninstalled automatically; prepare ports 80 and 443 manually before enabling the Docker-based Caddy service.
 
 Sablier and the Docker battery saver are mutually exclusive. The global `docker_sablier.provider_strategy` defaults to `pause`: idle containers are frozen and resume quickly on the next request, but continue consuming RAM. Set it to `stop` to release their memory at the cost of a cold start. Sablier applies this strategy to every managed Docker container; it cannot select pause or stop per service. Sablier 1.20.0 has no built-in delayed stop after a pause, so a one-hour pause-then-stop lifecycle is not configured here. When Sablier is enabled, the battery monitor is stopped and disabled, and containers previously stopped by the battery saver are restored first. Disabling Sablier re-enables the battery monitor.
+
+
+### Added Docker monitoring and mail tasks
+
+- `tasks/docker/icinga.py` — Icinga 2 monitoring core with Icinga Web 2 and MariaDB; API/UI ports and three required passwords are configurable.
+- `tasks/docker/munin.py` — Munin master/graph interface; configurable node list, image, timezone and loopback web port.
+- `tasks/docker/postfix.py` — loopback-only outbound SMTP relay; optional upstream SMTP credentials are vault-backed.
+- Each service is dispatched only when its matching `docker.<service>` key exists and supports direct task selection through the existing Docker partial-deployment dispatcher.
+- Service-specific settings, endpoints, secrets, limitations and storage are documented in [Icinga](docker/icinga.md), [Munin](docker/munin.md) and [Postfix](docker/postfix.md).
