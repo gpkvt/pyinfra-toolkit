@@ -26,6 +26,7 @@ production = [
     ),
 ]
 workstation = ["@local"]
+server = ["lab-node"]
 ```
 
 | Parameter | Value in this example | Purpose |
@@ -36,6 +37,7 @@ workstation = ["@local"]
 | `ssh_user` | `deploy` | SSH login account. |
 | `_sudo` | `True` | Run privileged operations using sudo. |
 | `workstation` | `["@local"]` | Load `group_data/workstation.py` for the local target. |
+| `server` | `["lab-node"]` | Load `group_data/server.py` for the remote server target. |
 
 Preview only the remote target with `uv run pyinfra lab.py deploy.py --limit lab-node --dry --diff`. Review the applicable data files and test access first. See [Host configuration](configuration.md#which-files-are-used) for loading rules and [Secrets](secrets.md) for target-scoped credentials.
 
