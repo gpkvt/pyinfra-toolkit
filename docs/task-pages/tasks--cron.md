@@ -26,4 +26,3 @@ Commands may contain sensitive data; avoid embedding credentials and reference p
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
