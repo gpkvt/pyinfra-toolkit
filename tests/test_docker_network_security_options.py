@@ -40,3 +40,43 @@ def test_mosquitto_private_environment_validates_and_selects_credentials():
         private_environment("mosquitto", {}, {"username": "bad user", "password": "synthetic-mqtt-password-long"})
     with pytest.raises(ValueError, match="control characters"):
         private_environment("mosquitto", {}, {"username": "client", "password": "synthetic-mqtt-password-long\ninvalid"})
+
+
+from helpers.dropbear_config import options as dropbear_options
+
+
+SSH_KEY = (
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 "
+    "test@host"
+)
+
+
+def test_native_dropbear_defaults_and_explicit_configuration():
+    assert dropbear_options({"authorized_keys": [SSH_KEY]}) == {
+        "port": 2222,
+        "password_authentication": False,
+        "authorized_keys": [SSH_KEY],
+    }
+    assert dropbear_options({
+        "port": 2223,
+        "password_authentication": True,
+        "authorized_keys": [SSH_KEY],
+    })["port"] == 2223
+
+
+@pytest.mark.parametrize("config", [
+    None,
+    [],
+    {"port": True, "authorized_keys": [SSH_KEY]},
+    {"port": 0, "authorized_keys": [SSH_KEY]},
+    {"port": 65536, "authorized_keys": [SSH_KEY]},
+    {"password_authentication": "yes", "authorized_keys": [SSH_KEY]},
+    {"authorized_keys": []},
+    {"authorized_keys": "ssh-ed25519 AAAA"},
+    {"authorized_keys": ["not-a-key"]},
+    {"authorized_keys": [SSH_KEY + "\ncommand=malicious"]},
+    {"authorized_keys": ["ssh-ed25519 short"]},
+])
+def test_native_dropbear_rejects_invalid_settings(config):
+    with pytest.raises(ValueError):
+        dropbear_options(config)
