@@ -44,3 +44,23 @@ The task is intended to reconcile desired host state without unnecessary changes
 - [Secrets management](../secrets.md)
 - [Task overview](../tasks-overview.md)
 - [Task pages index](index.md)
+
+
+## Implementation details
+
+### Module documentation
+
+AppArmor hardening for Pop!_OS 24.04 LTS.
+
+Installs AppArmor utilities, enables the service, enforces
+configured profiles and reloads policies only when enforcement
+changes are required.
+
+### Configuration consumed by this task
+
+- Task configuration is read from the loaded host/group data and any vault values explicitly referenced by this module. Defaults and gates are the ones in the implementation; unset optional values remain disabled or use their declared fallback.
+- [Inspect the actual configuration reads and defaults in `tasks/apparmor.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/tasks/apparmor.py). Do not place credentials in plaintext inventory; values read from `secrets` belong in the encrypted vault.
+
+### Operations, helpers and assets
+
+This module's operation flow, imported helpers, templates and file assets are defined by its source. Review those concrete imports and operation names before a focused deployment; preview with `pyinfra inventory.py deploy.py --dry --diff` to see which operations and conditions apply.
