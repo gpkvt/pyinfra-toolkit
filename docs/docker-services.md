@@ -37,6 +37,7 @@ The same command pattern is available for every service with wizard-managed secr
 ./scripts/docker/linkwarden.py --write --show-secrets
 ./scripts/docker/mdmesh.py --write --show-secrets
 ./scripts/docker/miniflux.py --write --show-secrets
+./scripts/docker/minio.py --write --show-secrets
 ./scripts/docker/nextcloud.py --write --show-secrets
 ./scripts/docker/paperless.py --write --show-secrets
 ./scripts/docker/snipe-it.py --write --show-secrets
@@ -86,6 +87,7 @@ Each application has its own operator page with its purpose, complete host confi
 - [Linkwarden](docker/linkwarden.md)
 - [MDMesh](docker/mdmesh.md)
 - [Miniflux](docker/miniflux.md)
+- [MinIO](docker/minio.md)
 - [Nextcloud + ONLYOFFICE](docker/nextcloud.md)
 - [NocoDB](docker/nocodb.md)
 - [Paperless-ngx](docker/paperless.md)
