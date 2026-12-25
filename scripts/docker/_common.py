@@ -226,7 +226,7 @@ CONFIG = {
     "fail2ban": {
         "image": option("ghcr.io/crazy-max/fail2ban:latest", "Fail2ban image and tag."),
         "ignoreip": option("127.0.0.1/8 ::1", "Trusted source IPs/CIDRs excluded from bans; add administrator access sources."),
-        "sshd_enabled": option(True, "Enable SSH jail; requires /var/log/auth.log or a reviewed journald setup."),
+        "sshd_enabled": option(False, "Enable SSH jail only after confirming auth logs and adding trusted admin IPs to ignoreip."),
         "maxretry": option(5, "Failed SSH logins allowed within findtime before ban."),
         "findtime": option("10m", "Fail2ban failure-counting window."),
         "bantime": option("1h", "Fail2ban ban duration."),
