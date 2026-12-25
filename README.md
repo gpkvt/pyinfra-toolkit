@@ -11,7 +11,7 @@ Declarative Linux infrastructure and workstation automation powered by [pyinfra]
 ## Features
 
 - System configuration, package management and security
-- Networking, services and Docker application deployment, including [MPD server and clients](docs/configuration.md#music-player-daemon-mpd)
+- Networking, [server role services](docs/server-examples.md), and Docker application deployment, including [MPD server and clients](docs/configuration.md#music-player-daemon-mpd)
 - Desktop, workstation and developer environments, including [GitHub repository checkouts](docs/configuration.md#github-repository-checkouts)
 - Inventory synchronization, including automatic portable preference discovery and selected MPD/SMART monitoring settings (preview all with `python3 scripts/sync-all.py`)
 - Read-only [configuration coverage audit](docs/command-reference.md#audit-local-configuration-coverage) and [Nagios configuration check](docs/command-reference.md#nagios-configuration-check)
@@ -47,6 +47,7 @@ uv sync
 source .venv/bin/activate
 cp group_data/@local.py.example group_data/@local.py
 cp group_data/workstation.py.example group_data/workstation.py
+cp group_data/server.py.example group_data/server.py
 ```
 
 Review `inventory.py` and the host/group configuration. Replace placeholders, check enabled targets, connection settings and privileges, and enable only the features you need. Keep private data out of Git and credentials in the encrypted vault. Existing inventories using the former `workstation` dictionary must follow the [configuration migration](docs/configuration.md#migrating-existing-configuration) before deployment. The mandatory [configuration preflight](docs/configuration.md#duplicate-configuration-keys) rejects duplicate top-level keys across active configuration sources before preparing operations.
