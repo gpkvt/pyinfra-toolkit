@@ -5,6 +5,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Added
+- Add an opt-in standalone MinIO Docker task with S3 API/console, encrypted root credentials and persistent host bind storage.
 - Add interactive setup wizards for all 21 Docker services, with preview-first host-data prompts, service-specific secret generation, host-scoped encrypted-vault updates and safe preservation of unrelated configuration.
 - Add an explicit `--show-secrets` option to Docker service wizards, printing newly generated or entered credentials only after a successful encrypted write and only to an interactive terminal.
 - Add Nextcloud with ONLYOFFICE as an opt-in Docker service, backed by PostgreSQL and Valkey, with vault-managed credentials, persistent host bind mounts, configurable images/ports/domain and reverse-proxy guidance ([#740](https://github.com/gpkvt/pyinfra-toolkit/pull/740)).
