@@ -82,6 +82,9 @@ nav:
       - Firefly III: docker/firefly-iii.md
       - Forgejo: docker/forgejo.md
       - Grafana: docker/grafana.md
+      - Icinga 2 + Icinga Web 2: docker/icinga.md
+      - Munin: docker/munin.md
+      - Postfix SMTP relay: docker/postfix.md
       - Prometheus: docker/prometheus.md
       - Redis: docker/redis.md
       - RabbitMQ: docker/rabbitmq.md
