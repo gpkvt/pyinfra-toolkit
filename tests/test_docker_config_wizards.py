@@ -599,6 +599,12 @@ def test_default_write_never_prints_secret_values(tmp_path, monkeypatch, capsys)
     assert result == 0
     assert "must-not-be-printed-synthetic-secret-long-enough-1234567890" not in capsys.readouterr().out
 
+def test_optional_empty_string_service_options_are_accepted():
+    """DNSCrypt/Munin/Postfix support empty optional list/relay configuration."""
+    wizard.validate_config_option("nodes", "", "")
+    wizard.validate_config_option("relayhost", "", "")
+
+
 def test_network_security_service_wizard_secrets_and_public_key_validation():
     """Wizard inputs keep network exposure constrained and reject incomplete credentials."""
     for service in ("mosquitto", "grafana", "redis", "rabbitmq", "icinga"):
