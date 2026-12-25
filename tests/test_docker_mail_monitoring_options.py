@@ -68,3 +68,15 @@ def test_icinga_and_postfix_private_environment_selection():
     }
     with pytest.raises(ValueError, match="Missing or invalid Docker vault credential"):
         private_environment("icinga", {}, {"web_admin_password": "synthetic-password"})
+
+@pytest.mark.parametrize(("helper", "options", "message"), [
+    (icinga_options, {"api_port": 70000}, "valid TCP port"),
+    (munin_options, {"nodes": "bad node"}, "name:address"),
+    (munin_options, {"timezone": "UTC;bad"}, "IANA timezone"),
+    (postfix_options, {"hostname": "bad host"}, "DNS hostname"),
+    (postfix_options, {"allowed_sender_domains": "example.com;bad"}, "DNS domains"),
+    (postfix_options, {"port": 0}, "valid TCP port"),
+])
+def test_new_service_helpers_reject_invalid_compose_values(helper, options, message):
+    with pytest.raises(ValueError, match=message):
+        helper(options)
