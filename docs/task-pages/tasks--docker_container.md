@@ -26,4 +26,3 @@ Reads service-scoped encrypted vault values; keep credentials out of plaintext h
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
