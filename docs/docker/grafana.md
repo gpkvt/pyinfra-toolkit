@@ -16,7 +16,7 @@ docker = {
 
 ## Encrypted secrets
 
-Store admin_password at hosts.<inventory-host>.docker.grafana in the encrypted vault:
+Store admin_password at hosts.YOUR_HOST.docker.grafana in the encrypted vault:
 
 ```json
 {
