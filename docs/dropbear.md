@@ -2,6 +2,10 @@
 
 Dropbear is a lightweight SSH server managed as a native Debian/Ubuntu system daemon, not as a Docker container. It provides an additional SSH endpoint and does not replace or reconfigure OpenSSH. The task installs the distribution package, writes a managed listener configuration, and installs explicitly configured public keys for root.
 
+## Server role integration
+
+The server role manages the primary [OpenSSH server](server-examples.md#openssh-server), firewall and VPN policy. Dropbear is an optional additional SSH endpoint and does not replace OpenSSH. See the [server role guide](server-examples.md) before exposing another SSH listener.
+
 ## Complete host configuration
 
 ```python
