@@ -330,8 +330,7 @@ def mosquitto_options(options):
         raise ValueError("Invalid Mosquitto image reference")
     if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
         raise ValueError("Mosquitto port must be a valid TCP port")
-    if not isinstance(result["listen_address"], str) or not re.fullmatch(r"(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|::1)", result["listen_address"]):
-        raise ValueError("Mosquitto listen_address must be loopback IPv4 or ::1")
+    result["listen_address"] = _loopback_address(result["listen_address"], "Mosquitto")
     return checked_options(result)
 
 
@@ -347,10 +346,7 @@ def dnscrypt_options(options):
         raise ValueError("Invalid DNSCrypt Proxy image reference")
     if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
         raise ValueError("DNSCrypt Proxy port must be a valid TCP/UDP port")
-    if not isinstance(result["listen_address"], str) or not re.fullmatch(r"(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|::1)", result["listen_address"]):
-        raise ValueError("DNSCrypt Proxy listen_address must be loopback IPv4 or ::1")
-    if not isinstance(result["timezone"], str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*", result["timezone"]):
-        raise ValueError("DNSCrypt Proxy timezone must be an IANA timezone name")
+    result["listen_address"] = _loopback_address(result["listen_address"], "DNSCrypt Proxy")
     return checked_options(result)
 
 
@@ -366,16 +362,7 @@ def dropbear_options(options):
         raise ValueError("Invalid Dropbear image reference")
     if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
         raise ValueError("Dropbear port must be a valid TCP port")
-    if not isinstance(result["listen_address"], str) or not re.fullmatch(r"(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|::1)", result["listen_address"]):
-        raise ValueError("Dropbear listen_address must be loopback IPv4 or ::1")
-    keys = result["authorized_keys"]
-    if not isinstance(keys, list) or not keys or any(
-        not isinstance(key, str) or not re.fullmatch(
-            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
-            key,
-        ) for key in keys
-    ):
-        raise ValueError("Dropbear requires a list of valid SSH public-key lines in authorized_keys")
+    result["listen_address"] = _loopback_address(result["listen_address"], "Dropbear")
     return checked_options(result)
 
 
