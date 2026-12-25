@@ -18,7 +18,14 @@ Configure this service under `docker.firefly-iii` in host or group data. Accepte
 
 - Keep options in the applicable host/group data file and retain the documented defaults unless intentionally overriding them.
 - Every example group-data option must have an inline explanation.
-- Use `pyinfra inventory.py deploy.py --dry --diff` to preview the full deployment; focused runs must still respect the documented gates and shared dependencies.
+- Preview or apply this service module directly:
+
+  ```sh
+  pyinfra inventory.py tasks/docker/firefly-iii.py --dry --diff
+  pyinfra inventory.py tasks/docker/firefly-iii.py
+  ```
+
+  Direct runs bypass `deploy.py` preflight, service inclusion gates and orchestration. Confirm Docker/shared-helper prerequisites and service config. Use the full `deploy.py` preview to inspect all configured services together.
 
 ## Secrets
 

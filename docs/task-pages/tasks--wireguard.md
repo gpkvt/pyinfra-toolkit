@@ -21,8 +21,11 @@ Use the applicable host/group data files (tracked `.example` files are templates
 Preview with:
 
 ```sh
-pyinfra inventory.py deploy.py --dry --diff
+pyinfra inventory.py tasks/wireguard.py --dry --diff
+pyinfra inventory.py tasks/wireguard.py
 ```
+
+The first command previews this task directly; the second applies it directly. Direct module runs are supported for most tasks, but bypass `deploy.py`'s configuration preflight, inclusion/feature gates and orchestration. Check the task's dependencies and conditions first. Use `pyinfra inventory.py deploy.py --dry --diff` only when you want to preview the complete orchestrated deployment.
 
 ## Secrets and sensitive state
 
