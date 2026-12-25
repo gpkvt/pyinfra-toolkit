@@ -509,9 +509,26 @@ def configure_portable_preferences(settings):
             plan = preference_plan(family, settings_values, script)
             if plan[0]():
                 plans.append((family, plan))
+    sshd_operation = None
     for family, (needed, command, payload, privileges) in plans:
-        server.shell(name=f"Configure {family} persistent preferences", commands=[command],
-                     _stdin=payload, _if=needed, **privileges)
+        operation = server.shell(name=f"Configure {family} persistent preferences", commands=[command],
+                                 _stdin=payload, _if=needed, **privileges)
+        if family == "sshd":
+            sshd_operation = operation
+    if (
+        sshd_operation is not None
+        and host.data.get("server", {}).get("enabled", False)
+        and host.data.get("server", {}).get("ssh", {}).get("enabled", False)
+    ):
+        server.service(
+            name="Restart OpenSSH after sshd policy changes",
+            service="ssh",
+            running=True,
+            enabled=True,
+            restarted=True,
+            _if=sshd_operation.did_change,
+            _sudo=True,
+        )
 
 
 def configure_rclone_crypt(settings):
