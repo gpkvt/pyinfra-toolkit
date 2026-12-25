@@ -19,6 +19,7 @@ ENV_KEYS = {
     "rabbitmq": {"RABBITMQ_DEFAULT_USER": "username", "RABBITMQ_DEFAULT_PASS": "password"},
     "icinga": {"ICINGAWEB_ADMIN_PASSWORD": "web_admin_password", "ICINGAWEB_DB_PASSWORD": "database_password", "MARIADB_ROOT_PASSWORD": "database_root_password"},
     "postfix": {"RELAYHOST_USERNAME": "relayhost_username", "RELAYHOST_PASSWORD": "relayhost_password"},
+    "mosquitto": {"MQTT_USERNAME": "username", "MQTT_PASSWORD": "password"},
     "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
     "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
     "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
@@ -299,6 +300,91 @@ def postfix_options(options):
         "allowed_sender_domains": domains,
         "mynetworks": networks,
     })
+
+
+def mosquitto_options(options):
+    """Read Mosquitto MQTT service options."""
+    result = {
+        "image": options.get("image", "eclipse-mosquitto:2"),
+        "port": options.get("port", 1883),
+        "listen_address": options.get("listen_address", "127.0.0.1"),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Mosquitto image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("Mosquitto port must be a valid TCP port")
+    if not isinstance(result["listen_address"], str) or not re.fullmatch(r"(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|::1)", result["listen_address"]):
+        raise ValueError("Mosquitto listen_address must be loopback IPv4 or ::1")
+    return checked_options(result)
+
+
+def dnscrypt_options(options):
+    """Read DNSCrypt Proxy service options."""
+    result = {
+        "image": options.get("image", "klutchell/dnscrypt-proxy:latest"),
+        "port": options.get("port", 5353),
+        "listen_address": options.get("listen_address", "127.0.0.1"),
+        "timezone": options.get("timezone", "UTC"),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid DNSCrypt Proxy image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("DNSCrypt Proxy port must be a valid TCP/UDP port")
+    if not isinstance(result["listen_address"], str) or not re.fullmatch(r"(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|::1)", result["listen_address"]):
+        raise ValueError("DNSCrypt Proxy listen_address must be loopback IPv4 or ::1")
+    if not isinstance(result["timezone"], str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*", result["timezone"]):
+        raise ValueError("DNSCrypt Proxy timezone must be an IANA timezone name")
+    return checked_options(result)
+
+
+def dropbear_options(options):
+    """Read Dropbear SSH service options and validate authorized public keys."""
+    result = {
+        "image": options.get("image", "tozd/dropbear:alpine-322"),
+        "port": options.get("port", 2222),
+        "listen_address": options.get("listen_address", "127.0.0.1"),
+        "authorized_keys": options.get("authorized_keys", []),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Dropbear image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("Dropbear port must be a valid TCP port")
+    if not isinstance(result["listen_address"], str) or not re.fullmatch(r"(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|::1)", result["listen_address"]):
+        raise ValueError("Dropbear listen_address must be loopback IPv4 or ::1")
+    keys = result["authorized_keys"]
+    if not isinstance(keys, list) or not keys or any(
+        not isinstance(key, str) or not re.fullmatch(
+            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
+            key,
+        ) for key in keys
+    ):
+        raise ValueError("Dropbear requires a list of valid SSH public-key lines in authorized_keys")
+    return checked_options(result)
+
+
+def fail2ban_options(options):
+    """Read Fail2ban host-firewall integration settings."""
+    result = {
+        "image": options.get("image", "ghcr.io/crazy-max/fail2ban:latest"),
+        "ignoreip": options.get("ignoreip", "127.0.0.1/8 ::1"),
+        "sshd_enabled": options.get("sshd_enabled", True),
+        "maxretry": options.get("maxretry", 5),
+        "findtime": options.get("findtime", "10m"),
+        "bantime": options.get("bantime", "1h"),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Fail2ban image reference")
+    if not isinstance(result["ignoreip"], str) or not re.fullmatch(r"[A-Za-z0-9.:/ ]+", result["ignoreip"]):
+        raise ValueError("Fail2ban ignoreip must contain only IP addresses/CIDRs separated by spaces")
+    if not isinstance(result["sshd_enabled"], bool):
+        raise ValueError("Fail2ban sshd_enabled must be boolean")
+    if isinstance(result["maxretry"], bool) or not isinstance(result["maxretry"], int) or not 1 <= result["maxretry"] <= 100:
+        raise ValueError("Fail2ban maxretry must be an integer from 1 to 100")
+    for key in ("findtime", "bantime"):
+        if not isinstance(result[key], str) or not re.fullmatch(r"[1-9][0-9]*(?:s|m|h|d|w)", result[key]):
+            raise ValueError(f"Fail2ban {key} must use a positive duration such as 10m or 1h")
+    return checked_options(result)
+
 
 def miniflux_options(options, credentials=None):
     """Read the explicit miniflux template options."""
