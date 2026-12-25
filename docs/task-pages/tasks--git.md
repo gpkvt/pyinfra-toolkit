@@ -26,4 +26,3 @@ Git credentials are in encrypted vault. GitHub/Gist HTTPS uses gh auth git-crede
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
