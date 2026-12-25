@@ -48,6 +48,7 @@ loading secrets or preparing operations. Resolve reported errors before retrying
 """
 
 from collections import defaultdict
+import re
 
 from helpers import github_repositories
 from helpers.cosmic_preferences import config_files
@@ -169,7 +170,6 @@ def feature_errors(inventory):
                 if not isinstance(sites, dict):
                     problems.append("server.nginx.sites: expected dictionary")
                 else:
-                    import re
                     for name, content in sites.items():
                         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name):
                             problems.append("server.nginx.sites: contains an unsafe site filename")
@@ -185,7 +185,7 @@ def feature_errors(inventory):
             if isinstance(firewall, dict) and firewall.get("enabled", False) and data.get("ufw"):
                 problems.append("server.firewall conflicts with top-level ufw; use server.firewall.rules")
             vpn = server.get("vpn", {})
-            if isinstance(vpn, dict) and vpn.get("enabled", False) and not isinstance(data.get("wireguard_config"), dict):
+            if isinstance(vpn, dict) and vpn.get("enabled", False) and (not isinstance(data.get("wireguard_config"), dict) or not data.get("wireguard_config")):
                 problems.append("server.vpn.enabled requires wireguard_config")
         errors.extend(prefix + problem for problem in problems)
         for feature in WORKSTATION_FEATURES:
