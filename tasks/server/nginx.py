@@ -23,7 +23,7 @@ for name, content in sorted(sites.items()):
         name=f"Configure Nginx site {name}",
         src="templates/server/nginx-site.conf.j2",
         config={"content": content},
-        dest=f"/etc/nginx/sites-available/{name}",
+        dest=f"/etc/nginx/sites-available/pyinfra-toolkit-{name}",
         user="root",
         group="root",
         mode="644",
@@ -31,8 +31,8 @@ for name, content in sorted(sites.items()):
     ))
     site_operations.append(files.link(
         name=f"Enable Nginx site {name}",
-        path=f"/etc/nginx/sites-enabled/{name}",
-        target=f"/etc/nginx/sites-available/{name}",
+        path=f"/etc/nginx/sites-enabled/pyinfra-toolkit-{name}",
+        target=f"/etc/nginx/sites-available/pyinfra-toolkit-{name}",
         _sudo=True,
     ))
 server.shell(name="Validate Nginx configuration", commands=["nginx -t"], _sudo=True)
