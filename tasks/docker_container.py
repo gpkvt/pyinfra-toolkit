@@ -110,4 +110,3 @@ if "mosquitto" in container and wanted("mosquitto"):
 
 if "dnscrypt_proxy" in container and wanted("dnscrypt_proxy"):
     local.include("tasks/docker/dnscrypt_proxy.py")
-
