@@ -300,6 +300,11 @@ def postfix_options(options):
         raise ValueError("Postfix sender domains must be comma-separated DNS domains")
     if not isinstance(networks, str) or not re.fullmatch(r"[A-Za-z0-9.:/,-]+", networks):
         raise ValueError("Postfix mynetworks must be a comma-separated CIDR list")
+    try:
+        for network in networks.split(","):
+            ipaddress.ip_network(network.strip(), strict=False)
+    except ValueError as error:
+        raise ValueError("Postfix mynetworks contains an invalid IP address or CIDR") from error
     if not isinstance(image, str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", image):
         raise ValueError("Invalid Postfix image reference")
     if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
