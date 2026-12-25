@@ -1,0 +1,13 @@
+services:
+  prometheus:
+    image: {{ image }}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{{ port }}:9090"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ retention }}
+    volumes:
+      - {{ homedir }}/.docker/prometheus/config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - {{ homedir }}/.docker/prometheus/data:/prometheus
