@@ -4,7 +4,7 @@ Dropbear is a compact SSH server for an additional endpoint; it does not replace
 
 ## Server role integration
 
-The server role includes a separate native [OpenSSH server](../server-examples.md#openSSH-server). Dropbear is an optional additional SSH endpoint and does not replace OpenSSH. See the [server role guide](../server-examples.md) for the combined firewall, VPN, SSH and Nginx configuration.
+The server role includes a separate native [OpenSSH server](../server-examples.md#openssh-server). Dropbear is an optional additional SSH endpoint and does not replace OpenSSH. See the [server role guide](../server-examples.md) for the combined firewall, VPN, SSH and Nginx configuration.
 
 ## Complete host configuration
 
