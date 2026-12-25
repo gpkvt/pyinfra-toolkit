@@ -73,6 +73,7 @@ plugins:
 nav:
   - Overview: index.md
   - Tasks: tasks-overview.md
+  - Server role: server-examples.md
   - Docker: docker.md
   - Docker config wizards: docker-config-wizards.md
   - Docker services:
