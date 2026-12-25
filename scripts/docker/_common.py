@@ -694,6 +694,14 @@ def validate_config_option(key, expected, value):
                 ipaddress.ip_network(network, strict=False)
         except ValueError as error:
             raise ConfigError("ignoreip contains an invalid IP address or CIDR") from error
+    if key == "mynetworks":
+        if not re.fullmatch(r"[A-Za-z0-9.:/,-]+", value):
+            raise ConfigError("mynetworks must be a comma-separated IP/CIDR list")
+        try:
+            for network in value.split(","):
+                ipaddress.ip_network(network.strip(), strict=False)
+        except ValueError as error:
+            raise ConfigError("mynetworks contains an invalid IP address or CIDR") from error
     if key == "authorized_keys" and (not value or any(
         not isinstance(item, str) or not re.fullmatch(
             r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\\r\\n]+)?",
