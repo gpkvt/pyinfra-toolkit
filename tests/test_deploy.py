@@ -278,3 +278,38 @@ def test_remote_only_checkout_refuses_direct_local_deployment(monkeypatch):
     with pytest.raises(PyinfraError, match="Remote-only inventory"):
         run_deploy(monkeypatch, {}, events=events)
     assert not events
+
+
+def test_deploy_includes_only_enabled_server_role_features(monkeypatch):
+    included = run_deploy(monkeypatch, {
+        "server": {
+            "enabled": True,
+            "firewall": {"enabled": True},
+            "vpn": {"enabled": False},
+            "ssh": {"enabled": True},
+            "nginx": {"enabled": True},
+        },
+    })
+    assert "tasks/server/deploy.py" in included
+    assert "tasks/server/firewall.py" in included
+    assert "tasks/server/ssh.py" in included
+    assert "tasks/server/nginx.py" in included
+    assert "tasks/server/vpn.py" not in included
+    assert included.index("tasks/server/deploy.py") < included.index("tasks/system.py")
+    assert included.index("tasks/system.py") < included.index("tasks/server/ssh.py")
+
+
+def test_server_role_is_not_selected_for_disabled_or_missing_configuration(monkeypatch):
+    assert "tasks/server/deploy.py" not in run_deploy(monkeypatch, {})
+    assert "tasks/server/deploy.py" not in run_deploy(monkeypatch, {"server": {"enabled": False}})
+
+
+def test_partial_server_task_selection_preserves_role_gates(monkeypatch):
+    task = "tasks/server/nginx.py"
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", task)
+    assert run_deploy(monkeypatch, {"server": {"enabled": True, "nginx": {"enabled": True}}}) == [
+        "tasks/server/deploy.py", "tasks/system.py", task,
+    ]
+    assert run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}}) == [
+        "tasks/system.py",
+    ]
