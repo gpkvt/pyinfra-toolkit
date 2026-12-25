@@ -124,10 +124,10 @@ def _notification_file_plans(root, channels, script):
     config_info, config_old = read_owned(config_path)
     script_info, script_old = read_owned(script_path)
     previous = decode_config(config_old) if config_old is not None else {}
-    if script_old is not None and not script_old.startswith((MARKER + "\\n").encode()):
+    if script_old is not None and not script_old.startswith((MARKER + "\n").encode()):
         raise ValueError("Unmanaged notification helper")
     merged = {**previous, **channels}
-    content = (json.dumps({"managed_by": MARKER, "channels": merged}, sort_keys=True, indent=2) + "\\n").encode()
+    content = (json.dumps({"managed_by": MARKER, "channels": merged}, sort_keys=True, indent=2) + "\n").encode()
     return [(config_path, config_info, config_old, content, 0o600),
             (script_path, script_info, script_old, script.encode(), 0o644)]
 
@@ -143,7 +143,7 @@ def reconcile(root, payload, apply=False):
         raise ValueError("Invalid notification request")
     channels = validated(payload["channels"])
     script = payload["script"]
-    if not isinstance(script, str) or not script.startswith(MARKER + "\\n"):
+    if not isinstance(script, str) or not script.startswith(MARKER + "\n"):
         raise ValueError("Invalid notification helper")
     plans = _notification_file_plans(root, channels, script)
     changes = [plan for plan in plans if plan[1] is None or plan[2] != plan[3] or stat.S_IMODE(plan[1].st_mode) != plan[4]]
@@ -155,7 +155,9 @@ def reconcile(root, payload, apply=False):
 
 class NoRedirect(request.HTTPRedirectHandler):
     """Do not forward private endpoint authorization to a redirect."""
-    # urllib's handler protocol requires this positional signature.\n    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    # urllib's handler protocol requires this positional signature.
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
