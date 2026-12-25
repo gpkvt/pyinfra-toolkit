@@ -87,6 +87,17 @@ Use `python scripts/sync-cosmic.py --dry-run` to preview supported live COSMIC s
 | `tasks/proton.py` | `proton` | Installs/configures selected Proton applications using the configured distribution sources. |
 | `tasks/cron.py` | Non-empty `cron_jobs` | Installs the cron package, ensures the daemon is enabled/running, and manages named user/root crontab entries. |
 
+## Server role tasks
+
+The server role is enabled with `server.enabled: True`; each service also requires its own `enabled: True`. Shared defaults are provided by `group_data/server.py.example`. See [server configuration samples](server-examples.md) for setup, security implications and invocation.
+
+| Module | Responsibility | Configuration |
+| --- | --- | --- |
+| `tasks/server/firewall.py` | Adapts the server firewall policy to the shared UFW task; permits SSH by default, HTTP(S) for enabled Nginx and configured WireGuard UDP listener ports. | `server.firewall.enabled`, `server.firewall.rules` |
+| `tasks/server/vpn.py` | Deploys validated WireGuard interface configurations and enables each `wg-quick@INTERFACE` service at boot. | `server.vpn.enabled`, `wireguard_config`, encrypted `secrets.wireguard` |
+| `tasks/server/deploy.py` / `tasks/server/ssh.py` | Validates and stages hardened sshd preferences through the shared system task, then installs and enables OpenSSH server. | `server.ssh.enabled`, `server.ssh.options` |
+| `tasks/server/nginx.py` | Installs Nginx, manages named site configuration files and symlinks, validates with `nginx -t`, and reloads only when managed sites change. | `server.nginx.enabled`, `server.nginx.sites` |
+
 ## Workstation role tasks
 
 The modules below are included by `deploy.py` only when the matching top-level feature dictionary in `host.data` has `enabled: True`. Shared defaults are defined in `group_data/workstation.py`; backup is defined in `group_data/@local.py`. Inventory membership determines which hosts receive group data.
