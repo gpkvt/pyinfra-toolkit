@@ -319,6 +319,12 @@ docker = {
     #     "enable_smokescreen": True,  # Block outbound requests to private/link-local networks.
     #
     # },
+    # "minio": {  # Standalone S3-compatible object storage; root credentials belong in encrypted secrets.
+    #     "image": "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z",  # Compatible MinIO image/tag; review support before upgrades.
+    #     "api_port": 9000,  # Loopback host port for the S3 API.
+    #     "console_port": 9001,  # Loopback host port for the web console.
+    #
+    # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
     #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
     #     "port": 8080,  # Web interface port published on the host.
