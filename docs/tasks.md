@@ -240,6 +240,6 @@ Sablier and the Docker battery saver are mutually exclusive. The global `docker_
 
 - `tasks/docker/mosquitto.py` — Authenticated MQTT broker with encrypted credentials, loopback listener and host-persistent config/data/logs. See [Mosquitto](docker/mosquitto.md).
 - `tasks/docker/dnscrypt_proxy.py` — DNSCrypt encrypted resolver, loopback TCP/UDP alternate DNS port and image-provided resolver config. See [DNSCrypt Proxy](docker/dnscrypt_proxy.md).
-- `tasks/docker/dropbear.py` — Lightweight SSH service, requires explicit authorized public keys, disables password authentication and retains host keys. See [Dropbear](docker/dropbear.md).
+- `tasks/dropbear.py` — Installs and configures the native Dropbear SSH system daemon with explicit root authorized keys and password authentication disabled by default. See [Dropbear system service](dropbear.md).
 - `tasks/fail2ban.py` — Install and configure the native Fail2ban system daemon and optional SSH jail. See [Fail2ban system service](fail2ban.md).
-- All four are opt-in through `docker.<service>`, use shared Compose/systemd reconciliation, and support direct partial deployment through the Docker dispatcher.
+- Mosquitto and DNSCrypt Proxy remain opt-in through `docker.<service>`, use shared Compose/systemd reconciliation and support direct partial deployment through the Docker dispatcher.

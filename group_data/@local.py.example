@@ -369,12 +369,7 @@ docker = {
     #     "listen_address": "127.0.0.1",  # Loopback only; avoid exposing an open recursive resolver.
     #     "timezone": "UTC",  # IANA timezone for resolver container.
     # },
-    # "dropbear": {  # Lightweight SSH endpoint; requires explicit authorized public keys, disables password login.
-    #     "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag; review upstream version and support.
-    #     "port": 2222,  # Host TCP port; defaults to loopback only.
-    #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
-    #     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
-    # },
+
     #     "sshd_enabled": False,  # Enable only if host /var/log/auth.log exists and trusted admin IPs are added to ignoreip.
     # },
     # "minio": {  # S3-compatible object storage; root credentials belong in encrypted secrets.
@@ -607,6 +602,13 @@ fail2ban = {}  # Optional native Fail2ban daemon; see docs/fail2ban.md and allow
 #     "maxretry": 5,  # Failed login attempts allowed during findtime before ban.
 #     "findtime": "10m",  # Observation window (s, m, h, d or w).
 #     "bantime": "1h",  # Ban duration (s, m, h, d or w).
+# }
+dropbear = {}  # Optional native Dropbear SSH daemon; see docs/dropbear.md and review firewall exposure.
+# dropbear = {
+#     "enabled": True,  # Install and enable the native Dropbear system service.
+#     "port": 2222,  # TCP listener port; choose an alternate if OpenSSH already listens on 22.
+#     "password_authentication": False,  # Disable password login; public-key authentication is the secure default.
+#     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 admin@host"],  # Root SSH public keys only; never include private keys.
 # }
 # Supported keys: "ssh", "kdeconnect", "localsend" and "chromecast-dlna".
 # Example: {

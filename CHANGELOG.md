@@ -6,7 +6,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 
 ### Added
 - Add opt-in Grafana, Prometheus, Redis and RabbitMQ Docker tasks with loopback-only ports, encrypted service credentials where required, persistent host bind mounts, service guides and dispatcher coverage.
-- Add opt-in authenticated Mosquitto MQTT, loopback DNSCrypt Proxy and public-key-only Dropbear SSH Docker tasks, plus native Fail2ban system service configuration with validated SSH jail settings, trusted-IP allowlists, and service-specific operator documentation.
+- Add opt-in authenticated Mosquitto MQTT and loopback DNSCrypt Proxy Docker tasks, plus native public-key-only Dropbear SSH and Fail2ban system services with validated SSH settings, trusted-IP allowlists and service-specific operator documentation.
 - Add interactive setup wizards for all 32 Docker services, with preview-first host-data prompts, service-specific secret generation, host-scoped encrypted-vault updates and safe preservation of unrelated configuration.
 - Add an explicit `--show-secrets` option to Docker service wizards, printing newly generated or entered credentials only after a successful encrypted write and only to an interactive terminal.
 - Add Nextcloud with ONLYOFFICE as an opt-in Docker service, backed by PostgreSQL and Valkey, with vault-managed credentials, persistent host bind mounts, configurable images/ports/domain and reverse-proxy guidance ([#740](https://github.com/gpkvt/pyinfra-toolkit/pull/740)).

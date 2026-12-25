@@ -21,7 +21,6 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 | Munin | `127.0.0.1:8033` | `munin/data/`, `log/`, `config/`, `plugins/` |
 | Mosquitto MQTT | `127.0.0.1:1883` | `mosquitto/config/`, `data/`, `log/` |
 | DNSCrypt Proxy | TCP/UDP `127.0.0.1:5353` | Image-provided resolver config; no durable service data |
-| Dropbear SSH | `127.0.0.1:2222` | `dropbear/` host keys and authorized keys |
 | Postfix relay | SMTP `127.0.0.1:1587` to container `:587` | `postfix/data/` |
 | Prometheus | `127.0.0.1:9090` | `prometheus/config/`, `data/` |
 | Redis | `127.0.0.1:6379` | `redis/data/` |

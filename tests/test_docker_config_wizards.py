@@ -617,16 +617,12 @@ def test_network_security_service_wizard_secrets_and_public_key_validation():
     for service in ("mosquitto", "grafana", "redis", "rabbitmq", "icinga"):
         assert service in wizard.CONFIG
         assert service in wizard.SECRETS
-    for service in ("dnscrypt_proxy", "dropbear", "munin", "prometheus"):
+    for service in ("dnscrypt_proxy", "munin", "prometheus"):
         assert service in wizard.CONFIG
         assert service not in wizard.SECRETS
 
     with pytest.raises(wizard.ConfigError, match="loopback"):
         wizard.validate_config_option("listen_address", "127.0.0.1", "0.0.0.0")
-    with pytest.raises(wizard.ConfigError, match="public-key"):
-        wizard.validate_config_option("authorized_keys", [], [])
-    with pytest.raises(wizard.ConfigError, match="public-key"):
-        wizard.validate_config_option("authorized_keys", [], ["bad-key"])
     with pytest.raises(wizard.ConfigError, match="invalid IP address"):
         wizard.validate_config_option("mynetworks", "127.0.0.0/8", "not-cidr")
     with pytest.raises(wizard.ConfigError, match="20 characters"):
