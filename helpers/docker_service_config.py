@@ -316,7 +316,7 @@ def _loopback_address(value, service):
         raise ValueError(f"{service} listen_address must be a loopback IPv4 or IPv6 address") from error
     if not address.is_loopback:
         raise ValueError(f"{service} listen_address must be loopback-only")
-    return str(address)
+    return f"[{address}]" if address.version == 6 else str(address)
 
 
 def mosquitto_options(options):
