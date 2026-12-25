@@ -1,6 +1,6 @@
 # Git and user configuration
 
-<small>Task module: `tasks/git.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/git.py` · Dedicated operator reference
 
 ## Overview
 

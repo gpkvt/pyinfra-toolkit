@@ -1,6 +1,6 @@
 # GitHub repository checkout management
 
-<small>Task module: `tasks/github_repositories.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/github_repositories.py` · Dedicated operator reference
 
 ## Overview
 

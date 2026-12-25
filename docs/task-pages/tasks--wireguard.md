@@ -1,6 +1,6 @@
 # WireGuard installation and interface config
 
-<small>Task module: `tasks/wireguard.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/wireguard.py` · Dedicated operator reference
 
 ## Overview
 

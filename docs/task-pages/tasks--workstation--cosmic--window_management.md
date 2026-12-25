@@ -1,6 +1,6 @@
 # COSMIC window management
 
-<small>Task module: `tasks/workstation/cosmic/window_management.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/window_management.py` · Dedicated operator reference
 
 ## Overview
 

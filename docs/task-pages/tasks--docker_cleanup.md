@@ -1,6 +1,6 @@
 # Retired managed Docker services cleanup
 
-<small>Task module: `tasks/docker_cleanup.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/docker_cleanup.py` · Dedicated operator reference
 
 ## Overview
 

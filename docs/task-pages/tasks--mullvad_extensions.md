@@ -1,6 +1,6 @@
 # Mullvad Browser extensions and policy
 
-<small>Task module: `tasks/mullvad_extensions.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/mullvad_extensions.py` · Dedicated operator reference
 
 ## Overview
 

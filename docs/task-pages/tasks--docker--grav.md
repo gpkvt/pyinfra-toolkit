@@ -1,6 +1,6 @@
 # Grav
 
-<small>Task module: `tasks/docker/grav.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/grav.py` · Area: Docker services
 
 ## Overview
 

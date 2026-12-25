@@ -1,6 +1,6 @@
 # Adguard Home
 
-<small>Task module: `tasks/docker/adguard_home.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/adguard_home.py` · Area: Docker services
 
 ## Overview
 

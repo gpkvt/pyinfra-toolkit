@@ -1,6 +1,6 @@
 # Homepage
 
-<small>Task module: `tasks/docker/homepage.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/homepage.py` · Area: Docker services
 
 ## Overview
 

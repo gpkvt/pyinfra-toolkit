@@ -1,6 +1,6 @@
 # Conditional WireGuard activation
 
-<small>Task module: `tasks/vpn.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/vpn.py` · Dedicated operator reference
 
 ## Overview
 

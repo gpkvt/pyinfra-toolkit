@@ -1,6 +1,6 @@
 # COSMIC panel and applets
 
-<small>Task module: `tasks/workstation/cosmic/panel.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/panel.py` · Dedicated operator reference
 
 ## Overview
 

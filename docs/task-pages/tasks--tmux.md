@@ -1,6 +1,6 @@
 # tmux user configuration
 
-<small>Task module: `tasks/tmux.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/tmux.py` · Dedicated operator reference
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # Workstation power management
 
-<small>Task module: `tasks/workstation/power.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/power.py` · Dedicated operator reference
 
 ## Overview
 

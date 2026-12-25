@@ -1,6 +1,6 @@
 # Samba share lifecycle
 
-<small>Task module: `tasks/samba.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/samba.py` · Dedicated operator reference
 
 ## Overview
 

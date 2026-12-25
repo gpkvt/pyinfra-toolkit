@@ -1,6 +1,6 @@
 # Printer and scanner support
 
-<small>Task module: `tasks/workstation/peripherals.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/peripherals.py` · Dedicated operator reference
 
 ## Overview
 

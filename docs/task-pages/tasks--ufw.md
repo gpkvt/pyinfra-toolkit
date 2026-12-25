@@ -1,6 +1,6 @@
 # UFW firewall policy
 
-<small>Task module: `tasks/ufw.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/ufw.py` · Dedicated operator reference
 
 ## Overview
 

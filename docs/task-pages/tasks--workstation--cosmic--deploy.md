@@ -1,6 +1,6 @@
 # COSMIC role orchestration
 
-<small>Task module: `tasks/workstation/cosmic/deploy.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/deploy.py` · Dedicated operator reference
 
 ## Overview
 

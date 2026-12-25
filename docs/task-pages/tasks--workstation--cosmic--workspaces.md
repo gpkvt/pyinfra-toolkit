@@ -1,6 +1,6 @@
 # COSMIC workspace configuration
 
-<small>Task module: `tasks/workstation/cosmic/workspaces.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/workspaces.py` · Dedicated operator reference
 
 ## Overview
 

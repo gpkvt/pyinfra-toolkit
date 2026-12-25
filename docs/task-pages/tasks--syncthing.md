@@ -1,6 +1,6 @@
 # User-level Syncthing
 
-<small>Task module: `tasks/syncthing.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/syncthing.py` · Dedicated operator reference
 
 ## Overview
 

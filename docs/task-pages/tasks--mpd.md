@@ -1,6 +1,6 @@
 # MPD server and/or client
 
-<small>Task module: `tasks/mpd.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/mpd.py` · Dedicated operator reference
 
 ## Overview
 

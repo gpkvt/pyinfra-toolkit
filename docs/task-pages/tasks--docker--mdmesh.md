@@ -1,6 +1,6 @@
 # Mdmesh
 
-<small>Task module: `tasks/docker/mdmesh.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/mdmesh.py` · Area: Docker services
 
 ## Overview
 

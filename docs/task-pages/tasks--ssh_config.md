@@ -1,6 +1,6 @@
 # Hardened SSH client configuration
 
-<small>Task module: `tasks/ssh_config.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/ssh_config.py` · Dedicated operator reference
 
 ## Overview
 

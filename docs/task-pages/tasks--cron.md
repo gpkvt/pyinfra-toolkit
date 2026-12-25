@@ -1,6 +1,6 @@
 # Named cron jobs
 
-<small>Task module: `tasks/cron.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/cron.py` · Dedicated operator reference
 
 ## Overview
 

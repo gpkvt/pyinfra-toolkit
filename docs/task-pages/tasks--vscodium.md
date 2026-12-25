@@ -1,6 +1,6 @@
 # VSCodium extensions and user settings
 
-<small>Task module: `tasks/vscodium.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/vscodium.py` · Dedicated operator reference
 
 ## Overview
 

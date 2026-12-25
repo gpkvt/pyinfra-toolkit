@@ -1,6 +1,6 @@
 # Appflowy
 
-<small>Task module: `tasks/docker/appflowy.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/appflowy.py` · Area: Docker services
 
 ## Overview
 

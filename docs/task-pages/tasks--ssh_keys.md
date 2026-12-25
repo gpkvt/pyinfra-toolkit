@@ -1,6 +1,6 @@
 # SSH keypairs and authorized keys
 
-<small>Task module: `tasks/ssh_keys.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/ssh_keys.py` · Dedicated operator reference
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # APT repositories and packages
 
-<small>Task module: `tasks/apt.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/apt.py` · Dedicated operator reference
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # COSMIC mouse/touchpad settings
 
-<small>Task module: `tasks/workstation/cosmic/input.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/input.py` · Dedicated operator reference
 
 ## Overview
 

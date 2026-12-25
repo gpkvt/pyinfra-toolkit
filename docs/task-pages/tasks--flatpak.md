@@ -1,6 +1,6 @@
 # User-scoped Flatpak apps
 
-<small>Task module: `tasks/flatpak.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/flatpak.py` · Dedicated operator reference
 
 ## Overview
 

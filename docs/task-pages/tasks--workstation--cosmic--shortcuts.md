@@ -1,6 +1,6 @@
 # COSMIC custom keyboard shortcuts
 
-<small>Task module: `tasks/workstation/cosmic/shortcuts.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/shortcuts.py` · Dedicated operator reference
 
 ## Overview
 

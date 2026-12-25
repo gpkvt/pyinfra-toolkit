@@ -1,6 +1,6 @@
 # Operating-system baseline settings
 
-<small>Task module: `tasks/system.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/system.py` · Dedicated operator reference
 
 ## Overview
 

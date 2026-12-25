@@ -1,6 +1,6 @@
 # Portainer
 
-<small>Task module: `tasks/docker/portainer.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/portainer.py` · Area: Docker services
 
 ## Overview
 

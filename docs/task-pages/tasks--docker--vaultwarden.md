@@ -1,6 +1,6 @@
 # Vaultwarden
 
-<small>Task module: `tasks/docker/vaultwarden.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/vaultwarden.py` · Area: Docker services
 
 ## Overview
 

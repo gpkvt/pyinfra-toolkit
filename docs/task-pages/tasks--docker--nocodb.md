@@ -1,6 +1,6 @@
 # Nocodb
 
-<small>Task module: `tasks/docker/nocodb.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/nocodb.py` · Area: Docker services
 
 ## Overview
 

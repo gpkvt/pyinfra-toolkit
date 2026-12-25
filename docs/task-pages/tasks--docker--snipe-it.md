@@ -1,6 +1,6 @@
 # Snipe It
 
-<small>Task module: `tasks/docker/snipe-it.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/snipe-it.py` · Area: Docker services
 
 ## Overview
 

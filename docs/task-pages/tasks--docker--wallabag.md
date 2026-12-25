@@ -1,6 +1,6 @@
 # Wallabag
 
-<small>Task module: `tasks/docker/wallabag.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/wallabag.py` · Area: Docker services
 
 ## Overview
 

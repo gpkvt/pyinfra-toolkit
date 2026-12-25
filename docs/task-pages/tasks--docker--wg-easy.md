@@ -1,6 +1,6 @@
 # Wg Easy
 
-<small>Task module: `tasks/docker/wg-easy.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/wg-easy.py` · Area: Docker services
 
 ## Overview
 

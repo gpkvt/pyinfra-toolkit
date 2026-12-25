@@ -1,6 +1,6 @@
 # LiMusic AppImage and desktop launcher
 
-<small>Task module: `tasks/workstation/limusic.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/limusic.py` · Dedicated operator reference
 
 ## Overview
 

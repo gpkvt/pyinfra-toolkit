@@ -1,6 +1,6 @@
 # Configuration safety preflight
 
-<small>Task module: `tasks/config_preflight.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/config_preflight.py` · Dedicated operator reference
 
 ## Overview
 

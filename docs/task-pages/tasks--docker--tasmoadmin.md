@@ -1,6 +1,6 @@
 # Tasmoadmin
 
-<small>Task module: `tasks/docker/tasmoadmin.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/tasmoadmin.py` · Area: Docker services
 
 ## Overview
 

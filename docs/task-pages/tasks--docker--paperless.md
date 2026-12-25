@@ -1,6 +1,6 @@
 # Paperless
 
-<small>Task module: `tasks/docker/paperless.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/paperless.py` · Area: Docker services
 
 ## Overview
 

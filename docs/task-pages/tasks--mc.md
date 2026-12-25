@@ -1,6 +1,6 @@
 # Midnight Commander
 
-<small>Task module: `tasks/mc.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/mc.py` · Dedicated operator reference
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # SMART and NVMe monitoring tools
 
-<small>Task module: `tasks/workstation/storage.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/storage.py` · Dedicated operator reference
 
 ## Overview
 

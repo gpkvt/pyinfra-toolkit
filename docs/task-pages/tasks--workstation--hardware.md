@@ -1,6 +1,6 @@
 # Firmware and CPU microcode tools
 
-<small>Task module: `tasks/workstation/hardware.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/hardware.py` · Dedicated operator reference
 
 ## Overview
 

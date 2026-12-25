@@ -1,6 +1,6 @@
 # Interactive maintenance utilities
 
-<small>Task module: `tasks/workstation/maintenance.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/maintenance.py` · Dedicated operator reference
 
 ## Overview
 

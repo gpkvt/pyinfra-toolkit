@@ -1,6 +1,6 @@
 # Timetagger
 
-<small>Task module: `tasks/docker/timetagger.py` · Area: Docker services</small>
+**Task module:** Task module: `tasks/docker/timetagger.py` · Area: Docker services
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # COSMIC dock settings
 
-<small>Task module: `tasks/workstation/cosmic/dock.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/dock.py` · Dedicated operator reference
 
 ## Overview
 

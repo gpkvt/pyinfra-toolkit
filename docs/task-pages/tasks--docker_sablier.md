@@ -1,6 +1,6 @@
 # On-demand Docker startup
 
-<small>Task module: `tasks/docker_sablier.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/docker_sablier.py` · Dedicated operator reference
 
 ## Overview
 

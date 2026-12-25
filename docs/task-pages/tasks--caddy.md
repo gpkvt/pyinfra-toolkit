@@ -1,6 +1,6 @@
 # Caddy reverse proxy and certificate automation
 
-<small>Task module: `tasks/caddy.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/caddy.py` · Dedicated operator reference
 
 ## Overview
 

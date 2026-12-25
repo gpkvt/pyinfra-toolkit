@@ -1,6 +1,6 @@
 # User script synchronization
 
-<small>Task module: `tasks/scripts.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/scripts.py` · Dedicated operator reference
 
 ## Overview
 

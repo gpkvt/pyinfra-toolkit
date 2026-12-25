@@ -1,6 +1,6 @@
 # COSMIC config-file synchronization
 
-<small>Task module: `tasks/workstation/cosmic/config_files.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/config_files.py` · Dedicated operator reference
 
 ## Overview
 

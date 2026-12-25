@@ -1,6 +1,6 @@
 # Workstation backup tooling
 
-<small>Task module: `tasks/workstation/backup.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/backup.py` · Dedicated operator reference
 
 ## Overview
 

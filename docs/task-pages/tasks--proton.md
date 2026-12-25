@@ -1,6 +1,6 @@
 # Proton applications
 
-<small>Task module: `tasks/proton.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/proton.py` · Dedicated operator reference
 
 ## Overview
 

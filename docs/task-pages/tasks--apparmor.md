@@ -1,6 +1,6 @@
 # AppArmor profile hardening
 
-<small>Task module: `tasks/apparmor.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/apparmor.py` · Dedicated operator reference
 
 ## Overview
 

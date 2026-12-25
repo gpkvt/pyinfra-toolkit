@@ -1,6 +1,6 @@
 # Powerline prompt configuration
 
-<small>Task module: `tasks/powerline.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/powerline.py` · Dedicated operator reference
 
 ## Overview
 

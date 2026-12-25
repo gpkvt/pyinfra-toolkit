@@ -1,6 +1,6 @@
 # COSMIC appearance settings
 
-<small>Task module: `tasks/workstation/cosmic/appearance.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/workstation/cosmic/appearance.py` · Dedicated operator reference
 
 ## Overview
 

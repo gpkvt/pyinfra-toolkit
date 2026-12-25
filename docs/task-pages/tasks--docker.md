@@ -1,6 +1,6 @@
 # Docker engine and service dispatch
 
-<small>Task module: `tasks/docker.py` · Dedicated operator reference</small>
+**Task module:** Task module: `tasks/docker.py` · Dedicated operator reference
 
 ## Overview
 
