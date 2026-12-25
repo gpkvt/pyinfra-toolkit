@@ -361,21 +361,7 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     }
     ```
 
-??? example "Dropbear SSH"
-
-    Requires one or more valid public keys. Password authentication is disabled; the endpoint binds to loopback by default.
-
-    ```python
-    docker = {
-        "dropbear": {
-            "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag.
-            "port": 2222,  # Loopback SSH port mapped to container port 22.
-            "listen_address": "127.0.0.1",  # Loopback bind only.
-            "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # Replace with real public key.
-        },
-    }
-    ```
-
+Dropbear is managed as a native system service; see [Dropbear](dropbear.md) for its host configuration.
 ??? example "Fail2ban"
 
     The container uses host networking and NET_ADMIN/NET_RAW to alter host firewall rules. Its SSH jail is disabled until explicitly enabled; add admin IPs to ignoreip and verify auth.log before activation.
