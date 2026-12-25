@@ -1,5 +1,7 @@
 """Apply the server firewall policy through the shared UFW task."""
 
+import re
+
 from pyinfra import host, local
 
 config = host.data.get("server", {}).get("firewall", {})
@@ -15,7 +17,7 @@ for interface, settings in (
     if host.data.get("server", {}).get("vpn", {}).get("enabled", False)
     else ()
 ):
-    if not isinstance(interface, str) or not __import__("re").fullmatch(r"[A-Za-z0-9_=+.-]{1,15}", interface):
+    if not isinstance(interface, str) or not re.fullmatch(r"[A-Za-z0-9_=+.-]{1,15}", interface):
         raise ValueError("Invalid WireGuard interface name in server configuration")
     listen_port = settings.get("interface", {}).get("ListenPort") if isinstance(settings, dict) else None
     if listen_port is not None:
