@@ -1,0 +1,9 @@
+services:
+  dnscrypt-proxy:
+    image: {{ image }}
+    restart: unless-stopped
+    ports:
+      - "{{ listen_address }}:{{ port }}:5053/tcp"
+      - "{{ listen_address }}:{{ port }}:5053/udp"
+    environment:
+      TZ: "{{ timezone }}"

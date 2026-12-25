@@ -1,0 +1,20 @@
+services:
+  mosquitto:
+    image: {{ image }}
+    restart: unless-stopped
+    ports:
+      - "{{ listen_address }}:{{ port }}:1883/tcp"
+    environment:
+      MQTT_USERNAME: ${MQTT_USERNAME:?Set MQTT username in encrypted secrets}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?Set MQTT password in encrypted secrets}
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        printf '%s\n%s\n' "$$MQTT_PASSWORD" "$$MQTT_PASSWORD" |
+        mosquitto_passwd -c /mosquitto/data/passwordfile "$$MQTT_USERNAME";
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
+    volumes:
+      - {{ homedir }}/.docker/mosquitto/config:/mosquitto/config:ro
+      - {{ homedir }}/.docker/mosquitto/data:/mosquitto/data
+      - {{ homedir }}/.docker/mosquitto/log:/mosquitto/log

@@ -80,3 +80,36 @@ if "wg-easy" in container and wanted("wg-easy"):
 
 if "mdmesh" in container and wanted("mdmesh") and container["mdmesh"].get("domain"):
     local.include("tasks/docker/mdmesh.py")
+
+if "grafana" in container and wanted("grafana"):
+    local.include("tasks/docker/grafana.py")
+
+if "prometheus" in container and wanted("prometheus"):
+    local.include("tasks/docker/prometheus.py")
+
+if "redis" in container and wanted("redis"):
+    local.include("tasks/docker/redis.py")
+
+if "rabbitmq" in container and wanted("rabbitmq"):
+    local.include("tasks/docker/rabbitmq.py")
+
+if "icinga" in container and wanted("icinga"):
+    local.include("tasks/docker/icinga.py")
+
+if "munin" in container and wanted("munin"):
+    local.include("tasks/docker/munin.py")
+
+if "postfix" in container and wanted("postfix"):
+    local.include("tasks/docker/postfix.py")
+
+if "mosquitto" in container and wanted("mosquitto"):
+    local.include("tasks/docker/mosquitto.py")
+
+if "dnscrypt_proxy" in container and wanted("dnscrypt_proxy"):
+    local.include("tasks/docker/dnscrypt_proxy.py")
+
+if "dropbear" in container and wanted("dropbear"):
+    local.include("tasks/docker/dropbear.py")
+
+if "fail2ban" in container and wanted("fail2ban"):
+    local.include("tasks/docker/fail2ban.py")

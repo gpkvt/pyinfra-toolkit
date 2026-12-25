@@ -1,0 +1,13 @@
+services:
+  rabbitmq:
+    image: {{ image }}
+    restart: unless-stopped
+    hostname: rabbitmq
+    ports:
+      - "127.0.0.1:{{ amqp_port }}:5672"
+      - "127.0.0.1:{{ management_port }}:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RabbitMQ username in encrypted secrets}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RabbitMQ password in encrypted secrets}
+    volumes:
+      - {{ homedir }}/.docker/rabbitmq/data:/var/lib/rabbitmq

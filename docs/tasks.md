@@ -74,7 +74,7 @@ The mandatory `tasks/config_preflight.py` check runs before initialization on ev
 | `tasks/powerline.py` | `powerline` | Deploys Powerline prompt configuration. |
 | `tasks/ufw.py` | `ufw` | Applies configured UFW application, port and custom rules. Rejects unknown rule names, invalid actions and malformed custom-rule definitions instead of silently skipping firewall configuration. |
 | `tasks/docker/nextcloud.py` | `docker.nextcloud` | Nextcloud, PostgreSQL, Valkey and ONLYOFFICE deployment with vault-backed credentials. |
-| `tasks/docker.py` and `tasks/docker_container.py` | `docker` | Installs Docker, defines the shared Compose/systemd deployment helper, and dispatches configured container services, including Nextcloud with ONLYOFFICE. |
+| `tasks/docker.py` and `tasks/docker_container.py` | `docker` | Installs Docker, defines the shared Compose/systemd deployment helper, and dispatches configured container services, including Grafana, Prometheus, Redis, RabbitMQ, Icinga 2 with Icinga Web 2, Munin, Postfix and Nextcloud with ONLYOFFICE. |
 | `tasks/docker_cleanup.py` | Full deployment, even when `docker` is empty | Removes obsolete managed Compose projects and their user units; retains all persistent data, volumes and configuration. |
 | `tasks/docker_power.py` | `docker` | Deploys the Docker battery monitor and its systemd unit; validates configured `docker_power_save` container names before writing its shell configuration; disables the monitor and restores previously stopped containers when Sablier is enabled. |
 | `tasks/docker_sablier.py` | `docker` and `docker_sablier.enabled` | Deploys Sablier as a Docker container using the Docker provider and enables on-demand startup through Compose labels. It is mutually exclusive with the Docker battery monitor. |
@@ -225,3 +225,21 @@ Caddy validates its configuration before startup and runs Dehydrated only when v
 Caddy's entrypoint starts with the minimal `NET_BIND_SERVICE`, `SETUID` and `SETGID` capabilities, runs Dehydrated when initial validation fails and on its daily timer as the configured deployment user, then starts Caddy as that same non-root user with only the ambient `NET_BIND_SERVICE` capability needed for ports 80 and 443. The Compose service drops all other capabilities and keeps `no-new-privileges` enabled. Caddy's persistent configuration, Dehydrated state, certificates, data and runtime state use explicit host bind mounts from directories below `~/.docker/caddy/`. Sablier and Caddy are deployed only when Docker and their corresponding configuration gates are enabled. Existing host Caddy installations are not migrated, stopped, or uninstalled automatically; prepare ports 80 and 443 manually before enabling the Docker-based Caddy service.
 
 Sablier and the Docker battery saver are mutually exclusive. The global `docker_sablier.provider_strategy` defaults to `pause`: idle containers are frozen and resume quickly on the next request, but continue consuming RAM. Set it to `stop` to release their memory at the cost of a cold start. Sablier applies this strategy to every managed Docker container; it cannot select pause or stop per service. Sablier 1.20.0 has no built-in delayed stop after a pause, so a one-hour pause-then-stop lifecycle is not configured here. When Sablier is enabled, the battery monitor is stopped and disabled, and containers previously stopped by the battery saver are restored first. Disabling Sablier re-enables the battery monitor.
+
+
+### Added Docker monitoring and mail tasks
+
+- `tasks/docker/icinga.py` — Icinga 2 monitoring core with Icinga Web 2 and MariaDB; API/UI ports and three required passwords are configurable.
+- `tasks/docker/munin.py` — Munin master/graph interface; configurable node list, image, timezone and loopback web port.
+- `tasks/docker/postfix.py` — loopback-only outbound SMTP relay; optional upstream SMTP credentials are vault-backed.
+- Each service is dispatched only when its matching `docker.<service>` key exists and supports direct task selection through the existing Docker partial-deployment dispatcher.
+- Service-specific settings, endpoints, secrets, limitations and storage are documented in [Icinga](docker/icinga.md), [Munin](docker/munin.md) and [Postfix](docker/postfix.md).
+
+
+### Docker network and security tasks
+
+- `tasks/docker/mosquitto.py` — Authenticated MQTT broker with encrypted credentials, loopback listener and host-persistent config/data/logs. See [Mosquitto](docker/mosquitto.md).
+- `tasks/docker/dnscrypt_proxy.py` — DNSCrypt encrypted resolver, loopback TCP/UDP alternate DNS port and image-provided resolver config. See [DNSCrypt Proxy](docker/dnscrypt_proxy.md).
+- `tasks/docker/dropbear.py` — Lightweight SSH service, requires explicit authorized public keys, disables password authentication and retains host keys. See [Dropbear](docker/dropbear.md).
+- `tasks/docker/fail2ban.py` — Host intrusion prevention using host networking, NET_ADMIN/NET_RAW and read-only host logs; generated SSH jail can block administrator access if allowlists/log paths are wrong. See [Fail2ban](docker/fail2ban.md).
+- All four are opt-in through `docker.<service>`, use shared Compose/systemd reconciliation, and support direct partial deployment through the Docker dispatcher.

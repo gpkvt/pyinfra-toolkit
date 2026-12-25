@@ -1,5 +1,6 @@
 """Pure Compose template inputs and private environment rendering shared with deployment."""
 
+import ipaddress
 import json
 import re
 
@@ -14,6 +15,12 @@ ENV_KEYS = {
     "nextcloud": {"POSTGRES_PASSWORD": "postgres_password", "NEXTCLOUD_ADMIN_USER": "admin_user",
                   "NEXTCLOUD_ADMIN_PASSWORD": "admin_password", "ONLYOFFICE_JWT_SECRET": "onlyoffice_jwt_secret"},
     "miniflux": {"POSTGRES_PASSWORD": "postgres_password", "ADMIN_PASSWORD": "admin_password"},
+    "grafana": {"GF_SECURITY_ADMIN_PASSWORD": "admin_password"},
+    "redis": {"REDIS_PASSWORD": "password"},
+    "rabbitmq": {"RABBITMQ_DEFAULT_USER": "username", "RABBITMQ_DEFAULT_PASS": "password"},
+    "icinga": {"ICINGAWEB_ADMIN_PASSWORD": "web_admin_password", "ICINGAWEB_DB_PASSWORD": "database_password", "MARIADB_ROOT_PASSWORD": "database_root_password"},
+    "postfix": {"RELAYHOST_USERNAME": "relayhost_username", "RELAYHOST_PASSWORD": "relayhost_password"},
+    "mosquitto": {"MQTT_USERNAME": "username", "MQTT_PASSWORD": "password"},
     "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
     "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
     "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
@@ -34,11 +41,34 @@ def private_environment(service, options, credentials, version=None):
         return {**public, **private}
     if service == "vaultwarden":
         return {"ADMIN_TOKEN": credentials["admin_token"]} if credentials.get("admin_token") else {}
+    if service == "postfix" and not credentials:
+        return {}
     if service not in ENV_KEYS:
         return None
+    if service == "redis" and not options.get("password_enabled", True):
+        return {}
     keys = ENV_KEYS[service]
     if any(not isinstance(credentials.get(key), str) or not credentials[key] for key in keys.values()):
         raise ValueError("Missing or invalid Docker vault credential")
+    if service == "grafana" and len(credentials["admin_password"]) < 16:
+        raise ValueError("Grafana admin password must be at least 16 characters")
+    if service == "icinga" and any(len(value) < 16 for value in credentials.values()):
+        raise ValueError("Icinga passwords must be at least 16 characters")
+    if service == "redis":
+        if len(credentials["password"]) < 16:
+            raise ValueError("Redis password must be at least 16 characters")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", credentials["password"]):
+            raise ValueError("Redis password must be URL-safe (letters, digits, underscore or hyphen)")
+    if service == "mosquitto":
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", credentials["username"]):
+            raise ValueError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
+        if len(credentials["password"]) < 20 or any(char in credentials["password"] for char in ("\n", "\r", "\x00")):
+            raise ValueError("Mosquitto password must be at least 20 characters without control characters")
+    if service == "rabbitmq":
+        if not credentials["username"].isalnum():
+            raise ValueError("RabbitMQ username must be alphanumeric (letters and digits only)")
+        if len(credentials["password"]) < 16:
+            raise ValueError("RabbitMQ password must be at least 16 characters")
     result = {name: credentials[key] for name, key in keys.items()}
     if service == "mdmesh":
         if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -174,6 +204,216 @@ def mdmesh_options(options, version=None):
         "trusted_proxies": options.get("trusted_proxies", ["127.0.0.1/32", "::1/128"]),
         "github_repo": options.get("github_repo", "MDMesh-app/MDMesh"),
     })
+
+
+def grafana_options(options):
+    """Read Grafana Compose options."""
+    return checked_options({
+        "image": options.get("image", "grafana/grafana:latest"),
+        "port": options.get("port", 8031),
+        "admin_user": options.get("admin_user", "admin"),
+    })
+
+
+def prometheus_options(options):
+    """Read Prometheus Compose options."""
+    return checked_options({
+        "image": options.get("image", "prom/prometheus:latest"),
+        "port": options.get("port", 9090),
+        "retention": options.get("retention", "15d"),
+    })
+
+
+def redis_options(options):
+    """Read Redis Compose options."""
+    password = options.get("password_enabled", True)
+    if not isinstance(password, bool):
+        raise ValueError("Redis password_enabled must be boolean")
+    return checked_options({
+        "image": options.get("image", "redis:7-alpine"),
+        "port": options.get("port", 6379),
+        "password_enabled": password,
+    })
+
+
+def rabbitmq_options(options):
+    """Read RabbitMQ Compose options."""
+    return checked_options({
+        "image": options.get("image", "rabbitmq:4-management"),
+        "amqp_port": options.get("amqp_port", 5672),
+        "management_port": options.get("management_port", 15672),
+    })
+
+
+def icinga_options(options):
+    """Read explicit Icinga 2 and Icinga Web 2 Compose options."""
+    result = {
+        "icinga_image": options.get("icinga_image", "icinga/icinga2:latest"),
+        "web_image": options.get("web_image", "icinga/icingaweb2:latest"),
+        "database_image": options.get("database_image", "mariadb:11"),
+        "api_port": options.get("api_port", 5665),
+        "web_port": options.get("web_port", 8032),
+    }
+    for key in ("icinga_image", "web_image", "database_image"):
+        if not isinstance(result[key], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result[key]):
+            raise ValueError(f"Invalid Icinga image reference for {key}")
+    for key in ("api_port", "web_port"):
+        if isinstance(result[key], bool) or not isinstance(result[key], int) or not 1 <= result[key] <= 65535:
+            raise ValueError(f"Icinga {key} must be a valid TCP port")
+    return checked_options(result)
+
+
+def munin_options(options):
+    """Read explicit Munin Compose options."""
+    result = {
+        "image": options.get("image", "dockurr/munin:latest"),
+        "port": options.get("port", 8033),
+        "nodes": options.get("nodes", ""),
+        "timezone": options.get("timezone", "UTC"),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Munin image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("Munin port must be a valid TCP port")
+    if not isinstance(result["nodes"], str) or (result["nodes"] and not re.fullmatch(
+        r"[A-Za-z0-9_.-]+:[A-Za-z0-9.:_-]+(?:,[A-Za-z0-9_.-]+:[A-Za-z0-9.:_-]+)*", result["nodes"]
+    )):
+        raise ValueError("Munin nodes must be comma-separated name:address[:port] entries")
+    if not isinstance(result["timezone"], str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*", result["timezone"]):
+        raise ValueError("Munin timezone must be an IANA timezone name")
+    return checked_options(result)
+
+
+def postfix_options(options):
+    """Read explicit Postfix relay Compose options."""
+    relayhost = options.get("relayhost", "")
+    if not isinstance(relayhost, str) or (relayhost and not re.fullmatch(r"(?:[A-Za-z0-9.-]+(?::[0-9]{1,5})?|\[[0-9a-fA-F:]+\](?::[0-9]{1,5})?)", relayhost)):
+        raise ValueError("Postfix relayhost must be a hostname or host:port without spaces or shell separators")
+    hostname = options.get("hostname", "mailrelay.example.invalid")
+    domains = options.get("allowed_sender_domains", "example.invalid")
+    networks = options.get("mynetworks", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")
+    image = options.get("image", "ghcr.io/bokysan/postfix:latest")
+    port = options.get("port", 1587)
+    if not isinstance(hostname, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", hostname):
+        raise ValueError("Postfix hostname must be a valid DNS hostname")
+    if not isinstance(domains, str) or not re.fullmatch(r"[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*", domains):
+        raise ValueError("Postfix sender domains must be space-separated DNS domains")
+    if not isinstance(networks, str) or not re.fullmatch(r"[A-Za-z0-9.:/,-]+", networks):
+        raise ValueError("Postfix mynetworks must be a comma-separated CIDR list")
+    try:
+        for network in networks.split(","):
+            ipaddress.ip_network(network.strip(), strict=False)
+    except ValueError as error:
+        raise ValueError("Postfix mynetworks contains an invalid IP address or CIDR") from error
+    if not isinstance(image, str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", image):
+        raise ValueError("Invalid Postfix image reference")
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("Postfix port must be a valid TCP port")
+    return checked_options({
+        "image": image,
+        "port": port,
+        "hostname": hostname,
+        "relayhost": relayhost,
+        "allowed_sender_domains": domains,
+        "mynetworks": networks,
+    })
+
+
+def _loopback_address(value, service):
+    """Validate a host publish address as an actual loopback IP."""
+    if not isinstance(value, str):
+        raise ValueError(f"{service} listen_address must be a loopback IPv4 or IPv6 address")
+    try:
+        address = ipaddress.ip_address(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{service} listen_address must be a loopback IPv4 or IPv6 address") from error
+    if not address.is_loopback:
+        raise ValueError(f"{service} listen_address must be loopback-only")
+    return f"[{address}]" if address.version == 6 else str(address)
+
+
+def mosquitto_options(options):
+    """Read Mosquitto MQTT service options."""
+    result = {
+        "image": options.get("image", "eclipse-mosquitto:2"),
+        "port": options.get("port", 1883),
+        "listen_address": options.get("listen_address", "127.0.0.1"),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Mosquitto image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("Mosquitto port must be a valid TCP port")
+    result["listen_address"] = _loopback_address(result["listen_address"], "Mosquitto")
+    return checked_options(result)
+
+
+def dnscrypt_options(options):
+    """Read DNSCrypt Proxy service options."""
+    result = {
+        "image": options.get("image", "klutchell/dnscrypt-proxy:latest"),
+        "port": options.get("port", 5353),
+        "listen_address": options.get("listen_address", "127.0.0.1"),
+        "timezone": options.get("timezone", "UTC"),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid DNSCrypt Proxy image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("DNSCrypt Proxy port must be a valid TCP/UDP port")
+    result["listen_address"] = _loopback_address(result["listen_address"], "DNSCrypt Proxy")
+    return checked_options(result)
+
+
+def dropbear_options(options):
+    """Read Dropbear SSH service options and validate authorized public keys."""
+    result = {
+        "image": options.get("image", "tozd/dropbear:alpine-322"),
+        "port": options.get("port", 2222),
+        "listen_address": options.get("listen_address", "127.0.0.1"),
+        "authorized_keys": options.get("authorized_keys", []),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Dropbear image reference")
+    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+        raise ValueError("Dropbear port must be a valid TCP port")
+    result["listen_address"] = _loopback_address(result["listen_address"], "Dropbear")
+    keys = result["authorized_keys"]
+    if not isinstance(keys, list) or not keys or any(
+        not isinstance(key, str) or not key.isprintable() or not re.fullmatch(
+            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
+            key,
+        ) or len(key.split()[1]) < 20 for key in keys
+    ):
+        raise ValueError("Dropbear requires a list of valid SSH public-key lines in authorized_keys")
+    return checked_options(result)
+
+
+def fail2ban_options(options):
+    """Read Fail2ban host-firewall integration settings."""
+    result = {
+        "image": options.get("image", "ghcr.io/crazy-max/fail2ban:latest"),
+        "ignoreip": options.get("ignoreip", "127.0.0.1/8 ::1"),
+        "sshd_enabled": options.get("sshd_enabled", False),
+        "maxretry": options.get("maxretry", 5),
+        "findtime": options.get("findtime", "10m"),
+        "bantime": options.get("bantime", "1h"),
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid Fail2ban image reference")
+    if not isinstance(result["ignoreip"], str) or not re.fullmatch(r"[A-Za-z0-9.:/ ]+", result["ignoreip"]):
+        raise ValueError("Fail2ban ignoreip must contain only IP addresses/CIDRs separated by spaces")
+    try:
+        for network in result["ignoreip"].split():
+            ipaddress.ip_network(network, strict=False)
+    except ValueError as error:
+        raise ValueError("Fail2ban ignoreip contains an invalid IP address or CIDR") from error
+    if not isinstance(result["sshd_enabled"], bool):
+        raise ValueError("Fail2ban sshd_enabled must be boolean")
+    if isinstance(result["maxretry"], bool) or not isinstance(result["maxretry"], int) or not 1 <= result["maxretry"] <= 100:
+        raise ValueError("Fail2ban maxretry must be an integer from 1 to 100")
+    for key in ("findtime", "bantime"):
+        if not isinstance(result[key], str) or not re.fullmatch(r"[1-9][0-9]*(?:s|m|h|d|w)", result[key]):
+            raise ValueError(f"Fail2ban {key} must use a positive duration such as 10m or 1h")
+    return checked_options(result)
 
 
 def miniflux_options(options, credentials=None):

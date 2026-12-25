@@ -34,7 +34,7 @@ def test_every_dispatched_service_has_a_dedicated_entrypoint():
     }
     script_names = {
         path.stem for path in (ROOT / "scripts" / "docker").glob("*.py")
-        if path.name not in {"__init__.py", "_common.py"}
+        if path.name not in {"__init__.py", "_common.py", "_service_config.py"}
     }
     assert script_names == task_names == set(wizard.CONFIG)
     for service in script_names:
@@ -598,3 +598,46 @@ def test_default_write_never_prints_secret_values(tmp_path, monkeypatch, capsys)
     result = wizard.main("mdmesh", ["--config", str(config), "--vault", str(vault), "--write"])
     assert result == 0
     assert "must-not-be-printed-synthetic-secret-long-enough-1234567890" not in capsys.readouterr().out
+
+def test_redis_wizard_skips_vault_credentials_when_auth_is_disabled():
+    """Disabling Redis password auth does not force unused secrets into the vault."""
+    updated, changed = wizard.prompt_secrets("redis", {}, config={"password_enabled": False})
+    assert updated == {}
+    assert changed == 0
+
+
+def test_optional_empty_string_service_options_are_accepted():
+    """DNSCrypt/Munin/Postfix support empty optional list/relay configuration."""
+    wizard.validate_config_option("nodes", "", "")
+    wizard.validate_config_option("relayhost", "", "")
+
+
+def test_network_security_service_wizard_secrets_and_public_key_validation():
+    """Wizard inputs keep network exposure constrained and reject incomplete credentials."""
+    for service in ("mosquitto", "grafana", "redis", "rabbitmq", "icinga"):
+        assert service in wizard.CONFIG
+        assert service in wizard.SECRETS
+    for service in ("dnscrypt_proxy", "dropbear", "fail2ban", "munin", "prometheus"):
+        assert service in wizard.CONFIG
+        assert service not in wizard.SECRETS
+
+    with pytest.raises(wizard.ConfigError, match="loopback"):
+        wizard.validate_config_option("listen_address", "127.0.0.1", "0.0.0.0")
+    with pytest.raises(wizard.ConfigError, match="public-key"):
+        wizard.validate_config_option("authorized_keys", [], [])
+    with pytest.raises(wizard.ConfigError, match="public-key"):
+        wizard.validate_config_option("authorized_keys", [], ["bad-key"])
+    with pytest.raises(wizard.ConfigError, match="invalid IP address"):
+        wizard.validate_config_option("mynetworks", "127.0.0.0/8", "not-cidr")
+    with pytest.raises(wizard.ConfigError, match="20 characters"):
+        wizard.validate_secret("mosquitto", ["password"], "too-short")
+    with pytest.raises(wizard.ConfigError, match="alphanumeric"):
+        wizard.validate_secret("rabbitmq", ["username"], "bad-user")
+
+
+def test_postfix_wizard_rejects_partial_upstream_authentication(monkeypatch):
+    """Optional SMTP credentials must be stored as a complete pair."""
+    answers = iter(["smtp-user", ""])
+    monkeypatch.setattr(wizard.getpass, "getpass", lambda _prompt: next(answers))
+    with pytest.raises(wizard.ConfigError, match="requires both"):
+        wizard.prompt_secrets("postfix", {})

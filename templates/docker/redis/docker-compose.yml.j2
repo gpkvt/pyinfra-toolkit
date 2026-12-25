@@ -1,0 +1,9 @@
+services:
+  redis:
+    image: {{ image }}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{{ port }}:6379"
+    command: ["redis-server", "--appendonly", "yes"{% if password_enabled %}, "--requirepass", "${REDIS_PASSWORD:?Set Redis password in encrypted secrets}"{% endif %}]
+    volumes:
+      - {{ homedir }}/.docker/redis/data:/data

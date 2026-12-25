@@ -319,6 +319,70 @@ docker = {
     #     "enable_smokescreen": True,  # Block outbound requests to private/link-local networks.
     #
     # },
+    # "grafana": {  # Grafana dashboards and monitoring UI; admin password belongs in encrypted secrets.
+    #     "image": "grafana/grafana:latest",  # Grafana image tag; pin a reviewed version for reproducible upgrades.
+    #     "port": 8031,  # Loopback host port for the dashboard.
+    #     "admin_user": "admin",  # Initial admin username; set a unique encrypted admin_password.
+    # },
+    # "prometheus": {  # Prometheus metrics collection; scrape config and TSDB data persist locally.
+    #     "image": "prom/prometheus:latest",  # Prometheus image tag.
+    #     "port": 9090,  # Loopback host port for query/UI.
+    #     "retention": "15d",  # Time-series retention duration (Prometheus duration syntax).
+    # },
+    # "redis": {  # Standalone Redis; encrypted password is enabled by default.
+    #     "image": "redis:7-alpine",  # Redis image/tag; review major upgrades and persistence compatibility.
+    #     "port": 6379,  # Loopback host port for Redis protocol.
+    #     "password_enabled": True,  # Require encrypted docker.redis.password; set False only on trusted isolated networks.
+    # },
+    # "rabbitmq": {  # RabbitMQ AMQP broker and management UI; user/password belong in encrypted secrets.
+    #     "image": "rabbitmq:4-management",  # RabbitMQ image with management plugin.
+    #     "amqp_port": 5672,  # Loopback host port for AMQP clients.
+    #     "management_port": 15672,  # Loopback host port for management UI.
+    # },
+    # "icinga": {  # Icinga 2 monitoring core with Icinga Web 2 and MariaDB; passwords belong in encrypted secrets.
+    #     "icinga_image": "icinga/icinga2:latest",  # Official Icinga 2 core image/tag.
+    #     "web_image": "icinga/icingaweb2:latest",  # Official Icinga Web 2 image/tag.
+    #     "database_image": "mariadb:11",  # MariaDB image/tag for Icinga Web authentication/config.
+    #     "api_port": 5665,  # Loopback Icinga 2 API port; only expose to trusted monitoring clients.
+    #     "web_port": 8032,  # Loopback Icinga Web UI port.
+    # },
+    # "munin": {  # Munin host/network graphs; configuration and generated data persist locally.
+    #     "image": "dockurr/munin:latest",  # Munin master image/tag with node-list support.
+    #     "port": 8033,  # Loopback web UI port.
+    # },
+    # "postfix": {  # Outbound SMTP relay only; not a public mail server or authenticated client submission service.
+    #     "image": "ghcr.io/bokysan/postfix:latest",  # Postfix relay image/tag.
+    #     "port": 1587,  # Loopback host submission port mapped to container port 587.
+    #     "hostname": "mailrelay.example.com",  # Fully qualified relay hostname for Postfix.
+    #     "relayhost": "smtp.example.com:587",  # Upstream SMTP relay; empty means direct delivery is attempted.
+    #     "allowed_sender_domains": "example.com",  # Space-separated sender domains this relay accepts.
+    #     "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs; narrow for your Docker networks.
+    # },
+    # "mosquitto": {  # MQTT broker; authenticated access is mandatory and credentials belong in encrypted secrets.
+    #     "image": "eclipse-mosquitto:2",  # Official Mosquitto image/tag.
+    #     "port": 1883,  # Host TCP port; defaults to loopback only.
+    #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
+    # },
+    # "dnscrypt_proxy": {  # DNSCrypt encrypted DNS resolver; not a DHCP/DNS management service.
+    #     "image": "klutchell/dnscrypt-proxy:latest",  # Multi-architecture DNSCrypt Proxy image/tag.
+    #     "port": 5353,  # Alternate host resolver port (container listens on 5053 TCP/UDP).
+    #     "listen_address": "127.0.0.1",  # Loopback only; avoid exposing an open recursive resolver.
+    #     "timezone": "UTC",  # IANA timezone for resolver container.
+    # },
+    # "dropbear": {  # Lightweight SSH endpoint; requires explicit authorized public keys, disables password login.
+    #     "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag; review upstream version and support.
+    #     "port": 2222,  # Host TCP port; defaults to loopback only.
+    #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
+    #     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
+    # },
+    # "fail2ban": {  # Intrusion prevention with host firewall integration; host networking and NET_ADMIN/NET_RAW are required.
+    #     "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
+    #     "ignoreip": "127.0.0.1/8 ::1",  # Trusted source IPs/CIDRs excluded from bans; add your admin IP/LAN carefully.
+    #     "sshd_enabled": False,  # Enable only if host /var/log/auth.log exists and trusted admin IPs are added to ignoreip.
+    #     "maxretry": 5,  # Failed SSH logins allowed in the findtime window before ban.
+    #     "findtime": "10m",  # Fail2ban duration window.
+    #     "bantime": "1h",  # Ban duration.
+    # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
     #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
     #     "port": 8080,  # Web interface port published on the host.

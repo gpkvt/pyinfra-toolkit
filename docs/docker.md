@@ -16,6 +16,17 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 
 | Service | Default host endpoint | Persistent host data |
 | --- | --- | --- |
+| Grafana | `127.0.0.1:8031` | `grafana/data/` |
+| Icinga 2 + Icinga Web 2 | Web `127.0.0.1:8032`, API `127.0.0.1:5665` | `icinga/icinga2/`, `icinga/icingaweb/`, `icinga/db/` |
+| Munin | `127.0.0.1:8033` | `munin/data/`, `log/`, `config/`, `plugins/` |
+| Mosquitto MQTT | `127.0.0.1:1883` | `mosquitto/config/`, `data/`, `log/` |
+| DNSCrypt Proxy | TCP/UDP `127.0.0.1:5353` | Image-provided resolver config; no durable service data |
+| Dropbear SSH | `127.0.0.1:2222` | `dropbear/` host keys and authorized keys |
+| Fail2ban | Host network; no published port | `fail2ban/data/` jail config and ban database |
+| Postfix relay | SMTP `127.0.0.1:1587` to container `:587` | `postfix/data/` |
+| Prometheus | `127.0.0.1:9090` | `prometheus/config/`, `data/` |
+| Redis | `127.0.0.1:6379` | `redis/data/` |
+| RabbitMQ | AMQP `127.0.0.1:5672`, management `127.0.0.1:15672` | `rabbitmq/data/` |
 | Huginn | `127.0.0.1:8028` | `huginn/postgres/` |
 | Miniflux | `127.0.0.1:8080` | `miniflux/db/` |
 | TimeTagger | `127.0.0.1:8080` | `timetagger/` |

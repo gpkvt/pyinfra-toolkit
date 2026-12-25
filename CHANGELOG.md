@@ -5,7 +5,9 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Added
-- Add interactive setup wizards for all 21 Docker services, with preview-first host-data prompts, service-specific secret generation, host-scoped encrypted-vault updates and safe preservation of unrelated configuration.
+- Add opt-in Grafana, Prometheus, Redis and RabbitMQ Docker tasks with loopback-only ports, encrypted service credentials where required, persistent host bind mounts, service guides and dispatcher coverage.
+- Add opt-in authenticated Mosquitto MQTT, loopback DNSCrypt Proxy, public-key-only Dropbear SSH and Fail2ban host firewall protection Docker tasks, with private secrets, persistent host data, dispatcher tests and service-specific operator guides.
+- Add interactive setup wizards for all 32 Docker services, with preview-first host-data prompts, service-specific secret generation, host-scoped encrypted-vault updates and safe preservation of unrelated configuration.
 - Add an explicit `--show-secrets` option to Docker service wizards, printing newly generated or entered credentials only after a successful encrypted write and only to an interactive terminal.
 - Add Nextcloud with ONLYOFFICE as an opt-in Docker service, backed by PostgreSQL and Valkey, with vault-managed credentials, persistent host bind mounts, configurable images/ports/domain and reverse-proxy guidance ([#740](https://github.com/gpkvt/pyinfra-toolkit/pull/740)).
 - Add independent plain-file Proton Drive configuration backups, installer recovery and remote-only inventory with explicit publishing; keep this separate from ordinary backup workflows.
@@ -119,6 +121,12 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 - Move shared helpers to `helpers/`, Linkwarden sync to `scripts/` and test fixtures to `tests/fixtures/`.
 - Standardize local development checks, Python dependency management, documentation builds and repository naming.
 - Remove obsolete deployed sync-tool migration cleanup; preserve existing deployed files and links.
+
+## [25.12.2026]
+
+### Added
+- Add opt-in Icinga 2 with Icinga Web 2 and MariaDB, Munin master monitoring, and loopback-only Postfix outbound SMTP relay Docker tasks.
+- Add encrypted Icinga/Web and Postfix upstream credentials, host bind-mount persistence, service dispatch, examples, operator docs and regression coverage.
 
 ## [03.12.2026]
 

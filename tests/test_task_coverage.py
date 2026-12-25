@@ -160,6 +160,91 @@ def test_dispatchers_include_child_task_modules():
 
 
 
+def _docker_task_fixture(service):
+    """Provide deterministic host config and synthetic vault values for Docker task coverage."""
+    docker_config = {service: {"enabled": True}}
+    if service == "docker_container":
+        docker_config = {"ci-smoke": {"app_services": ["smoke"]}}
+    if service == "miniflux":
+        docker_config[service] = {"postgres_version": 12}
+    if service == "huginn":
+        docker_config[service] = {"domain": "huginn.example.com"}
+    if service == "mdmesh":
+        docker_config[service] = {"version": "0.5.0", "domain": "mdm.example.com"}
+    if service == "ci-smoke":
+        docker_config[service] = {"image": "alpine:3.21", "app_services": ["smoke"]}
+    if service == "dropbear":
+        docker_config[service] = {
+            "authorized_keys": [
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 ci@test"
+            ],
+        }
+    secrets_data = {
+        "docker": {
+            "appflowy": {
+                "postgres_password": "a" * 40,
+                "admin_password": "b" * 40,
+                "jwt_secret": "c" * 40,
+                "minio_access_key": "d" * 20,
+                "minio_secret_key": "e" * 40,
+            },
+            "firefly-iii": {
+                "database_password": "ci-database",
+                "mysql_root_password": "ci-mysql-root",
+                "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "cron_token": "f" * 32,
+            },
+            "linkwarden": {
+                "postgres_password": "ci-linkwarden-db",
+                "nextauth_secret": "ci-linkwarden-nextauth",
+                "meili_master_key": "ci-linkwarden-meili",
+            },
+            "huginn": {
+                "postgres_password": "a" * 32,
+                "app_secret_token": "b" * 64,
+                "seed_password": "c" * 32,
+                "invitation_code": "d" * 32,
+            },
+            "miniflux": {
+                "postgres_password": "ci-miniflux-db",
+                "admin_username": "ci-admin",
+                "admin_password": "ci-miniflux-admin",
+            },
+            "mdmesh": {
+                "database_password": "m" * 40,
+                "hash_secret": "h" * 40,
+                "admin_password": "a" * 40,
+            },
+            "nextcloud": {
+                "postgres_password": "ci-nextcloud-db",
+                "admin_user": "ci-admin",
+                "admin_password": "ci-nextcloud-admin",
+                "onlyoffice_jwt_secret": "ci-nextcloud-jwt",
+            },
+            "paperless": {
+                "postgres_password": "ci-postgres",
+                "secret_key": "ci-paperless-secret",
+            },
+            "snipe-it": {
+                "database_password": "ci-database",
+                "mysql_root_password": "ci-mysql-root",
+                "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            },
+            "timetagger": {"credentials": "ci:$2a$08$fake-hash"},
+            "grafana": {"admin_password": "ci-grafana-admin-password-123"},
+            "redis": {"password": "ci_redis_password_long_enough_123"},
+            "rabbitmq": {"username": "ciworker", "password": "ci-rabbitmq-password-123"},
+            "icinga": {
+                "web_admin_password": "ci-icinga-web-admin-password",
+                "database_password": "ci-icinga-database-password",
+                "database_root_password": "ci-icinga-root-database-password",
+            },
+            "mosquitto": {"username": "ci_mqtt", "password": "ci-mqtt-password-long-enough-123"},
+        }
+    }
+    return {"docker": docker_config, "secrets": secrets_data}
+
+
 @pytest.mark.parametrize(
     "relative_path",
     [
@@ -172,91 +257,16 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
     pyinfra_task_harness, monkeypatch, relative_path
 ):  # pylint: disable=R0912,R0915
     """Evaluate every deployable module, including nested service tasks."""
-    module_path = relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path
     calls_before = len(pyinfra_task_harness.calls)
     includes_before = len(pyinfra_task_harness.included)
     if relative_path.startswith(("tasks/docker/", "tests/fixtures/")):
+        docker_fixture = _docker_task_fixture(Path(relative_path).stem)
         monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
-        service = Path(relative_path).stem
-        docker_config = {service: {}}
-        if service == "miniflux":
-            docker_config[service] = {"postgres_version": 12}
-        if service == "huginn":
-            docker_config[service] = {"domain": "huginn.example.com"}
-        if service == "mdmesh":
-            docker_config[service] = {
-                "version": "0.5.0",
-                "domain": "mdm.example.com",
-            }
-        if service == "ci-smoke":
-            docker_config[service] = {
-                "image": "alpine:3.21",
-                "app_services": ["smoke"],
-            }
-
-        monkeypatch.setattr(
-            builtins,
-            "secrets",
-            {
-                "docker": {
-                    "appflowy": {
-                        "postgres_password": "a" * 40,
-                        "admin_password": "b" * 40,
-                        "jwt_secret": "c" * 40,
-                        "minio_access_key": "d" * 20,
-                        "minio_secret_key": "e" * 40,
-                    },
-                    "firefly-iii": {
-                        "database_password": "ci-database",
-                        "mysql_root_password": "ci-mysql-root",
-                        "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                        "cron_token": "f" * 32,
-                    },
-                    "linkwarden": {
-                        "postgres_password": "ci-linkwarden-db",
-                        "nextauth_secret": "ci-linkwarden-nextauth",
-                        "meili_master_key": "ci-linkwarden-meili",
-                    },
-                    "huginn": {
-                        "postgres_password": "a" * 32,
-                        "app_secret_token": "b" * 64,
-                        "seed_password": "c" * 32,
-                        "invitation_code": "d" * 32,
-                    },
-                    "miniflux": {
-                        "postgres_password": "ci-miniflux-db",
-                        "admin_username": "ci-admin",
-                        "admin_password": "ci-miniflux-admin",
-                    },
-                    "mdmesh": {
-                        "database_password": "m" * 40,
-                        "hash_secret": "h" * 40,
-                        "admin_password": "a" * 40,
-                    },
-                    "nextcloud": {
-                        "postgres_password": "ci-nextcloud-db",
-                        "admin_user": "ci-admin",
-                        "admin_password": "ci-nextcloud-admin",
-                        "onlyoffice_jwt_secret": "ci-nextcloud-jwt",
-                    },
-                    "paperless": {
-                        "postgres_password": "ci-postgres",
-                        "secret_key": "ci-paperless-secret",
-                    },
-                    "snipe-it": {
-                        "database_password": "ci-database",
-                        "mysql_root_password": "ci-mysql-root",
-                        "app_key": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                    },
-                    "timetagger": {"credentials": "ci:$2a$08$fake-hash"},
-                }
-            },
-            raising=False,
-        )
+        monkeypatch.setattr(builtins, "secrets", docker_fixture["secrets"], raising=False)
         pyinfra_task_harness.load(
-            module_path,
+            relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path,
             {
-                "docker": docker_config,
+                "docker": docker_fixture["docker"],
                 "docker_sablier": {"enabled": False},
                 "docker_power_monitor": False,
             },
@@ -412,7 +422,10 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                     in command
                     else ""
                 )
-        pyinfra_task_harness.load(module_path, data)
+        pyinfra_task_harness.load(
+            relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path,
+            data,
+        )
 
     assert (
         len(pyinfra_task_harness.calls) > calls_before

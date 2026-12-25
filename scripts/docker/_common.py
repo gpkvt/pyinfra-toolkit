@@ -6,6 +6,7 @@ import ast
 import base64
 import fcntl
 import getpass
+import ipaddress
 import json
 import os
 import pprint
@@ -18,6 +19,11 @@ import sys
 import tempfile
 from contextlib import ExitStack
 from pathlib import Path
+try:
+    from scripts.docker._service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
+except ImportError:
+    from _service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
+
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -164,7 +170,9 @@ CONFIG = {
         "image": option("ghcr.io/wg-easy/wg-easy:15", "Container image and release tag."),
         "ui_port": option(51821, "Management UI host port; VPN UDP port is configured by the container."),
     },
+
 }
+CONFIG.update(EXTRA_CONFIG)
 
 
 def secret(path, kind="hex", size=32, required=True, prompt=None, default=None):
@@ -241,6 +249,7 @@ SECRETS = {
         secret("environment.HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET", kind="external", required=False),
     ],
 }
+SECRETS.update(EXTRA_SECRETS)
 
 
 class ConfigError(Exception):
@@ -527,6 +536,23 @@ def validate_secret(service, path, value):
         raise ConfigError("Firefly III cron_token must be exactly 32 characters")
     elif service == "vaultwarden" and name == "admin_token" and not value.startswith("$argon2id$"):
         raise ConfigError("Vaultwarden admin_token must be an Argon2id PHC hash")
+    elif service == "grafana" and name == "admin_password" and len(value) < 16:
+        raise ConfigError("Grafana admin_password must be at least 16 characters")
+    elif service == "redis" and name == "password":
+        if len(value) < 16 or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+            raise ConfigError("Redis password must be at least 16 URL-safe characters")
+    elif service == "rabbitmq":
+        if name == "username" and not re.fullmatch(r"[A-Za-z0-9]+", value):
+            raise ConfigError("RabbitMQ username must be alphanumeric")
+        if name == "password" and len(value) < 16:
+            raise ConfigError("RabbitMQ password must be at least 16 characters")
+    elif service == "icinga" and len(value) < 16:
+        raise ConfigError(f"Icinga {name} must be at least 16 characters")
+    elif service == "mosquitto":
+        if name == "username" and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
+            raise ConfigError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
+        if name == "password" and len(value) < 20:
+            raise ConfigError("Mosquitto password must be at least 20 characters")
     elif service == "timetagger" and name == "credentials":
         username, separator, password_hash = value.partition(":")
         if not separator or not username or not password_hash.startswith(("$2a$", "$2b$", "$2y$")):
@@ -560,7 +586,7 @@ def validate_config_option(key, expected, value):
     elif isinstance(expected, int):
         valid = isinstance(value, int) and not isinstance(value, bool)
     elif isinstance(expected, str):
-        valid = isinstance(value, str) and bool(value)
+        valid = isinstance(value, str) and (bool(value) or expected == "")
     elif isinstance(expected, list):
         valid = isinstance(value, list)
     elif isinstance(expected, dict):
@@ -576,6 +602,35 @@ def validate_config_option(key, expected, value):
         raise ConfigError("postgres_version must be a positive major version")
     if key in ("uid", "gid") and value < 0:
         raise ConfigError(f"{key} must not be negative")
+    if key == "listen_address":
+        try:
+            if not ipaddress.ip_address(value).is_loopback:
+                raise ConfigError("listen_address must be loopback-only")
+        except ValueError as error:
+            raise ConfigError("listen_address must be a loopback IPv4 or IPv6 address") from error
+    if key == "ignoreip":
+        if not re.fullmatch(r"[A-Za-z0-9.:/ ]+", value):
+            raise ConfigError("ignoreip must contain only IP addresses/CIDRs separated by spaces")
+        try:
+            for network in value.split():
+                ipaddress.ip_network(network, strict=False)
+        except ValueError as error:
+            raise ConfigError("ignoreip contains an invalid IP address or CIDR") from error
+    if key == "mynetworks":
+        if not re.fullmatch(r"[A-Za-z0-9.:/,-]+", value):
+            raise ConfigError("mynetworks must be a comma-separated IP/CIDR list")
+        try:
+            for network in value.split(","):
+                ipaddress.ip_network(network.strip(), strict=False)
+        except ValueError as error:
+            raise ConfigError("mynetworks contains an invalid IP address or CIDR") from error
+    if key == "authorized_keys" and (not value or any(
+        not isinstance(item, str) or not re.fullmatch(
+            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
+            item,
+        ) or len(item.split()[1]) < 20 for item in value
+    )):
+        raise ConfigError("authorized_keys must contain valid SSH public-key lines")
     if key == "fints_bank_sync" and value not in ("off", "booked", "effective"):
         raise ConfigError("fints_bank_sync must be off, booked or effective")
     if isinstance(value, (dict, list)):
@@ -653,7 +708,7 @@ def prompt_timetagger(existing, revealed=None):
     return value
 
 
-def prompt_secrets(service, docker_scope, revealed=None):
+def prompt_secrets(service, docker_scope, revealed=None, config=None):
     """Collect credentials; optionally retain changed values for an explicit post-write reveal."""
     specs = SECRETS.get(service, [])
     if not specs:
@@ -665,6 +720,8 @@ def prompt_secrets(service, docker_scope, revealed=None):
     changed_paths = set()
     for spec in specs:
         path = spec["path"]
+        if service == "redis" and config is not None and not config.get("password_enabled", True):
+            continue
         current = nested_get(updated, path)
         if is_placeholder(current):
             nested_delete(updated, path)
@@ -703,6 +760,11 @@ def prompt_secrets(service, docker_scope, revealed=None):
             changed_paths.add(tuple(path))
             if revealed is not None and spec["kind"] != "timetagger":
                 revealed[label] = value
+    if service == "postfix":
+        has_user = bool(updated.get("relayhost_username"))
+        has_password = bool(updated.get("relayhost_password"))
+        if has_user != has_password:
+            raise ConfigError("Postfix upstream SMTP authentication requires both relayhost_username and relayhost_password")
     return updated, len(changed_paths)
 
 
@@ -844,7 +906,8 @@ def main(service, argv=None):
             vault_source = None
             plaintext = None
             temporary = None
-            if SECRETS.get(service):
+            manage_secrets = bool(SECRETS.get(service)) and not (service == "redis" and not updated_config.get("password_enabled", True))
+            if manage_secrets:
                 if not vault.parent.is_dir():
                     raise ConfigError(f"Vault directory does not exist: {vault.parent}")
                 lock_fd = lock_vault_directory(vault)
@@ -856,7 +919,7 @@ def main(service, argv=None):
                 document, vault_source, plaintext = load_vault(vault, temporary)
                 docker_scope = secret_scope(document, args.host)
                 updated_service, secret_changed = prompt_secrets(
-                    service, docker_scope, revealed_secrets if args.show_secrets else None
+                    service, docker_scope, revealed_secrets if args.show_secrets else None, updated_config
                 )
                 if updated_service != docker_scope.get(service, {}):
                     docker_scope[service] = updated_service
