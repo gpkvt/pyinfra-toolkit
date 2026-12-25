@@ -2,8 +2,6 @@
 
 import pytest
 
-import pytest
-
 from helpers.docker_service_config import minio_options, private_environment, env_text
 
 
@@ -35,6 +33,5 @@ def test_minio_private_environment_maps_encrypted_credentials():
 
 
 def test_minio_private_environment_rejects_missing_credentials():
-
     with pytest.raises(ValueError, match="Missing or invalid Docker vault credential"):
         private_environment("minio", {}, {"root_user": "minio-admin"})
