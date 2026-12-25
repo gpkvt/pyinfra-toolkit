@@ -26,5 +26,3 @@ Device IDs are identifiers, not passwords; GUI credentials should be protected i
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
-
