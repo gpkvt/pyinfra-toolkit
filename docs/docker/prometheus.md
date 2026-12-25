@@ -4,7 +4,7 @@ Prometheus collects and queries time-series metrics. The task deploys a basic sc
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "prometheus": {
         "image": "prom/prometheus:latest",  # Prometheus image and release tag.
@@ -12,7 +12,7 @@ docker = {
         "retention": "15d",  # Prometheus TSDB retention duration.
     },
 }
-\`\`\`
+```
 
 ## Operations and maintenance
 
