@@ -599,6 +599,13 @@ def test_default_write_never_prints_secret_values(tmp_path, monkeypatch, capsys)
     assert result == 0
     assert "must-not-be-printed-synthetic-secret-long-enough-1234567890" not in capsys.readouterr().out
 
+def test_redis_wizard_skips_vault_credentials_when_auth_is_disabled():
+    """Disabling Redis password auth does not force unused secrets into the vault."""
+    updated, changed = wizard.prompt_secrets("redis", {}, config={"password_enabled": False})
+    assert updated == {}
+    assert changed == 0
+
+
 def test_optional_empty_string_service_options_are_accepted():
     """DNSCrypt/Munin/Postfix support empty optional list/relay configuration."""
     wizard.validate_config_option("nodes", "", "")
