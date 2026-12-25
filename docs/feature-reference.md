@@ -151,6 +151,17 @@ Enable Docker applications by adding a service mapping below docker. Each servic
 | vaultwarden | tasks/docker/vaultwarden.py | Bitwarden-compatible password manager; admin token in encrypted secrets. |
 | wallabag | tasks/docker/wallabag.py | Read-it-later application. |
 | wg-easy | tasks/docker/wg-easy.py | WireGuard web administration and UDP endpoint. |
+| grafana | tasks/docker/grafana.py | Grafana dashboard server; encrypted admin password and loopback UI. |
+| prometheus | tasks/docker/prometheus.py | Prometheus metrics collection/query UI; configurable retention and persistent TSDB. |
+| redis | tasks/docker/redis.py | Redis cache/queue service; AOF persistence and optional encrypted password. |
+| rabbitmq | tasks/docker/rabbitmq.py | RabbitMQ AMQP broker and management UI; encrypted credentials. |
+| icinga | tasks/docker/icinga.py | Icinga 2 core, Icinga Web 2 and MariaDB starter stack; API setup remains manual. |
+| munin | tasks/docker/munin.py | Munin monitoring master and graph UI; node list and persistent graph data. |
+| postfix | tasks/docker/postfix.py | Loopback outbound SMTP relay; optional encrypted upstream credentials. |
+| mosquitto | tasks/docker/mosquitto.py | Authenticated MQTT broker; encrypted credentials and persistent data. |
+| dnscrypt_proxy | tasks/docker/dnscrypt_proxy.py | DNSCrypt encrypted resolver on loopback TCP/UDP alternate port. |
+| dropbear | tasks/docker/dropbear.py | Lightweight public-key-only SSH endpoint on loopback. |
+| fail2ban | tasks/docker/fail2ban.py | Host intrusion prevention; host firewall capabilities and read-only log mounts, SSH jail off by default. |
 
 All persistent service state is stored in host directories under the configured user's `.docker/<service>/`. These are bind mounts, not Docker-managed named volumes. Supporting containers may intentionally use ephemeral storage; inspect Compose templates before relying on data durability. Most web interfaces bind to loopback for Caddy; AdGuard and VPN protocol ports are deliberate exceptions. See [Docker services](docker.md) for ports, storage, Caddy, Sablier and lifecycle behavior.
 
@@ -201,6 +212,17 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | tasks/docker/vaultwarden.py | Vaultwarden. |
 | tasks/docker/wallabag.py | Wallabag. |
 | tasks/docker/wg-easy.py | WG-Easy. |
+| tasks/docker/grafana.py | Grafana dashboard service. |
+| tasks/docker/prometheus.py | Prometheus metrics service. |
+| tasks/docker/redis.py | Redis service. |
+| tasks/docker/rabbitmq.py | RabbitMQ service. |
+| tasks/docker/icinga.py | Icinga 2, Icinga Web 2 and MariaDB. |
+| tasks/docker/munin.py | Munin master service. |
+| tasks/docker/postfix.py | Postfix outbound SMTP relay. |
+| tasks/docker/mosquitto.py | Authenticated Mosquitto MQTT service. |
+| tasks/docker/dnscrypt_proxy.py | DNSCrypt Proxy resolver. |
+| tasks/docker/dropbear.py | Dropbear SSH service. |
+| tasks/docker/fail2ban.py | Fail2ban host firewall service. |
 | tasks/docker_container.py | Docker service dispatcher. |
 | tasks/docker_power.py | Docker battery monitor. |
 | tasks/docker_sablier.py | Sablier deployment. |
