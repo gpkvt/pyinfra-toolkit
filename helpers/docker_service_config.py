@@ -296,8 +296,8 @@ def postfix_options(options):
     port = options.get("port", 1587)
     if not isinstance(hostname, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", hostname):
         raise ValueError("Postfix hostname must be a valid DNS hostname")
-    if not isinstance(domains, str) or not re.fullmatch(r"[A-Za-z0-9.-]+(?:,[A-Za-z0-9.-]+)*", domains):
-        raise ValueError("Postfix sender domains must be comma-separated DNS domains")
+    if not isinstance(domains, str) or not re.fullmatch(r"[A-Za-z0-9.-]+(?: [A-Za-z0-9.-]+)*", domains):
+        raise ValueError("Postfix sender domains must be space-separated DNS domains")
     if not isinstance(networks, str) or not re.fullmatch(r"[A-Za-z0-9.:/,-]+", networks):
         raise ValueError("Postfix mynetworks must be a comma-separated CIDR list")
     try:
