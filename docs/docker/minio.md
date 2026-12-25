@@ -42,6 +42,7 @@ Generate unique values locally, for example:
 
 ## Operations and maintenance
 
+- Configure interactively: `./scripts/docker/minio.py --write --show-secrets` (preview by default; `--write` applies the reviewed host-data/vault changes).
 - Status: `systemctl --user status minio.service`; logs: `journalctl --user -u minio.service`.
 - Containers: `docker compose -f ~/.docker/minio/docker-compose.yml ps`.
 - S3 endpoint: `http://127.0.0.1:9000`; Console: `http://127.0.0.1:9001` from the host or through a secured proxy.
