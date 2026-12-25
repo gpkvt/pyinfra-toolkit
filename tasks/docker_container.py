@@ -21,6 +21,9 @@ if "ci-smoke" in container and selected is None:
 if "miniflux" in container and wanted("miniflux"):
     local.include("tasks/docker/miniflux.py")
 
+if "minio" in container and wanted("minio"):
+    local.include("tasks/docker/minio.py")
+
 if "huginn" in container and wanted("huginn"):
     local.include("tasks/docker/huginn.py")
 
