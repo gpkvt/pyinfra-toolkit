@@ -177,7 +177,7 @@ def server_nginx_errors(server):
             problems.append("server.nginx.sites: contains an unsafe site filename")
             break
         if not isinstance(content, str) or not content.strip() or any(
-            ord(char) < 32 and char not in "\\n\\t\\r" for char in content
+            ord(char) < 32 and char not in (chr(10), chr(9), chr(13)) for char in content
         ):
             problems.append("server.nginx.sites: each site must contain non-empty text without control characters")
             break
