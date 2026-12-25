@@ -86,7 +86,6 @@ nav:
       - Munin: docker/munin.md
       - Mosquitto MQTT: docker/mosquitto.md
       - DNSCrypt Proxy: docker/dnscrypt_proxy.md
-      - Dropbear SSH: docker/dropbear.md
       - Fail2ban: docker/fail2ban.md
       - Postfix SMTP relay: docker/postfix.md
       - Mosquitto MQTT: docker/mosquitto.md
@@ -121,6 +120,7 @@ nav:
       - Services: configuration/services.md
       - Portable preferences: configuration/preferences.md
   - Deployment: deployment.md
+  - Dropbear: dropbear.md
   - Reference:
       - Configuration examples: configuration-examples.md
       - System and user samples: system-examples.md
