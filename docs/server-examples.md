@@ -50,19 +50,23 @@ wireguard_config = {
 }
 ```
 
-The encrypted vault contains the private key and peer records, not group data:
+The encrypted vault contains the private key and peer records, not group data.
+Place this entry under `shared` for all hosts or under `hosts.web01` for a
+single host:
 
 ```json
 {
-  "wireguard": {
-    "wg0": {
-      "privatekey": "<server-private-key>",
-      "peers": [
-        {
-          "PublicKey": "<client-public-key>",
-          "AllowedIPs": "10.80.0.2/32"
-        }
-      ]
+  "shared": {
+    "wireguard": {
+      "wg0": {
+        "privatekey": "<server-private-key>",
+        "peers": [
+          {
+            "PublicKey": "<client-public-key>",
+            "AllowedIPs": "10.80.0.2/32"
+          }
+        ]
+      }
     }
   }
 }
