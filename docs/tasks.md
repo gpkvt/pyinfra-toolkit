@@ -236,7 +236,7 @@ Sablier and the Docker battery saver are mutually exclusive. The global `docker_
 - Service-specific settings, endpoints, secrets, limitations and storage are documented in [Icinga](docker/icinga.md), [Munin](docker/munin.md) and [Postfix](docker/postfix.md).
 
 
-### Docker network and security tasks
+### Network and security services
 
 - `tasks/docker/mosquitto.py` — Authenticated MQTT broker with encrypted credentials, loopback listener and host-persistent config/data/logs. See [Mosquitto](docker/mosquitto.md).
 - `tasks/docker/dnscrypt_proxy.py` — DNSCrypt encrypted resolver, loopback TCP/UDP alternate DNS port and image-provided resolver config. See [DNSCrypt Proxy](docker/dnscrypt_proxy.md).
