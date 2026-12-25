@@ -125,6 +125,14 @@ def include_selected(path):
             selected_tasks is not None and any(task.startswith("tasks/server/") for task in selected_tasks)
         ):
             local.include(path)
+    elif path == "tasks/server/firewall.py":
+        if selected_tasks is None or path in selected_tasks or (
+            selected_tasks is not None
+            and "tasks/ufw.py" in selected_tasks
+            and host.data.get("server", {}).get("enabled", False)
+            and host.data.get("server", {}).get("firewall", {}).get("enabled", False)
+        ):
+            local.include(path)
     elif path == "tasks/system.py":
         if selected_tasks is None or path in selected_tasks or (
             selected_tasks is not None
@@ -238,7 +246,11 @@ if (
     and not (
         server_config.get("enabled", False)
         and server_config.get("firewall", {}).get("enabled", False)
-        and (selected_tasks is None or "tasks/server/firewall.py" in selected_tasks)
+        and (
+            selected_tasks is None
+            or "tasks/server/firewall.py" in selected_tasks
+            or "tasks/ufw.py" in selected_tasks
+        )
     )
 ):
     include_selected("tasks/ufw.py")
