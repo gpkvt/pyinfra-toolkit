@@ -268,11 +268,6 @@ def test_all_compose_data_uses_host_bind_mounts_under_docker_directory():
                 assert (
                     host_path.startswith("{{ homedir }}/.docker/")
                     or host_path == "/var/run/docker.sock"
-                    or (
-                        template.parent.name == "fail2ban"
-                        and host_path == "/var/log"
-                        and mount.endswith(":ro")
-                    )
                 ), f"{template}: unexpected volume source {host_path!r}"
                 mount_index += 1
 

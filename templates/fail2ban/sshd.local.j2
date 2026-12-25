@@ -3,9 +3,8 @@ ignoreip = {{ ignoreip }}
 bantime = {{ bantime }}
 findtime = {{ findtime }}
 maxretry = {{ maxretry }}
-backend = auto
+backend = systemd
 
 [sshd]
 enabled = {{ "true" if sshd_enabled else "false" }}
-port = ssh
-logpath = /var/log/auth.log
+backend = systemd

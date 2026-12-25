@@ -113,6 +113,3 @@ if "dnscrypt_proxy" in container and wanted("dnscrypt_proxy"):
 
 if "dropbear" in container and wanted("dropbear"):
     local.include("tasks/docker/dropbear.py")
-
-if "fail2ban" in container and wanted("fail2ban"):
-    local.include("tasks/docker/fail2ban.py")
