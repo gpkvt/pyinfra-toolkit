@@ -163,3 +163,14 @@ def test_docker_wizard_guide_documents_preview_and_explicit_writes():
     for phrase in ("--write", "--dry-run", "hosts.<inventory-host>.docker.<service>",
                    "AES-256 symmetric GPG", "never printed"):
         assert phrase in guide
+
+
+def test_docker_service_catalog_matches_dispatcher_and_has_one_lifecycle_section():
+    """The catalog follows the actual dispatcher and keeps shared guidance centralized."""
+    dispatcher = (ROOT / "tasks" / "docker_container.py").read_text(encoding="utf-8")
+    catalog = DOCKER_SERVICES.read_text(encoding="utf-8")
+    dispatched = set(re.findall(r'local\.include\("tasks/docker/([^"]+)\.py"\)', dispatcher))
+    documented = set(re.findall(r'\]\(docker/([^/)]+)\.md\)', catalog))
+
+    assert dispatched == documented
+    assert catalog.count("## Shared lifecycle and maintenance") == 1

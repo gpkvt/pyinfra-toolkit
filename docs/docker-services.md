@@ -86,16 +86,7 @@ Each application has its own operator page with its purpose, complete host confi
 - [Wallabag](docker/wallabag.md)
 - [WG-Easy](docker/wg-easy.md)
 
-## Shared lifecycle and maintenance
 
-- Compose projects live under `~/.docker/<service>/`; user systemd units live under `~/.config/systemd/user/`.
-- An unchanged deployment should not rewrite files, pull images or restart services.
-- Review upstream release notes before changing image tags. Database major-version changes require a migration and a verified backup.
-- Back up the entire service directory and encrypted vault. Use database-consistent dumps where applicable and test restores periodically.
-- Use `systemctl --user status <service>.service`, `journalctl --user -u <service>.service` and `docker compose -f ~/.docker/<service>/docker-compose.yml ps` for operations.
-- Web interfaces should normally be published through a trusted HTTPS reverse proxy or VPN. Review host-network and public UDP exceptions on the individual service page.
-- Sablier is optional; keep background jobs, device check-ins and network infrastructure available. **Only MDMesh itself is excluded from Sablier**; other eligible services can still use the global or per-service setting.
-- Removing a service key retires only pyinfra-managed containers and generated units. Data directories, Compose files and private `.env` files are retained.
 
 ## Related references
 
