@@ -74,7 +74,6 @@ Each application has its own operator page with its purpose, complete host confi
 - [Munin](docker/munin.md)
 - [Mosquitto MQTT](docker/mosquitto.md)
 - [DNSCrypt Proxy](docker/dnscrypt_proxy.md)
-- [Dropbear SSH](docker/dropbear.md)
 - [Fail2ban](docker/fail2ban.md)
 - [Postfix SMTP relay](docker/postfix.md)
 - [Prometheus](docker/prometheus.md)
