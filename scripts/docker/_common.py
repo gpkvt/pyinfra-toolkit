@@ -20,7 +20,7 @@ import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 try:
-    from ._service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
+    from scripts.docker._service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
 except ImportError:
     from _service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
 
