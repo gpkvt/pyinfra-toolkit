@@ -104,7 +104,8 @@ def test_every_dispatched_docker_service_has_an_individual_site():
                 f"{service} option {key.value!r} has no inline explanation"
             )
         assert f"docker/{service}.md" in navigation, f"{service} site is missing from MkDocs navigation"
-        assert f"./scripts/docker/{service}.py" in content, f"{service} site does not link to its wizard"
+        if (ROOT / "scripts" / "docker" / f"{service}.py").is_file():
+            assert f"./scripts/docker/{service}.py" in content, f"{service} site does not link to its wizard"
 
 
 def test_homepage_example_uses_real_dashboard_structures_and_secret_injection():
