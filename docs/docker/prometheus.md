@@ -18,7 +18,7 @@ docker = {
 
 ## Configuration and storage
 
-The task installs a basic scrape config at `~/.docker/prometheus/config/prometheus.yml`; it monitors Prometheus itself on its internal service address. Edit the deployed config to add targets, then maintain it through the repository's managed source `files/docker/prometheus/prometheus.yml` to avoid pyinfra reverting manual edits. Time-series data is stored in `~/.docker/prometheus/data/` using a host bind mount.
+The task installs a basic scrape config at `~/.docker/prometheus/config/prometheus.yml`; it monitors Prometheus itself on its internal service address. Add scrape targets in the tracked source `files/docker/prometheus/prometheus.yml` and redeploy; pyinfra manages the installed file. Time-series data is stored in `~/.docker/prometheus/data/` using a host bind mount.
 
 Prometheus binds to `127.0.0.1:9090`. Keep the UI behind trusted HTTPS reverse proxy or VPN; do not expose an unauthenticated metrics endpoint publicly. Status/logs: `systemctl --user status prometheus.service`, `journalctl --user -u prometheus.service`. Back up data consistently and test restore.
 
