@@ -371,7 +371,7 @@ def fail2ban_options(options):
     result = {
         "image": options.get("image", "ghcr.io/crazy-max/fail2ban:latest"),
         "ignoreip": options.get("ignoreip", "127.0.0.1/8 ::1"),
-        "sshd_enabled": options.get("sshd_enabled", True),
+        "sshd_enabled": options.get("sshd_enabled", False),
         "maxretry": options.get("maxretry", 5),
         "findtime": options.get("findtime", "10m"),
         "bantime": options.get("bantime", "1h"),
