@@ -118,18 +118,6 @@ if selected_tasks is not None and not selected_tasks <= selectable_tasks(Path(__
     raise ValueError("Unsupported partial deployment task")
 
 
-server_config = host.data.get("server", {})
-server_role_enabled = server_config.get("enabled", False)
-server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)
-server_vpn_enabled = server_role_enabled and server_config.get("vpn", {}).get("enabled", False)
-server_ssh_enabled = server_role_enabled and server_config.get("ssh", {}).get("enabled", False)
-server_task_selection = selected_tasks is not None and any(
-    task.startswith("tasks/server/") for task in selected_tasks
-)
-server_ufw_selection = selected_tasks is not None and "tasks/ufw.py" in selected_tasks
-server_ssh_selection = selected_tasks is not None and "tasks/server/ssh.py" in selected_tasks
-
-
 def include_selected(path):
     """Preserve the normal configuration gates and order for selected tasks."""
     if path == "tasks/server/deploy.py":
@@ -160,6 +148,18 @@ def include_selected(path):
 if preflight_error := deployment_inventory_error(host.inventory):
     raise PyinfraError(preflight_error)
 initialize(host, check_flatpak=True)
+server_config = host.data.get("server", {})
+server_role_enabled = server_config.get("enabled", False)
+server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)
+server_vpn_enabled = server_role_enabled and server_config.get("vpn", {}).get("enabled", False)
+server_ssh_enabled = server_role_enabled and server_config.get("ssh", {}).get("enabled", False)
+server_task_selection = selected_tasks is not None and any(
+    task.startswith("tasks/server/") for task in selected_tasks
+)
+server_ufw_selection = selected_tasks is not None and "tasks/ufw.py" in selected_tasks
+server_ssh_selection = selected_tasks is not None and "tasks/server/ssh.py" in selected_tasks
+
+
 local_network_cidr = host.data.get("local_network_cidr")
 wireguard_interface = host.data.get("wireguard_interface")
 
