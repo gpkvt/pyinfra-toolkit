@@ -162,7 +162,7 @@ def test_dispatchers_include_child_task_modules():
 
 def _docker_task_fixture(service):
     """Provide deterministic host config and synthetic vault values for Docker task coverage."""
-    docker_config = {service: {}}
+    docker_config = {service: {"enabled": True}}
     if service == "docker_container":
         docker_config = {"ci-smoke": {"app_services": ["smoke"]}}
     if service == "miniflux":
