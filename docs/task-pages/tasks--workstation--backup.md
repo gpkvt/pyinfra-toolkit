@@ -26,4 +26,3 @@ Repository encryption keys, credentials and Proton Drive auth belong in vault/se
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
