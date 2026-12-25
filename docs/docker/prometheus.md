@@ -1,25 +1,25 @@
 # Prometheus
 
-**Purpose:** Metrics collection and querying. Enable with `docker.prometheus`. The task deploys a basic scrape configuration monitoring Prometheus itself; add reviewed targets and exporters as needed.
+Prometheus collects and queries time-series metrics. The task deploys a basic scrape config for Prometheus itself; add reviewed targets and exporters as required.
 
-## Host configuration
+## Complete host configuration
 
-Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Every option has an inline comment.
-
-```python
+\`\`\`python
 docker = {
     "prometheus": {
-        "image": "prom/prometheus:latest",  # Prometheus image tag.
-        "port": 9090,  # Loopback host port for query/UI.
-        "retention": "15d",  # Time-series retention duration (Prometheus duration syntax).
+        "image": "prom/prometheus:latest",  # Prometheus image and release tag.
+        "port": 9090,  # Loopback metrics/query host port.
+        "retention": "15d",  # Prometheus TSDB retention duration.
     },
 }
-```
+\`\`\`
 
-## Configuration and storage
+## Operations and maintenance
 
-The task installs a basic scrape config at `~/.docker/prometheus/config/prometheus.yml`; it monitors Prometheus itself on its internal service address. Add scrape targets in the tracked source `files/docker/prometheus/prometheus.yml` and redeploy; pyinfra manages the installed file. Time-series data is stored in `~/.docker/prometheus/data/` using a host bind mount.
+- Query/UI: http://127.0.0.1:9090; keep it behind trusted HTTPS proxy/VPN.
+- Scrape configuration: ~/.docker/prometheus/config/prometheus.yml. The task manages this file from files/docker/prometheus/prometheus.yml; edit the tracked source and redeploy.
+- Time-series data: ~/.docker/prometheus/data/ (host bind mount).
+- Status/logs: systemctl --user status prometheus.service and journalctl --user -u prometheus.service.
+- Do not expose unauthenticated metrics publicly. Back up data consistently and test restore.
 
-Prometheus binds to `127.0.0.1:9090`. Keep the UI behind trusted HTTPS reverse proxy or VPN; do not expose an unauthenticated metrics endpoint publicly. Status/logs: `systemctl --user status prometheus.service`, `journalctl --user -u prometheus.service`. Back up data consistently and test restore.
-
-See [Docker lifecycle](../docker.md), [service catalog](../docker-services.md) and [secrets](../secrets.md).
+Setup wizard: ./scripts/docker/prometheus.py. Review its preview, use --write to save host configuration, then run a pyinfra dry run before deployment.
