@@ -61,8 +61,8 @@ The task does not remove existing users or authorized keys.
 
 Enable `server.nginx.enabled` to install and enable Nginx. Each key in
 `server.nginx.sites` is a safe filename under
-`/etc/nginx/sites-available`; each value is the complete Nginx server-block
-configuration text. The task creates a matching symlink in
+`/etc/nginx/sites-available/pyinfra-toolkit-*`; each value is the complete Nginx server-block
+configuration text. The task creates a matching `pyinfra-toolkit-*` symlink in
 `sites-enabled`, validates the resulting configuration with `nginx -t`,
 and reloads Nginx only when a managed site file changes. It does not remove
 the distribution's default site or unrelated virtual hosts.
