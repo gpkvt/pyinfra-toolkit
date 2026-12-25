@@ -26,4 +26,3 @@ No credentials required. Never delete application data or legacy volumes.
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
