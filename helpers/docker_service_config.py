@@ -66,7 +66,7 @@ def private_environment(service, options, credentials, version=None):
             raise ValueError("Mosquitto password must be at least 20 characters without control characters")
     if service == "rabbitmq":
         if not credentials["username"].isalnum():
-            raise ValueError("RabbitMQ username must contain only letters and digits")
+            raise ValueError("RabbitMQ username must be alphanumeric (letters and digits only)")
         if len(credentials["password"]) < 16:
             raise ValueError("RabbitMQ password must be at least 16 characters")
     result = {name: credentials[key] for name, key in keys.items()}
