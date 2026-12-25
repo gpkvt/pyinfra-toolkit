@@ -52,5 +52,7 @@ def test_private_environment_requires_configured_credentials():
         private_environment("grafana", {}, {})
     with pytest.raises(ValueError, match="at least 16 characters"):
         private_environment("redis", {}, {"password": "short"})
+    with pytest.raises(ValueError, match="URL-safe"):
+        private_environment("redis", {}, {"password": "synthetic-password-with-quote\\"})
     with pytest.raises(ValueError, match="alphanumeric"):
         private_environment("rabbitmq", {}, {"username": "bad-user", "password": "synthetic-strong-password"})
