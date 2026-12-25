@@ -40,7 +40,7 @@ def test_dropbear_requires_public_keys_and_defaults_to_loopback():
     assert dropbear_options({"authorized_keys": [SSH_KEY], "port": 2223})["port"] == 2223
 
 
-@pytest.mark.parametrize("keys", [[], "ssh-ed25519 abc", ["bad-key"], [SSH_KEY + "\\ncommand=bad"]])
+@pytest.mark.parametrize("keys", [[], "ssh-ed25519 abc", ["bad-key"], [SSH_KEY + "\ncommand=bad"]])
 def test_dropbear_rejects_missing_or_malformed_authorized_keys(keys):
     with pytest.raises(ValueError, match="valid SSH public-key"):
         dropbear_options({"authorized_keys": keys})
