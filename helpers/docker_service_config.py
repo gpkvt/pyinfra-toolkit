@@ -418,12 +418,20 @@ def fail2ban_options(options):
 
 
 def minio_options(options):
-    """Read explicit MinIO Compose options."""
-    return checked_options({
+    """Read explicit MinIO Compose options and reject unsafe port/image values."""
+    result = {
         "image": options.get("image", "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z"),
         "api_port": options.get("api_port", 9000),
         "console_port": options.get("console_port", 9001),
-    })
+    }
+    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
+        raise ValueError("Invalid MinIO image reference")
+    for key in ("api_port", "console_port"):
+        if isinstance(result[key], bool) or not isinstance(result[key], int) or not 1 <= result[key] <= 65535:
+            raise ValueError(f"MinIO {key} must be a valid TCP port")
+    if result["api_port"] == result["console_port"]:
+        raise ValueError("MinIO API and console host ports must be different")
+    return checked_options(result)
 
 
 def miniflux_options(options, credentials=None):
