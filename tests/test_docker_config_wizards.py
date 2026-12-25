@@ -627,6 +627,8 @@ def test_network_security_service_wizard_secrets_and_public_key_validation():
         wizard.validate_config_option("authorized_keys", [], [])
     with pytest.raises(wizard.ConfigError, match="public-key"):
         wizard.validate_config_option("authorized_keys", [], ["bad-key"])
+    with pytest.raises(wizard.ConfigError, match="invalid IP address"):
+        wizard.validate_config_option("mynetworks", "127.0.0.0/8", "not-cidr")
     with pytest.raises(wizard.ConfigError, match="20 characters"):
         wizard.validate_secret("mosquitto", ["password"], "too-short")
     with pytest.raises(wizard.ConfigError, match="alphanumeric"):
