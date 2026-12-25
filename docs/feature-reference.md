@@ -164,7 +164,7 @@ Enable Docker applications by adding a service mapping below docker. Each servic
 | dropbear | tasks/dropbear.py | Native lightweight SSH daemon with explicit root public keys and password authentication disabled by default. |
 | fail2ban | tasks/fail2ban.py | Native host intrusion prevention daemon with configurable SSH jail and trusted-IP exclusions. |
 
-All persistent service state is stored in host directories under the configured user's `.docker/<service>/`. These are bind mounts, not Docker-managed named volumes. Supporting containers may intentionally use ephemeral storage; inspect Compose templates before relying on data durability. Most web interfaces bind to loopback for Caddy; AdGuard and VPN protocol ports are deliberate exceptions. See [Docker services](docker.md) for ports, storage, Caddy, Sablier and lifecycle behavior.
+Docker persistent service state is stored in host directories under the configured user's `.docker/<service>/`. These are bind mounts, not Docker-managed named volumes. Supporting containers may intentionally use ephemeral storage; inspect Compose templates before relying on data durability. Most web interfaces bind to loopback for Caddy; AdGuard and VPN protocol ports are deliberate exceptions. See [Docker services](docker.md) for ports, storage, Caddy, Sablier and lifecycle behavior.
 
 ### Docker helper and lifecycle modules
 
