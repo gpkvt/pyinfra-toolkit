@@ -312,7 +312,7 @@ def test_partial_server_task_selection_preserves_role_gates(monkeypatch):
     task = "tasks/server/nginx.py"
     monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", task)
     assert run_deploy(monkeypatch, {"server": {"enabled": True, "nginx": {"enabled": True}}}) == [task]
-    assert run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}}) == []
+    assert not run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}})
 
 
 def test_partial_ufw_selection_uses_server_firewall_policy(monkeypatch):
