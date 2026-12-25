@@ -182,6 +182,8 @@ include_selected("tasks/hosts.py")
 include_selected("tasks/sudo.py")
 include_selected("tasks/server/deploy.py")
 include_selected("tasks/system.py")
+if host.data.get("fail2ban", {}).get("enabled", False) or (selected_tasks and "tasks/fail2ban.py" in selected_tasks):
+    include_selected("tasks/fail2ban.py")
 
 # Server services are opt-in and run after shared SSH policy reconciliation.
 if server_role_enabled:
