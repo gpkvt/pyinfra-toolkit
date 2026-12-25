@@ -148,7 +148,8 @@ nav:
           - Input: task-pages/tasks--workstation--cosmic--input.md
           - Panel: task-pages/tasks--workstation--cosmic--panel.md
           - Shortcuts: task-pages/tasks--workstation--cosmic--shortcuts.md
-          - Window Mgmt: task-pages/tasks--workstation--cosmic--window_management.md
+          - Window Mgmt: >-
+              task-pages/tasks--workstation--cosmic--window_management.md
           - Workspaces: task-pages/tasks--workstation--cosmic--workspaces.md
   - Docker: docker.md
   - Docker config wizards: docker-config-wizards.md
