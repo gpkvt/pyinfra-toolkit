@@ -73,6 +73,7 @@ plugins:
 nav:
   - Overview: index.md
   - Tasks: tasks-overview.md
+  - Server role: server-examples.md
   - Docker: docker.md
   - Docker config wizards: docker-config-wizards.md
   - Docker services:
@@ -125,7 +126,6 @@ nav:
       - Configuration examples: configuration-examples.md
       - System and user samples: system-examples.md
       - Workstation samples: workstation-examples.md
-      - Server samples: server-examples.md
       - Docker samples: docker-examples.md
       - Command reference: command-reference.md
       - Feature reference: feature-reference.md
