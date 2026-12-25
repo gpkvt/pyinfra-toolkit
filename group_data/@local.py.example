@@ -369,12 +369,6 @@ docker = {
     #     "listen_address": "127.0.0.1",  # Loopback only; avoid exposing an open recursive resolver.
     #     "timezone": "UTC",  # IANA timezone for resolver container.
     # },
-    # "dropbear": {  # Lightweight SSH endpoint; requires explicit authorized public keys, disables password login.
-    #     "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag; review upstream version and support.
-    #     "port": 2222,  # Host TCP port; defaults to loopback only.
-    #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
-    #     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 user@host"],  # SSH public keys only; never paste private keys.
-    # },
     # "fail2ban": {  # Intrusion prevention with host firewall integration; host networking and NET_ADMIN/NET_RAW are required.
     #     "image": "ghcr.io/crazy-max/fail2ban:latest",  # Fail2ban image/tag.
     #     "ignoreip": "127.0.0.1/8 ::1",  # Trusted source IPs/CIDRs excluded from bans; add your admin IP/LAN carefully.
@@ -605,6 +599,13 @@ syncthing = {}  # Syncthing settings; an empty mapping keeps the GUI on its safe
 
 # Firewall is deliberately disabled in this example.
 ufw = {}  # UFW rules; preview manual rules with scripts/sync-ufw.py; verify SSH access before deployment.
+dropbear = {}  # Optional native Dropbear SSH daemon; see docs/dropbear.md and review firewall exposure.
+# dropbear = {
+#     "enabled": True,  # Install and enable the native Dropbear system service.
+#     "port": 2222,  # TCP listener port; choose an alternate if OpenSSH already listens on 22.
+#     "password_authentication": False,  # Disable password login; public-key authentication is the secure default.
+#     "authorized_keys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIabcdefghijklmnopqrstuvwxyz0123456789 admin@host"],  # Root SSH public keys only; never include private keys.
+# }
 # Supported keys: "ssh", "kdeconnect", "localsend" and "chromecast-dlna".
 # Example: {
 #     "ssh": "Allow",
