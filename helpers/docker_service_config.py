@@ -364,59 +364,6 @@ def dnscrypt_options(options):
     return checked_options(result)
 
 
-def dropbear_options(options):
-    """Read Dropbear SSH service options and validate authorized public keys."""
-    result = {
-        "image": options.get("image", "tozd/dropbear:alpine-322"),
-        "port": options.get("port", 2222),
-        "listen_address": options.get("listen_address", "127.0.0.1"),
-        "authorized_keys": options.get("authorized_keys", []),
-    }
-    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
-        raise ValueError("Invalid Dropbear image reference")
-    if isinstance(result["port"], bool) or not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
-        raise ValueError("Dropbear port must be a valid TCP port")
-    result["listen_address"] = _loopback_address(result["listen_address"], "Dropbear")
-    keys = result["authorized_keys"]
-    if not isinstance(keys, list) or not keys or any(
-        not isinstance(key, str) or not key.isprintable() or not re.fullmatch(
-            r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]+)?",
-            key,
-        ) or len(key.split()[1]) < 20 for key in keys
-    ):
-        raise ValueError("Dropbear requires a list of valid SSH public-key lines in authorized_keys")
-    return checked_options(result)
-
-
-def fail2ban_options(options):
-    """Read Fail2ban host-firewall integration settings."""
-    result = {
-        "image": options.get("image", "ghcr.io/crazy-max/fail2ban:latest"),
-        "ignoreip": options.get("ignoreip", "127.0.0.1/8 ::1"),
-        "sshd_enabled": options.get("sshd_enabled", False),
-        "maxretry": options.get("maxretry", 5),
-        "findtime": options.get("findtime", "10m"),
-        "bantime": options.get("bantime", "1h"),
-    }
-    if not isinstance(result["image"], str) or not re.fullmatch(r"[A-Za-z0-9./:_@-]+", result["image"]):
-        raise ValueError("Invalid Fail2ban image reference")
-    if not isinstance(result["ignoreip"], str) or not re.fullmatch(r"[A-Za-z0-9.:/ ]+", result["ignoreip"]):
-        raise ValueError("Fail2ban ignoreip must contain only IP addresses/CIDRs separated by spaces")
-    try:
-        for network in result["ignoreip"].split():
-            ipaddress.ip_network(network, strict=False)
-    except ValueError as error:
-        raise ValueError("Fail2ban ignoreip contains an invalid IP address or CIDR") from error
-    if not isinstance(result["sshd_enabled"], bool):
-        raise ValueError("Fail2ban sshd_enabled must be boolean")
-    if isinstance(result["maxretry"], bool) or not isinstance(result["maxretry"], int) or not 1 <= result["maxretry"] <= 100:
-        raise ValueError("Fail2ban maxretry must be an integer from 1 to 100")
-    for key in ("findtime", "bantime"):
-        if not isinstance(result[key], str) or not re.fullmatch(r"[1-9][0-9]*(?:s|m|h|d|w)", result[key]):
-            raise ValueError(f"Fail2ban {key} must use a positive duration such as 10m or 1h")
-    return checked_options(result)
-
-
 def minio_options(options):
     """Read explicit MinIO Compose options and reject unsafe port/image values."""
     result = {

@@ -10,7 +10,7 @@ import pytest
 SERVICES = (
     "miniflux", "minio", "huginn", "timetagger", "grav", "forgejo", "adguard_home", "portainer", "tasmoadmin",
     "wallabag", "vaultwarden", "nocodb", "linkwarden", "homeassistant", "homepage", "appflowy",
-    "paperless", "firefly-iii", "snipe-it", "wg-easy", "mdmesh", "grafana", "prometheus", "redis", "rabbitmq", "icinga", "munin", "postfix", "mosquitto", "dnscrypt_proxy", "dropbear",
+    "paperless", "firefly-iii", "snipe-it", "wg-easy", "mdmesh", "grafana", "prometheus", "redis", "rabbitmq", "icinga", "munin", "postfix", "mosquitto", "dnscrypt_proxy",
 )
 
 

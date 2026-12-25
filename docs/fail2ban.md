@@ -2,6 +2,10 @@
 
 Fail2ban is installed and managed as a native Debian/Ubuntu system daemon, not as a Docker container. It reads authentication logs and uses the host firewall to temporarily block abusive source addresses. The task installs the distribution package, writes a managed jail drop-in, and enables the daemon.
 
+## Server role integration
+
+Fail2ban complements the server role's host firewall and [OpenSSH server](server-examples.md#openssh-server) configuration. Review the [server role guide](server-examples.md) and add trusted management addresses before enabling the SSH jail.
+
 ## Enable and configure
 
 ```python
