@@ -139,7 +139,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "WireGuard interface and automatic VPN"
 
-    Replace the example addresses, interface and LAN CIDR. Supply matching privatekey and peers under the encrypted wireguard.home key. With vpn_enabled set to True, deployment starts the configured interface outside the LAN. See [network settings](configuration.md#network-and-name-resolution).
+    Replace the example addresses, interface and LAN CIDR. Supply matching privatekey and peers under the encrypted wireguard.home key. With vpn_enabled set to True, deployment starts the configured interface outside the LAN. See [network settings](configuration/system.md#network-and-name-resolution).
 
     ```python
     wireguard_enabled = True
@@ -153,7 +153,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "Syncthing"
 
-    The service runs for the configured user. Optional device and folder mappings are documented in [Syncthing configuration](configuration.md#syncthing).
+    The service runs for the configured user. Optional device and folder mappings are documented in [Syncthing configuration](configuration/services.md#syncthing).
 
     ```python
     syncthing = {"enabled": True, "gui_address": "127.0.0.1:8384"}
@@ -191,7 +191,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "UFW"
 
-    This example allows TCP 2222 from a single management subnet. Adapt the rule to the actual connection before enabling it. See [firewall settings](configuration.md#firewall).
+    This example allows TCP 2222 from a single management subnet. Adapt the rule to the actual connection before enabling it. See [firewall settings](configuration/services.md#firewall).
 
     ```python
     ufw = {
@@ -260,7 +260,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "Mullvad Browser extensions and preferences"
 
-    Replace the illustrative HTTPS XPI URL with the verified download URL for the specified extension ID. Omit the extensions mapping if you only manage preferences. See [Mullvad configuration and sync](configuration.md#mullvad-browser-reverse-sync).
+    Replace the illustrative HTTPS XPI URL with the verified download URL for the specified extension ID. Omit the extensions mapping if you only manage preferences. See [Mullvad configuration and sync](configuration/preferences.md#mullvad-browser-reverse-sync).
 
     ```python
     mullvad_browser_enabled = True
