@@ -26,4 +26,3 @@ Service-specific credentials belong in encrypted secrets.json.gpg; Docker socket
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
