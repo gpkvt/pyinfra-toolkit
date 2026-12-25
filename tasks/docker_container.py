@@ -80,3 +80,15 @@ if "wg-easy" in container and wanted("wg-easy"):
 
 if "mdmesh" in container and wanted("mdmesh") and container["mdmesh"].get("domain"):
     local.include("tasks/docker/mdmesh.py")
+
+if "grafana" in container and wanted("grafana"):
+    local.include("tasks/docker/grafana.py")
+
+if "prometheus" in container and wanted("prometheus"):
+    local.include("tasks/docker/prometheus.py")
+
+if "redis" in container and wanted("redis"):
+    local.include("tasks/docker/redis.py")
+
+if "rabbitmq" in container and wanted("rabbitmq"):
+    local.include("tasks/docker/rabbitmq.py")
