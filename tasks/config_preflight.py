@@ -92,6 +92,9 @@ def configuration_conflicts(inventory):
                 )
     return conflicts
 
+# Feature dictionaries consumed by role dispatchers.
+SERVER_FEATURES = ("firewall", "vpn", "ssh", "nginx")
+
 # Feature dictionaries consumed by the workstation dispatcher.
 WORKSTATION_FEATURES = (
     "backup", "power", "hardware", "storage", "peripherals", "desktop",
@@ -134,6 +137,22 @@ def feature_errors(inventory):
     for target in sorted(inventory.get_active_hosts(), key=lambda item: item.name):
         data = target.data
         prefix = f"Host {ascii(target.name)}: "
+        server = data.get("server", {})
+        problems = mapping_errors(server, "server")
+        if isinstance(server, dict):
+            for feature in SERVER_FEATURES:
+                if feature in server:
+                    problems.extend(mapping_errors(server[feature], f"server.{feature}"))
+            ssh = server.get("ssh", {})
+            if isinstance(ssh, dict) and "options" in ssh and not isinstance(ssh["options"], dict):
+                problems.append("server.ssh.options: expected dictionary")
+            nginx = server.get("nginx", {})
+            if isinstance(nginx, dict) and "sites" in nginx and not isinstance(nginx["sites"], dict):
+                problems.append("server.nginx.sites: expected dictionary")
+            firewall = server.get("firewall", {})
+            if isinstance(firewall, dict) and "rules" in firewall and not isinstance(firewall["rules"], dict):
+                problems.append("server.firewall.rules: expected dictionary")
+        errors.extend(prefix + problem for problem in problems)
         for feature in WORKSTATION_FEATURES:
             value = data.get(feature, {})
             problems = mapping_errors(value, feature)
