@@ -26,4 +26,3 @@ DNS provider credentials and certificate account material are vault data; never 
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
