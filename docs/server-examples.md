@@ -35,6 +35,43 @@ deploys the configuration with root-only access and enables each
 `wg-quick@INTERFACE` service at boot. It does not use the workstation VPN
 logic that starts a client tunnel only when outside a local network.
 
+Use the existing top-level `wireguard_config` mapping for server
+interfaces. The role requires a non-empty interface mapping and matching
+credentials in the encrypted vault:
+
+```python
+wireguard_config = {
+    "wg0": {
+        "interface": {
+            "Address": ["10.80.0.1/24"],  # Server address on the private tunnel subnet.
+            "ListenPort": 51820,  # UDP port exposed to VPN peers; also opened by the server firewall.
+        },  # Written to /etc/wireguard/wg0.conf.
+    },  # Interface names are limited to Linux WireGuard's 1-15 character format.
+}
+```
+
+The encrypted vault contains the private key and peer records, not group data:
+
+```json
+{
+  "wireguard": {
+    "wg0": {
+      "privatekey": "<server-private-key>",
+      "peers": [
+        {
+          "PublicKey": "<client-public-key>",
+          "AllowedIPs": "10.80.0.2/32"
+        }
+      ]
+    }
+  }
+}
+```
+
+Use the client's public key and only the tunnel addresses/routes that peer
+should reach. Add peer-specific keys such as `PresharedKey` only inside the
+encrypted vault. Never commit real key material.
+
 When a configured interface includes an integer `ListenPort`, the server
 firewall automatically permits that UDP port. Review the resulting rule and
 add custom rules for any additional VPN traffic or routing requirements. Keep endpoint addresses,
