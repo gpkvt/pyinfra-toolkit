@@ -498,7 +498,7 @@ def preference_plan(family, settings, script):
 
 
 def configure_portable_preferences(settings):
-    """Apply selected preferences only on drift, without forcing a service reload."""
+    """Apply selected preferences only on drift; reload server sshd only after a policy change."""
     desired = normalize_preferences(settings)
     if not any(desired.values()):
         return
