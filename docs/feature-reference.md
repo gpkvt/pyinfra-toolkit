@@ -176,6 +176,7 @@ All persistent service state is stored in host directories under the configured 
 | tasks/caddy.py | Caddy reverse proxy deployment. |
 | helpers/homepage_config.py | Homepage configuration support. |
 | scripts/sync-linkwarden.py | Manual Linkwarden-to-Homepage bookmark synchronization (preview by default). |
+| scripts/docker/_service_config.py | Shared schema/default/secret definitions for the expanded Docker setup wizard catalog. |
 
 ## Complete task-module inventory
 
