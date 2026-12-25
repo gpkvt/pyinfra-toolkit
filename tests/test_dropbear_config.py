@@ -23,7 +23,7 @@ def test_dropbear_defaults_and_public_key_settings():
     {"authorized_keys": "ssh-ed25519 abc"},
     {"authorized_keys": ["bad-key"]},
     {"authorized_keys": [SSH_KEY + "\\ncommand=bad"]},
-    {"authorized_keys": [SSH_KEY[:-15]]},
+    {"authorized_keys": ["ssh-ed25519 AAAA tester@host"]},
     {"port": 0, "authorized_keys": [SSH_KEY]},
     {"port": 65536, "authorized_keys": [SSH_KEY]},
     {"port": True, "authorized_keys": [SSH_KEY]},
