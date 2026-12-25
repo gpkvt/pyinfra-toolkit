@@ -380,6 +380,11 @@ def fail2ban_options(options):
         raise ValueError("Invalid Fail2ban image reference")
     if not isinstance(result["ignoreip"], str) or not re.fullmatch(r"[A-Za-z0-9.:/ ]+", result["ignoreip"]):
         raise ValueError("Fail2ban ignoreip must contain only IP addresses/CIDRs separated by spaces")
+    try:
+        for network in result["ignoreip"].split():
+            ipaddress.ip_network(network, strict=False)
+    except ValueError as error:
+        raise ValueError("Fail2ban ignoreip contains an invalid IP address or CIDR") from error
     if not isinstance(result["sshd_enabled"], bool):
         raise ValueError("Fail2ban sshd_enabled must be boolean")
     if isinstance(result["maxretry"], bool) or not isinstance(result["maxretry"], int) or not 1 <= result["maxretry"] <= 100:
