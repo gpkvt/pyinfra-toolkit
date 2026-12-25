@@ -26,4 +26,3 @@ gpg-vault manages secrets.json.gpg locally; deployment does not print decrypted 
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
