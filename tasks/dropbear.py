@@ -10,7 +10,14 @@ config = host.data.get("dropbear", {})
 if config.get("enabled", False):
     settings = options(config)
     apt.packages(name="Install native Dropbear SSH daemon", packages=["dropbear"], _sudo=True)
-    files.directory(name="Create root SSH authorized-keys directory", path="/root/.ssh", user="root", group="root", mode="0700", _sudo=True)
+    files.directory(
+        name="Create root SSH authorized-keys directory",
+        path="/root/.ssh",
+        user="root",
+        group="root",
+        mode="0700",
+        _sudo=True,
+    )
     keys = files.template(
         name="Install explicitly configured Dropbear root authorized public keys",
         src="templates/dropbear/authorized_keys.j2",
@@ -41,4 +48,10 @@ if config.get("enabled", False):
         _if=any_changed(keys, daemon_config),
         _sudo=True,
     )
-    server.service(name="Ensure Dropbear SSH daemon is enabled and running", service="dropbear", running=True, enabled=True, _sudo=True)
+    server.service(
+        name="Ensure Dropbear SSH daemon is enabled and running",
+        service="dropbear",
+        running=True,
+        enabled=True,
+        _sudo=True,
+    )
