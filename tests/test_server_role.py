@@ -1,0 +1,78 @@
+"""Regression tests for the opt-in server role."""
+
+import builtins
+
+import pytest
+
+from conftest import load_module
+
+
+def test_server_role_is_disabled_by_default(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"enabled": False}})
+    harness.load("server/deploy.py")
+    assert "sshd" not in harness.host.data.get("portable_preferences", {})
+
+
+@pytest.mark.parametrize("name", ["../outside", "bad/name", "bad name", ""])
+def test_nginx_rejects_unsafe_site_names(pyinfra_task_harness, name):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"nginx": {"sites": {name: "server {}"}}}})
+    with pytest.raises(ValueError, match="safe filenames"):
+        harness.load("server/nginx.py")
+    assert not harness.calls["apt"]
+
+
+def test_nginx_rejects_empty_site_content_before_package_changes(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"nginx": {"sites": {"example": "  "}}}})
+    with pytest.raises(ValueError, match="non-empty text"):
+        harness.load("server/nginx.py")
+    assert not harness.calls["apt"]
+
+
+def test_nginx_validates_and_reconciles_sites(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"nginx": {"sites": {"example": "server { listen 80; }"}}}})
+    harness.load("server/nginx.py")
+    assert any(call[1] == "packages" and "nginx" in call[2]["packages"] for call in harness.calls)
+    assert any(call[1] == "put" and call[2]["dest"] == "/etc/nginx/sites-available/example" for call in harness.calls)
+    assert any(call[1] == "link" and call[2]["path"] == "/etc/nginx/sites-enabled/example" for call in harness.calls)
+    assert any(call[1] == "shell" and "nginx -t" in call[2]["commands"][0] for call in harness.calls)
+
+
+def test_server_ssh_policy_uses_existing_validated_preferences(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"enabled": True, "ssh": {"enabled": True, "options": {"Port": 2222}}}})
+    harness.load("server/deploy.py")
+    options = harness.host.data["portable_preferences"]["sshd"]
+    assert options["PermitRootLogin"] == "no"
+    assert options["PasswordAuthentication"] == "no"
+    assert options["Port"] == 2222
+
+
+def test_server_ssh_rejects_conflicting_existing_sshd_preferences(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({
+        "server": {"enabled": True, "ssh": {"enabled": True}},
+        "portable_preferences": {"sshd": {"Port": 22}},
+    })
+    with pytest.raises(ValueError, match="conflicts"):
+        harness.load("server/deploy.py")
+
+
+def test_server_firewall_preserves_ssh_and_opens_nginx_ports(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"nginx": {"enabled": True}, "firewall": {"rules": {"custom": {"action": "Allow", "rule": "8443/tcp"}}}}})
+    harness.load("server/firewall.py")
+    assert harness.host.data["ufw"]["ssh"] == "Allow"
+    assert harness.host.data["ufw"]["http"]["rule"] == "80/tcp"
+    assert harness.host.data["ufw"]["https"]["rule"] == "443/tcp"
+    assert harness.host.data["ufw"]["custom"]["rule"] == "8443/tcp"
+
+
+def test_server_firewall_refuses_ambiguous_legacy_ufw_configuration(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"firewall": {"rules": {}}}, "ufw": {"ssh": "Allow"}})
+    with pytest.raises(ValueError, match="server.firewall.rules"):
+        harness.load("server/firewall.py")
