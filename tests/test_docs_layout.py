@@ -9,7 +9,6 @@ DOCS = ROOT / "docs"
 
 INTRO_PAGES = (
     "architecture.md",
-    "configuration.md",
     "deployment.md",
     "development.md",
     "docker.md",
@@ -56,3 +55,21 @@ def test_documentation_has_no_inline_html():
                 continue
             prose = re.sub(r"`[^`]*`", "", line)
             assert not pattern.search(prose), f"Raw HTML in {relative}: {line}"
+
+
+def test_configuration_landing_page_introduces_its_topic_links():
+    """The configuration overview introduces the focused subpages."""
+    content = (DOCS / "configuration.md").read_text(encoding="utf-8")
+    sections = content.split("\\n\\n")
+
+    assert sections[0].startswith("# Host configuration")
+    assert sections[1].strip() and not sections[1].startswith("#")
+    assert sections[2].strip() == "## Start here"
+    assert all(line.startswith("- [") for line in sections[3].splitlines())
+    for page in (
+        "configuration/workstation.md",
+        "configuration/system.md",
+        "configuration/services.md",
+        "configuration/preferences.md",
+    ):
+        assert page in sections[3]
