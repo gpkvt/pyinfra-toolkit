@@ -31,7 +31,7 @@ and keep an existing management path available before deployment.
 Enable `server.vpn.enabled` and configure `wireguard_config` in the
 applicable host data. Matching interface private keys and peer credentials
 must be stored under `secrets.wireguard` in the encrypted vault. The role
-deploys the configuration with root-only access and enables each
+deploys root-owned configuration files with mode 0640 and enables each
 `wg-quick@INTERFACE` service at boot. It does not use the workstation VPN
 logic that starts a client tunnel only when outside a local network.
 
