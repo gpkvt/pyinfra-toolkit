@@ -15,6 +15,7 @@ ENV_KEYS = {
     "nextcloud": {"POSTGRES_PASSWORD": "postgres_password", "NEXTCLOUD_ADMIN_USER": "admin_user",
                   "NEXTCLOUD_ADMIN_PASSWORD": "admin_password", "ONLYOFFICE_JWT_SECRET": "onlyoffice_jwt_secret"},
     "miniflux": {"POSTGRES_PASSWORD": "postgres_password", "ADMIN_PASSWORD": "admin_password"},
+    "minio": {"MINIO_ROOT_USER": "root_user", "MINIO_ROOT_PASSWORD": "root_password"},
     "grafana": {"GF_SECURITY_ADMIN_PASSWORD": "admin_password"},
     "redis": {"REDIS_PASSWORD": "password"},
     "rabbitmq": {"RABBITMQ_DEFAULT_USER": "username", "RABBITMQ_DEFAULT_PASS": "password"},
@@ -414,6 +415,15 @@ def fail2ban_options(options):
         if not isinstance(result[key], str) or not re.fullmatch(r"[1-9][0-9]*(?:s|m|h|d|w)", result[key]):
             raise ValueError(f"Fail2ban {key} must use a positive duration such as 10m or 1h")
     return checked_options(result)
+
+
+def minio_options(options):
+    """Read explicit MinIO Compose options."""
+    return checked_options({
+        "image": options.get("image", "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z"),
+        "api_port": options.get("api_port", 9000),
+        "console_port": options.get("console_port", 9001),
+    })
 
 
 def miniflux_options(options, credentials=None):
