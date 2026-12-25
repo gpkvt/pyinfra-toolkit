@@ -1,6 +1,6 @@
 # Individual task pages
 
-This directory contains a dedicated operator page for every Python module under `tasks/`, including core tasks, optional features, Docker service modules, workstation features and COSMIC components. Pages summarize the task reference, configuration location, secret handling and relevant shared helpers; source code and linked reference pages remain authoritative for exact accepted values and implementation details.
+This directory contains a dedicated operator page for every Python module under `tasks/`, including core tasks, optional features, Docker service modules, workstation features and COSMIC components. Each page gives a concise task-specific overview, enablement notes, configuration keys and important tweaks. Shared run instructions, secret-handling rules, helper locations and safety conventions are documented once below; linked reference pages and source code remain authoritative for full schemas and implementation details.
 
 ## How to use individual task pages
 
