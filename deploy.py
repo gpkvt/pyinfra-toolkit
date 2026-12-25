@@ -158,6 +158,10 @@ server_task_selection = selected_tasks is not None and any(
 )
 server_ufw_selection = selected_tasks is not None and "tasks/ufw.py" in selected_tasks
 server_ssh_selection = selected_tasks is not None and "tasks/server/ssh.py" in selected_tasks
+server_manages_wireguard = server_vpn_enabled and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks)
+server_manages_ufw = server_firewall_enabled and (
+    selected_tasks is None or "tasks/server/firewall.py" in selected_tasks or server_ufw_selection
+)
 
 
 local_network_cidr = host.data.get("local_network_cidr")
@@ -202,7 +206,7 @@ if (
     host.data.get("wireguard_config")
     and secrets.get("wireguard")
     and host.data.get("wireguard_enabled", True)
-    and not (server_vpn_enabled and (selected_tasks is None or "tasks/server/vpn.py" in selected_tasks))
+    and not server_manages_wireguard
 ):
     include_selected("tasks/wireguard.py")
 
@@ -238,10 +242,7 @@ if samba_config and samba_config.get("enabled", False):
 ufw_config = host.data.get("ufw", {})
 if (
     ufw_config and ufw_config.get("enabled", True)
-    and not (
-        server_firewall_enabled
-        and (selected_tasks is None or "tasks/server/firewall.py" in selected_tasks or server_ufw_selection)
-    )
+    and not server_manages_ufw
 ):
     include_selected("tasks/ufw.py")
 
