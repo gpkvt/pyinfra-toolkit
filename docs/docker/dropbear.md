@@ -1,26 +1,27 @@
 # Dropbear lightweight SSH
 
-Dropbear is a compact SSH server. This task deploys the `tozd/dropbear` container for an additional SSH endpoint; it does not replace or reconfigure the host's OpenSSH service.
+Dropbear is a compact SSH server for an additional endpoint; it does not replace or reconfigure host OpenSSH.
 
-## Enable and configure
+## Complete host configuration
 
-Add to local host data under `docker`:
+\`\`\`python
+docker = {
+    "dropbear": {
+        "image": "tozd/dropbear:alpine-322",  # Dropbear image and release tag.
+        "port": 2222,  # Loopback SSH TCP host port mapped to container port 22.
+        "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
+        "authorized_keys": ["ssh-ed25519 AAAA_REPLACE_WITH_PUBLIC_KEY user@host"],  # SSH public keys only; never paste private keys.
+    },
+}
+\`\`\`
 
-```python
-"dropbear": {
-    "image": "tozd/dropbear:alpine-322",  # Dropbear image/tag.
-    "port": 2222,  # Host TCP port; defaults to loopback only.
-    "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
-    "authorized_keys": ["ssh-ed25519 AAAA_REPLACE_WITH_PUBLIC_KEY user@host"],  # Explicit SSH public keys; never put private keys here.
-},
-```
+At least one valid public key is required. Password authentication is disabled by the generated DROPBEAR_CONFIG=-R -s; the image generates host keys on first start. Do not configure this service with an empty/shared key list.
 
-At least one valid public key is required. Password authentication is disabled by the generated `DROPBEAR_CONFIG=-R -s`; the image generates host keys on first start. Do not configure this service with an empty or shared key list.
+## Operations and maintenance
 
-## Endpoint and storage
+- SSH TCP: 127.0.0.1:2222 by default, mapped to container port 22.
+- Persistent host keys and authorized keys: ~/.docker/dropbear/.
+- The authorized-key file is rendered from host data and mounted read-only; the host key directory remains persistent.
+- Test the image's supported account and permissions and verify its SSH host-key fingerprint before use. Publish only through a trusted VPN/firewall policy; do not expose this default endpoint publicly.
 
-- SSH TCP: `127.0.0.1:2222` by default, mapped to container port 22.
-- Persistent host keys and authorized keys: `~/.docker/dropbear/`
-- Authorized key file is managed from host data and mounted read-only into the container; host key directory remains persistent.
-
-Use `ssh -p 2222 user@127.0.0.1` for local testing, adjusting the username to the container image's supported account. Publish the endpoint through a trusted VPN or explicit firewall policy if remote access is needed. Verify the image's account/permissions and SSH host-key fingerprint before production use; do not expose the container's SSH port publicly without a reviewed access policy.
+Setup wizard: ./scripts/docker/dropbear.py. Review its preview, use --write to save host configuration, then run a pyinfra dry run before deployment.
