@@ -778,7 +778,7 @@ def prompt_timetagger(existing, revealed=None):
     return value
 
 
-def prompt_secrets(service, docker_scope, revealed=None):
+def prompt_secrets(service, docker_scope, revealed=None, config=None):
     """Collect credentials; optionally retain changed values for an explicit post-write reveal."""
     specs = SECRETS.get(service, [])
     if not specs:
@@ -790,6 +790,8 @@ def prompt_secrets(service, docker_scope, revealed=None):
     changed_paths = set()
     for spec in specs:
         path = spec["path"]
+        if service == "redis" and config is not None and not config.get("password_enabled", True):
+            continue
         current = nested_get(updated, path)
         if is_placeholder(current):
             nested_delete(updated, path)
@@ -974,7 +976,8 @@ def main(service, argv=None):
             vault_source = None
             plaintext = None
             temporary = None
-            if SECRETS.get(service):
+            manage_secrets = bool(SECRETS.get(service)) and not (service == "redis" and not updated_config.get("password_enabled", True))
+            if manage_secrets:
                 if not vault.parent.is_dir():
                     raise ConfigError(f"Vault directory does not exist: {vault.parent}")
                 lock_fd = lock_vault_directory(vault)
@@ -985,9 +988,13 @@ def main(service, argv=None):
                 os.chmod(temporary, 0o700)
                 document, vault_source, plaintext = load_vault(vault, temporary)
                 docker_scope = secret_scope(document, args.host)
-                updated_service, secret_changed = prompt_secrets(
-                    service, docker_scope, revealed_secrets if args.show_secrets else None
-                )
+                manage_secrets = not (service == "redis" and not updated_config.get("password_enabled", True))
+                if manage_secrets:
+                    updated_service, secret_changed = prompt_secrets(
+                        service, docker_scope, revealed_secrets if args.show_secrets else None, updated_config
+                    )
+                else:
+                    updated_service, secret_changed = docker_scope.get(service, {}), 0
                 if updated_service != docker_scope.get(service, {}):
                     docker_scope[service] = updated_service
                 updated_secrets = document
