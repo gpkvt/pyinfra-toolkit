@@ -261,6 +261,7 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
     includes_before = len(pyinfra_task_harness.included)
     if relative_path.startswith(("tasks/docker/", "tests/fixtures/")):
         docker_fixture = _docker_task_fixture(Path(relative_path).stem)
+        monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
         monkeypatch.setattr(builtins, "secrets", docker_fixture["secrets"], raising=False)
         pyinfra_task_harness.load(
             relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path,
