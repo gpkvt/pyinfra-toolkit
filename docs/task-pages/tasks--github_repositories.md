@@ -26,4 +26,3 @@ Private repository authentication uses the target user's Git credential setup; n
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
