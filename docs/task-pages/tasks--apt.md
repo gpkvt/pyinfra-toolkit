@@ -26,4 +26,3 @@ Repository signing keys are public trust material. Do not put repository credent
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
