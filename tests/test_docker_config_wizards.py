@@ -34,7 +34,7 @@ def test_every_dispatched_service_has_a_dedicated_entrypoint():
     }
     script_names = {
         path.stem for path in (ROOT / "scripts" / "docker").glob("*.py")
-        if path.name not in {"__init__.py", "_common.py"}
+        if path.name not in {"__init__.py", "_common.py", "_service_config.py"}
     }
     assert script_names == task_names == set(wizard.CONFIG)
     for service in script_names:
