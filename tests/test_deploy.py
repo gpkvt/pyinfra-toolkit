@@ -314,6 +314,4 @@ def test_partial_server_task_selection_preserves_role_gates(monkeypatch):
     assert run_deploy(monkeypatch, {"server": {"enabled": True, "nginx": {"enabled": True}}}) == [
         "tasks/server/deploy.py", task,
     ]
-    assert run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}}) == [
-        "tasks/system.py",
-    ]
+    assert run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}}) == []
