@@ -1,6 +1,7 @@
 """Prepare the opt-in server role before shared system preferences are applied."""
 
 from pyinfra import host
+from pyinfra.operations import apt
 
 from helpers.portable_preferences import normalize as normalize_preferences
 
@@ -25,5 +26,6 @@ if config.get("enabled", False):
                 "configure SSH server policy in server.ssh only"
             )
         normalize_preferences({"sshd": options})
+        apt.packages(name="Install OpenSSH server", packages=["openssh-server"])
         portable["sshd"] = options
         host.data["portable_preferences"] = portable
