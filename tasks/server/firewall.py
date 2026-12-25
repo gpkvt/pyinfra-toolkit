@@ -17,7 +17,7 @@ for interface, settings in (
     if host.data.get("server", {}).get("vpn", {}).get("enabled", False)
     else ()
 ):
-    if not isinstance(interface, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", interface):
+    if not isinstance(interface, str) or (interface in {".", ".."} or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", interface)):
         raise ValueError("Invalid WireGuard interface name in server configuration")
     interface_config = settings.get("interface", {}) if isinstance(settings, dict) else {}
     if not isinstance(interface_config, dict):
