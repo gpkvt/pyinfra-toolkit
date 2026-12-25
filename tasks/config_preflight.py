@@ -9,6 +9,7 @@ Configuration:
   inventory.py                    Hosts, groups and connection settings
   group_data/@local.py            Local host settings
   group_data/workstation.py       Shared workstation settings
+  group_data/server.py            Shared server settings
   group_data/*.py.example         Examples; copy only when missing, then review
   secrets.json.gpg                Encrypted credentials (gpg-vault create/edit)
   Enable only needed features; keep private inventory and secrets out of Git.
