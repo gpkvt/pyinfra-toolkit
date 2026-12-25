@@ -1,5 +1,7 @@
 """Regression tests for the opt-in server role."""
 
+from pathlib import Path
+
 import pytest
 
 from helpers.task_selection import selectable_tasks
@@ -99,8 +101,6 @@ def test_server_firewall_opens_configured_wireguard_listener(pyinfra_task_harnes
 
 
 def test_server_role_tasks_are_discoverable_for_partial_deployments():
-    from pathlib import Path
-
     tasks = selectable_tasks(Path(__file__).resolve().parents[1])
     assert {"tasks/server/deploy.py", "tasks/server/firewall.py", "tasks/server/vpn.py",
             "tasks/server/ssh.py", "tasks/server/nginx.py", "tasks/ufw.py",
