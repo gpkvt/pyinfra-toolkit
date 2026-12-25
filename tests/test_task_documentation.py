@@ -33,7 +33,7 @@ def test_task_overview_explains_focused_runs_and_task_families():
 
     for phrase in (
         "Core baseline",
-        "Network and service tasks",
+        "Network and services",
         "Workstation role",
         "Direct invocation bypasses",
         "tasks/apt.py --dry --diff",
