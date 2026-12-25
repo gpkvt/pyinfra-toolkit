@@ -100,6 +100,8 @@ def test_fresh_install_and_repeat_preserve_local_data(sandbox):
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     config = destination / "group_data" / "@local.py"
     config.write_text("# local settings\n", encoding="utf-8")
+    server_config = destination / "group_data" / "server.py"
+    server_config.write_text("# server settings\n", encoding="utf-8")
     exclusions = destination / "group_data" / "apt-sync-exclude.txt"
     exclusions.write_text("custom-package\n", encoding="utf-8")
     plaintext = destination / "secrets.json"
@@ -114,6 +116,7 @@ def test_fresh_install_and_repeat_preserve_local_data(sandbox):
     second = run_installer()
     assert second.returncode == 0, second.stderr
     assert config.read_text(encoding="utf-8") == "# local settings\n"
+    assert server_config.read_text(encoding="utf-8") == "# server settings\n"
     assert vault.read_bytes() == b"synthetic encrypted fixture"
     assert not plaintext.exists()
     assert exclusions.read_text(encoding="utf-8") == "custom-package\n"
