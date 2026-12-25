@@ -29,17 +29,18 @@ for name, content in sorted(sites.items()):
         mode="644",
         _sudo=True,
     ))
-    files.link(
+    site_operations.append(files.link(
         name=f"Enable Nginx site {name}",
         path=f"/etc/nginx/sites-enabled/{name}",
         target=f"/etc/nginx/sites-available/{name}",
         _sudo=True,
-    )
+    ))
+server.shell(name="Validate Nginx configuration", commands=["nginx -t"], _sudo=True)
 server.service(name="Enable Nginx", service="nginx", running=True, enabled=True, _sudo=True)
 if site_operations:
     server.shell(
-        name="Validate Nginx configuration and reload when sites change",
-        commands=["nginx -t && systemctl reload nginx"],
+        name="Reload Nginx when managed sites change",
+        commands=["systemctl reload nginx"],
         _if=any_changed(*site_operations),
         _sudo=True,
     )
