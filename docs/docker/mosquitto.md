@@ -16,7 +16,7 @@ docker = {
 
 ## Encrypted secrets
 
-Store username and password at hosts.<inventory-host>.docker.mosquitto:
+Store username and password at hosts.YOUR_HOST.docker.mosquitto:
 
 ```json
 {
