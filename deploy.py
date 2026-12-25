@@ -50,6 +50,7 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/docker/linkwarden.py",
     "tasks/docker/mdmesh.py",
     "tasks/docker/miniflux.py",
+    "tasks/docker/minio.py",
     "tasks/docker/nextcloud.py",
     "tasks/docker/nocodb.py",
     "tasks/docker/paperless.py",
