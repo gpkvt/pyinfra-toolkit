@@ -419,7 +419,10 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                     in command
                     else ""
                 )
-        pyinfra_task_harness.load(module_path, data)
+        pyinfra_task_harness.load(
+            relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path,
+            data,
+        )
 
     assert (
         len(pyinfra_task_harness.calls) > calls_before
