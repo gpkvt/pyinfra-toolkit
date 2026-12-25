@@ -355,7 +355,7 @@ docker = {
     #     "port": 1587,  # Loopback host submission port mapped to container port 587.
     #     "hostname": "mailrelay.example.com",  # Fully qualified relay hostname for Postfix.
     #     "relayhost": "smtp.example.com:587",  # Upstream SMTP relay; empty means direct delivery is attempted.
-    #     "allowed_sender_domains": "example.com",  # Sender domains this relay accepts.
+    #     "allowed_sender_domains": "example.com",  # Space-separated sender domains this relay accepts.
     #     "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs; narrow for your Docker networks.
     # },
     # "mosquitto": {  # MQTT broker; authenticated access is mandatory and credentials belong in encrypted secrets.
