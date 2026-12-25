@@ -4,7 +4,7 @@ This task deploys a Postfix relay for trusted application containers. It is not 
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "postfix": {
         "image": "ghcr.io/bokysan/postfix:latest",  # Postfix relay image and tag.
@@ -15,18 +15,18 @@ docker = {
         "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs; narrow to actual relay clients.
     },
 }
-\`\`\`
+```
 
 ## Encrypted secrets
 
 Optional upstream authentication values belong in hosts.<inventory-host>.docker.postfix:
 
-\`\`\`json
+```json
 {
     "relayhost_username": "REPLACE_WITH_SMTP_USERNAME",
     "relayhost_password": "REPLACE_WITH_SMTP_PASSWORD"
 }
-\`\`\`
+```
 
 Configure both values together. The relay uses the private mode-0600 Compose .env.
 
