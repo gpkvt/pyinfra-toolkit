@@ -26,4 +26,3 @@ SSH private keys/passphrases are handled by ssh_keys/secrets.ssh, not SSH client
 - [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Task pages index](index.md)
-
