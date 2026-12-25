@@ -347,7 +347,7 @@ docker = {
     #     "web_port": 8032,  # Loopback Icinga Web UI port.
     # },
     # "munin": {  # Munin host/network graphs; configuration and generated data persist locally.
-    #     "image": "munin/munin:latest",  # Munin container image/tag; verify the selected image's support status.
+    #     "image": "dockurr/munin:latest",  # Munin master image/tag with node-list support.
     #     "port": 8033,  # Loopback web UI port.
     # },
     # "postfix": {  # Outbound SMTP relay only; not a public mail server or authenticated client submission service.
