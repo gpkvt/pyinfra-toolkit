@@ -1,48 +1,47 @@
-# Docker Sablier
+# On-demand Docker startup
 
-<small>Task module: `tasks/docker_sablier.py` · Area: System and optional features</small>
+<small>Task module: `tasks/docker_sablier.py` · Dedicated operator reference</small>
 
 ## Purpose and behavior
 
-`tasks/docker_sablier.py` — `docker` and `docker_sablier.enabled` — Deploys Sablier as a Docker container using the Docker provider and enables on-demand startup through Compose labels. It is mutually exclusive with the Docker battery monitor.
+Deploys Sablier using Docker provider and labels so eligible containers start on demand; mutually exclusive with battery monitor.
 
-Sablier — tasks/docker_sablier.py — Docker is enabled and docker_sablier.enabled is true. — On-demand container startup; disables the battery monitor and restores containers previously stopped by it.
+## Enablement and dependencies
 
-tasks/docker_sablier.py — Sablier server and on-demand startup labels.
+Sablier container/provider/Compose labels. Keep always-on jobs, device check-ins and network services out of on-demand policy.
 
-tasks/docker_sablier.py — Sablier deployment.
-
-## Enablement
-
-See the inclusion condition in the deployment [task reference](../tasks.md) and [feature reference](../feature-reference.md). Full deployments and focused task selections can differ; direct module execution may bypass orchestration checks.
+See the [task reference](../tasks.md) for the full deployment gate and task ordering. `deploy.py` performs mandatory configuration preflight before initialization; full deployment and focused selections may have different dependency context. Run through the normal entry point unless intentionally diagnosing an isolated module.
 
 ## Configuration
 
-Use host/group data rather than editing task code. The exact keys, gates and defaults are listed in the [Task reference](../tasks.md) and [feature reference](../feature-reference.md).
+**Configuration consumed:** `docker`, ` docker_sablier.enabled`, ` per-service docker.<service>.sablier`.
 
-- Keep options in the applicable host/group data file and retain the documented defaults unless intentionally overriding them.
-- Every example group-data option must have an inline explanation.
-- Use `pyinfra inventory.py deploy.py --dry --diff` to preview the full deployment; focused runs must still respect the documented gates and shared dependencies.
+Use the applicable host/group data files (tracked `.example` files are templates) and keep feature flags/defaults consistent with the task reference. The implementation and [feature reference](../feature-reference.md) remain authoritative for accepted structures and exact values. Every example group-data option must have an inline comment.
 
-## Secrets
+Preview with:
 
-No task-specific secret field is explicitly identified in the matching task-reference entry. If the task requires authentication indirectly, keep credentials in the encrypted vault; see [Secrets management](../secrets.md).
+```sh
+pyinfra inventory.py deploy.py --dry --diff
+```
 
-## Helpers, templates and assets
+## Secrets and sensitive state
 
-Shared initialization and orchestration are handled by [`deploy.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/deploy.py) and [`common.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/common.py). Review the module and referenced templates/files for any task-specific helpers.
+No task-level credential; app secrets remain service vault values.
 
-- Static task assets and templates are under `files/` and `templates/`; use the actual paths referenced by the module as the source of truth.
-- Repository maintenance/sync helpers live under `scripts/`; deployed user utilities live under `files/scripts/`.
+Store sensitive values only in encrypted `secrets.json.gpg` or the supported protected application configuration. Never include decrypted vault content in logs, diffs, docs, tests or tracked examples. See [secrets management](../secrets.md).
+
+## Helpers, files and operations
+
+Sablier container/provider/Compose labels. Keep always-on jobs, device check-ins and network services out of on-demand policy. Review the module source and its concrete imports, templates and files before focused deployment. Shared orchestration is in [deploy.py](https://github.com/gpkvt/pyinfra-toolkit/blob/main/deploy.py) and initialization in [common.py](https://github.com/gpkvt/pyinfra-toolkit/blob/main/common.py); repository sync tools live in `scripts/`, deployed user utilities in `files/scripts/`, and task assets in `files/` or `templates/` where referenced.
 
 ## Idempotency and safety
 
-The task is intended to reconcile desired host state without unnecessary changes. Review its operations and conditions before deployment, preserve existing user data and credentials, and use dry-run output to check planned changes. For Docker tasks, persistent application state uses host bind mounts under `{{ homedir }}/.docker/<service>/`; service retirement must preserve data and unrelated containers.
+The task is designed to reconcile declared state and avoid unnecessary changes. Review dry-run output before applying, preserve unrelated configuration and user data, and verify an unchanged second run is a no-op. Consider system/network/service access impact before applying privileged changes; no page-level summary replaces source review or a target-specific preview.
 
 ## Related documentation
 
-- [Task reference](../tasks.md) and [feature reference](../feature-reference.md)
+- [Task reference](../tasks.md)
+- [Feature reference](../feature-reference.md)
 - [Configuration guide](../configuration.md)
 - [Secrets management](../secrets.md)
-- [Task overview](../tasks-overview.md)
 - [Task pages index](index.md)
