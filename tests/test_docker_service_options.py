@@ -50,3 +50,7 @@ def test_private_environment_requires_configured_credentials():
     }
     with pytest.raises(ValueError, match="Missing or invalid Docker vault credential"):
         private_environment("grafana", {}, {})
+    with pytest.raises(ValueError, match="at least 16 characters"):
+        private_environment("redis", {}, {"password": "short"})
+    with pytest.raises(ValueError, match="alphanumeric"):
+        private_environment("rabbitmq", {}, {"username": "bad-user", "password": "synthetic-strong-password"})
