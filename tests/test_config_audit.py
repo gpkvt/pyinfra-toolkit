@@ -194,3 +194,18 @@ def test_vault_honors_configured_noninteractive_gpg(tmp_path, monkeypatch):
             assert vault.read_bytes() == original
         finally:
             subprocess.run(stop_agent, check=True, capture_output=True, timeout=15)
+
+
+def test_default_audit_includes_server_group_file(tmp_path, monkeypatch, capsys):
+    module = load_audit()
+    group_data = tmp_path / "group_data"
+    group_data.mkdir()
+    (group_data / "@local.py").write_text("timezone = 'Etc/UTC'\n", encoding="utf-8")
+    (group_data / "server.py").write_text("server = {'enabled': False}\n", encoding="utf-8")
+    captured = {}
+    monkeypatch.setattr(module, "repository_root", lambda: tmp_path)
+    monkeypatch.setattr(module, "audit", lambda keys, *_args: captured.update(keys) or [])
+    assert module.main(["--json"]) == 0
+    capsys.readouterr()
+    assert "timezone" in captured
+    assert "server" in captured
