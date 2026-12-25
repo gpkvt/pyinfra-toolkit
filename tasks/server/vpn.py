@@ -5,10 +5,10 @@ import builtins
 from pyinfra import host, local
 from pyinfra.operations import server
 
+from common import initialize
 from helpers.wireguard_config import validated_interfaces
 
 if not hasattr(builtins, "secrets"):
-    from common import initialize
     initialize(host)
 
 wireguard_config = host.data.get("wireguard_config", {})
