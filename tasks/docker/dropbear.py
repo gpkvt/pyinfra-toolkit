@@ -23,7 +23,7 @@ files.template(
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="600",
-    config={"authorized_keys": "\\n".join(dropbear_config["authorized_keys"])},
+    config={"authorized_keys": "\n".join(dropbear_config["authorized_keys"])},
 )
 
 deploy_docker_service(
