@@ -52,6 +52,11 @@ def private_environment(service, options, credentials, version=None):
             raise ValueError("Redis password must be at least 16 characters")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", credentials["password"]):
             raise ValueError("Redis password must be URL-safe (letters, digits, underscore or hyphen)")
+    if service == "mosquitto":
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", credentials["username"]):
+            raise ValueError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
+        if len(credentials["password"]) < 20 or any(char in credentials["password"] for char in ("\n", "\r", "\x00")):
+            raise ValueError("Mosquitto password must be at least 20 characters without control characters")
     if service == "rabbitmq":
         if not credentials["username"].isalnum():
             raise ValueError("RabbitMQ username must contain only letters and digits")
