@@ -125,9 +125,10 @@ def include_selected(path):
             selected_tasks is not None and any(task.startswith("tasks/server/") for task in selected_tasks)
         ):
             local.include(path)
-    elif path == "tasks/system.py" and selected_tasks is not None:
-        if (
-            "tasks/server/ssh.py" in selected_tasks
+    elif path == "tasks/system.py":
+        if selected_tasks is None or path in selected_tasks or (
+            selected_tasks is not None
+            and "tasks/server/ssh.py" in selected_tasks
             and host.data.get("server", {}).get("enabled", False)
             and host.data.get("server", {}).get("ssh", {}).get("enabled", False)
         ):
