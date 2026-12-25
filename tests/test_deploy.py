@@ -302,13 +302,17 @@ def test_deploy_includes_only_enabled_server_role_features(monkeypatch):
 def test_server_role_is_not_selected_for_disabled_or_missing_configuration(monkeypatch):
     assert "tasks/server/deploy.py" not in run_deploy(monkeypatch, {})
     assert "tasks/server/deploy.py" not in run_deploy(monkeypatch, {"server": {"enabled": False}})
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/server/ssh.py")
+    assert run_deploy(monkeypatch, {"server": {"enabled": True, "ssh": {"enabled": True}}}) == [
+        "tasks/server/deploy.py", "tasks/system.py", "tasks/server/ssh.py",
+    ]
 
 
 def test_partial_server_task_selection_preserves_role_gates(monkeypatch):
     task = "tasks/server/nginx.py"
     monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", task)
     assert run_deploy(monkeypatch, {"server": {"enabled": True, "nginx": {"enabled": True}}}) == [
-        "tasks/server/deploy.py", "tasks/system.py", task,
+        "tasks/server/deploy.py", task,
     ]
     assert run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}}) == [
         "tasks/system.py",
