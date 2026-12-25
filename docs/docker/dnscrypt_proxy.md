@@ -4,7 +4,7 @@ DNSCrypt Proxy is an encrypted upstream DNS resolver. This task uses a multi-arc
 
 ## Complete host configuration
 
-\`\`\`python
+```python
 docker = {
     "dnscrypt_proxy": {
         "image": "klutchell/dnscrypt-proxy:latest",  # DNSCrypt Proxy multi-architecture image and tag.
@@ -13,7 +13,7 @@ docker = {
         "timezone": "UTC",  # IANA timezone for resolver container.
     },
 }
-\`\`\`
+```
 
 ## Operations and maintenance
 
