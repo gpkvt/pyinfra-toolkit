@@ -44,3 +44,37 @@ The task is intended to reconcile desired host state without unnecessary changes
 - [Secrets management](../secrets.md)
 - [Task overview](../tasks-overview.md)
 - [Task pages index](index.md)
+
+
+## Implementation details
+
+### Module documentation
+
+Manage APT package updates, upgrades, and installations.
+
+This module provides package management for Debian-based Linux hosts
+using pyinfra.
+
+Configuration:
+    apt_packages (list[str]): Packages to install, retrieved from
+        host.data.apt_packages. Defaults to an empty list.
+
+    apt_sources (dict): Third-party APT repositories to configure,
+        including their signing keys and repository definitions. Signing key paths must end in `.gpg`, `.asc`, or `.key`.
+        Entries with enabled=False are retained as configuration fixtures
+        but are not downloaded or added to the system.
+
+Execution:
+    1. Ensure the APT keyrings directory exists.
+    2. Install downloaded or imported public signing keys and configure repositories.
+    3. Update APT sources and upgrade packages when appropriate.
+    4. Install configured packages and enabled Zsh dependencies in a single operation.
+
+### Configuration consumed by this task
+
+- Task configuration is read from the loaded host/group data and any vault values explicitly referenced by this module. Defaults and gates are the ones in the implementation; unset optional values remain disabled or use their declared fallback.
+- [Inspect the actual configuration reads and defaults in `tasks/apt.py`](https://github.com/gpkvt/pyinfra-toolkit/blob/main/tasks/apt.py). Do not place credentials in plaintext inventory; values read from `secrets` belong in the encrypted vault.
+
+### Operations, helpers and assets
+
+This module's operation flow, imported helpers, templates and file assets are defined by its source. Review those concrete imports and operation names before a focused deployment; preview with `pyinfra inventory.py deploy.py --dry --diff` to see which operations and conditions apply.
