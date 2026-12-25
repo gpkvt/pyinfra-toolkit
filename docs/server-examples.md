@@ -124,7 +124,10 @@ server["nginx"] = {
 ```
 
 Do not put passwords, API tokens or private keys in site configuration.
-Use protected files and application-specific secret mechanisms instead.
+Use protected files and application-specific secret mechanisms instead. If the
+Docker Caddy reverse proxy is also enabled, disable it with
+`caddy_enabled = False` or configure non-overlapping listen addresses/ports;
+Nginx and Caddy cannot both bind the same public sockets.
 
 ## Preview and run
 
