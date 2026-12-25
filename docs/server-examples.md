@@ -92,7 +92,9 @@ password and keyboard-interactive authentication, denies root login,
 disables empty passwords and X11 forwarding, and disables TCP forwarding.
 Supported overrides are validated against the existing
 `portable_preferences.sshd` schema (including `Port`, `MaxAuthTries`
-and keepalive settings).
+and keepalive settings). Do not also define `portable_preferences.sshd` on the
+same host: `server.ssh` owns that preference family and preflight rejects
+ambiguous ownership.
 
 **Before enabling this feature**, verify that the deployment account has a
 working public-key login and that its key is present in
