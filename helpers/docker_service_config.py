@@ -42,6 +42,13 @@ def private_environment(service, options, credentials, version=None):
     keys = ENV_KEYS[service]
     if any(not isinstance(credentials.get(key), str) or not credentials[key] for key in keys.values()):
         raise ValueError("Missing or invalid Docker vault credential")
+    if service == "redis" and len(credentials["password"]) < 16:
+        raise ValueError("Redis password must be at least 16 characters")
+    if service == "rabbitmq":
+        if not credentials["username"].isalnum():
+            raise ValueError("RabbitMQ username must contain only letters and digits")
+        if len(credentials["password"]) < 16:
+            raise ValueError("RabbitMQ password must be at least 16 characters")
     result = {name: credentials[key] for name, key in keys.items()}
     if service == "mdmesh":
         if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
