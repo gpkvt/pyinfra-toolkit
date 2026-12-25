@@ -74,6 +74,7 @@ Each application has its own operator page with its purpose, complete host confi
 - [Huginn](docker/huginn.md)
 - [Linkwarden](docker/linkwarden.md)
 - [MDMesh](docker/mdmesh.md)
+- [MinIO](docker/minio.md)
 - [Miniflux](docker/miniflux.md)
 - [Nextcloud + ONLYOFFICE](docker/nextcloud.md)
 - [NocoDB](docker/nocodb.md)
