@@ -2,6 +2,8 @@
 
 import pytest
 
+from helpers.task_selection import selectable_tasks
+
 
 def test_server_role_is_disabled_by_default(pyinfra_task_harness):
     harness = pyinfra_task_harness
@@ -97,7 +99,6 @@ def test_server_firewall_opens_configured_wireguard_listener(pyinfra_task_harnes
 
 
 def test_server_role_tasks_are_discoverable_for_partial_deployments():
-    from helpers.task_selection import selectable_tasks
     from pathlib import Path
 
     tasks = selectable_tasks(Path(__file__).resolve().parents[1])
