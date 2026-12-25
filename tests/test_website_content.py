@@ -73,7 +73,7 @@ def test_navigation_includes_project_references():
         "Overview: index.md",
         "Tasks: tasks-overview.md",
         "Docker: docker.md",
-        "Configuration: configuration.md",
+        "      - Overview: configuration.md",
         "Upstream pyinfra: upstream.md",
         "Changelog: changelog.md",
         "Docker config wizards: docker-config-wizards.md",
@@ -174,3 +174,15 @@ def test_docker_service_catalog_matches_dispatcher_and_has_one_lifecycle_section
 
     assert dispatched == documented
     assert catalog.count("## Shared lifecycle and maintenance") == 1
+
+
+def test_configuration_guide_is_split_into_navigable_subpages():
+    """The configuration landing page stays concise and exposes its topic pages."""
+    navigation = MKDOCS.read_text(encoding="utf-8")
+    overview = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    for page in ("workstation", "system", "services", "preferences"):
+        assert f"configuration/{page}.md" in navigation
+        assert (ROOT / "docs" / "configuration" / f"{page}.md").is_file()
+    assert "[Workstation](configuration/workstation.md)" in overview
+    assert "[Portable preferences](configuration/preferences.md)" in overview
+    assert len(overview.splitlines()) < 150
