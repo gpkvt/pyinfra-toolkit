@@ -389,7 +389,7 @@ def miniflux_options(options, credentials=None):
         raise ValueError("Missing Miniflux administrator identity")
     return checked_options({
         "postgres_version": options.get("postgres_version", None),
-        "port": options.get("port", 8080),
+        "port": options.get("port", 8081),
         "admin_username": credentials["admin_username"],
     })
 
@@ -433,7 +433,7 @@ def portainer_options(options):
     """Read the explicit portainer template options."""
     return checked_options({
         "image": options.get("image", "portainer/portainer-ce:lts"),
-        "port": options.get("port", 9000),
+        "port": options.get("port", 9002),
     })
 
 
@@ -460,7 +460,7 @@ def tasmoadmin_options(options):
 def timetagger_options(options):
     """Read the explicit timetagger template options."""
     return checked_options({
-        "port": options.get("port", 8080),
+        "port": options.get("port", 8082),
         "rfp_compatibility": options.get("rfp_compatibility", False),
     })
 
