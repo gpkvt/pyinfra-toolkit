@@ -197,6 +197,12 @@ if server_role_enabled:
         include_selected("tasks/server/ssh.py")
     if server_config.get("nginx", {}).get("enabled", False):
         include_selected("tasks/server/nginx.py")
+    if server_config.get("wg_easy", {}).get("enabled", False):
+        # WG-Easy remains a Docker service; enable it through the server role
+        # while preserving any service-specific docker.wg-easy options.
+        docker_services = dict(host.data.get("docker", {}))
+        docker_services.setdefault("wg-easy", {})
+        host.data["docker"] = docker_services
 include_selected("tasks/ssh_keys.py")
 include_selected("tasks/git.py")
 include_selected("tasks/fonts.py")

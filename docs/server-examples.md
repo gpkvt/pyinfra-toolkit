@@ -145,6 +145,35 @@ Docker Caddy reverse proxy is also enabled, disable it with
 `caddy_enabled = False` or configure non-overlapping listen addresses/ports;
 Nginx and Caddy cannot both bind the same public sockets.
 
+## WG-Easy VPN management
+
+WG-Easy is a Docker service and can be enabled as part of the server role with
+`server.wg_easy.enabled`. The role adds the `wg-easy` service to the existing
+Docker configuration and then uses the normal Docker installer, Sablier
+lifecycle and service dispatcher. Existing `docker["wg-easy"]` options are
+preserved; use them to customize the image or UI port. This does not enable
+the host WireGuard role or alter existing `wireguard_config` interfaces.
+
+```python
+server["wg_easy"] = {
+    "enabled": True,  # Enable the WG-Easy Docker VPN UI and its container lifecycle.
+}
+docker = {
+    "wg-easy": {
+        "image": "ghcr.io/wg-easy/wg-easy:15",  # Optional image override; pin a release for reproducible upgrades.
+        "ui_port": 51821,  # Optional loopback-bound management UI port.
+    },
+}
+```
+
+WG-Easy publishes VPN traffic on UDP 51820 and its management UI on loopback
+port 51821 by default. Configure the public endpoint and client networks in
+the WG-Easy setup wizard, and expose UDP 51820 only where VPN clients need it.
+Keep the UI behind trusted HTTPS proxy authentication or a VPN. Persistent
+configuration remains in `~/.docker/wg-easy/`; role selection does not delete
+data when disabled. See the [WG-Easy service guide](docker/wg-easy.md) for
+backup and upgrade guidance.
+
 ## Preview and run
 
 Preview the normal orchestrated deployment before applying it:
