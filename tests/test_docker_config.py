@@ -84,7 +84,7 @@ def test_docker_hosts_share_manual_loopback_mapping(pyinfra_task_harness):
 def test_all_default_docker_caddy_ports_are_unique():
     """Every managed HTTP endpoint has a distinct default host port."""
     docker = {
-        service: {"domain": f"{service}.example.org"}
+        service: {"domain": f"{service.replace('_', '-')}.example.org"}
         for service in _HTTP_PORTS
     }
     docker["firefly-iii"]["fints_domain"] = "bank.example.org"
