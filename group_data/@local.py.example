@@ -379,7 +379,7 @@ docker = {
     # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
     #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
-    #     "port": 8080,  # Web interface port published on the host.
+    #     "port": 8081,  # Web interface port published on the host.
     #
     # },
     # "paperless": {  # Document management; database password and secret key belong in secrets.
@@ -418,7 +418,7 @@ docker = {
     # },
     # "grav": {  # Grav CMS.
     #     "image": "getgrav/grav:1.7",  # Container image/tag.
-    #     "port": 8080,  # Web interface port published on the host.
+    #     "port": 8082,  # Web interface port published on the host.
     #     "channel": "stable",  # Release channel used by the image entrypoint.
     #     "setup": True,  # Run the initial setup behavior.
     #     "scheduler": True,  # Enable Grav's scheduler.
@@ -433,7 +433,7 @@ docker = {
     # },
     # "portainer": {  # Docker management UI.
     #     "image": "portainer/portainer-ce:lts",  # Container image/tag.
-    #     "port": 9000,  # HTTP interface port published on the host.
+    #     "port": 9002,  # HTTP interface port published on the host.
     #
     # },
     # "homeassistant": {  # Home Assistant on host TCP port 8123.
