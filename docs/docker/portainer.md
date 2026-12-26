@@ -2,7 +2,7 @@
 
 **Purpose:** Web UI for administering Docker containers, images, networks and related resources.
 
-**Enable and configure:** Add `docker.portainer`. Options: `image` (default `portainer/portainer-ce:lts`) and `port` (9000).
+**Enable and configure:** Add `docker.portainer`. Options: `image` (default `portainer/portainer-ce:lts`) and `port` (9002).
 
 **Secrets:** No deployment secret is injected. Set up the Portainer administrator account during first-run onboarding and manage credentials through Portainer.
 
@@ -27,7 +27,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 docker = {
     "portainer": {
         "image": "portainer/portainer-ce:lts",  # Container image/tag; pin a version for reproducible upgrades.
-        "port": 9000,  # Host web interface port.
+        "port": 9002,  # Host web interface port.
     },
 }
 ```
