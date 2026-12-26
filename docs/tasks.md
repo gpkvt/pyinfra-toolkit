@@ -96,7 +96,7 @@ The server role is enabled with `server.enabled: True`; each service also requir
 | `tasks/server/firewall.py` | Adapts the server firewall policy to the shared UFW task; permits SSH by default, HTTP(S) for enabled Nginx and configured WireGuard UDP listener ports. | `server.firewall.enabled`, `server.firewall.rules` |
 | `tasks/server/vpn.py` | Deploys validated WireGuard interface configurations and enables each `wg-quick@INTERFACE` service at boot. | `server.vpn.enabled`, `wireguard_config`, encrypted `secrets.wireguard` |
 | `tasks/server/deploy.py` / `tasks/server/ssh.py` | Validates and stages hardened sshd preferences through the shared system task, then installs and enables OpenSSH server. | `server.ssh.enabled`, `server.ssh.options` |
-| `tasks/server/nginx.py` | Installs Nginx, manages named site configuration files and symlinks, validates with `nginx -t`, and reloads only when managed sites change. | `server.nginx.enabled`, `server.nginx.sites` |
+| `tasks/server/nginx.py` | Installs Nginx, manages named site configuration files and symlinks, validates with `nginx -t`, and reloads only when managed sites change. | `server.nginx.enabled`, `server.nginx.sites` |\n| WG-Easy Docker VPN | Adds `wg-easy` to the normal Docker service dispatcher when the server role feature is enabled; uses standard Docker lifecycle and host bind-mount persistence. | `server.wg_easy.enabled`, optional `docker["wg-easy"]` settings |
 
 ## Workstation role tasks
 
