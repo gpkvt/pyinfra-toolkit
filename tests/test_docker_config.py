@@ -3,6 +3,7 @@
 import pytest
 
 from helpers.docker_config import _HTTP_PORTS, endpoint_hostname, resolve_docker_config
+from helpers.docker_service_config import minio_options
 
 
 def test_endpoint_hostname_normalizes_urls():
@@ -91,6 +92,17 @@ def test_all_default_docker_caddy_ports_are_unique():
     _, _, sites, _, _ = resolve_docker_config({"docker": docker})
     ports = [int(site["reverse_proxy"].rsplit(":", 1)[1]) for site in sites.values()]
     assert len(ports) == len(set(ports))
+
+
+
+def test_minio_ports_do_not_conflict_with_default_caddy_endpoints():
+    """MinIO's API and console remain distinct from all Caddy-managed host ports."""
+    minio = minio_options({})
+    caddy_ports = {default for _, default in _HTTP_PORTS.values()}
+    caddy_ports.add(8024)  # Firefly III FinTS importer.
+    assert minio["api_port"] not in caddy_ports
+    assert minio["console_port"] not in caddy_ports
+    assert minio["api_port"] != minio["console_port"]
 
 
 def test_resolve_docker_config_rejects_shared_host_ports():
