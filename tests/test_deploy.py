@@ -315,6 +315,33 @@ def test_partial_server_task_selection_preserves_role_gates(monkeypatch):
     assert not run_deploy(monkeypatch, {"server": {"enabled": False, "nginx": {"enabled": True}}})
 
 
+def test_server_role_enables_wg_easy_through_normal_docker_dispatch(monkeypatch):
+    included = run_deploy(monkeypatch, {
+        "server": {"enabled": True, "wg_easy": {"enabled": True}},
+    })
+    assert "tasks/docker.py" in included
+    assert "tasks/docker_sablier.py" in included
+    assert "tasks/docker_container.py" in included
+
+
+def test_server_wg_easy_is_opt_in_and_respects_server_master_gate(monkeypatch):
+    disabled_feature = run_deploy(monkeypatch, {
+        "server": {"enabled": True, "wg_easy": {"enabled": False}},
+    })
+    assert "tasks/docker_container.py" not in disabled_feature
+    disabled_role = run_deploy(monkeypatch, {
+        "server": {"enabled": False, "wg_easy": {"enabled": True}},
+    })
+    assert "tasks/docker_container.py" not in disabled_role
+
+
+def test_partial_wg_easy_task_selection_remains_available(monkeypatch):
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/docker/wg-easy.py")
+    assert run_deploy(monkeypatch, {}, docker={"wg-easy": {}}) == [
+        "tasks/docker.py", "tasks/docker_sablier.py", "tasks/docker_container.py",
+    ]
+
+
 def test_partial_ufw_selection_uses_server_firewall_policy(monkeypatch):
     monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/ufw.py")
     assert run_deploy(monkeypatch, {

@@ -41,7 +41,7 @@ def test_server_group_data_has_opt_in_service_defaults():
     assert set(config) == {"server"}
     server = config["server"]
     assert server["enabled"] is False
-    assert set(server) == {"enabled", "firewall", "vpn", "ssh", "nginx"}
+    assert set(server) == {"enabled", "firewall", "vpn", "ssh", "nginx", "wg_easy"}
     assert all(feature["enabled"] is False for key, feature in server.items() if key != "enabled")
     assert server["firewall"]["rules"] == {}
     assert server["ssh"]["options"] == {}

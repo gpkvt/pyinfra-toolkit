@@ -2,7 +2,7 @@
 
 **Purpose:** Web-based management UI for WireGuard VPN peers and configuration.
 
-**Enable and configure:** Add `docker["wg-easy"]`. Options: `image` (default `ghcr.io/wg-easy/wg-easy:15`) and `ui_port` (default 51821). The UI is loopback-bound; WireGuard listens on UDP 51820. WG-Easy v15 asks for the public endpoint during its initial setup wizard rather than using the legacy `WG_HOST` environment variable.
+**Enable and configure:** For server hosts, set `server.wg_easy.enabled = True` to enable this service through the Server role; the role adds `wg-easy` to the normal Docker service dispatcher. Existing service-specific options remain under `docker["wg-easy"]`: `image` (default `ghcr.io/wg-easy/wg-easy:15`) and `ui_port` (default 51821). Alternatively, the service can still be enabled directly by adding `docker["wg-easy"]`. The UI is loopback-bound; WireGuard listens on UDP 51820. WG-Easy v15 asks for the public endpoint during its initial setup wizard rather than using the legacy `WG_HOST` environment variable.
 
 **Secrets:** No separate deployment secret is injected by this task. WG-Easy manages its own VPN keys and peer credentials in its persistent state. Protect access to the UI and the host data directory.
 
@@ -21,7 +21,7 @@ See the [wizard guide](../docker-config-wizards.md) for all options.
 
 ## Complete host configuration
 
-Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact.
+When enabled through the Server role, configure optional service overrides in the existing `docker` dictionary in `group_data/@local.py`. Values below show supported options and defaults; keep other service entries intact. The role flag is documented in [Server role configuration](../server-examples.md#wg-easy-vpn-management).
 
 ```python
 docker = {
