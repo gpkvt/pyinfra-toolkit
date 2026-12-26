@@ -102,11 +102,6 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
                 cert_hosts.setdefault(address, []).append(name)
             else:
                 excluded.add(name)
-            if caddy is False:
-                continue
-            if any(name == str(site).split(":", maxsplit=1)[0].lower() or name == str(site).lower()
-                   for site in sites):
-                raise ValueError(f"Docker domain {name} also configured in caddy_config")
             port = settings.get(key, fallback)
             if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
                 raise ValueError(f"Invalid HTTP port for {service}: {port!r}")
@@ -115,6 +110,11 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
                     f"Docker HTTP port {port} is shared by {used_http_ports[port]} and {service}"
                 )
             used_http_ports[port] = service
+            if caddy is False:
+                continue
+            if any(name == str(site).split(":", maxsplit=1)[0].lower() or name == str(site).lower()
+                   for site in sites):
+                raise ValueError(f"Docker domain {name} also configured in caddy_config")
             directives = {**deepcopy(defaults), "reverse_proxy": f"127.0.0.1:{port}"}
             if isinstance(caddy, dict):
                 if settings.get(prefix + "caddy_replace", settings.get("caddy_replace", False)):
