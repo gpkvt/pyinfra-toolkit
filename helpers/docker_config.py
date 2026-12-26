@@ -65,6 +65,7 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
     owners = {}
     seen = set()
     excluded = set()
+    used_http_ports = {}
     defaults = data.get("docker_caddy_defaults", {})
     if not isinstance(defaults, dict):
         raise ValueError("docker_caddy_defaults must be a mapping")
@@ -109,6 +110,11 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
             port = settings.get(key, fallback)
             if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
                 raise ValueError(f"Invalid HTTP port for {service}: {port!r}")
+            if port in used_http_ports:
+                raise ValueError(
+                    f"Docker HTTP port {port} is shared by {used_http_ports[port]} and {service}"
+                )
+            used_http_ports[port] = service
             directives = {**deepcopy(defaults), "reverse_proxy": f"127.0.0.1:{port}"}
             if isinstance(caddy, dict):
                 if settings.get(prefix + "caddy_replace", settings.get("caddy_replace", False)):
