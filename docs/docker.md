@@ -26,12 +26,12 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 | Redis | `127.0.0.1:6379` | `redis/data/` |
 | RabbitMQ | AMQP `127.0.0.1:5672`, management `127.0.0.1:15672` | `rabbitmq/data/` |
 | Huginn | `127.0.0.1:8028` | `huginn/postgres/` |
-| Miniflux | `127.0.0.1:8080` | `miniflux/db/` |
+| Miniflux | `127.0.0.1:8081` | `miniflux/db/` |
 | MinIO | `127.0.0.1:9000` API, `127.0.0.1:9001` console | `minio/data/` |
-| TimeTagger | `127.0.0.1:8080` | `timetagger/` |
+| TimeTagger | `127.0.0.1:8082` | `timetagger/` |
 | Grav | `127.0.0.1:8080` | `grav/data/` |
 | Forgejo | Web `127.0.0.1:8027`, SSH `127.0.0.1:2222` | `forgejo/data/` |
-| Portainer | `127.0.0.1:9000` | `portainer/data/` |
+| Portainer | `127.0.0.1:9002` | `portainer/data/` |
 | TasmoAdmin | `127.0.0.1:8016` | `tasmoadmin/data/` |
 | Wallabag | `127.0.0.1:8017` | `wallabag/data/`, `wallabag/images/` |
 | Vaultwarden | `127.0.0.1:8018` | `vaultwarden/` |
