@@ -43,7 +43,7 @@ def test_resolve_docker_config_overrides_and_removal():
         }},
     }
     _, generated, sites, certs, _ = resolve_docker_config(data)
-    assert sites["rss.example.com"] == {"reverse_proxy": "127.0.0.1:8080", "encode": "zstd"}
+    assert sites["rss.example.com"] == {"reverse_proxy": "127.0.0.1:8081", "encode": "zstd"}
     assert "rss.example.com" not in certs["127.0.0.1"]
     assert generated["127.0.0.1"] == ["rss.example.com"]
     data["docker"] = {}
