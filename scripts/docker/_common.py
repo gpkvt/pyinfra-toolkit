@@ -69,7 +69,7 @@ CONFIG = {
     },
     "grav": {
         "image": option("getgrav/grav:1.7", "Container image and release tag."),
-        "port": option(8081, "Web interface host port."),
+        "port": option(8080, "Web interface host port."),
         "channel": option("stable", "Grav release channel."),
         "setup": option(True, "Run the initial setup behavior."),
         "scheduler": option(True, "Enable Grav's scheduler."),
@@ -117,7 +117,7 @@ CONFIG = {
     },
     "miniflux": {
         "postgres_version": option(12, "Required PostgreSQL major version; match the existing database."),
-        "port": option(8080, "Web interface host port."),
+        "port": option(8081, "Web interface host port."),
     },
     "minio": {
         "image": option("quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z", "MinIO image and pinned release tag."),
