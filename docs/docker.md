@@ -12,7 +12,7 @@ For purpose, per-service `@local.py` options, encrypted secrets, optional integr
 
 Open the [Docker configuration samples](docker-examples.md#applications) for a host-data example for each application.
 
-The ports below are the documented defaults. Web interfaces generally bind to loopback and are intended to be published through the configured reverse proxy. AdGuard Home and Home Assistant use host networking. WG-Easy additionally publishes its WireGuard UDP endpoint.
+The ports below are the documented defaults. Web interfaces generally bind to loopback and are intended to be published through the configured reverse proxy. AdGuard Home and Home Assistant use host networking. WG-Easy additionally publishes its WireGuard UDP endpoint. Default host ports are distinct across the listed services, including MinIO's API/console and Portainer. If a service was previously deployed with one of the old implicit defaults (Miniflux 8080, TimeTagger 8080 or Portainer 9000), the next deployment updates its Compose binding and generated Caddy route; explicit port overrides remain unchanged and persistent data is retained.
 
 | Service | Default host endpoint | Persistent host data |
 | --- | --- | --- |
@@ -26,12 +26,12 @@ The ports below are the documented defaults. Web interfaces generally bind to lo
 | Redis | `127.0.0.1:6379` | `redis/data/` |
 | RabbitMQ | AMQP `127.0.0.1:5672`, management `127.0.0.1:15672` | `rabbitmq/data/` |
 | Huginn | `127.0.0.1:8028` | `huginn/postgres/` |
-| Miniflux | `127.0.0.1:8080` | `miniflux/db/` |
+| Miniflux | `127.0.0.1:8081` | `miniflux/db/` |
 | MinIO | `127.0.0.1:9000` API, `127.0.0.1:9001` console | `minio/data/` |
-| TimeTagger | `127.0.0.1:8080` | `timetagger/` |
+| TimeTagger | `127.0.0.1:8082` | `timetagger/` |
 | Grav | `127.0.0.1:8080` | `grav/data/` |
 | Forgejo | Web `127.0.0.1:8027`, SSH `127.0.0.1:2222` | `forgejo/data/` |
-| Portainer | `127.0.0.1:9000` | `portainer/data/` |
+| Portainer | `127.0.0.1:9002` | `portainer/data/` |
 | TasmoAdmin | `127.0.0.1:8016` | `tasmoadmin/data/` |
 | Wallabag | `127.0.0.1:8017` | `wallabag/data/`, `wallabag/images/` |
 | Vaultwarden | `127.0.0.1:8018` | `vaultwarden/` |

@@ -22,7 +22,7 @@ Configuration:
                 Required: set docker.miniflux.postgres_version explicitly.
 
             port (int): Host port exposed by Miniflux.
-                Defaults to 8080.
+                Defaults to 8081.
 
     secrets.docker.miniflux (dict): Miniflux credentials retrieved from
         the deployment secrets configuration.

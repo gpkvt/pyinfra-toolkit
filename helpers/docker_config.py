@@ -16,13 +16,13 @@ _HTTP_PORTS = {
     "huginn": ("port", 8028),
     "linkwarden": ("port", 8021),
     "mdmesh": ("port", 8030),
-    "miniflux": ("port", 8080),
+    "miniflux": ("port", 8081),
     "nocodb": ("port", 8019),
     "paperless": ("port", 8022),
-    "portainer": ("port", 9000),
+    "portainer": ("port", 9002),
     "snipe-it": ("port", 8025),
     "tasmoadmin": ("port", 8016),
-    "timetagger": ("port", 8080),
+    "timetagger": ("port", 8082),
     "vaultwarden": ("port", 8018),
     "wallabag": ("port", 8017),
     "wg-easy": ("ui_port", 51821),
@@ -65,6 +65,7 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
     owners = {}
     seen = set()
     excluded = set()
+    used_http_ports = {}
     defaults = data.get("docker_caddy_defaults", {})
     if not isinstance(defaults, dict):
         raise ValueError("docker_caddy_defaults must be a mapping")
@@ -101,14 +102,19 @@ def resolve_docker_config(data):  # pylint: disable=R0912,R0914,R0915
                 cert_hosts.setdefault(address, []).append(name)
             else:
                 excluded.add(name)
+            port = settings.get(key, fallback)
+            if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+                raise ValueError(f"Invalid HTTP port for {service}: {port!r}")
+            if port in used_http_ports:
+                raise ValueError(
+                    f"Docker HTTP port {port} is shared by {used_http_ports[port]} and {service}"
+                )
+            used_http_ports[port] = service
             if caddy is False:
                 continue
             if any(name == str(site).split(":", maxsplit=1)[0].lower() or name == str(site).lower()
                    for site in sites):
                 raise ValueError(f"Docker domain {name} also configured in caddy_config")
-            port = settings.get(key, fallback)
-            if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
-                raise ValueError(f"Invalid HTTP port for {service}: {port!r}")
             directives = {**deepcopy(defaults), "reverse_proxy": f"127.0.0.1:{port}"}
             if isinstance(caddy, dict):
                 if settings.get(prefix + "caddy_replace", settings.get("caddy_replace", False)):

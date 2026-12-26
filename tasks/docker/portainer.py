@@ -5,7 +5,7 @@ Deploy and manage Portainer CE using Docker Compose.
 Configuration:
     docker.portainer (dict):
         image (str): Portainer CE image. Defaults to portainer/portainer-ce:lts.
-        port (int): Host loopback port for the HTTP interface. Defaults to 9000.
+        port (int): Host loopback port for the HTTP interface. Defaults to 9002.
 
 Persistent data:
     ~/.docker/portainer/data/
