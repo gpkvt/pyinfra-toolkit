@@ -69,7 +69,7 @@ CONFIG = {
     },
     "grav": {
         "image": option("getgrav/grav:1.7", "Container image and release tag."),
-        "port": option(8080, "Web interface host port."),
+        "port": option(8081, "Web interface host port."),
         "channel": option("stable", "Grav release channel."),
         "setup": option(True, "Run the initial setup behavior."),
         "scheduler": option(True, "Enable Grav's scheduler."),
@@ -146,7 +146,7 @@ CONFIG = {
     },
     "portainer": {
         "image": option("portainer/portainer-ce:lts", "Container image and release tag."),
-        "port": option(9000, "HTTP interface host port."),
+        "port": option(9002, "HTTP interface host port."),
     },
     "snipe-it": {
         "image": option("snipe/snipe-it:latest", "Container image and release tag."),
@@ -158,7 +158,7 @@ CONFIG = {
         "port": option(8016, "Web interface host port."),
     },
     "timetagger": {
-        "port": option(8080, "Web interface host port."),
+        "port": option(8082, "Web interface host port."),
         "rfp_compatibility": option(False, "Opt-in experimental Firefox/Mullvad compatibility patch."),
     },
     "vaultwarden": {
