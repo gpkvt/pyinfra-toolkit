@@ -2,7 +2,7 @@
 
 **Purpose:** Lightweight RSS/Atom feed reader with PostgreSQL.
 
-**Enable and configure:** Add `docker.miniflux`. `postgres_version` is mandatory and must be a positive PostgreSQL major version; `port` defaults to 8080. Choose the database major version deliberately before the first deployment.
+**Enable and configure:** Add `docker.miniflux`. `postgres_version` is mandatory and must be a positive PostgreSQL major version; `port` defaults to 8081. Choose the database major version deliberately before the first deployment.
 
 **Required secrets:** `postgres_password`, `admin_username` and `admin_password` under `secrets.docker.miniflux`. The PostgreSQL password must be URL-safe. Administrator identity is stored in the vault and injected through the private environment file.
 
@@ -27,7 +27,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 docker = {
     "miniflux": {
         "postgres_version": 12,  # Required PostgreSQL major version; match the existing database.
-        "port": 8080,  # Host web interface port.
+        "port": 8081,  # Host web interface port.
     },
 }
 ```
