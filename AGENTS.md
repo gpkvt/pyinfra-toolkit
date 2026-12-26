@@ -28,6 +28,7 @@ These requirements apply throughout the repository. pyinfra-toolkit uses Python 
 
 - Inspect the current default branch, relevant implementation, existing helpers, tests and open pull requests before making changes.
 - Make focused changes through pull requests; never commit directly to the default branch. Avoid duplicate PRs and unrelated changes.
+- Treat working branches as temporary: after a PR is merged or closed without further work, delete its head branch and verify deletion. Do not delete the default branch, a branch used by an open PR, or a branch with unmerged work still needed; retain only branches with a clear ongoing purpose and record why they remain.
 - Verify required checks before merging. The batched implementation procedure permits deferring CI until implementation is ready, not bypassing required checks or weakening branch protection.
 - Distinguish proposed, committed, tested and merged changes; report only verified results.
 
