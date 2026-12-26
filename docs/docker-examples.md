@@ -163,7 +163,7 @@ Each application sample is a standalone host-data fragment. Combine selected ent
 
     ```python
     docker = {
-        "portainer": {"port": 9000},
+        "portainer": {"port": 9002},
     }
     ```
 

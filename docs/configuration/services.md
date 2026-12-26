@@ -13,11 +13,11 @@ All current services persist application data through host bind mounts below the
 | Service | Persistent host path | Default loopback port |
 | --- | --- | --- |
 | Huginn | `~/.docker/huginn/postgres/` (PostgreSQL database) | `8028` |
-| Miniflux | `~/.docker/miniflux/db/` (PostgreSQL database) | `8080` |
-| TimeTagger | `~/.docker/timetagger/` | `8080` |
+| Miniflux | `~/.docker/miniflux/db/` (PostgreSQL database) | `8081` |
+| TimeTagger | `~/.docker/timetagger/` | `8082` |
 | Grav | `~/.docker/grav/data/` | `8080` |
 | Forgejo | `~/.docker/forgejo/data/` | `8027` (HTTP), `2222` (SSH) |
-| Portainer | `~/.docker/portainer/data/` | `9000` |
+| Portainer | `~/.docker/portainer/data/` | `9002` |
 | Home Assistant | `~/.docker/homeassistant/config/` | `8123` on the host network |
 | TasmoAdmin | `~/.docker/tasmoadmin/data/` | `8016` |
 | Wallabag | `~/.docker/wallabag/data/`, `~/.docker/wallabag/images/` | `8017` |

@@ -117,7 +117,7 @@ CONFIG = {
     },
     "miniflux": {
         "postgres_version": option(12, "Required PostgreSQL major version; match the existing database."),
-        "port": option(8080, "Web interface host port."),
+        "port": option(8081, "Web interface host port."),
     },
     "minio": {
         "image": option("quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z", "MinIO image and pinned release tag."),
@@ -146,7 +146,7 @@ CONFIG = {
     },
     "portainer": {
         "image": option("portainer/portainer-ce:lts", "Container image and release tag."),
-        "port": option(9000, "HTTP interface host port."),
+        "port": option(9002, "HTTP interface host port."),
     },
     "snipe-it": {
         "image": option("snipe/snipe-it:latest", "Container image and release tag."),
@@ -158,7 +158,7 @@ CONFIG = {
         "port": option(8016, "Web interface host port."),
     },
     "timetagger": {
-        "port": option(8080, "Web interface host port."),
+        "port": option(8082, "Web interface host port."),
         "rfp_compatibility": option(False, "Opt-in experimental Firefox/Mullvad compatibility patch."),
     },
     "vaultwarden": {

@@ -4,6 +4,9 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 
 ## Unreleased
 
+### Fixed
+- Give Caddy-facing Docker services unique default host ports (Miniflux 8081, TimeTagger 8082, Portainer 9002) and reject duplicate host ports across configured automatic Caddy routes. Existing explicit port overrides are preserved; services using old defaults will reconcile their published ports on deployment without touching persistent data.
+
 ### Added
 - Add opt-in Grafana, Prometheus, Redis and RabbitMQ Docker tasks with loopback-only ports, encrypted service credentials where required, persistent host bind mounts, service guides and dispatcher coverage.
 - Add opt-in authenticated Mosquitto MQTT and loopback DNSCrypt Proxy Docker tasks, plus native public-key-only Dropbear SSH and Fail2ban system services with validated SSH settings, trusted-IP allowlists and service-specific operator documentation.

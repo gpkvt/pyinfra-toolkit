@@ -2,7 +2,7 @@
 
 **Purpose:** Self-hosted time tracking and timesheet application.
 
-**Enable and configure:** Add `docker.timetagger`. Options: `port` (8080) and `rfp_compatibility` (default `False`). The compatibility flag deploys a local launcher patch for a specific Firefox/Mullvad compatibility issue; it is opt-in.
+**Enable and configure:** Add `docker.timetagger`. Options: `port` (8082) and `rfp_compatibility` (default `False`). The compatibility flag deploys a local launcher patch for a specific Firefox/Mullvad compatibility issue; it is opt-in.
 
 **Required secret:** `secrets.docker.timetagger.credentials` must be a single-line `username:bcrypt-hash` value. It is written to `~/.docker/timetagger/.env` with mode `0600` and excluded from Compose diffs.
 
@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "timetagger": {
-        "port": 8080,  # Host web interface port.
+        "port": 8082,  # Host web interface port.
         "rfp_compatibility": False,  # Opt-in Firefox/Mullvad compatibility patch.
     },
 }
