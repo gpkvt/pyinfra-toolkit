@@ -2,7 +2,7 @@
 
 import pytest
 
-from helpers.docker_config import endpoint_hostname, resolve_docker_config
+from helpers.docker_config import _HTTP_PORTS, endpoint_hostname, resolve_docker_config
 
 
 def test_endpoint_hostname_normalizes_urls():
@@ -78,6 +78,28 @@ def test_docker_hosts_share_manual_loopback_mapping(pyinfra_task_harness):
     calls = [kwargs for _, name, kwargs in pyinfra_task_harness.calls if name == "etc_hosts"]
     assert len(calls) == 1
     assert calls[0]["hostnames"] == ["localhost", "manual.example.com", "rss.example.com"]
+
+
+
+def test_all_default_docker_caddy_ports_are_unique():
+    """Every managed HTTP endpoint has a distinct default host port."""
+    docker = {
+        service: {"domain": f"{service}.example.org"}
+        for service in _HTTP_PORTS
+    }
+    docker["firefly-iii"]["fints_domain"] = "bank.example.org"
+    _, _, sites, _, _ = resolve_docker_config({"docker": docker})
+    ports = [int(site["reverse_proxy"].rsplit(":", 1)[1]) for site in sites.values()]
+    assert len(ports) == len(set(ports))
+
+
+def test_resolve_docker_config_rejects_shared_host_ports():
+    """Two Caddy-managed services cannot target the same host listener."""
+    with pytest.raises(ValueError, match="Docker HTTP port 8027 is shared by forgejo and miniflux"):
+        resolve_docker_config({"docker": {
+            "forgejo": {"domain": "git.example.org"},
+            "miniflux": {"domain": "rss.example.org", "port": 8027},
+        }})
 
 
 def test_manual_caddy_route_does_not_override_certificate_opt_out():
