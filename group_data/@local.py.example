@@ -418,7 +418,7 @@ docker = {
     # },
     # "grav": {  # Grav CMS.
     #     "image": "getgrav/grav:1.7",  # Container image/tag.
-    #     "port": 8082,  # Web interface port published on the host.
+    #     "port": 8080,  # Web interface port published on the host.
     #     "channel": "stable",  # Release channel used by the image entrypoint.
     #     "setup": True,  # Run the initial setup behavior.
     #     "scheduler": True,  # Enable Grav's scheduler.
@@ -445,7 +445,7 @@ docker = {
     #
     # },
     # "timetagger": {  # TimeTagger time tracking; username:bcrypt-hash belongs in secrets.
-    #     "port": 8080,  # Web interface port published on the host.
+    #     "port": 8082,  # Web interface port published on the host.
     #     "rfp_compatibility": False,  # Opt-in experimental Firefox/Mullvad compatibility patch.
     #
     # },
