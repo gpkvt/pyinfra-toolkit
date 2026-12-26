@@ -21,4 +21,7 @@ server = {  # Master opt-in and service selection for server hosts.
         "enabled": False,  # Installs and enables Nginx; HTTP(S) are opened by the server firewall when enabled.
         "sites": {},  # Map safe site filenames to complete Nginx server-block configuration text.
     },
+    "wg_easy": {
+        "enabled": False,  # Enables the WG-Easy Docker VPN service; options remain under docker["wg-easy"].
+    },
 }

@@ -5,6 +5,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Added
+- Integrate WG-Easy into the opt-in Server role through `server.wg_easy.enabled`; it continues using the normal Docker dispatcher, Compose lifecycle and persistent host bind mount, with existing `docker[\"wg-easy\"]` overrides retained.
 - Add opt-in Grafana, Prometheus, Redis and RabbitMQ Docker tasks with loopback-only ports, encrypted service credentials where required, persistent host bind mounts, service guides and dispatcher coverage.
 - Add opt-in authenticated Mosquitto MQTT and loopback DNSCrypt Proxy Docker tasks, plus native public-key-only Dropbear SSH and Fail2ban system services with validated SSH settings, trusted-IP allowlists and service-specific operator documentation.
 - Add interactive setup wizards for all 32 Docker services, with preview-first host-data prompts, service-specific secret generation, host-scoped encrypted-vault updates and safe preservation of unrelated configuration.
