@@ -8,7 +8,7 @@ from pathlib import Path
 
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, merge_additions, read_command, run_sync
-from apt_sources_sync import discover_sources, key_urls, source_plan, local_distribution_indexes
+from apt_sources_sync import SourcePlanOptions, discover_sources, key_urls, source_plan, local_distribution_indexes
 
 PACKAGE = re.compile(r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?")
 
