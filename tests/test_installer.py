@@ -314,13 +314,14 @@ def test_failed_stage_never_reports_completion(sandbox, monkeypatch):
     assert not (destination / "secrets.json").exists()
 
 
-@pytest.mark.parametrize(("term", "no_color", "args", "colored"), [
+@pytest.mark.parametrize("case", [
     ("xterm-256color", None, (), True),
     ("xterm-256color", "1", (), False),
     ("xterm-256color", None, ("--no-color",), False),
     ("dumb", None, (), False),
 ])
-def test_terminal_colors(sandbox, monkeypatch, term, no_color, args, colored):
+def test_terminal_colors(sandbox, monkeypatch, case):
+    term, no_color, args, colored = case
     home, _, _, _ = sandbox
     monkeypatch.setenv("TERM", term)
     monkeypatch.delenv("NO_COLOR", raising=False)
