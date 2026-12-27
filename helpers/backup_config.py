@@ -1,5 +1,6 @@
 """Shared Restic configuration validation and systemd schedule rendering."""
 
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import PurePosixPath
@@ -140,24 +141,30 @@ def unit_argument(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$") + '"'
 
 
-def schedule_units(owner, directory, action, calendar, persistent, failure_unit=None):
+@dataclass(frozen=True)
+class ScheduleOptions:
+    """Related systemd schedule values passed as one cohesive configuration."""
+
+    calendar: str
+    persistent: bool
+    failure_unit: str | None = None
+
+
+def schedule_units(owner, directory, action, options):
     """Render a timer and its unprivileged service with a shared scheduled-job lock."""
     prefix = f"pyinfra-restic-{owner}-{action}"
     service = (
         "# Managed by pyinfra-toolkit\n[Unit]\nDescription=Scheduled Restic " + action + "\n"
-        + (f"OnFailure={failure_unit}\n" if failure_unit else "") + "[Service]\nType=oneshot\nUser=" + owner + "\nUMask=0077\n"
+        + (f"OnFailure={options.failure_unit}\n" if options.failure_unit else "") + "[Service]\nType=oneshot\nUser=" + owner + "\nUMask=0077\n"
         "ExecStart=/usr/bin/flock -w 3600 " + unit_argument(directory + "/schedule.lock") + " "
         + unit_argument(directory + "/run") + " " + action + "\n"
     )
     timer = (
         "# Managed by pyinfra-toolkit\n[Unit]\nDescription=Restic " + action + " schedule\n"
-        "[Timer]\nOnCalendar=" + calendar + "\nPersistent=" + ("true" if persistent else "false")
+        "[Timer]\nOnCalendar=" + options.calendar + "\nPersistent=" + ("true" if options.persistent else "false")
         + "\n[Install]\nWantedBy=timers.target\n"
     )
-    return {prefix + ".service": service, prefix + ".timer": timer}
-
-
-def freshness_case(args, sources, hours, source):
+    return {prefix + ".service": service, prefix + ".timer": timer}def freshness_case(args, sources, hours, source):
     """Build the read-only snapshot metadata check, not a local success marker."""
     if hours is None:
         return 'freshness)\n    echo "Configure backup.freshness_max_age_hours first." >&2\n    exit 2\n    ;;\n'
@@ -191,12 +198,21 @@ def restore_case(command, path_filters, directory, samples):
     )
 
 
-def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None, freshness_source=None):
+@dataclass(frozen=True)
+class ResticWrapperOptions:
+    """Optional restore samples and freshness helper source for the manual wrapper."""
+
+    samples: tuple | list = ()
+    freshness_hours: int | None = None
+    freshness_source: str | None = None
+
+
+def restic_wrapper(args, directory, sources, policy, options=None):
     """Build a manual CLI with scoped retention and success-based check intervals."""
+    options = ResticWrapperOptions() if options is None else options
     caches, compression, retention, checks = policy
     command = shlex.join(args)
     cache_flag = " --exclude-caches" if caches else ""
-    # Separate timestamps by configured repository, not by the backup source paths.
     identity = sha256(args[2].encode()).hexdigest()
     state = shlex.quote(f"{directory}/checks-{identity}")
     password = shlex.quote(f"{directory}/password")
@@ -258,9 +274,11 @@ def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours
         '        echo "No Restic integrity checks due."\n'
         "    fi\n"
         "    ;;\n"
-        + restore_case(command, path_filters, directory, samples) + freshness_case(args, sources, freshness_hours, freshness_source) +
+        + restore_case(command, path_filters, directory, options.samples)
+        + freshness_case(args, sources, options.freshness_hours, options.freshness_source) +
         "*)\n"
         f'    exec {command} "$@"\n'
         "    ;;\n"
         "esac\n"
     )
+
