@@ -145,7 +145,10 @@ def test_vscodium_inventory_preview_write_and_noop(tmp_path, monkeypatch, capsys
     _assert_vscodium_discovery_modes(sync, args, secret, capsys)
     assert inventory.read_text() == original
     monkeypatch.setattr(sync["main"].__globals__["os"], "getuid", lambda: inventory.stat().st_uid)
-    _assert_vscodium_write_modes(context)def test_vscodium_reconcile_missing_and_symlink(tmp_path):
+    _assert_vscodium_write_modes(context)
+
+
+def test_vscodium_reconcile_missing_and_symlink(tmp_path):
     sync = load_sync()
     path = tmp_path / "User/settings.json"
     assert sync["reconcile"](path, {"editor.fontSize": 14})
