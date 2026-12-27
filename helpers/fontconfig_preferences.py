@@ -106,21 +106,17 @@ def _font_test(child, edits):
 
 def _font_edit(child, edits):
     """Parse one supported Fontconfig assignment without duplicate keys."""
-    if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
-        return None
-    if child.tag != "edit" or set(child.attrib) != {"name", "mode"}:
-        return None
-    if child.get("mode") != "assign":
+    if (len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None
+            or child.tag != "edit" or set(child.attrib) != {"name", "mode"}
+            or child.get("mode") != "assign"):
         return None
     name, raw = child.get("name"), child[0].text
     if name not in FONT_EDITS or name in edits:
         return None
     schema = SCHEMA[name]
-    if child[0].tag != ("bool" if schema is bool else "const"):
-        return None
-    if schema is bool and raw not in {"true", "false"}:
-        return None
-    return raw == "true" if schema is bool else raw
+    valid = child[0].tag == ("bool" if schema is bool else "const")
+    valid = valid and (schema is not bool or raw in {"true", "false"})
+    return (raw == "true" if schema is bool else raw) if valid else None
 
 
 def read_font_rule(match):
