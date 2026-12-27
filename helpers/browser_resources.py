@@ -293,6 +293,51 @@ def decompress_search(source):
     return json.loads(output, object_pairs_hook=unique_object)
 
 
+def _selected_search_engine(document, name):
+    """Resolve one unique user/policy search engine by its explicit name."""
+    matches = [item for item in document["engines"] if isinstance(item, dict)
+               and item.get("_name") == name and item.get("_loadPath") in {"[user]", "[policy]"}]
+    if len(matches) != 1:
+        raise ValueError("Select a unique user-created search engine")
+    return matches[0]
+
+
+def _search_html_url(engine):
+    """Select the sole HTML search URL from a reviewed engine definition."""
+    urls = [item for item in engine.get("_urls", []) if item.get("type", "text/html") == "text/html"]
+    if len(urls) != 1:
+        raise ValueError("Unsupported search URL definition")
+    return urls[0]
+
+
+def _search_parameters(url):
+    """Validate and encode only literal name/value search parameters."""
+    params = url.get("params", [])
+    if not isinstance(params, list) or any(set(item) != {"name", "value"} for item in params):
+        raise ValueError("Unsupported dynamic search parameters")
+    return urlencode([(item["name"], item["value"]) for item in params], safe="{}")
+
+
+def _search_engine_entry(engine, url, encoded):
+    """Build one supported GET/POST search entry with safe query preservation."""
+    template = url["template"].replace("%7BsearchTerms%7D", "{searchTerms}")
+    entry = {"url": template}
+    method = url.get("method", "GET")
+    if method == "POST":
+        entry["post_data"] = encoded
+    elif method == "GET":
+        parsed = urlsplit(template)
+        query = "&".join(filter(None, (parsed.query, encoded)))
+        entry["url"] = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, parsed.fragment))
+    else:
+        raise ValueError("Unsupported search method")
+    aliases = engine.get("_definedAliases", [])
+    alias = engine.get("_metaData", {}).get("alias") or (aliases[0] if len(aliases) == 1 else None)
+    if alias:
+        entry["alias"] = alias
+    return entry
+
+
 def discover_search(source, names):
     """Extract explicitly selected user/policy search definitions, not built-in engines."""
     document = decompress_search(source)
@@ -300,38 +345,10 @@ def discover_search(source, names):
         raise ValueError("Unsupported saved search engine schema")
     result = {}
     for name in names:
-        matches = [item for item in document["engines"] if isinstance(item, dict) and item.get("_name") == name
-                   and item.get("_loadPath") in {"[user]", "[policy]"}]
-        if len(matches) != 1:
-            raise ValueError("Select a unique user-created search engine")
-        engine = matches[0]
-        urls = [item for item in engine.get("_urls", []) if item.get("type", "text/html") == "text/html"]
-        if len(urls) != 1:
-            raise ValueError("Unsupported search URL definition")
-        url = urls[0]
-        template = url["template"].replace("%7BsearchTerms%7D", "{searchTerms}")
-        params = url.get("params", [])
-        if not isinstance(params, list) or any(set(item) != {"name", "value"} for item in params):
-            raise ValueError("Unsupported dynamic search parameters")
-        encoded = urlencode([(item["name"], item["value"]) for item in params], safe="{}")
-        entry = {"url": template}
-        if url.get("method", "GET") == "POST":
-            entry["post_data"] = encoded
-        elif url.get("method", "GET") == "GET":
-            parsed = urlsplit(template)
-            query = "&".join(filter(None, (parsed.query, encoded)))
-            entry["url"] = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, parsed.fragment))
-        else:
-            raise ValueError("Unsupported search method")
-        aliases = engine.get("_definedAliases", [])
-        alias = engine.get("_metaData", {}).get("alias") or (aliases[0] if len(aliases) == 1 else None)
-        if alias:
-            entry["alias"] = alias
-        result[name] = entry
-    return search_entries(result)
-
-
-def main():
+        engine = _selected_search_engine(document, name)
+        url = _search_html_url(engine)
+        result[name] = _search_engine_entry(engine, url, _search_parameters(url))
+    return search_entries(result)def main():
     """Private policy deployment status/apply protocol."""
     try:
         mode, filename = sys.argv[1:]
