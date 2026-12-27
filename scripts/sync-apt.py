@@ -173,11 +173,11 @@ def collect(root, inventory, source, args):
     versioned = {item for item in candidates if release_specific(item)}
     candidates -= versioned
     distro_indexes = local_distribution_indexes()
-    additions_sources, usable = source_plan(
-        source, discover_sources(), sync=getattr(args, 'sync_sources', False),
+    options = SourcePlanOptions(
+        sync=getattr(args, 'sync_sources', False),
         urls=key_urls(getattr(args, 'key_url', [])), distro_indexes=distro_indexes,
-        verbose=getattr(args, 'verbose', False), diff=getattr(args, 'diff', False),
-    )
+        verbose=getattr(args, 'verbose', False), diff=getattr(args, 'diff', False))
+    additions_sources, usable = source_plan(source, discover_sources(), options)
     actual = set()
     reproducible = repository_candidates(candidates | configured_names, usable, actual_candidates=actual)
     strict = getattr(args, 'exclude_unverified', False)
