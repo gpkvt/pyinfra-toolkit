@@ -27,7 +27,7 @@ def test_inspect_rejects_symlinked_ancestor(tmp_path):
         seed_module.inspect(alias / "profiles" / "profile.nmconnection", PAYLOAD)
 
 
-@pytest.mark.parametrize("mode", [0o777, 0o755, 0o720])
+@pytest.mark.parametrize("mode", [0o777, 0o775, 0o702, 0o720])
 def test_inspect_rejects_group_or_other_writable_profile_directory(tmp_path, mode):
     parent = private_directory(tmp_path / "profiles")
     parent.chmod(mode)
