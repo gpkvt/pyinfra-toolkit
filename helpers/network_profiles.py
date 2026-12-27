@@ -69,40 +69,53 @@ def normalize_value(key, value):
     raise ValueError("Unsupported NetworkManager property")
 
 
+def _validate_profile_creation(entry, kind, values):
+    """Validate Wi-Fi creation fields and manual address requirements."""
+    if entry.get("create"):
+        if kind == "wifi":
+            ssid = entry.get("ssid")
+            if not text_value(ssid) or len(ssid.encode()) > 32 or entry.get("security") not in {"wpa-psk", "sae"}:
+                raise ValueError("New Wi-Fi profiles require a portable SSID and WPA-PSK or SAE")
+        elif "ssid" in entry or "security" in entry:
+            raise ValueError("Wi-Fi properties are not valid for Ethernet")
+        for family in ("ipv4", "ipv6"):
+            if values.get(f"{family}.method") == "manual" and not values.get(f"{family}.addresses"):
+                raise ValueError("New manual network profiles require addresses")
+    elif "ssid" in entry or "security" in entry:
+        raise ValueError("SSID and security are creation-only fields")
+
+
+def _normalize_profile(identity, entry):
+    """Validate one UUID-selected profile and normalize its supported properties."""
+    profile_uuid(identity)
+    if not isinstance(entry, dict) or set(entry) - {"name", "kind", "create", "ssid", "security", "settings"}:
+        raise ValueError("Invalid network profile definition")
+    name, kind = entry.get("name"), entry.get("kind")
+    if not text_value(name) or kind not in {"ethernet", "wifi"}:
+        raise ValueError("Network profile requires a name and ethernet/wifi kind")
+    if not isinstance(entry.get("create", False), bool):
+        raise ValueError("Network profile create must be a bool")
+    properties = entry.get("settings", {})
+    if not isinstance(properties, dict) or not properties.keys() <= set(FIELDS):
+        raise ValueError("Unsupported network profile settings")
+    values = {key: normalize_value(key, value) for key, value in properties.items()}
+    _validate_profile_creation(entry, kind, values)
+    return {**entry, "settings": values}
+
+
+def _validate_unique_profile_names(result):
+    """Reject duplicate names only among profiles explicitly created by this task."""
+    names = [entry["name"] for entry in result.values() if entry.get("create")]
+    if len(set(names)) != len(names):
+        raise ValueError("New NetworkManager profile names must be unique")
+
+
 def normalize(settings):
     """Validate all desired profiles before reading or mutating the network manager."""
     if not isinstance(settings, dict):
         raise ValueError("network_profiles must be a mapping")
-    result = {}
-    for identity, entry in settings.items():
-        profile_uuid(identity)
-        if not isinstance(entry, dict) or set(entry) - {"name", "kind", "create", "ssid", "security", "settings"}:
-            raise ValueError("Invalid network profile definition")
-        name, kind = entry.get("name"), entry.get("kind")
-        if not text_value(name) or kind not in {"ethernet", "wifi"}:
-            raise ValueError("Network profile requires a name and ethernet/wifi kind")
-        if not isinstance(entry.get("create", False), bool):
-            raise ValueError("Network profile create must be a bool")
-        properties = entry.get("settings", {})
-        if not isinstance(properties, dict) or not properties.keys() <= set(FIELDS):
-            raise ValueError("Unsupported network profile settings")
-        values = {key: normalize_value(key, value) for key, value in properties.items()}
-        if entry.get("create"):
-            if kind == "wifi":
-                ssid = entry.get("ssid")
-                if not text_value(ssid) or len(ssid.encode()) > 32 or entry.get("security") not in {"wpa-psk", "sae"}:
-                    raise ValueError("New Wi-Fi profiles require a portable SSID and WPA-PSK or SAE")
-            elif "ssid" in entry or "security" in entry:
-                raise ValueError("Wi-Fi properties are not valid for Ethernet")
-            for family in ("ipv4", "ipv6"):
-                if values.get(f"{family}.method") == "manual" and not values.get(f"{family}.addresses"):
-                    raise ValueError("New manual network profiles require addresses")
-        elif "ssid" in entry or "security" in entry:
-            raise ValueError("SSID and security are creation-only fields")
-        result[identity] = {**entry, "settings": values}
-    names = [entry["name"] for entry in result.values() if entry.get("create")]
-    if len(set(names)) != len(names):
-        raise ValueError("New NetworkManager profile names must be unique")
+    result = {identity: _normalize_profile(identity, entry) for identity, entry in settings.items()}
+    _validate_unique_profile_names(result)
     return result
 
 
