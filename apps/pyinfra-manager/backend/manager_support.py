@@ -163,73 +163,118 @@ class AdviceOptions:
         return self.response.validator
 
 
+def _advice_cache_context(prompt, options, model, executable):
+    """Build the private cache paths and stable model identity for one request."""
+    directory = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "pyinfra-manager" / "descriptions"
+    info = model.stat()
+    executable_info = Path(executable[0]).stat()
+    identity = (str(model), info.st_size, info.st_mtime_ns,
+                executable, executable_info.st_size, executable_info.st_mtime_ns)
+    key_parts = ["local-server-v1", prompt, options.tokens, options.max_chars, identity]
+    if options.response_schema is not None:
+        key_parts.append(options.response_schema)
+    key = hashlib.sha256(json.dumps(key_parts).encode()).hexdigest()
+    if directory.is_symlink():
+        return {"status": "unsafe-cache", "description": ""}
+    if options.cache_only and not directory.exists():
+        return {"status": "not-cached", "description": ""}
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    metadata = directory.stat()
+    if metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+        return {"status": "unsafe-cache", "description": ""}
+    return directory / (key + ".json"), directory / (key + ".status.json"), identity
+
+
+def _cached_advice(cache, failure, options):
+    """Return one validated cache hit, or None when generation may proceed."""
+    if options.max_chars is None or options.refresh or not cache.is_file() or cache.is_symlink():
+        return None
+    try:
+        value = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        value = None
+    if isinstance(value, str) and 0 < len(value) <= options.max_chars and value.isprintable():
+        if options.validator is None or options.validator(value):
+            return {"status": "cached", "description": value,
+                    **(cached_failure(failure) if options.validator is not None else {})}
+    return None
+
+
+def _not_cached_advice(failure, options):
+    """Return a cache-only miss with any validated prior failure context."""
+    return {"status": "not-cached", "description": "",
+            **(cached_failure(failure) if options.validator is not None else {})}
+
+
+def _advice_value(prompt, options, executable, model, identity):
+    """Use a supplied answer or issue one bounded completion request."""
+    if options.supplied is not None:
+        return options.supplied
+    completion = CompletionOptions(options.tokens, identity, options.response_schema)
+    return request_completion(executable, model, prompt, completion)
+
+
+def _validate_advice_value(value, options, failure):
+    """Normalize generated text and return a fixed error response when invalid."""
+    value = " ".join(value.split())
+    invalid_length = options.max_chars is not None and len(value) > options.max_chars
+    if not value or not value.isprintable() or invalid_length:
+        reason = ("No generated answer received" if not value else
+                  "Answer contains nonprintable characters" if not value.isprintable() else
+                  f"Generated answer has {len(value)} characters; limit is {options.max_chars}")
+        if options.validator is not None:
+            record_description_failure(failure, "invalid-output")
+        return {"status": "invalid-output", "description": "", "detail": reason}
+    if options.validator is not None and not options.validator(value):
+        record_description_failure(failure, "invalid-output")
+        return {"status": "invalid-output", "description": "", "detail": "Description conflicts with setting type or format"}
+    return value
+
+
+def _store_advice_value(value, options, cache, failure):
+    """Persist only bounded answers and clear a prior validation failure."""
+    if options.max_chars is None:
+        return {"status": "generated", "description": value}
+    write_private_json(cache, value)
+    if options.validator is not None:
+        failure.unlink(missing_ok=True)
+    return {"status": "generated", "description": value}
+
+
+def _server_advice_error(error, options, failure):
+    """Record a safe validation failure without hiding the original server error."""
+    if options.validator is not None and not options.cache_only and failure is not None:
+        try:
+            record_description_failure(failure, error.status)
+        except OSError:
+            return {"status": error.status, "description": "", "detail": error.detail + " Could not record diagnostic."}
+    return {"status": error.status, "description": "", "detail": error.detail}
+
+
 def local_advice(prompt, options=None):
     """Run bounded local inference; an absent character limit bypasses caching."""
     options = AdviceOptions() if options is None else options
     status, model, executable = model_configuration(options.model_name)
     if status != "ready":
         return {"status": status, "description": ""}
-    directory = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "pyinfra-manager" / "descriptions"
     failure = None
     try:
-        info = model.stat()
-        executable_info = Path(executable[0]).stat()
-        identity = (str(model), info.st_size, info.st_mtime_ns,
-                    executable, executable_info.st_size, executable_info.st_mtime_ns)
-        key_parts = ["local-server-v1", prompt, options.tokens, options.max_chars, identity]
-        if options.response_schema is not None:
-            key_parts.append(options.response_schema)
-        key = hashlib.sha256(json.dumps(key_parts).encode()).hexdigest()
-        if directory.is_symlink():
-            return {"status": "unsafe-cache", "description": ""}
-        if options.cache_only and not directory.exists():
-            return {"status": "not-cached", "description": ""}
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
-            return {"status": "unsafe-cache", "description": ""}
-        cache = directory / (key + ".json")
-        failure = directory / (key + ".status.json")
-        if options.max_chars is not None and not options.refresh and cache.is_file() and not cache.is_symlink():
-            try:
-                value = json.loads(cache.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                value = None
-            if isinstance(value, str) and 0 < len(value) <= options.max_chars and value.isprintable():
-                if options.validator is None or options.validator(value):
-                    return {"status": "cached", "description": value,
-                            **(cached_failure(failure) if options.validator is not None else {})}
+        context = _advice_cache_context(prompt, options, model, executable)
+        if isinstance(context, dict):
+            return context
+        cache, failure, identity = context
+        cached = _cached_advice(cache, failure, options)
+        if cached is not None:
+            return cached
         if options.cache_only:
-            return {"status": "not-cached", "description": "",
-                    **(cached_failure(failure) if options.validator is not None else {})}
-        if options.supplied is not None:
-            value = options.supplied
-        else:
-            completion = CompletionOptions(options.tokens, identity, options.response_schema)
-            value = request_completion(executable, model, prompt, completion)
-        value = " ".join(value.split())
-        if not value or not value.isprintable() or (options.max_chars is not None and len(value) > options.max_chars):
-            reason = ("No generated answer received" if not value else
-                      "Answer contains nonprintable characters" if not value.isprintable() else
-                      f"Generated answer has {len(value)} characters; limit is {options.max_chars}")
-            if options.validator is not None:
-                record_description_failure(failure, "invalid-output")
-            return {"status": "invalid-output", "description": "", "detail": reason}
-        if options.validator is not None and not options.validator(value):
-            record_description_failure(failure, "invalid-output")
-            return {"status": "invalid-output", "description": "", "detail": "Description conflicts with setting type or format"}
-        if options.max_chars is None:
-            return {"status": "generated", "description": value}
-        write_private_json(cache, value)
-        if options.validator is not None:
-            failure.unlink(missing_ok=True)
-        return {"status": "generated", "description": value}
+            return _not_cached_advice(failure, options)
+        value = _advice_value(prompt, options, executable, model, identity)
+        validated = _validate_advice_value(value, options, failure)
+        if isinstance(validated, dict):
+            return validated
+        return _store_advice_value(validated, options, cache, failure)
     except ServerError as error:
-        if options.validator is not None and not options.cache_only and failure is not None:
-            try:
-                record_description_failure(failure, error.status)
-            except OSError:
-                return {"status": error.status, "description": "", "detail": error.detail + " Could not record diagnostic."}
-        return {"status": error.status, "description": "", "detail": error.detail}
+        return _server_advice_error(error, options, failure)
     except (OSError, ValueError):
         return {"status": "unavailable", "description": ""}
 
