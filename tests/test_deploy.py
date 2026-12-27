@@ -347,3 +347,15 @@ def test_partial_ufw_selection_uses_server_firewall_policy(monkeypatch):
     assert run_deploy(monkeypatch, {
         "server": {"enabled": True, "firewall": {"enabled": True, "rules": {}}},
     }) == ["tasks/server/firewall.py"]
+
+
+def test_server_role_samba_enables_existing_task(monkeypatch):
+    """Server-role Samba reuses the standalone task and its normal gate."""
+    disabled = run_deploy(monkeypatch, {"server": {"enabled": True, "samba": {"enabled": False}}})
+    assert "tasks/samba.py" not in disabled
+
+    enabled = run_deploy(monkeypatch, {
+        "server": {"enabled": True, "samba": {"enabled": True}},
+        "samba": {"allowed_networks": ["192.168.10.0/24"], "upload": {"path": "/srv/share-in"}},
+    })
+    assert "tasks/samba.py" in enabled
