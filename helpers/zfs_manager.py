@@ -49,7 +49,7 @@ def validate(config):
             all_devices.extend(members)
         if any(
             not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
-            or "\\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
+            or "\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
             for device in all_devices
         ):
             raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
@@ -58,12 +58,17 @@ def validate(config):
         properties = pool.get("properties", {})
         if not isinstance(properties, dict) or any(
             not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
+            or isinstance(value, str) and ("\\x00" in value or "\\n" in value or "\\r" in value)
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS pool {name!r}")
     for name, dataset in datasets.items():
         if not DATASET_NAME.fullmatch(name) or not isinstance(dataset, dict):
             raise ValueError(f"Invalid ZFS dataset definition: {name!r}")
+        if not isinstance(dataset.get("existing_pool", False), bool):
+            raise ValueError(f"zfs.datasets.{name}.existing_pool must be a boolean")
+        if any(part in {".", ".."} for part in name.split("/")):
+            raise ValueError(f"Invalid ZFS dataset path: {name!r}")
         if name.split("/", 1)[0] not in pools and not dataset.get("existing_pool", False):
             raise ValueError(f"Dataset {name!r} requires a pool definition or existing_pool: true")
         if not isinstance(dataset.get("create", False), bool):
@@ -78,7 +83,7 @@ def validate(config):
         properties = dataset.get("properties", {})
         if not isinstance(properties, dict) or any(
             not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
-            or isinstance(value, str) and ("\\x00" in value or "\\n" in value or "\\r" in value)
+            or isinstance(value, str) and ("\x00" in value or "\n" in value or "\r" in value)
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS dataset {name!r}")
@@ -90,6 +95,10 @@ def validate(config):
         dataset = snapshot.get("dataset")
         if not isinstance(dataset, str) or not DATASET_NAME.fullmatch(dataset):
             raise ValueError(f"Snapshot {name!r} requires a valid dataset")
+        if not isinstance(snapshot.get("existing_pool", False), bool):
+            raise ValueError(f"zfs.snapshots.{name}.existing_pool must be a boolean")
+        if any(part in {".", ".."} for part in dataset.split("/")):
+            raise ValueError(f"Invalid ZFS snapshot dataset: {dataset!r}")
         if dataset.split("/", 1)[0] not in pools and not snapshot.get("existing_pool", False):
             raise ValueError(f"Snapshot {name!r} requires a pool definition or existing_pool: true")
     for name, schedule in snapshot_schedules.items():
@@ -100,6 +109,10 @@ def validate(config):
         keep = schedule.get("keep")
         if not isinstance(dataset, str) or not DATASET_NAME.fullmatch(dataset):
             raise ValueError(f"Snapshot schedule {name!r} requires a valid dataset")
+        if not isinstance(schedule.get("existing_pool", False), bool):
+            raise ValueError(f"zfs.snapshot_schedules.{name}.existing_pool must be a boolean")
+        if any(part in {".", ".."} for part in dataset.split("/")):
+            raise ValueError(f"Invalid ZFS snapshot schedule dataset: {dataset!r}")
         if dataset.split("/", 1)[0] not in pools and not schedule.get("existing_pool", False):
             raise ValueError(f"Snapshot schedule {name!r} requires a pool definition or existing_pool: true")
         if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", prefix):
@@ -109,6 +122,8 @@ def validate(config):
     for name, schedule in scrub_schedules.items():
         if not isinstance(name, str) or not POOL_NAME.fullmatch(name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS scrub schedule: {name!r}")
+        if not isinstance(schedule.get("existing_pool", False), bool):
+            raise ValueError(f"zfs.scrub_schedules.{name}.existing_pool must be a boolean")
         if name not in pools and not schedule.get("existing_pool", False):
             raise ValueError(f"Scrub schedule for {name!r} requires a pool definition or existing_pool: true")
     return pools, datasets, snapshots, snapshot_schedules, scrub_schedules
