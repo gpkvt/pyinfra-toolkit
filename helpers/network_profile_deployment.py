@@ -63,10 +63,10 @@ def _apply_network_profile_plan(identity, action, details, server_module):
         return
     profile_path, payload, script, status = details
     if status == "needed":
-        server.shell(name=f"Create private NetworkManager profile {identity}",
+        server_module.shell(name=f"Create private NetworkManager profile {identity}",
                      commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply", profile_path])],
                      _stdin=payload, _sudo=True)
-    server.shell(name=f"Load new NetworkManager profile {identity}",
+    server_module.shell(name=f"Load new NetworkManager profile {identity}",
                  commands=[shlex.join(["nmcli", "connection", "load", profile_path])], _sudo=True)
 
 
