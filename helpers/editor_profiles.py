@@ -224,27 +224,42 @@ def resources(entry):
     return result
 
 
+def _profile_resource_groups(root, settings):
+    """Resolve the base directory and selected named profile resource groups."""
+    groups = [(root, {key: value for key, value in settings.items()
+                      if key not in {"profiles", "create_profiles"}})]
+    groups.extend(
+        (profile_directory(root, name, entry.keys()), entry)
+        for name, entry in settings.get("profiles", {}).items() if resources(entry)
+    )
+    return groups
+
+
+def _resource_change(directory, family, filename, wanted):
+    """Return one atomic file update when the selected resource differs."""
+    path = directory / filename
+    info, original, actual = read(path, [] if family == "keybindings" else {})
+    if family == "keybindings":
+        merged = merge_bindings(actual, wanted)
+    else:
+        if not isinstance(actual, dict):
+            raise ValueError("Invalid VSCodium JSON object")
+        merged = {**actual, **wanted}
+    if merged == actual:
+        return None
+    content = (json.dumps(merged, ensure_ascii=False, indent=4, allow_nan=False) + "\n").encode("utf-8")
+    return path, info, original, content
+
+
 def plan(root, settings):
     """Compare all selected resources before performing any write."""
     normalize(settings)
-    groups = [(root, {key: value for key, value in settings.items() if key not in {"profiles", "create_profiles"}})]
-    for name, entry in settings.get("profiles", {}).items():
-        if resources(entry):
-            groups.append((profile_directory(root, name, entry.keys()), entry))
     changes = []
-    for directory, entry in groups:
+    for directory, entry in _profile_resource_groups(root, settings):
         for family, filename, wanted in resources(entry):
-            path = directory / filename
-            info, original, actual = read(path, [] if family == "keybindings" else {})
-            if family == "keybindings":
-                merged = merge_bindings(actual, wanted)
-            else:
-                if not isinstance(actual, dict):
-                    raise ValueError("Invalid VSCodium JSON object")
-                merged = {**actual, **wanted}
-            if merged != actual:
-                content = (json.dumps(merged, ensure_ascii=False, indent=4, allow_nan=False) + "\n").encode("utf-8")
-                changes.append((path, info, original, content))
+            change = _resource_change(directory, family, filename, wanted)
+            if change is not None:
+                changes.append(change)
     return changes
 
 

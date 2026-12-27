@@ -56,8 +56,9 @@ class ResticHealthContext:
     actions: tuple
 
 
-def _restic_action_status(context, action, schedule, persistent, failure, directory):
+def _restic_action_status(context, action, schedule_state):
     """Read one scheduled action's retained result against its exact unit definition."""
+    directory, schedule, persistent, failure = schedule_state
     calendar = schedule.get(action)
     if not calendar:
         return "not-managed"
@@ -77,8 +78,9 @@ def _restic_action_statuses(context):
     policy = backup_config.scheduled_policy(context.backup, settings[2], directory)
     schedule, persistent = policy[:2]
     failure = backup_config.freshness_policy(context.backup, schedule)[1]
+    schedule_state = directory, schedule, persistent, failure
     return {
-        action: _restic_action_status(context, action, schedule, persistent, failure, directory)
+        action: _restic_action_status(context, action, schedule_state)
         for action in context.actions
     }
 
