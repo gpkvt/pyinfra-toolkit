@@ -74,13 +74,14 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
     hardware = {"enabled": True, "cpu_vendor": None}
     ```
 
-??? example "Storage inspection"
+??? example "ZFS administration"
 
-    Install smartmontools and nvme-cli for manual diagnostics. Set `smartd: True` to start and enable the distribution's smartmontools service for supported SATA/SAS/NVMe drives. Existing smartd configuration controls its polling and notifications; this does not rewrite it. Optionally configure selected independent SMART/NVMe health checks with `health_checks` (see [storage monitoring](configuration/preferences.md#storage-health-monitoring)). Monitoring can wake disks. Omission or false leaves existing smartd service state alone.
+    Installs Debian's `zfsutils-linux` and `zfs-zed` packages for ZFS pool and dataset administration. The task does not create, destroy, import, export, mount, snapshot or scrub pools; it leaves existing ZFS state and service policy alone. ZFS kernel-module availability depends on the target kernel and configured package sources.
 
     ```python
-    storage = {"enabled": True}
+    zfs = {"enabled": True}  # Install ZFS administration utilities; no pool changes.
     ```
+
 
 ??? example "Printers and scanners"
 
