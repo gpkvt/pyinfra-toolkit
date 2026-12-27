@@ -110,10 +110,36 @@ def test_mask_expansion_preserves_effective_permissions_for_every_mask():
                 assert acl.grant(updated, 10001, needed | effective) == updated
 
 
+def _assert_masked_acl_paths(context):
+    """Check dry-run, applied access masks and preserved unrelated ACL entries."""
+    assert acl.reconcile_library(str(context.library), context.uid, [])
+    assert all(os.getxattr(path, attribute) == raw for (path, attribute), raw in context.before.items())
+    assert acl.reconcile_library(str(context.library), context.uid, [], apply=True)
+    for path, attribute, needed in context.paths:
+        actual = acl.read_acl(path, attribute)
+        assert actual[acl.USER, context.uid] & actual[acl.MASK, acl.UNDEFINED] == needed
+        for key in ((acl.USER, context.other), (acl.GROUP, context.group), (acl.GROUP_OBJ, acl.UNDEFINED)):
+            assert actual[key] & actual[acl.MASK, acl.UNDEFINED] == 0
+            assert actual[key] == 7 & ~needed
+        assert actual[acl.OWNER, acl.UNDEFINED] == context.entries[acl.OWNER, acl.UNDEFINED]
+        assert actual[acl.OTHER, acl.UNDEFINED] == context.entries[acl.OTHER, acl.UNDEFINED]
+
+
+def _assert_new_file_inherits_acl(context):
+    """Check default ACL inheritance and the final unchanged-state no-op."""
+    inherited = context.library / "new-song"
+    inherited.write_bytes(b"new")
+    new_acl = acl.read_acl(inherited, acl.ACCESS)
+    assert new_acl[acl.USER, context.uid] & new_acl[acl.MASK, acl.UNDEFINED] == 4
+    assert all(new_acl[key] & new_acl[acl.MASK, acl.UNDEFINED] == 0
+               for key in ((acl.USER, context.other), (acl.GROUP, context.group), (acl.GROUP_OBJ, acl.UNDEFINED)))
+    assert not acl.reconcile_library(str(context.library), context.uid, [], apply=True)
+    assert context.song.read_bytes() == b"music"
+
+
 def test_reconcile_masked_access_and_default_acls(isolated_library_parent):
-    uid = os.getuid() + 10001
-    other = uid + 1
-    group = uid + 2
+    """Grant required effective access while retaining masked bits and defaults."""
+    uid, other, group = os.getuid() + 10001, os.getuid() + 10002, os.getuid() + 10003
     library = isolated_library_parent / "music"
     library.mkdir()
     song = library / "song"
@@ -122,28 +148,10 @@ def test_reconcile_masked_access_and_default_acls(isolated_library_parent):
     entries[acl.MASK, acl.UNDEFINED] = 0
     entries[acl.USER, other] = 7
     entries[acl.GROUP, group] = 7
-    os.setxattr(library, acl.ACCESS, acl.encode_acl(entries))
-    os.setxattr(library, acl.DEFAULT, acl.encode_acl(entries))
-    os.setxattr(song, acl.ACCESS, acl.encode_acl(entries))
+    for path, attribute in ((library, acl.ACCESS), (library, acl.DEFAULT), (song, acl.ACCESS)):
+        os.setxattr(path, attribute, acl.encode_acl(entries))
     paths = [(library, acl.ACCESS, 5), (library, acl.DEFAULT, 5), (song, acl.ACCESS, 4)]
     before = {(path, attribute): os.getxattr(path, attribute) for path, attribute, _ in paths}
-    assert acl.reconcile_library(str(library), uid, [])
-    assert all(os.getxattr(path, attribute) == raw for (path, attribute), raw in before.items())
-    assert acl.reconcile_library(str(library), uid, [], apply=True)
-    for path, attribute, needed in paths:
-        actual = acl.read_acl(path, attribute)
-        assert actual[acl.USER, uid] & actual[acl.MASK, acl.UNDEFINED] == needed
-        for key in ((acl.USER, other), (acl.GROUP, group), (acl.GROUP_OBJ, acl.UNDEFINED)):
-            assert actual[key] & actual[acl.MASK, acl.UNDEFINED] == 0
-            # Retain masked bits that would remain masked even after widening.
-            assert actual[key] == 7 & ~needed
-        assert actual[acl.OWNER, acl.UNDEFINED] == entries[acl.OWNER, acl.UNDEFINED]
-        assert actual[acl.OTHER, acl.UNDEFINED] == entries[acl.OTHER, acl.UNDEFINED]
-    inherited = library / "new-song"
-    inherited.write_bytes(b"new")
-    new_acl = acl.read_acl(inherited, acl.ACCESS)
-    assert new_acl[acl.USER, uid] & new_acl[acl.MASK, acl.UNDEFINED] == 4
-    assert all(new_acl[key] & new_acl[acl.MASK, acl.UNDEFINED] == 0
-               for key in ((acl.USER, other), (acl.GROUP, group), (acl.GROUP_OBJ, acl.UNDEFINED)))
-    assert not acl.reconcile_library(str(library), uid, [], apply=True)
-    assert song.read_bytes() == b"music"
+    context = SimpleNamespace(uid=uid, other=other, group=group, library=library, song=song, entries=entries, paths=paths, before=before)
+    _assert_masked_acl_paths(context)
+    _assert_new_file_inherits_acl(context)
