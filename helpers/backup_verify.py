@@ -203,9 +203,8 @@ def _verification_request(configured, credentials, mode, options):
     return VerificationRequest(config, home, password, mode, context, options)
 
 
-def verify(configured, secrets, mode, *legacy, options=None, **kwargs):
-    """Return fixed status labels; a failed check is not automatically proof of corruption."""
-    row = {"setting": "backup-" + mode, "status": "unknown"}
+def _verification_options(legacy, options, kwargs):
+    """Normalize legacy verification arguments into one typed options object."""
     allow_remote = kwargs.pop("allow_remote", False)
     timeout = kwargs.pop("timeout", 300)
     if legacy:
@@ -213,16 +212,24 @@ def verify(configured, secrets, mode, *legacy, options=None, **kwargs):
     if len(legacy) > 1:
         timeout = legacy[1]
     if options is None:
+        adapters = VerificationAdapters(
+            kwargs.pop("run", execute), kwargs.pop("program_check", trusted_program),
+            kwargs.pop("version_query", version), kwargs.pop("local_check", local_repository_allowed))
         options = VerificationOptions(
             allow_remote, timeout, kwargs.pop("username", None), kwargs.pop("home", None),
-            kwargs.pop("uid", None), VerificationAdapters(
-                kwargs.pop("run", execute), kwargs.pop("program_check", trusted_program),
-                kwargs.pop("version_query", version), kwargs.pop("local_check", local_repository_allowed)))
+            kwargs.pop("uid", None), adapters)
     else:
         options.allow_remote = options.allow_remote or allow_remote
         if timeout != 300:
             options.timeout = timeout
-    if kwargs:
+    return options, bool(kwargs)
+
+
+def verify(configured, secrets, mode, *legacy, options=None, **kwargs):
+    """Return fixed status labels; a failed check is not automatically proof of corruption."""
+    row = {"setting": "backup-" + mode, "status": "unknown"}
+    options, invalid_options = _verification_options(legacy, options, kwargs)
+    if invalid_options:
         return row
     if mode not in MODES or not isinstance(options.timeout, int) or isinstance(options.timeout, bool) or not 1 <= options.timeout <= 86400:
         return row
