@@ -343,7 +343,8 @@ def test_restic_remote_command_requires_private_rclone_config(monkeypatch, tmp_p
 
     command = backup_verify.restic_command(request)
 
-    assert command[0][-2:] == ["-o", "rclone.program=/usr/local/bin/rclone"]
+    assert command[0][4:6] == ["-o", "rclone.program=/usr/local/bin/rclone"]
+    assert command[0][-2:] == ["snapshots", "--json"]
     assert command[1]["RCLONE_CONFIG"] == str(tmp_path / ".config/rclone/rclone.conf")
 
 
