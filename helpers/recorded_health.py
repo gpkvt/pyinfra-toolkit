@@ -43,11 +43,33 @@ def last_job_result(root, unit, definition, query, smart=False):
     return _classify_job_result(properties, smart) if _valid_job_properties(unit, properties) else "unknown"
 
 
+def _restic_action_statuses(backup, owner, home, root, query, actions):
+    """Read retained results for the configured Restic action schedules."""
+    _, _, sources, _, _, _, _ = backup_config.restic_settings(backup, home)
+    directory = str(Path(home) / ".config/pyinfra-restic")
+    schedule, persistent, _ = backup_config.scheduled_policy(backup, sources, directory)
+    _, failure = backup_config.freshness_policy(backup, schedule)
+    statuses = {}
+    for action in actions:
+        calendar = schedule.get(action)
+        if not calendar:
+            statuses[action] = "not-managed"
+            continue
+        unit = f"pyinfra-restic-{owner}-{action}.service"
+        options = backup_config.ScheduleOptions(calendar, persistent, failure)
+        definition = backup_config.schedule_units(owner, directory, action, options)[unit]
+        try:
+            statuses[action] = last_job_result(root, unit, definition, query)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            statuses[action] = "unknown"
+    return statuses
+
+
 def _restic_health(configured, root, query):
     """Inspect only enabled Restic schedule units using exact current definitions."""
     backup = configured.get("backup")
     actions = ("backup", "maintenance", "verify-restore", "freshness")
-    statuses = {action: "unknown" for action in actions}
+    statuses = dict.fromkeys(actions, "unknown")
     try:
         if isinstance(backup, dict) and backup.get("enabled") is False:
             statuses = dict.fromkeys(actions, "not-managed")
@@ -55,21 +77,7 @@ def _restic_health(configured, root, query):
             owner, home = configured.get("username"), configured.get("homedir")
             if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", owner):
                 raise ValueError("Invalid owner")
-            _, _, sources, _, _, _, _ = backup_config.restic_settings(backup, home)
-            directory = str(Path(home) / ".config/pyinfra-restic")
-            schedule, persistent, _ = backup_config.scheduled_policy(backup, sources, directory)
-            _, failure = backup_config.freshness_policy(backup, schedule)
-            for action in actions:
-                calendar = schedule.get(action)
-                if not calendar:
-                    statuses[action] = "not-managed"
-                    continue
-                unit = f"pyinfra-restic-{owner}-{action}.service"
-                definition = backup_config.schedule_units(owner, directory, action, backup_config.ScheduleOptions(calendar, persistent, failure))[unit]
-                try:
-                    statuses[action] = last_job_result(root, unit, definition, query)
-                except (OSError, ValueError, subprocess.SubprocessError):
-                    pass
+            statuses = _restic_action_statuses(backup, owner, home, root, query, actions)
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return [{"setting": "restic-" + action, "status": statuses[action]} for action in actions]
