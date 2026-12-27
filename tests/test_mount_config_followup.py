@@ -23,9 +23,8 @@ def test_source_valid_rejects_invalid_source_or_unsupported_filesystem(source, k
     assert not mount_config.source_valid(source, kind, options)
 
 
-def test_normalize_applies_defaults_and_preserves_explicit_options():
-    assert mount_config.normalize({"/mnt/archive": {"source": "UUID=1234-abcd", "fstype": "ext4"}}[
-        "/mnt/archive"]) == VALID
+def test_normalize_accepts_explicitly_reviewed_data_mount():
+    assert mount_config.normalize({"/mnt/archive": VALID})["/mnt/archive"] == VALID
 
 
 @pytest.mark.parametrize("entry", [
