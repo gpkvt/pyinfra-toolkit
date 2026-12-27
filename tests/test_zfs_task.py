@@ -32,7 +32,7 @@ def test_zfs_task_is_documented_and_registered_for_partial_deployments():
 
 
 def test_zfs_manager_validates_creation_and_stable_device_paths():
-    pools, datasets, snapshots = zfs_manager.validate({
+    pools, datasets, snapshots, _, _ = zfs_manager.validate({
         "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"], "properties": {"autotrim": "on"}}},
         "datasets": {"tank/data": {"create": True, "properties": {"compression": "zstd", "quota": "1T"}}, "tank/vol": {"create": True, "type": "volume", "volsize": "100G", "sparse": True}},
         "snapshots": {"baseline": {"dataset": "tank/data", "create": True}},
