@@ -1,5 +1,6 @@
 """Upstream freshness parser and trust-boundary edge cases."""
 
+import io
 import json
 from types import SimpleNamespace
 from urllib import error
@@ -22,7 +23,7 @@ def test_redirect_handler_rejects_cross_origin_redirects():
     handler = upstream.NoRedirect()
     request = SimpleNamespace(full_url="https://api.github.com/private")
     with pytest.raises(error.HTTPError, match="Unexpected metadata redirect"):
-        handler.redirect_request(request, object(), 302, "Found", {})
+        handler.redirect_request(request, io.BytesIO(), 302, "Found", {})
 
 
 def test_read_small_handles_missing_symlink_nonfile_and_size_limit(tmp_path):
