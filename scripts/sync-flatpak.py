@@ -42,32 +42,40 @@ def selected_mapping(root, inventory, source, name):
     return {} if current is None else current
 
 
+def _flatpak_override(app, directory):
+    """Read one explicit installed-app override file without following symlinks."""
+    path = directory / app
+    if path.is_symlink():
+        raise ValueError("Flatpak override symlink needs manual review")
+    if not path.is_file():
+        return None
+    discovered = discover(read_command("flatpak", "override", "--user", "--show", app))
+    return discovered or None
+
+
+def _merge_flatpak_override(updated, app, discovered):
+    """Merge discovered permissions additively without broadening existing rules."""
+    target = updated.setdefault(app, {})
+    for group, values in discovered.items():
+        existing = target.setdefault(group, {})
+        for value, enabled in values.items():
+            duplicate_path = group == "filesystems" and any(
+                key.split(":")[0] == value.split(":")[0] for key in existing)
+            if not duplicate_path:
+                existing.setdefault(value, enabled)
+
+
 def collect_overrides(root, inventory, source, args, installed):
     """Read only installed user apps with explicit override files."""
     current = normalize(selected_mapping(root, inventory, source, "flatpak_overrides"))
     directory = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "flatpak/overrides"
     updated = {app: {group: dict(values) for group, values in groups.items()} for app, groups in current.items()}
     for app in sorted(installed):
-        path = directory / app
-        if path.is_symlink():
-            raise ValueError("Flatpak override symlink needs manual review")
-        if not path.is_file():
-            continue
-        discovered = discover(read_command("flatpak", "override", "--user", "--show", app))
-        if not discovered:
-            continue
-        target = updated.setdefault(app, {})
-        for group, values in discovered.items():
-            existing = target.setdefault(group, {})
-            for value, enabled in values.items():
-                if group == "filesystems" and any(key.split(":")[0] == value.split(":")[0] for key in existing):
-                    continue
-                existing.setdefault(value, enabled)
+        discovered = _flatpak_override(app, directory)
+        if discovered:
+            _merge_flatpak_override(updated, app, discovered)
     report_discovery(args, "Flatpak: imported supported explicit permissions; environment and unsupported rules excluded.")
-    return replace_value(source, "flatpak_overrides", updated) if updated != current else source
-
-
-def collect_remotes(root, inventory, source, args):
+    return replace_value(source, "flatpak_overrides", updated) if updated != current else sourcedef collect_remotes(root, inventory, source, args):
     """Import only selected signed remotes with explicitly supplied public key paths."""
     current = normalize_remotes(selected_mapping(root, inventory, source, "flatpak_remotes"))
     actual = remote_rows(read_command("flatpak", "remotes", "--user", "--columns=name,url,options"))
