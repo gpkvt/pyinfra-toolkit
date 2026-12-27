@@ -185,7 +185,7 @@ def test_zfs_scrub_skips_running_scrub_and_starts_when_idle(monkeypatch):
 
     def fake_run(args, check=False):  # pylint: disable=unused-argument
         commands.append(args)
-        return next(iter(status)) if args[:2] == ["zpool", "status"] else ""
+        return next(iter(status), "") if args[:2] == ["zpool", "status"] else ""
 
     monkeypatch.setattr(zfs_manager, "run", fake_run)
     zfs_manager.scrub("tank")
