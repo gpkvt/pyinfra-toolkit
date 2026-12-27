@@ -1,5 +1,6 @@
 """Stage explicitly selected existing LUKS data mappings; never unlock a device."""
 
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -190,33 +191,50 @@ def check_nodes(nodes, name, existing):
         check_nodes(node.get("children", []), name, existing)
 
 
-def plan(text, settings, keys, probe=device_nodes, key_check=validate_keyfile, identity=block_identity):
+@dataclass(frozen=True)
+class CrypttabHooks:
+    """Injectable read-only probes and key checks for isolated plan tests."""
+
+    probe: object = device_nodes
+    key_check: object = validate_keyfile
+    identity: object = block_identity
+
+
+def _validate_existing_mapping(record, name, uuid, key, entry):
+    """Refuse to replace an existing crypttab record or change its options."""
+    if record and (len(record) != 4 or record[1].lower() != "uuid=" + uuid
+                   or record[2] != key or set(record[3].split(",")) != set(entry["options"])):
+        raise ValueError("Refusing to alter an existing crypttab mapping; review manually")
+
+
+def _validate_unique_source(records, name, uuid, identity):
+    """Refuse UUID/device aliases already assigned to a different mapping."""
+    selected_identity = identity("/dev/disk/by-uuid/" + uuid)
+    for other, value in records.items():
+        if other == name:
+            continue
+        direct_match = value[1].lower() in {"uuid=" + uuid, "/dev/disk/by-uuid/" + uuid}
+        alias_match = selected_identity is not None and identity(value[1]) == selected_identity
+        if direct_match or alias_match:
+            raise ValueError("LUKS source already has a different crypttab mapping")
+
+
+def plan(text, settings, keys, hooks=None):
     """Validate every requested mapping before adding anything; never replace an existing record."""
+    hooks = CrypttabHooks() if hooks is None else hooks
     records = fields(text)
     additions = []
     for name, entry in settings.items():
         uuid, key = entry["uuid"], keys[name]
-        key_check(key)
+        hooks.key_check(key)
         record = records.get(name)
-        if record:
-            if (len(record) != 4 or record[1].lower() != "uuid=" + uuid
-                    or record[2] != key or set(record[3].split(",")) != set(entry["options"])):
-                raise ValueError("Refusing to alter an existing crypttab mapping; review manually")
-        nodes = probe(uuid)
+        _validate_existing_mapping(record, name, uuid, key, entry)
+        nodes = hooks.probe(uuid)
         check_nodes(nodes, name, record is not None)
-        selected_identity = identity("/dev/disk/by-uuid/" + uuid)
-        for other, value in records.items():
-            if other == name:
-                continue
-            if (value[1].lower() in {"uuid=" + uuid, "/dev/disk/by-uuid/" + uuid}
-                    or selected_identity is not None and identity(value[1]) == selected_identity):
-                raise ValueError("LUKS source already has a different crypttab mapping")
+        _validate_unique_source(records, name, uuid, hooks.identity)
         if record is None:
             additions.append(f'{name}\tUUID={uuid}\t{key}\t{",".join(entry["options"])}\n')
-    return text + ("\n" if additions and text and not text.endswith("\n") else "") + "".join(additions)
-
-
-def reconcile(path, settings, secrets, apply=False, probe=device_nodes, key_check=validate_keyfile, identity=block_identity):
+    return text + ("\n" if additions and text and not text.endswith("\n") else "") + "".join(additions)def reconcile(path, settings, secrets, apply=False, hooks=None):
     """Read-only plan or guarded atomic update of crypttab; never open/close devices."""
     settings = normalize(settings)
     if not settings:
@@ -225,7 +243,7 @@ def reconcile(path, settings, secrets, apply=False, probe=device_nodes, key_chec
     safe_info(path.parent, directory=True)
     info = safe_info(path, missing=True)
     original = path.read_bytes() if info else b""
-    updated = plan(original.decode("utf-8"), settings, keys, probe, key_check, identity).encode("utf-8")
+    updated = plan(original.decode("utf-8"), settings, keys, hooks).encode("utf-8")
     if original == updated:
         return False
     if apply:
@@ -248,7 +266,6 @@ def reconcile(path, settings, secrets, apply=False, probe=device_nodes, key_chec
             finally:
                 temporary.unlink(missing_ok=True)
     return True
-
 
 def main():
     """Private status/apply entry point; errors never include keyfile references."""
