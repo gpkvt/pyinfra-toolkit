@@ -12,10 +12,7 @@ import tempfile
 from urllib.parse import urlsplit
 from helpers import fontconfig_preferences, kdeconnect_preferences
 
-from helpers.portable_preferences_selection import (
-    _parse_selected_value, _selected_gpg, _selected_ini, _selected_limits,
-    _selected_spa, selected_preferences, typed, typed_gtk,
-)
+from helpers.portable_preferences_selection import selected_preferences, typed, typed_gtk
 
 MARKER = "# Managed by pyinfra-toolkit"
 # Dedicated files and existing files have different ownership/update rules.
