@@ -1,5 +1,6 @@
 """Read-only APT repository discovery and conservative portability checks."""
 
+from dataclasses import dataclass
 import re
 import os
 import platform
