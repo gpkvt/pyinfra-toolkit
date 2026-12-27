@@ -1,7 +1,5 @@
 """Exercise remaining storage health CLI and policy edge cases."""
 
-import json
-import subprocess
 
 import pytest
 
@@ -9,7 +7,7 @@ from helpers import storage_health
 
 
 def test_normalize_empty_and_disabled_entries_are_explicit_noops():
-    assert storage_health.normalize({}) == {}
+    assert not storage_health.normalize({})
     assert storage_health.normalize({"disk-off": False}) == {"disk-off": False}
 
 
