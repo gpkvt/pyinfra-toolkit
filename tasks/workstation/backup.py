@@ -15,7 +15,9 @@ from pyinfra.operations.util import any_changed
 
 from common import command_output_text
 from helpers import borgmatic_config
-from helpers.backup_config import (ResticWrapperOptions, freshness_policy, restic_policy, restic_settings,
+from dataclasses import dataclass
+
+from helpers.backup_config import (freshness_policy, restic_policy, restic_settings,
                                    restic_wrapper as render_restic_wrapper,
                                    schedule_units, scheduled_policy)
 
@@ -76,12 +78,19 @@ def deploy_schedule(plans):
                             _if=results[timer][-1].did_change, _sudo=True)
 
 
+@dataclass(frozen=True)
+class ResticTaskOptions:
+    """Optional restore samples and freshness interval for task wrapper generation."""
+
+    samples: tuple | list = ()
+    freshness_hours: int | None = None
+
+
 def restic_wrapper(args, directory, sources, policy, options=None):
     """Render the shared wrapper using the deployed freshness helper source."""
-    options = ResticWrapperOptions() if options is None else options
+    options = ResticTaskOptions() if options is None else options
     source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if options.freshness_hours is not None else None
-    wrapper_options = ResticWrapperOptions(options.samples, options.freshness_hours, source)
-    return render_restic_wrapper(args, directory, sources, policy, wrapper_options)
+    return render_restic_wrapper(args, directory, sources, policy, options.samples, options.freshness_hours, source)
 
 
 def _restic_deployment_context(config):
@@ -135,7 +144,7 @@ def _deploy_restic_command(state):
             f"{state['directory']}/password"]
     if state["target"] != "local":
         args.extend(["-o", f"rclone.program={state['program']}"])
-    options = ResticWrapperOptions(state["samples"], state["freshness_hours"])
+    options = ResticTaskOptions(state["samples"], state["freshness_hours"])
     script = restic_wrapper(args, state["directory"], state["sources"], state["policy"], options)
     if state["remote_config"]:
         config_path = deploy_protondrive(state["remote_config"], state["home"], state["owner"], state["group"])
