@@ -18,7 +18,7 @@ def test_endpoint_hostname_accepts_supported_host_and_http_url(value, expected):
 @pytest.mark.parametrize("value", [
     "", " ", None, 12, "ftp://example.org", "https://user:pass@example.org",
     "example.org?x=1", "example.org#fragment", "-bad.example", "bad-.example",
-    "example..org", "https://", 
+    "example..org", "https://",
 ])
 def test_endpoint_hostname_rejects_ambiguous_or_invalid_values(value):
     with pytest.raises(ValueError):
