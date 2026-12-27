@@ -148,3 +148,13 @@ def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
     assert {job["cron_name"] for job in jobs} == {"pyinfra-zfs-snapshot-daily", "pyinfra-zfs-scrub-tank"}
     assert all(job["user"] == "root" and job["present"] is True for job in jobs)
     assert any(namespace == "apt" and kwargs.get("packages") == ["cron"] for namespace, _, kwargs in harness.calls)
+
+
+
+def test_zfs_manager_rejects_non_data_and_under_sized_vdevs():
+    import pytest
+
+    with pytest.raises(ValueError, match="requires a data vdev"):
+        zfs_manager.validate({"pools": {"tank": {"create": True, "vdevs": [{"type": "log", "devices": ["/dev/disk/by-id/ata-test"]}]}}})
+    with pytest.raises(ValueError, match="requires at least 2 devices"):
+        zfs_manager.validate({"pools": {"tank": {"create": True, "vdevs": [{"type": "mirror", "devices": ["/dev/disk/by-id/ata-test"]}]}}})
