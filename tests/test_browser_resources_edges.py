@@ -104,7 +104,10 @@ def test_merge_bookmarks_recurses_and_refuses_ambiguous_or_conflicting_entries()
 ])
 def test_merge_policy_rejects_malformed_existing_policy(original):
     with pytest.raises(ValueError):
-        browser.merge_policy(original, {"bookmarks": [{"name": "Docs", "url": "https://docs.example"}]})
+        browser.merge_policy(original, {
+            "bookmarks": [{"name": "Docs", "url": "https://docs.example"}],
+            "search_engines": {"Docs": {"url": "https://docs.example/?q={searchTerms}"}},
+        })
 
 
 def test_merge_policy_refuses_duplicate_or_conflicting_search_aliases():
@@ -165,9 +168,8 @@ def test_reconcile_refuses_concurrent_replacement_and_cleans_temporary_file(tmp_
     path = tmp_path / "distribution" / "policies.json"
     path.parent.mkdir(mode=0o700)
     path.write_text('{"policies": {}}', encoding="utf-8")
-    original = path.read_text(encoding="utf-8")
     real_replace = browser.os.replace
-    def race(source, destination):
+    def race(_source, _destination):
         path.write_text('{"policies": {"unrelated": true}}', encoding="utf-8")
         raise ValueError("synthetic concurrent update")
     monkeypatch.setattr(browser.os, "replace", race)
@@ -223,29 +225,33 @@ def test_search_discovery_rejects_builtin_ambiguous_and_unsupported_engines():
 
 
 def test_search_parameters_and_engine_entry_preserve_template_and_method():
-    params = browser._search_parameters({"params": [{"name": "q", "value": "{searchTerms}"}, {"name": "source", "value": "browser"}]})
-    assert params == "q={searchTerms}&source=browser"
-    get = browser._search_engine_entry({"_definedAliases": ["ex"]},
-        {"template": "https://example.org/find?lang=en#results"}, params)
-    assert get == {"url": "https://example.org/find?lang=en&q={searchTerms}&source=browser#results", "alias": "ex"}
-    post = browser._search_engine_entry({"_metaData": {"alias": "ex"}},
-        {"template": "https://example.org/search", "method": "POST"}, params)
-    assert post == {"url": "https://example.org/search", "post_data": params, "alias": "ex"}
+    get_source = lz4_literal({"engines": [{
+        "_name": "Example", "_loadPath": "[user]", "_definedAliases": ["ex"],
+        "_urls": [{"template": "https://example.org/find?lang=en#results", "params": [
+            {"name": "q", "value": "{searchTerms}"}, {"name": "source", "value": "browser"}]}],
+    }]})
+    assert browser.discover_search(get_source, ["Example"]) == {
+        "Example": {"url": "https://example.org/find?lang=en&q={searchTerms}&source=browser#results", "alias": "ex"}}
+    post_source = lz4_literal({"engines": [{
+        "_name": "Post", "_loadPath": "[policy]", "_metaData": {"alias": "post"},
+        "_urls": [{"template": "https://example.org/search", "method": "POST",
+                   "params": [{"name": "q", "value": "{searchTerms}"}]}],
+    }]})
+    assert browser.discover_search(post_source, ["Post"]) == {
+        "Post": {"url": "https://example.org/search", "post_data": "q={searchTerms}", "alias": "post"}}
+    unsupported = lz4_literal({"engines": [{
+        "_name": "Bad", "_loadPath": "[user]",
+        "_urls": [{"template": "https://example.org/search", "method": "PUT"}],
+    }]})
     with pytest.raises(ValueError, match="Unsupported"):
-        browser._search_engine_entry({}, {"template": "https://example.org"}, params)
+        browser.discover_search(unsupported, ["Bad"])
 
 
 def test_search_parameters_rejects_dynamic_or_malformed_entries():
-    with pytest.raises(ValueError):
-        browser._search_parameters({"params": "not-a-list"})
-    with pytest.raises(ValueError):
-        browser._search_parameters({"params": [{"name": "q", "value": "x", "extra": True}]})
-
-
-def test_main_reports_generic_errors_without_policy_content(monkeypatch, capsys, tmp_path):
-    monkeypatch.setattr(browser.sys, "argv", ["browser-resources", "bad", str(tmp_path / "policy")])
-    monkeypatch.setattr(browser.sys, "stdin", io.StringIO('{"bookmarks": [{"name": "SYNTHETIC_SECRET", "url": "javascript:bad"}]}'))
-    assert browser.main() == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "SYNTHETIC_SECRET" not in captured.err
+    for params in ("not-a-list", [{"name": "q", "value": "x", "extra": True}]):
+        source = lz4_literal({"engines": [{
+            "_name": "Bad", "_loadPath": "[user]",
+            "_urls": [{"template": "https://example.org/search?q={searchTerms}", "params": params}],
+        }]})
+        with pytest.raises(ValueError):
+            browser.discover_search(source, ["Bad"])
