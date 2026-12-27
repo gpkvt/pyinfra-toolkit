@@ -93,6 +93,7 @@ if config.get("enabled", False):
             "name": f"pyinfra-zfs-scrub-{pool}",
             "command": command,
             "scope": "root",
+            "present": settings.get("present", True),
             **{field: settings[field] for field in ("minute", "hour", "day_of_month", "month", "day_of_week", "special_time") if field in settings},
         })
     validated_jobs = normalize_cron(scheduled_jobs, host.data.get("username"))
