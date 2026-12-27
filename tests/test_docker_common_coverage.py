@@ -9,7 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.docker import _common as wizard
+from conftest import load_module
+
+wizard = load_module("scripts/docker/_common.py", "test_docker_common_coverage")
 
 
 def test_safe_read_refuses_links_special_files_and_shared_inode(tmp_path):
