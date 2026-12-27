@@ -34,12 +34,19 @@ def test_zfs_task_is_documented_and_registered_for_partial_deployments():
 def test_zfs_manager_validates_creation_and_stable_device_paths():
     pools, datasets, snapshots = zfs_manager.validate({
         "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"], "properties": {"autotrim": "on"}}},
-        "datasets": {"tank/data": {"create": True, "properties": {"compression": "zstd", "quota": "1T"}}},
+        "datasets": {"tank/data": {"create": True, "properties": {"compression": "zstd", "quota": "1T"}}, "tank/vol": {"create": True, "type": "volume", "volsize": "100G", "sparse": True}},
         "snapshots": {"baseline": {"dataset": "tank/data", "create": True}},
     })
     assert pools["tank"]["create"] is True
     assert datasets["tank/data"]["properties"]["compression"] == "zstd"
+    assert datasets["tank/vol"]["type"] == "volume"
     assert snapshots["baseline"]["dataset"] == "tank/data"
+
+
+def test_zfs_manager_property_drift_and_existing_state_are_noop(monkeypatch):
+    monkeypatch.setattr(zfs_manager, "get_property", lambda kind, name, prop: "zstd")
+    assert zfs_manager.property_changes("dataset", "tank/data", {"compression": "zstd"}) == {}
+    assert zfs_manager.property_changes("dataset", "tank/data", {"compression": "lz4"}) == {"compression": "lz4"}
 
 
 def test_zfs_manager_rejects_unstable_or_missing_pool_devices():
