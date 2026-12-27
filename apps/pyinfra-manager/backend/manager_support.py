@@ -251,12 +251,8 @@ def _server_advice_error(error, options, failure):
     return {"status": error.status, "description": "", "detail": error.detail}
 
 
-def local_advice(prompt, options=None):
-    """Run bounded local inference; an absent character limit bypasses caching."""
-    options = AdviceOptions() if options is None else options
-    status, model, executable = model_configuration(options.model_name)
-    if status != "ready":
-        return {"status": status, "description": ""}
+def _generate_local_advice(prompt, options, model, executable):
+    """Resolve cache state and generate or retrieve one validated answer."""
     failure = None
     try:
         context = _advice_cache_context(prompt, options, model, executable)
@@ -273,6 +269,19 @@ def local_advice(prompt, options=None):
         if isinstance(validated, dict):
             return validated
         return _store_advice_value(validated, options, cache, failure)
+    except ServerError as error:
+        return _server_advice_error(error, options, failure)
+
+
+def local_advice(prompt, options=None):
+    """Run bounded local inference; an absent character limit bypasses caching."""
+    options = AdviceOptions() if options is None else options
+    status, model, executable = model_configuration(options.model_name)
+    if status != "ready":
+        return {"status": status, "description": ""}
+    failure = None
+    try:
+        return _generate_local_advice(prompt, options, model, executable)
     except ServerError as error:
         return _server_advice_error(error, options, failure)
     except (OSError, ValueError):

@@ -587,34 +587,47 @@ def prompt_timetagger(existing, revealed=None):
     return value
 
 
+def _prompt_text_secret(spec, label, current):
+    """Prompt for a non-sensitive text setting while preserving its default."""
+    default = current if current is not None else spec.get("default", "")
+    answer = input(f"{label} [{default}] (Enter keeps): ").strip()
+    return answer or default, False
+
+
+def _prompt_external_secret(service, spec, label, current):
+    """Prompt for an externally managed credential without exposing its value."""
+    if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+        validate_secret(service, spec["path"], current)
+        return current, True
+    value = getpass.getpass(f"{label} (hidden; blank skips): ")
+    if not value:
+        if spec["required"]:
+            raise ConfigError(f"A value is required for {label}")
+        return None, True
+    return value, False
+
+
+def _prompt_managed_secret(spec, label, service, current):
+    """Keep, replace or generate a managed secret without changing its policy."""
+    if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+        validate_secret(service, spec["path"], current)
+        return current, True
+    if current is not None and input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
+        return getpass.getpass(f"{label} (hidden): "), False
+    return generate_value(spec), False
+
+
 def _prompt_secret_value(service, spec, current, revealed):
     """Prompt/generate one secret and indicate when an existing value is retained."""
-    path = spec["path"]
-    label = ".".join(path)
+    label = ".".join(spec["path"])
     kind = spec["kind"]
     if kind == "timetagger":
         return prompt_timetagger(current, revealed), False
     if kind == "text":
-        default = current if current is not None else spec.get("default", "")
-        answer = input(f"{label} [{default}] (Enter keeps): ").strip()
-        return answer or default, False
+        return _prompt_text_secret(spec, label, current)
     if kind == "external":
-        if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-            validate_secret(service, path, current)
-            return current, True
-        value = getpass.getpass(f"{label} (hidden; blank skips): ")
-        if not value:
-            if spec["required"]:
-                raise ConfigError(f"A value is required for {label}")
-            return None, True
-        return value, False
-    if current is not None:
-        if input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-            validate_secret(service, path, current)
-            return current, True
-        if input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
-            return getpass.getpass(f"{label} (hidden): "), False
-    return generate_value(spec), False
+        return _prompt_external_secret(service, spec, label, current)
+    return _prompt_managed_secret(spec, label, service, current)
 
 
 def _validate_postfix_secrets(updated):
