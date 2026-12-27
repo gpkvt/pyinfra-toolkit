@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -89,6 +88,8 @@ def test_browser_sync_imports_selected_resources_and_preserves_existing(monkeypa
     reports = []
     monkeypatch.setattr(browser_sync, "report_discovery", lambda _args, message: reports.append(message))
     profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "search.json.mozlz4").write_bytes(b"synthetic-search-index")
     source = "group_data = {}\n"
     result = browser_sync.collect(tmp_path, tmp_path / "inventory.py", source,
                                   browser_args(bookmark_folder=["Docs"], search_engine=["Example"], browser_profile=profile))
