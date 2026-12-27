@@ -115,6 +115,29 @@ def integer(value, low, high):
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
+def _valid_named_value(value, rule):
+    """Validate constrained portable string formats."""
+    if rule == "fingerprint":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
+    if rule == "name":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+    if rule == "gtk-label":
+        pattern = r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}"
+        credential = r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
+        return (isinstance(value, str) and value == value.strip()
+                and bool(re.fullmatch(pattern, value)) and not re.search(credential, value))
+    if rule == "device-name":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
+    if rule == "device-addresses":
+        address = r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}"
+        return isinstance(value, str) and all(re.fullmatch(address, item) for item in value.split(", "))
+    if rule == "volume":
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+    if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
+        return fontconfig_preferences.valid(value, rule)
+    return False
+
+
 def valid(value, rule):
     """Accept only known portable typed values."""
     if rule is bool:
@@ -124,26 +147,96 @@ def valid(value, rule):
     if isinstance(rule, set):
         return isinstance(value, str) and value in rule
     if rule == "rates":
-        return isinstance(value, list) and bool(value) and all(integer(item, 8000, 384000) for item in value) and len(set(value)) == len(value)
-    if rule == "fingerprint":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
-    if rule == "name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
-    if rule == "gtk-label":
-        return (isinstance(value, str) and value == value.strip() and
-                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}", value)) and
-                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
-    if rule == "device-name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
-    if rule == "device-addresses":
-        return isinstance(value, str) and all(
-            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}", item) for item in value.split(", ")
-        )
-    if rule == "volume":
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
-    if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
-        return fontconfig_preferences.valid(value, rule)
-    return False
+        return (isinstance(value, list) and bool(value)
+                and all(integer(item, 8000, 384000) for item in value)
+                and len(set(value)) == len(value))
+    return _valid_named_value(value, rule)
+
+
+def normalize_limits(values):
+    """Validate explicit resource limits, not PAM authentication directives."""
+    if not isinstance(values, dict):
+        raise ValueError("PAM limits must be a mapping")
+    for domain, items in values.items():
+        _validate_limit_domain(domain, items)
+    return values
+
+
+def _validate_limit_domain(domain, items):
+    """Validate one domain's requested PAM resource bounds."""
+    domain_pattern = r"\*|@?[A-Za-z_][A-Za-z0-9_.-]*"
+    if not isinstance(domain, str) or not re.fullmatch(domain_pattern, domain) or not isinstance(items, dict):
+        raise ValueError("Invalid PAM limits domain")
+    for item, bounds in items.items():
+        _validate_limit_item(item, bounds)
+
+
+def _validate_limit_item(item, bounds):
+    """Validate one allowed PAM resource and its soft/hard bounds."""
+    allowed = {"nofile", "nproc", "memlock", "core", "fsize", "stack", "as"}
+    if item not in allowed or not isinstance(bounds, dict):
+        raise ValueError("Unsupported PAM limit")
+    if not bounds or set(bounds) - {"soft", "hard"} or not all(integer(value, 0, 2**31 - 1) for value in bounds.values()):
+        raise ValueError("Invalid PAM limit bound")
+    if "soft" in bounds and "hard" in bounds and bounds["soft"] > bounds["hard"]:
+        raise ValueError("PAM soft limit exceeds hard limit")
+
+
+def rclone_option(key, value):
+    """Allow only non-secret, single-line options without credential-bearing URLs."""
+    if not isinstance(value, str) or not value or not value.isprintable() or len(value) > 1024:
+        return False
+    if _contains_credential_option(value):
+        return False
+    if key in {"url", "endpoint"}:
+        return _valid_rclone_endpoint(value)
+    if key == "remote":
+        return not any(char in value for char in "\\\\r\\n") and "://" not in value and "?" not in value and "@" not in value
+    if key == "port":
+        return value.isascii() and value.isdigit() and 1 <= int(value) <= 65535
+    return bool(re.fullmatch(r"[A-Za-z0-9_.:@-]+", value))
+
+
+def _contains_credential_option(value):
+    """Reject credential-bearing options and private key material."""
+    pattern = (r"(?i)(?:password|passwd|passphrase|secret|token|credential|api[_-]?key)\s*=|"
+               r"-----BEGIN |(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}")
+    return bool(re.search(pattern, value))
+
+
+def _valid_rclone_endpoint(value):
+    """Accept only HTTPS endpoints without embedded credentials or query data."""
+    try:
+        parsed = urlsplit(value)
+        return (parsed.scheme == "https" and bool(parsed.hostname)
+                and not any((parsed.username, parsed.password, parsed.query, parsed.fragment)))
+    except ValueError:
+        return False
+
+
+def normalize_rclone(settings):
+    """Validate selected backend definitions; never allow auth or token keys."""
+    if not isinstance(settings, dict):
+        raise ValueError("Rclone remotes must be a mapping")
+    for remote, entry in settings.items():
+        _validate_rclone_remote(remote, entry)
+    return settings
+
+
+def _validate_rclone_remote(remote, entry):
+    """Validate one remote's name, backend and permitted non-secret options."""
+    if not isinstance(remote, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,80}", remote):
+        raise ValueError("Invalid rclone remote name")
+    if remote == "DEFAULT" or not isinstance(entry, dict):
+        raise ValueError("Invalid rclone remote definition")
+    kind = entry.get("type")
+    if not isinstance(kind, str) or kind not in RCLONE_FIELDS:
+        raise ValueError("Unsupported rclone backend")
+    allowed = RCLONE_FIELDS[kind] | {"type"}
+    if set(entry) - allowed:
+        raise ValueError("Unsupported or credential-bearing rclone option")
+    if not all(rclone_option(key, value) for key, value in entry.items() if key != "type"):
+        raise ValueError("Invalid rclone option")
 
 
 def normalize_limits(values):
