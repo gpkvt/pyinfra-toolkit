@@ -15,6 +15,17 @@ from manager_literals import (
     sensitive_setting, literal_kind, DYNAMIC_MAPPINGS, has_source_comments, structured_kind,
 )
 
+from manager_analysis import (
+    _dependency_report, _dependency_source, _direct_configuration_observations,
+    _example_secret_references, _literal_description, _literal_mapping_children,
+    _literal_setting_entry, _module_alias_observations, _record_dependency_observations,
+    _secret_paths, _task_secret_references, _visit_literal_setting,
+    aliased_secret_references, assignment_index, assignment_targets, configuration_reference,
+    discover_literal_settings, literal_dependencies, observed_configuration,
+    project_dependencies, secret_reference, secret_references, setting_warning,
+    settings_source, single_assignment_value,
+)
+
 from manager_ai import (
     CompletionOptions, ServerError, cached_failure, record_description_failure, request_completion,
     stop_server, valid_setting_answer, write_private_json,
@@ -506,11 +517,6 @@ def failure_advice(analysis, refresh=False):
     return local_advice(prompt, refresh=refresh, tokens=180, max_chars=1000)
 
 
-from manager_analysis import (
-    assignment_index, assignment_targets, configuration_reference, discover_literal_settings,
-    literal_dependencies, observed_configuration, project_dependencies, secret_references,
-    setting_warning, settings_source, single_assignment_value,
-)
 def safe_data_directory(root, directory):
     """Reject symlinked path components and paths outside the project."""
     try:
