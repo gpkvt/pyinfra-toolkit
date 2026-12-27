@@ -170,8 +170,8 @@ def audit_secrets(path, paths):
     return selected_backup_secrets(json.loads(result.stdout), paths)
 
 
-def main(argv=None):
-    """Report coverage, recorded outcomes or explicitly requested repository verification."""
+def _parser():
+    """Build the read-only inventory audit and explicit verification CLI."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory", action="append", type=Path, help="Inventory file to inspect; repeat for applicable groups")
     modes = parser.add_mutually_exclusive_group()
@@ -181,28 +181,31 @@ def main(argv=None):
     parser.add_argument("--verify-timeout", type=int, default=300, help="Live verification timeout in seconds (1–86400; default: 300)")
     parser.add_argument("--json", action="store_true", help="Emit JSON for diagnostics integrations")
     parser.add_argument("--vault", type=Path, help="Explicitly unlock an encrypted GPG vault for live backup verification")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def _validate_args(args, parser):
+    """Validate mutually required verification inputs and bounded timeout."""
     if bool(args.verify_backup) != bool(args.vault):
         parser.error("--verify-backup requires --vault, and --vault requires --verify-backup")
     if args.allow_remote and not args.verify_backup:
         parser.error("--allow-remote requires --verify-backup")
     if not 1 <= args.verify_timeout <= 86400:
         parser.error("--verify-timeout must be 1–86400 seconds")
-    repository = repository_root()
-    paths = args.inventory or [path for name in ("@local.py", "workstation.py")
-                               if (path := repository / "group_data" / name).is_file()]
-    try:
-        if not paths:
-            raise ValueError("No inventory files")
-        if args.verify_backup:
-            rows = [backup_verify.verify(declarations(paths), audit_secrets(args.vault, paths),
-                                         args.verify_backup, args.allow_remote, args.verify_timeout)]
-        elif args.health:
-            rows = recorded_health(declarations(paths), Path("/"), query)
-        else:
-            rows = audit(inventory_keys(paths), Path("/"), Path.home())
-    except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError):
-        parser.exit(1, "Audit failed: select readable, valid inventory files and available credentials.\n")
+
+
+def _audit_rows(args, paths):
+    """Run only the selected static, recorded-health or explicit live mode."""
+    if args.verify_backup:
+        return [backup_verify.verify(declarations(paths), audit_secrets(args.vault, paths),
+                                     args.verify_backup, args.allow_remote, args.verify_timeout)]
+    if args.health:
+        return recorded_health(declarations(paths), Path("/"), query)
+    return audit(inventory_keys(paths), Path("/"), Path.home())
+
+
+def _report_rows(args, rows):
+    """Render selected audit results as JSON or stable human-readable labels."""
     if args.json:
         print(json.dumps(rows, indent=2))
     elif args.verify_backup or args.health:
@@ -216,10 +219,23 @@ def main(argv=None):
         for row in rows:
             print(f"{row['area']}: {row['coverage']}; declared={row['declared']}; markers={row['markers']}")
         print("Intentionally excluded: credentials, caches, runtime state and application data.")
-    if args.verify_backup and rows[0]["status"] != "verified":
-        return 2
-    return 0
 
 
+def main(argv=None):
+    """Report coverage, recorded outcomes or explicitly requested repository verification."""
+    parser = _parser()
+    args = parser.parse_args(argv)
+    _validate_args(args, parser)
+    repository = repository_root()
+    paths = args.inventory or [path for name in ("@local.py", "workstation.py")
+                               if (path := repository / "group_data" / name).is_file()]
+    try:
+        if not paths:
+            raise ValueError("No inventory files")
+        rows = _audit_rows(args, paths)
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError):
+        parser.exit(1, "Audit failed: select readable, valid inventory files and available credentials.\n")
+    _report_rows(args, rows)
+    return 2 if args.verify_backup and rows[0]["status"] != "verified" else 0
 if __name__ == "__main__":
     raise SystemExit(main())
