@@ -153,3 +153,45 @@ def test_zfs_manager_rejects_non_data_and_under_sized_vdevs():
         zfs_manager.validate({"pools": {"tank": {"create": True, "vdevs": [{"type": "log", "devices": ["/dev/disk/by-id/ata-test"]}]}}})
     with pytest.raises(ValueError, match="requires at least 2 devices"):
         zfs_manager.validate({"pools": {"tank": {"create": True, "vdevs": [{"type": "mirror", "devices": ["/dev/disk/by-id/ata-test"]}]}}})
+
+
+
+def test_zfs_snapshot_schedule_creates_and_prunes_only_matching_timestamped_snapshots(monkeypatch):
+    commands = []
+    existing = [
+        "tank/data@daily-20261224T020000Z",
+        "tank/data@daily-20261225T020000Z",
+        "tank/data@daily-20261226T020000Z",
+        "tank/data@manual",
+    ]
+
+    def fake_run(args, check=False):  # pylint: disable=unused-argument
+        commands.append(args)
+        if args[:2] == ["zfs", "list"] and "snapshot" in args:
+            created = next((command[-1] for command in commands if command[:2] == ["zfs", "snapshot"]), None)
+            return "\\n".join(existing + ([created] if created else []))
+        return "tank/data"
+
+    monkeypatch.setattr(zfs_manager, "run", fake_run)
+    monkeypatch.setattr(zfs_manager, "exists", lambda kind, name: False)
+    zfs_manager.scheduled_snapshot("tank/data", "daily", 2)
+    destroyed = [command[-1] for command in commands if command[:2] == ["zfs", "destroy"]]
+    assert destroyed == existing[:2]
+    assert all("@manual" not in name for name in destroyed)
+
+
+def test_zfs_scrub_skips_running_scrub_and_starts_when_idle(monkeypatch):
+    commands = []
+    status = {"scan: scrub in progress"}
+
+    def fake_run(args, check=False):  # pylint: disable=unused-argument
+        commands.append(args)
+        return next(iter(status)) if args[:2] == ["zpool", "status"] else ""
+
+    monkeypatch.setattr(zfs_manager, "run", fake_run)
+    zfs_manager.scrub("tank")
+    assert commands == [["zpool", "status", "tank"]]
+    status.clear()
+    commands.clear()
+    zfs_manager.scrub("tank")
+    assert commands == [["zpool", "status", "tank"], ["zpool", "scrub", "tank"]]
