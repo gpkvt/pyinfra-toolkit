@@ -595,36 +595,44 @@ def ini_positions(lines, desired, *, preserve_value_whitespace=False):
     return sections, entries
 
 
-def merge_ini(lines, desired, *, preserve_value_whitespace=False):
-    """Preserve unrelated entries and comments; add absent selected sections."""
-    sections, entries = ini_positions(lines, desired, preserve_value_whitespace=preserve_value_whitespace)
-    replacements = {}
-    additions = {}
-    for key, value in sorted(desired.items()):
-        section, option = key.split(".", 1)
-        rendered = literal(value)
-        if key in entries:
-            index, previous = entries[key]
-            if previous != rendered:
-                replacements[index] = f"{option}={rendered}"
-        else:
-            if section in sections:
-                end = next((index for index in range(sections[section] + 1, len(lines))
-                            if lines[index].lstrip().startswith("[")), len(lines))
-                additions.setdefault(end, []).append(f"{option}={rendered}")
-            else:
-                additions.setdefault(section, []).append(f"{option}={rendered}")
+def _stage_ini_change(state, key, value):
+    """Stage one selected INI option replacement or addition."""
+    section, option = key.split(".", 1)
+    rendered = literal(value)
+    entries, sections, lines = state["entries"], state["sections"], state["lines"]
+    if key in entries:
+        index, previous = entries[key]
+        if previous != rendered:
+            state["replacements"][index] = f"{option}={rendered}"
+        return
+    if section in sections:
+        end = next((index for index in range(sections[section] + 1, len(lines))
+                    if lines[index].lstrip().startswith("[")), len(lines))
+        state["additions"].setdefault(end, []).append(f"{option}={rendered}")
+    else:
+        state["additions"].setdefault(section, []).append(f"{option}={rendered}")
+
+
+def _render_ini_changes(state):
+    """Apply staged INI edits while retaining all unrelated lines and comments."""
     result = []
-    for index, line in enumerate(lines):
-        result.extend(additions.get(index, []))
-        result.append(replacements.get(index, line))
-    result.extend(additions.get(len(lines), []))
-    for section in sorted(key for key in additions if isinstance(key, str)):
-        result.extend(["", f"[{section}]", *additions[section]])
+    for index, line in enumerate(state["lines"]):
+        result.extend(state["additions"].get(index, []))
+        result.append(state["replacements"].get(index, line))
+    result.extend(state["additions"].get(len(state["lines"]), []))
+    for section in sorted(key for key in state["additions"] if isinstance(key, str)):
+        result.extend(["", f"[{section}]", *state["additions"][section]])
     return result
 
 
-def gpg_entries(lines, desired):
+def merge_ini(lines, desired, *, preserve_value_whitespace=False):
+    """Preserve unrelated entries and comments; add absent selected sections."""
+    sections, entries = ini_positions(lines, desired, preserve_value_whitespace=preserve_value_whitespace)
+    state = {"lines": lines, "sections": sections, "entries": entries,
+             "replacements": {}, "additions": {}}
+    for key, value in sorted(desired.items()):
+        _stage_ini_change(state, key, value)
+    return _render_ini_changes(state)def gpg_entries(lines, desired):
     """Find exact selected directives without reading or displaying unrelated values."""
     entries = {}
     for index, line in enumerate(lines):
