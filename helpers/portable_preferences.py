@@ -909,7 +909,10 @@ def desired_text(family, original, options):
         return merge_keyfile(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
         return _desired_ini_file(family, original, options, kind)
-    return _desired_owned_file(original, render(family, options))def safe_info(path, directory=False):
+    return _desired_owned_file(original, render(family, options))
+
+
+def safe_info(path, directory=False):
     """Refuse symlinks, foreign owners, special files and hardlinked files."""
     try:
         info = path.lstat()
