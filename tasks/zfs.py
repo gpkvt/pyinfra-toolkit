@@ -4,15 +4,17 @@ Management is opt-in. Creation is explicit; existing objects are never destroyed
 or recreated. Selected properties are reconciled only when their values differ.
 """
 import json
+import shlex
 
 from pyinfra import host
-from pyinfra.operations import apt, files, server
+from pyinfra.operations import apt, crontab, files, server
 
+from helpers.cron_config import normalize as normalize_cron
 from helpers.zfs_manager import validate
 
 config = host.data.get("zfs", {})
 if config.get("enabled", False):
-    validate({key: config.get(key, {}) for key in ("pools", "datasets", "snapshots")})
+    validate({key: config.get(key, {}) for key in ("pools", "datasets", "snapshots", "snapshot_schedules", "scrub_schedules")})
     apt.packages(
         name="Install ZFS administration utilities and event daemon",
         packages=["zfsutils-linux", "zfs-zed"],
@@ -20,7 +22,7 @@ if config.get("enabled", False):
         _sudo=True,
     )
 
-    if any(config.get(key) for key in ("pools", "datasets", "snapshots")):
+    if any(config.get(key) for key in ("pools", "datasets", "snapshots", "snapshot_schedules", "scrub_schedules")):
         files.directory(
             name="Create ZFS configuration manager directory",
             path="/usr/local/lib/pyinfra-zfs",
@@ -40,7 +42,7 @@ if config.get("enabled", False):
         )
         payload = json.dumps({
             key: config.get(key, {})
-            for key in ("pools", "datasets", "snapshots")
+            for key in ("pools", "datasets", "snapshots", "snapshot_schedules", "scrub_schedules")
         })
 
         status_command = "python3 /usr/local/lib/pyinfra-zfs/zfs_manager.py status"
@@ -68,3 +70,31 @@ if config.get("enabled", False):
             _sudo=True,
             _if=needs_change,
         )
+
+
+    scheduled_jobs = []
+    for name, settings in config.get("snapshot_schedules", {}).items():
+        command = shlex.join([
+            "python3", "/usr/local/lib/pyinfra-zfs/zfs_manager.py", "snapshot",
+            settings["dataset"], settings.get("prefix", "pyinfra"), str(settings["keep"]),
+        ])
+        scheduled_jobs.append({
+            "name": f"pyinfra-zfs-snapshot-{name}",
+            "command": command,
+            "scope": "root",
+            **{field: settings[field] for field in ("minute", "hour", "day_of_month", "month", "day_of_week", "special_time") if field in settings},
+        })
+    for pool, settings in config.get("scrub_schedules", {}).items():
+        command = shlex.join(["python3", "/usr/local/lib/pyinfra-zfs/zfs_manager.py", "scrub", pool])
+        scheduled_jobs.append({
+            "name": f"pyinfra-zfs-scrub-{pool}",
+            "command": command,
+            "scope": "root",
+            **{field: settings[field] for field in ("minute", "hour", "day_of_month", "month", "day_of_week", "special_time") if field in settings},
+        })
+    validated_jobs = normalize_cron(scheduled_jobs, host.data.get("username"))
+    if validated_jobs:
+        apt.packages(name="Install cron for ZFS maintenance schedules", packages=["cron"], present=True, _sudo=True)
+        server.service(name="Enable cron for ZFS maintenance schedules", service="cron", running=True, enabled=True, _sudo=True)
+    for name, command, target_user, present, schedule in validated_jobs:
+        crontab.crontab(name=f"Manage ZFS scheduled job: {name}", cron_name=name, command=command, present=present, user=target_user, _sudo=True, **schedule)
