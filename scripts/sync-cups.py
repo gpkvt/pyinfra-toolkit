@@ -16,6 +16,42 @@ def options(parser):
     parser.add_argument("--user-options", action="store_true", help="Import portable explicit user print defaults")
 
 
+def _collect_queues(desired, selected):
+    """Add explicitly selected portable local queue URIs."""
+    if not selected:
+        return
+    try:
+        actual = queue_rows(read_command("lpstat", "-h", "localhost", "-v"))
+    except subprocess.SubprocessError:
+        raise ValueError("Cannot inspect local CUPS queues") from None
+    for name in selected:
+        if name not in actual or not valid_uri(actual[name]):
+            raise ValueError("Selected queue is missing or not a portable plain IPP endpoint")
+        desired["queues"].setdefault(name, actual[name])
+
+
+def _collect_user_options(desired):
+    """Add reviewed user printer defaults while retaining existing options."""
+    actual = user_config(Path.home() / ".cups/lpoptions")
+    if desired["default"] is None:
+        desired["default"] = actual["default"]
+    for name, settings in actual["options"].items():
+        for key, value in settings.items():
+            if value in OPTIONS[key]:
+                desired["options"].setdefault(name, {}).setdefault(key, value)
+
+
+def _trim_empty_cups_sections(desired):
+    """Remove empty optional sections so a no-op stays source-identical."""
+    if desired["default"] is None:
+        desired.pop("default")
+    if not desired["queues"]:
+        desired.pop("queues")
+    if not desired["options"]:
+        desired.pop("options")
+    return desired
+
+
 def collect(root, inventory, source, args):
     """Import additive CUPS settings only, preserving existing unrelated inventory."""
     if not args.queue and not args.user_options:
@@ -29,35 +65,12 @@ def collect(root, inventory, source, args):
     if not isinstance(current, dict):
         raise ValueError("Invalid peripherals mapping")
     desired = normalize(current.get("cups", {}))
-    if args.queue:
-        try:
-            actual = queue_rows(read_command("lpstat", "-h", "localhost", "-v"))
-        except subprocess.SubprocessError:
-            raise ValueError("Cannot inspect local CUPS queues") from None
-        for name in args.queue:
-            if name not in actual or not valid_uri(actual[name]):
-                raise ValueError("Selected queue is missing or not a portable plain IPP endpoint")
-            desired["queues"].setdefault(name, actual[name])
+    _collect_queues(desired, args.queue)
     if args.user_options:
-        actual = user_config(Path.home() / ".cups/lpoptions")
-        if desired["default"] is None:
-            desired["default"] = actual["default"]
-        for name, settings in actual["options"].items():
-            for key, value in settings.items():
-                if value in OPTIONS[key]:
-                    desired["options"].setdefault(name, {}).setdefault(key, value)
+        _collect_user_options(desired)
     normalize(desired)
     report_discovery(args, "CUPS: imported selected supported settings; credentials, jobs and drivers excluded.")
-    if desired["default"] is None:
-        desired.pop("default")
-    if not desired["queues"]:
-        desired.pop("queues")
-    if not desired["options"]:
-        desired.pop("options")
-    if not desired:
-        return source
-    return replace_value(source, "peripherals", {**current, "cups": desired})
-
-
+    desired = _trim_empty_cups_sections(desired)
+    return replace_value(source, "peripherals", {**current, "cups": desired}) if desired else source
 if __name__ == "__main__":
     run_sync(collect, options=options)
