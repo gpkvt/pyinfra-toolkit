@@ -9,15 +9,15 @@ from helpers.task_selection import _is_include, _literal_includes, _unconditiona
 
 
 def test_is_include_recognizes_supported_name_and_attribute_calls():
-    assert _is_include(ast.parse("include('tasks/server/a.py')", mode="eval").body)
-    assert _is_include(ast.parse("deploy.include('tasks/server/a.py')", mode="eval").body)
-    assert not _is_include(ast.parse("include_tasks('tasks/server/a.py')", mode="eval").body)
-    assert not _is_include(ast.parse("deploy.run('tasks/server/a.py')", mode="eval").body)
+    assert _is_include(ast.parse("include('tasks/server/a.py')").body[0].value)
+    assert _is_include(ast.parse("deploy.include('tasks/server/a.py')").body[0].value)
+    assert not _is_include(ast.parse("include_tasks('tasks/server/a.py')").body[0].value)
+    assert not _is_include(ast.parse("deploy.run('tasks/server/a.py')").body[0].value)
 
 
 def test_literal_include_discovery_ignores_dynamic_and_missing_arguments():
     tree = ast.parse("""
-include('tasks/server/static.py')
+deploy.include('tasks/server/static.py')
 include_selected('tasks/server/selected.py')
 include(task_path)
 include()
@@ -28,7 +28,7 @@ other('tasks/server/not-a-task.py')
 
 def test_unconditional_includes_only_reads_direct_top_level_calls():
     tree = ast.parse("""
-include('tasks/server/direct.py')
+deploy.include('tasks/server/direct.py')
 if enabled:
     include('tasks/server/conditional.py')
 def later():
@@ -62,6 +62,7 @@ include_selected(dynamic_task)
     (tmp_path / "tasks/workstation/cosmic/deploy.py").write_text("""
 include('tasks/workstation/cosmic/display.py')
 """, encoding="utf-8")
+    (tmp_path / "tasks/server").mkdir(parents=True, exist_ok=True)
     (tmp_path / "tasks/server/firewall.py").write_text("include('tasks/server/firewall_rules.py')\n", encoding="utf-8")
     (tmp_path / "tasks/server/vpn.py").write_text("include('tasks/server/wireguard.py')\n", encoding="utf-8")
     result = selectable_tasks(tmp_path)
