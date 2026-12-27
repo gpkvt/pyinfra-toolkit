@@ -1,6 +1,6 @@
 """Explicit operational repository verification, never used by deployment."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import pwd
@@ -73,6 +73,16 @@ def local_repository_allowed(repository, allow_remote, mountinfo=None):
 
 
 @dataclass
+class VerificationAdapters:
+    """Isolated process and trust-boundary interfaces for one verification run."""
+
+    run: object = execute
+    program_check: object = trusted_program
+    version_query: object = version
+    local_check: object = local_repository_allowed
+
+
+@dataclass
 class VerificationOptions:
     """Optional controls and injectable isolated interfaces for one verification run."""
 
@@ -81,10 +91,23 @@ class VerificationOptions:
     username: str | None = None
     home: Path | None = None
     uid: int | None = None
-    run: object = execute
-    program_check: object = trusted_program
-    version_query: object = version
-    local_check: object = local_repository_allowed
+    adapters: VerificationAdapters = field(default_factory=VerificationAdapters)
+
+    @property
+    def run(self):
+        return self.adapters.run
+
+    @property
+    def program_check(self):
+        return self.adapters.program_check
+
+    @property
+    def version_query(self):
+        return self.adapters.version_query
+
+    @property
+    def local_check(self):
+        return self.adapters.local_check
 
 
 @dataclass
@@ -192,9 +215,9 @@ def verify(configured, secrets, mode, *legacy, options=None, **kwargs):
     if options is None:
         options = VerificationOptions(
             allow_remote, timeout, kwargs.pop("username", None), kwargs.pop("home", None),
-            kwargs.pop("uid", None), kwargs.pop("run", execute),
-            kwargs.pop("program_check", trusted_program), kwargs.pop("version_query", version),
-            kwargs.pop("local_check", local_repository_allowed))
+            kwargs.pop("uid", None), VerificationAdapters(
+                kwargs.pop("run", execute), kwargs.pop("program_check", trusted_program),
+                kwargs.pop("version_query", version), kwargs.pop("local_check", local_repository_allowed)))
     else:
         options.allow_remote = options.allow_remote or allow_remote
         if timeout != 300:
