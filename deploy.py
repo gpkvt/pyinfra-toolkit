@@ -120,6 +120,7 @@ PYINFRA_MANAGER_TASKS = (
     "tasks/workstation/peripherals.py",
     "tasks/workstation/power.py",
     "tasks/workstation/storage.py",
+    "tasks/zfs.py",
     "tasks/zsh.py",
 )
 
