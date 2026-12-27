@@ -136,7 +136,10 @@ def read_font_rule(match):
             return None
         edits[child.get("name")] = value
     rule = {"target": match.get("target"), "tests": tests, "edits": edits}
-    return rule if valid_font_rule(rule) else Nonedef render_fonts(options):
+    return rule if valid_font_rule(rule) else None
+
+
+def render_fonts(options):
     """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
     root = ET.Element("fontconfig")
     attributes = {key: value for key, value in options.items() if key in FONT_EDITS}
