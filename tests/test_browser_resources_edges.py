@@ -147,8 +147,9 @@ def test_safe_file_rejects_foreign_owner(tmp_path, monkeypatch):
 
 def test_reconcile_empty_preview_and_atomic_create_noop(tmp_path):
     path = tmp_path / "distribution" / "policies.json"
+    path.parent.mkdir(mode=0o700)
     assert not browser.reconcile(path, {})
-    assert not path.parent.exists()
+    assert not path.exists()
     settings = {"bookmarks": [{"name": "Docs", "url": "https://docs.example"}]}
     assert browser.reconcile(path, settings)
     assert not path.exists()
