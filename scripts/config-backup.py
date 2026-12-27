@@ -467,7 +467,10 @@ def timer(root, settings, profile, enable):
     if not enable:
         _disable_backup_timer(directory, name)
     else:
-        _enable_backup_timer(root, settings, directory, name, definitions)def main(argv=None):
+        _enable_backup_timer(root, settings, directory, name, definitions)
+
+
+def main(argv=None):
     """Expose explicit initialization, recovery, scheduling and remote inventory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
