@@ -100,7 +100,10 @@ def parser_for_sync():
     _add_storage_network_options(parser)
     _add_preferences_options(parser)
     _add_flatpak_options(parser)
-    return parserdef _append_flatpak_options(command, args):
+    return parser
+
+
+def _append_flatpak_options(command, args):
     """Append explicit Flatpak override and remote key selections."""
     if args.sync_overrides:
         command.append("--sync-overrides")
