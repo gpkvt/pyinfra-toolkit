@@ -77,8 +77,6 @@ def test_zfs_manager_validates_snapshot_retention_and_scrub_schedules():
 
 
 def test_zfs_manager_rejects_unsafe_snapshot_retention_prefix():
-    import pytest
-
     with pytest.raises(ValueError, match="prefix must be"):
         zfs_manager.validate({
             "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
@@ -169,7 +167,7 @@ def test_zfs_snapshot_schedule_creates_and_prunes_only_matching_timestamped_snap
         commands.append(args)
         if args[:2] == ["zfs", "list"] and "snapshot" in args:
             created = next((command[-1] for command in commands if command[:2] == ["zfs", "snapshot"]), None)
-            return "\\n".join(existing + ([created] if created else []))
+            return "\n".join(existing + ([created] if created else []))
         return "tank/data"
 
     monkeypatch.setattr(zfs_manager, "run", fake_run)
