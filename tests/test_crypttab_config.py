@@ -28,13 +28,13 @@ def test_preview_apply_noop(tmp_path):
     original = "# existing\nother UUID=other none luks\n"
     path.write_text(original, encoding="utf-8")
     path.chmod(0o640)
-    assert crypt.reconcile(path, SETTINGS, {}, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
+    assert crypt.reconcile(path, SETTINGS, {}, hooks=crypt.CrypttabHooks(hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key)))
     assert path.read_text() == original
-    assert crypt.reconcile(path, SETTINGS, {}, apply=True, probe=probe, key_check=no_key)
+    assert crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
     assert path.read_text() == original + LINE
     assert path.stat().st_mode & 0o777 == 0o640
     before = path.stat().st_mtime_ns
-    assert not crypt.reconcile(path, SETTINGS, {}, apply=True, probe=probe, key_check=no_key)
+    assert not crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
     assert path.stat().st_mtime_ns == before
 
 
@@ -47,7 +47,7 @@ def test_existing_conflicts_refused(tmp_path, original):
     path = tmp_path / "crypttab"
     path.write_text(original, encoding="utf-8")
     with pytest.raises(ValueError):
-        crypt.reconcile(path, SETTINGS, {}, apply=True, probe=probe, key_check=no_key)
+        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
     assert path.read_text() == original
 
 
@@ -55,13 +55,13 @@ def test_boot_and_unsafe_path_refused(tmp_path):
     path = tmp_path / "crypttab"
     with pytest.raises(ValueError):
         crypt.reconcile(path, SETTINGS, {}, apply=True,
-                        probe=lambda _: [{"type": "part", "mountpoints": ["/"]}], key_check=no_key)
+                        hooks=crypt.CrypttabHooks(probe=lambda _: [{"type": "part", "mountpoints": ["/"]}], key_check=no_key))
     assert not path.exists()
     victim = tmp_path / "victim"
     victim.write_text("unchanged", encoding="utf-8")
     path.symlink_to(victim)
     with pytest.raises(ValueError):
-        crypt.reconcile(path, SETTINGS, {}, apply=True, probe=probe, key_check=no_key)
+        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
     assert victim.read_text() == "unchanged"
 
 
@@ -129,5 +129,5 @@ def test_alias_mapping_conflict(tmp_path):
         assert source in {"/dev/synthetic", "/dev/disk/by-uuid/" + UUID}
         return 42
     with pytest.raises(ValueError, match="different crypttab mapping"):
-        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key, identity=identity))
+        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key), identity=identity))
     assert path.read_text() == original
