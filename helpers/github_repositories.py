@@ -87,14 +87,8 @@ def origin_matches(value, repository):
     return bool(match and match[1].removesuffix(".git").casefold() == repository.casefold())
 
 
-def checkout_state(home, repository, entry):
-    """Classify a normal checkout; never inspect working changes or contact GitHub."""
-    path = home / entry["path"]
-    state = directory_state(path)
-    if state != "current":
-        return state
-    if directory_state(path / ".git") != "current":
-        return "conflict"
+def _checkout_origin_state(path, repository):
+    """Validate the normal checkout's Git metadata and canonical origin."""
     try:
         mode = (path / ".git/config").lstat().st_mode
     except FileNotFoundError:
@@ -103,7 +97,8 @@ def checkout_state(home, repository, entry):
         return "conflict"
     if not os.access(GIT, os.X_OK):
         return "unavailable"
-    origin = read_git(path, "config", "--no-includes", "--file", str(path / ".git/config"), "--get-all", "remote.origin.url")
+    origin = read_git(path, "config", "--no-includes", "--file", str(path / ".git/config"),
+                      "--get-all", "remote.origin.url")
     if origin.returncode == 1:
         return "conflict"
     if origin.returncode != 0:
@@ -117,7 +112,15 @@ def checkout_state(home, repository, entry):
     return "current" if top.stdout.rstrip("\n") == str(path) else "conflict"
 
 
-def clone_checkout(home, repository, entry):
+def checkout_state(home, repository, entry):
+    """Classify a normal checkout; never inspect working changes or contact GitHub."""
+    path = home / entry["path"]
+    state = directory_state(path)
+    if state != "current":
+        return state
+    if directory_state(path / ".git") != "current":
+        return "conflict"
+    return _checkout_origin_state(path, repository)def clone_checkout(home, repository, entry):
     """Create only a missing checkout; preserve existing directories and local work."""
     state = checkout_state(home, repository, entry)
     if state == "current":
