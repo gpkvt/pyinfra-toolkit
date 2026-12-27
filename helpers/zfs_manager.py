@@ -28,14 +28,27 @@ def validate(config):
         if not POOL_NAME.fullmatch(name) or name in {".", ".."} or not isinstance(pool, dict):
             raise ValueError(f"Invalid ZFS pool definition: {name!r}")
         devices = pool.get("devices", [])
-        if not isinstance(devices, list) or any(
+        vdevs = pool.get("vdevs", [])
+        if not isinstance(devices, list) or not isinstance(vdevs, list):
+            raise ValueError(f"zfs.pools.{name}.devices and vdevs must be lists")
+        if devices and vdevs:
+            raise ValueError(f"zfs.pools.{name} must use devices or vdevs, not both")
+        all_devices = list(devices)
+        for vdev in vdevs:
+            if not isinstance(vdev, dict) or vdev.get("type") not in {"mirror", "raidz1", "raidz2", "raidz3", "spare", "log", "cache"}:
+                raise ValueError(f"Invalid ZFS vdev layout for pool {name!r}")
+            members = vdev.get("devices")
+            if not isinstance(members, list) or not members:
+                raise ValueError(f"ZFS vdev {name!r} requires a non-empty devices list")
+            all_devices.extend(members)
+        if any(
             not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
-            or "\x00" in device or device.endswith("/")
-            for device in devices
+            or "\\x00" in device or device.endswith("/")
+            for device in all_devices
         ):
             raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
-        if pool.get("create", False) and not devices:
-            raise ValueError(f"zfs.pools.{name}.devices is required when create is true")
+        if pool.get("create", False) and not all_devices:
+            raise ValueError(f"zfs.pools.{name}.devices or vdevs is required when create is true")
         properties = pool.get("properties", {})
         if not isinstance(properties, dict) or any(
             not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
