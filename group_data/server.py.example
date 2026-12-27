@@ -24,4 +24,7 @@ server = {  # Master opt-in and service selection for server hosts.
     "wg_easy": {
         "enabled": False,  # Enables the WG-Easy Docker VPN service; options remain under docker["wg-easy"].
     },
+    "samba": {
+        "enabled": False,  # Enables the native on-demand Samba task; share and network options remain under samba.
+    },
 }
