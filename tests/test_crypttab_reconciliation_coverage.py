@@ -12,7 +12,7 @@ from helpers import crypttab_config as crypt
 
 UUID = "11111111-2222-3333-4444-555555555555"
 SETTINGS = {"archive": {"uuid": UUID}}
-LINE = f"archive\\tUUID={UUID}\\tnone\\tluks,noauto,nofail\\n"
+LINE = f"archive\tUUID={UUID}\tnone\tluks,noauto,nofail\n"
 
 
 def hooks():
@@ -39,10 +39,10 @@ def test_reconcile_refuses_concurrent_file_changes_and_cleans_temporary_file(
     tmp_path, monkeypatch, change
 ):
     path = tmp_path / "crypttab"
-    original = "# existing\\n"
+    original = "# existing\n"
     path.write_text(original, encoding="utf-8")
     real_fsync = os.fsync
-    concurrent = "# concurrent administrator edit\\n"
+    concurrent = "# concurrent administrator edit\n"
 
     def change_during_write(descriptor):
         real_fsync(descriptor)
@@ -94,12 +94,12 @@ def test_private_cli_reports_status_and_apply_without_exposing_errors(monkeypatc
     monkeypatch.setattr(sys, "argv", ["crypttab_config.py", "status", str(tmp_path / "crypttab")])
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(payload)))
     assert crypt.main() == 0
-    assert capsys.readouterr().out == "current\\n"
+    assert capsys.readouterr().out == "current\n"
 
     monkeypatch.setattr(sys, "argv", ["crypttab_config.py", "apply", str(tmp_path / "crypttab")])
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(payload)))
     assert crypt.main() == 0
-    assert capsys.readouterr().out == "needed\\n"
+    assert capsys.readouterr().out == "needed\n"
     assert calls == [
         (tmp_path / "crypttab", SETTINGS, {}, False),
         (tmp_path / "crypttab", SETTINGS, {}, True),
@@ -120,7 +120,7 @@ def test_private_cli_fails_closed_for_invalid_invocations(monkeypatch, capsys, a
     monkeypatch.setattr(sys, "stdin", StringIO(payload))
 
     assert crypt.main() == 1
-    assert capsys.readouterr().out == "invalid\\n"
+    assert capsys.readouterr().out == "invalid\n"
 
 
 def test_private_cli_suppresses_sensitive_reconciliation_errors(monkeypatch, capsys):
@@ -134,5 +134,5 @@ def test_private_cli_suppresses_sensitive_reconciliation_errors(monkeypatch, cap
 
     assert crypt.main() == 1
     output = capsys.readouterr().out
-    assert output == "invalid\\n"
+    assert output == "invalid\n"
     assert "synthetic-private-key-path" not in output
