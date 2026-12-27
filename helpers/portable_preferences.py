@@ -522,28 +522,34 @@ def discover_grub(source):
     return options
 
 
+def _validate_pipewire(options):
+    """Enforce cross-field PipeWire clock constraints."""
+    minimum = options.get("default.clock.min-quantum", 16)
+    maximum = options.get("default.clock.max-quantum", 8192)
+    if minimum > maximum:
+        raise ValueError("PipeWire minimum quantum exceeds maximum")
+    rate = options.get("default.clock.rate")
+    allowed = options.get("default.clock.allowed-rates")
+    if rate is not None and allowed is not None and rate not in allowed:
+        raise ValueError("PipeWire default rate must be in allowed rates")
+
+
 def normalize(settings):
     """Validate all desired families before any deployment read."""
     if not isinstance(settings, dict) or set(settings) - FILES.keys():
         raise ValueError("Unsupported portable_preferences family")
+    validators = {
+        "grub": normalize_grub,
+        "bluetooth_devices": normalize_bluetooth_devices,
+        "rclone": normalize_rclone,
+        "kdeconnect_plugins": normalize_kde_plugins,
+        "kdeconnect_plugin_settings": kdeconnect_preferences.normalize,
+        "pam_limits": normalize_limits,
+    }
     for family, options in settings.items():
-        if family == "grub":
-            normalize_grub(options)
-            continue
-        if family == "bluetooth_devices":
-            normalize_bluetooth_devices(options)
-            continue
-        if family == "rclone":
-            normalize_rclone(options)
-            continue
-        if family == "kdeconnect_plugins":
-            normalize_kde_plugins(options)
-            continue
-        if family == "kdeconnect_plugin_settings":
-            kdeconnect_preferences.normalize(options)
-            continue
-        if family == "pam_limits":
-            normalize_limits(options)
+        validator = validators.get(family)
+        if validator:
+            validator(options)
             continue
         schema = SCHEMAS[family]
         if not isinstance(options, dict) or set(options) - schema.keys():
@@ -551,13 +557,8 @@ def normalize(settings):
         if not all(valid(value, schema[key]) for key, value in options.items()):
             raise ValueError("Invalid portable preference value")
         if family == "pipewire":
-            if options.get("default.clock.min-quantum", 16) > options.get("default.clock.max-quantum", 8192):
-                raise ValueError("PipeWire minimum quantum exceeds maximum")
-            rate = options.get("default.clock.rate")
-            if rate is not None and "default.clock.allowed-rates" in options and rate not in options["default.clock.allowed-rates"]:
-                raise ValueError("PipeWire default rate must be in allowed rates")
+            _validate_pipewire(options)
     return settings
-
 
 def literal(value):
     """Serialize a typed scalar without permitting syntax injection."""
@@ -709,83 +710,115 @@ def typed_gtk(raw, rule):
     return typed(raw, rule)
 
 
+def _selected_ini(lines, family, schema):
+    """Read selected options from INI-compatible files."""
+    _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in KEYFILE_FAMILIES)
+    return {key: value for key, (_, value) in entries.items()}
+
+
+def _selected_gpg(lines, schema):
+    """Read selected non-secret GnuPG directives."""
+    entries = gpg_entries(lines, schema)
+    return {key: ("true" if schema[key] is bool and not value else value)
+            for key, (_, value) in entries.items()}
+
+
+def _selected_ssh(lines, schema):
+    """Read supported SSH directives before any Match-specific section."""
+    names = {key.lower(): key for key in schema}
+    raw = {}
+    for line in lines:
+        fields = line.strip().split(None, 1)
+        if not fields or fields[0].startswith("#"):
+            continue
+        if fields[0].lower() == "match":
+            break
+        key = names.get(fields[0].lower())
+        if key and len(fields) == 2:
+            if key in raw:
+                raise ValueError("Duplicate SSH server directive")
+            raw[key] = fields[1].split("#", 1)[0].strip()
+    return raw
+
+
+def _selected_spa(lines, family, schema):
+    """Read selected PipeWire/SPA values from the managed section."""
+    raw, active = {}, False
+    for line in lines:
+        stripped = line.split("#", 1)[0].strip()
+        if stripped == SECTIONS[family] + " = {":
+            active = True
+            continue
+        if stripped == "}":
+            active = False
+            continue
+        if active:
+            key, separator, value = stripped.partition("=")
+            key = key.strip()
+            if separator and key in schema:
+                if key in raw:
+                    raise ValueError("Duplicate audio setting")
+                raw[key] = value.strip()
+    return raw
+
+
+def _selected_limits(lines):
+    """Collect valid explicit PAM resource limits while ignoring other directives."""
+    result = {}
+    for line in lines:
+        fields = line.split("#", 1)[0].split()
+        if len(fields) != 4:
+            continue
+        domain, bound, item, value = fields
+        try:
+            entry = {domain: {item: {bound: int(value)}}}
+            normalize_limits(entry)
+        except ValueError:
+            continue
+        target = result.setdefault(domain, {}).setdefault(item, {})
+        if bound in target:
+            raise ValueError("Duplicate PAM limit")
+        target[bound] = int(value)
+    return normalize_limits(result)
+
+
+def _parse_selected_value(family, kind, schema, key, value):
+    """Convert one selected textual value to its typed setting."""
+    if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
+        value = json.loads(value)
+    return typed_gtk(value, schema[key]) if family in KEYFILE_FAMILIES else typed(value, schema[key])
+
+
 def selected_preferences(family, text):
     """Read selected supported directives, not arbitrary configuration or runtime state."""
-    if family == "grub":
-        return discover_grub(text)
-    if family == "rclone":
-        return discover_rclone(text)
+    special = {"grub": discover_grub, "rclone": discover_rclone}
+    if family in special:
+        return special[family](text)
     schema = SCHEMAS.get(family, {})
     kind = FILES[family][2]
     lines = text.splitlines()
-    raw = {}
-    if kind in {"ini", "ini_dropin", "toml"}:
-        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in KEYFILE_FAMILIES)
-        raw = {key: value for key, (_, value) in entries.items()}
-    elif kind == "gpg":
-        entries = gpg_entries(lines, schema)
-        raw = {key: ("true" if schema[key] is bool and not value else value) for key, (_, value) in entries.items()}
-    elif kind == "ssh":
-        names = {key.lower(): key for key in schema}
-        for line in lines:
-            fields = line.strip().split(None, 1)
-            if not fields or fields[0].startswith("#"):
-                continue
-            if fields[0].lower() == "match":
-                break
-            key = names.get(fields[0].lower())
-            if key and len(fields) == 2:
-                if key in raw:
-                    raise ValueError("Duplicate SSH server directive")
-                raw[key] = fields[1].split("#", 1)[0].strip()
-    elif kind == "spa":
-        active = False
-        for line in lines:
-            stripped = line.split("#", 1)[0].strip()
-            if stripped == SECTIONS[family] + " = {":
-                active = True
-                continue
-            if stripped == "}":
-                active = False
-                continue
-            if active:
-                key, separator, value = stripped.partition("=")
-                key = key.strip()
-                if separator and key in schema:
-                    if key in raw:
-                        raise ValueError("Duplicate audio setting")
-                    raw[key] = value.strip()
-    elif kind == "limits":
-        result = {}
-        for line in lines:
-            fields = line.split("#", 1)[0].split()
-            if len(fields) != 4:
-                continue
-            domain, bound, item, value = fields
-            try:
-                entry = {domain: {item: {bound: int(value)}}}
-                normalize_limits(entry)
-            except ValueError:
-                continue
-            target = result.setdefault(domain, {}).setdefault(item, {})
-            if bound in target:
-                raise ValueError("Duplicate PAM limit")
-            target[bound] = int(value)
-        return normalize_limits(result)
-    elif kind == "xml":
-        return fontconfig_preferences.discover(text)
+    readers = {
+        "ini": lambda: _selected_ini(lines, family, schema),
+        "ini_dropin": lambda: _selected_ini(lines, family, schema),
+        "toml": lambda: _selected_ini(lines, family, schema),
+        "gpg": lambda: _selected_gpg(lines, schema),
+        "ssh": lambda: _selected_ssh(lines, schema),
+        "spa": lambda: _selected_spa(lines, family, schema),
+        "limits": lambda: _selected_limits(lines),
+        "xml": lambda: fontconfig_preferences.discover(text),
+    }
+    raw = readers[kind]() if kind in readers else {}
+    if kind in {"limits", "xml"}:
+        return raw
     result = {}
     for key, value in raw.items():
         try:
-            if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
-                value = json.loads(value)
-            parsed = typed_gtk(value, schema[key]) if family in KEYFILE_FAMILIES else typed(value, schema[key])
+            parsed = _parse_selected_value(family, kind, schema, key, value)
         except ValueError:
             continue
         if valid(parsed, schema[key]):
             result[key] = parsed
     return result
-
 
 def merge_keyfile(family, original, options):
     """Create or merge GLib key files without rewriting equivalent values."""
