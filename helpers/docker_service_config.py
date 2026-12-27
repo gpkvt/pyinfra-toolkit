@@ -103,36 +103,6 @@ def private_environment(service, options, credentials, version=None):
     return _mapped_environment(service, credentials, version)
 
 
-"""Pure Compose template inputs and private environment rendering shared with deployment."""
-
-import ipaddress
-import json
-import re
-
-ENV_KEYS = {
-    "firefly-iii": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password",
-                   "APP_KEY": "app_key", "STATIC_CRON_TOKEN": "cron_token"},
-    "huginn": {"HUGINN_POSTGRES_PASSWORD": "postgres_password", "HUGINN_APP_SECRET_TOKEN": "app_secret_token",
-               "HUGINN_SEED_PASSWORD": "seed_password", "HUGINN_INVITATION_CODE": "invitation_code"},
-    "linkwarden": {"POSTGRES_PASSWORD": "postgres_password", "NEXTAUTH_SECRET": "nextauth_secret",
-                   "MEILI_MASTER_KEY": "meili_master_key"},
-    "mdmesh": {"DB_PASSWORD": "database_password", "HASH_SECRET": "hash_secret", "ADMIN_PASSWORD": "admin_password"},
-    "nextcloud": {"POSTGRES_PASSWORD": "postgres_password", "NEXTCLOUD_ADMIN_USER": "admin_user",
-                  "NEXTCLOUD_ADMIN_PASSWORD": "admin_password", "ONLYOFFICE_JWT_SECRET": "onlyoffice_jwt_secret"},
-    "miniflux": {"POSTGRES_PASSWORD": "postgres_password", "ADMIN_PASSWORD": "admin_password"},
-    "minio": {"MINIO_ROOT_USER": "root_user", "MINIO_ROOT_PASSWORD": "root_password"},
-    "grafana": {"GF_SECURITY_ADMIN_PASSWORD": "admin_password"},
-    "redis": {"REDIS_PASSWORD": "password"},
-    "rabbitmq": {"RABBITMQ_DEFAULT_USER": "username", "RABBITMQ_DEFAULT_PASS": "password"},
-    "icinga": {"ICINGAWEB_ADMIN_PASSWORD": "web_admin_password", "ICINGAWEB_DB_PASSWORD": "database_password", "MARIADB_ROOT_PASSWORD": "database_root_password"},
-    "postfix": {"RELAYHOST_USERNAME": "relayhost_username", "RELAYHOST_PASSWORD": "relayhost_password"},
-    "mosquitto": {"MQTT_USERNAME": "username", "MQTT_PASSWORD": "password"},
-    "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
-    "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
-    "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
-}
-
-
 def env_text(service, values):
     """Encode the shared literal Compose dotenv format without evaluating values."""
     if not isinstance(values, dict):
@@ -145,7 +115,6 @@ def env_text(service, values):
             raise ValueError(f"Private environment value for {key} must be a single-line string without quotes or backslashes")
         lines.append(f"{key}='{value}'")
     return "\n".join(lines) + "\n" if lines else ""
-
 
 def checked_options(result):
     """Reject unresolved template values before rendering."""
