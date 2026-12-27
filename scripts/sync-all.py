@@ -78,74 +78,105 @@ def parser_for_sync():
     return parser
 
 
-def collector_command(name, args, inventory):
-    """Use the current interpreter and pass only the collector's own options."""
-    command = [
-        sys.executable, str(Path(__file__).resolve().with_name(f"sync-{name}.py")),
-        "--inventory", str(inventory), "--target", args.target,
-        "--write" if args.write else "--dry-run",
-        "--diff" if args.diff else "--no-diff",
-        "--verbose" if args.verbose else "--no-verbose",
-    ]
-    if args.show_secrets:
-        command.append("--show-secrets")
-    if name == "flatpak":
-        if args.sync_overrides:
-            command.append("--sync-overrides")
-        for remote, key in args.remote_key:
-            command.extend(("--remote-key", remote, key))
-    if name == "mounts":
-        if getattr(args, "crypttab_file", None):
-            command.extend(("--crypttab-file", args.crypttab_file))
-        for mapping in getattr(args, "crypttab_name", []):
-            command.extend(("--crypttab-name", mapping))
+def _append_flatpak_options(command, args):
+    """Append explicit Flatpak override and remote key selections."""
+    if args.sync_overrides:
+        command.append("--sync-overrides")
+    for remote, key in args.remote_key:
+        command.extend(("--remote-key", remote, key))
+
+
+def _append_mount_options(command, args):
+    """Append selected crypttab file and mapping names."""
+    if getattr(args, "crypttab_file", None):
+        command.extend(("--crypttab-file", args.crypttab_file))
+    for mapping in getattr(args, "crypttab_name", []):
+        command.extend(("--crypttab-name", mapping))
+
+
+def _append_preferences_options(command, args):
+    """Append all preference discovery, family, file and device selectors."""
+    if args.discover_preferences is not None:
+        command.append("--discover-preferences" if args.discover_preferences else "--no-discover-preferences")
+    for family in args.preference_family:
+        command.extend(("--preference-family", family))
+    for family in args.exclude_preference_family:
+        command.extend(("--exclude-preference-family", family))
+    if args.discover_kdeconnect:
+        command.append("--discover-kdeconnect")
+    if args.discover_bluetooth:
+        command.append("--discover-bluetooth")
+    for family, path in args.preference_file:
+        command.extend(("--preference-file", family, path))
+    for adapter, device in getattr(args, "bluetooth_device", []):
+        command.extend(("--bluetooth-device", adapter, device))
+
+
+def _append_scanner_options(command, args):
+    """Append explicit scanner files and optional discovery."""
+    for key in ("scanner_net_file", "scanner_backend_file"):
+        value = getattr(args, key, None)
+        if value:
+            command.extend(("--" + key.replace("_", "-"), value))
+    if getattr(args, "discover_scanners", False):
+        command.append("--discover-scanners")
+
+
+def _append_editor_options(command, args):
+    """Append editor profile and user directory selectors."""
+    if args.editor_keybindings:
+        command.append("--editor-keybindings")
+    if args.editor_user_dir:
+        command.extend(("--editor-user-dir", args.editor_user_dir))
+
+
+def _append_system_options(command, args):
+    """Append optional system task toggles and boot loader configuration."""
+    if getattr(args, "boot_loader_file", None):
+        command.extend(("--boot-loader-file", args.boot_loader_file))
+    if getattr(args, "sync_apt_periodic", False):
+        command.append("--sync-apt-periodic")
+
+
+def _append_apt_options(command, args):
+    """Append reviewed APT source import controls."""
+    if args.sync_sources:
+        command.append("--sync-sources")
+    if args.exclude_unverified:
+        command.append("--exclude-unverified")
+
+
+def _append_special_options(command, name, args):
+    """Append the selected collector's dedicated option set."""
+    handlers = {
+        "flatpak": _append_flatpak_options,
+        "mounts": _append_mount_options,
+        "preferences": _append_preferences_options,
+        "scanners": _append_scanner_options,
+        "editor-profiles": _append_editor_options,
+        "system": _append_system_options,
+        "apt": _append_apt_options,
+    }
+    handler = handlers.get(name)
+    if handler:
+        handler(command, args)
     if name == "systemd" and getattr(args, "boot_loader_file", None):
         command.extend(("--boot-loader-file", args.boot_loader_file))
-    if name == "preferences":
-        if args.discover_preferences is not None:
-            command.append("--discover-preferences" if args.discover_preferences else "--no-discover-preferences")
-        for family in args.preference_family:
-            command.extend(("--preference-family", family))
-        for family in args.exclude_preference_family:
-            command.extend(("--exclude-preference-family", family))
-        if args.discover_kdeconnect:
-            command.append("--discover-kdeconnect")
-        if args.discover_bluetooth:
-            command.append("--discover-bluetooth")
-        for family, path in args.preference_file:
-            command.extend(("--preference-file", family, path))
-        for adapter, device in getattr(args, "bluetooth_device", []):
-            command.extend(("--bluetooth-device", adapter, device))
     if name == "cups" and args.printer_user_options:
         command.append("--user-options")
-    if name == "scanners":
-        for key in ("scanner_net_file", "scanner_backend_file"):
-            value = getattr(args, key, None)
-            if value:
-                command.extend(("--" + key.replace("_", "-"), value))
-        if getattr(args, "discover_scanners", False):
-            command.append("--discover-scanners")
     if name == "cosmic" and args.cosmic_display_file:
         command.extend(("--display-file", args.cosmic_display_file))
-    if name == "editor-profiles":
-        if args.editor_keybindings:
-            command.append("--editor-keybindings")
-        if args.editor_user_dir:
-            command.extend(("--editor-user-dir", args.editor_user_dir))
     if name == "browser-resources" and args.browser_profile:
         command.extend(("--browser-profile", args.browser_profile))
     if name == "mpd" and args.mpd_config:
         command.extend(("--mpd-config", args.mpd_config))
     if name == "storage" and args.storage_unit_dir:
         command.extend(("--storage-unit-dir", args.storage_unit_dir))
-    if name == "system" and getattr(args, "sync_apt_periodic", False):
-        command.append("--sync-apt-periodic")
-    if name == "apt":
-        if args.sync_sources:
-            command.append("--sync-sources")
-        if args.exclude_unverified:
-            command.append("--exclude-unverified")
-    for collector, flag, values in (
+
+
+def _append_repeated_options(command, name, args):
+    """Append only repeated options owned by the selected collector."""
+    selections = (
         ("udev", "--rule-file", args.rule_file),
         ("cron", "--include-command", args.include_command),
         ("system", "--sysctl-file", args.sysctl_file),
@@ -166,13 +197,27 @@ def collector_command(name, args, inventory):
         ("editor-profiles", "--editor-profile", args.editor_profile),
         ("browser-resources", "--bookmark-folder", args.bookmark_folder),
         ("browser-resources", "--search-engine", args.search_engine),
-    ):
+    )
+    for collector, flag, values in selections:
         if name == collector:
             for value in values:
                 command.extend((flag, value))
+
+
+def collector_command(name, args, inventory):
+    """Use the current interpreter and pass only the collector's own options."""
+    command = [
+        sys.executable, str(Path(__file__).resolve().with_name(f"sync-{name}.py")),
+        "--inventory", str(inventory), "--target", args.target,
+        "--write" if args.write else "--dry-run",
+        "--diff" if args.diff else "--no-diff",
+        "--verbose" if args.verbose else "--no-verbose",
+    ]
+    if args.show_secrets:
+        command.append("--show-secrets")
+    _append_special_options(command, name, args)
+    _append_repeated_options(command, name, args)
     return command
-
-
 def main(argv=None):
     """Preview all selected collectors; stop writes on the first failure."""
     parser = parser_for_sync()
