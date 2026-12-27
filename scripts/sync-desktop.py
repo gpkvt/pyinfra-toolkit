@@ -76,7 +76,10 @@ def collect(root, inventory, source, args):
     updated = _merge_desktop_preferences(current, args)
     updated = _merge_launcher_family(updated, args, "launchers", "desktop_launcher", ".local/share/applications")
     updated = _merge_launcher_family(updated, args, "autostart", "desktop_autostart", ".config/autostart")
-    return replace_value(source, "desktop", updated) if updated != current else sourcedef collector_options(parser):
+    return replace_value(source, "desktop", updated) if updated != current else source
+
+
+def collector_options(parser):
     """Use the workstation role by default."""
     parser.set_defaults(target="workstation")
     parser.add_argument("--launcher", action="append", default=[], metavar="ID.desktop", help="Select a reviewed user application launcher")
