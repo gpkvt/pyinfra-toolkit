@@ -2,6 +2,7 @@
 import base64
 import configparser
 import hmac
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,25 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
 TARGET = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_-]*:|/)[A-Za-z0-9_. /-]*\Z")
 
 
-def normalize(settings):
-    """Validate opt-in configuration; reject arbitrary backends or secret fields."""
+def _normalize_crypt_remote(name, entry):
+    """Validate and normalize one selected backing remote and encryption mode."""
+    if not isinstance(name, str) or not NAME.fullmatch(name) or name == "DEFAULT":
+        raise ValueError("Invalid crypt remote name")
+    if not isinstance(entry, dict) or set(entry) - {"remote", "filename_encryption", "directory_name_encryption"}:
+        raise ValueError("Invalid crypt remote definition")
+    target = entry.get("remote")
+    mode = entry.get("filename_encryption", "standard")
+    directories = entry.get("directory_name_encryption", True)
+    if not isinstance(target, str) or not TARGET.fullmatch(target) or ".." in target.split(":", 1)[-1].split("/"):
+        raise ValueError("Invalid crypt backing target")
+    if mode not in ("standard", "off", "obfuscate") or not isinstance(directories, bool):
+        raise ValueError("Invalid crypt encryption options")
+    return {"type": "crypt", "remote": target, "filename_encryption": mode,
+            "directory_name_encryption": str(directories).lower()}
+
+
+def _validate_crypt_options(settings):
+    """Validate global encrypted config options and return normalized settings."""
     if not isinstance(settings, dict) or set(settings) - {"remotes", "encrypted", "program", "config_file"}:
         raise ValueError("Invalid rclone crypt settings")
     encrypted = settings.get("encrypted", False)
@@ -32,21 +50,13 @@ def normalize(settings):
         raise ValueError("Invalid rclone configuration filename")
     if not isinstance(remotes, dict):
         raise ValueError("Invalid crypt remote mapping")
-    result = {}
-    for name, entry in remotes.items():
-        if not isinstance(name, str) or not NAME.fullmatch(name) or name == "DEFAULT":
-            raise ValueError("Invalid crypt remote name")
-        if not isinstance(entry, dict) or set(entry) - {"remote", "filename_encryption", "directory_name_encryption"}:
-            raise ValueError("Invalid crypt remote definition")
-        target = entry.get("remote")
-        mode = entry.get("filename_encryption", "standard")
-        directories = entry.get("directory_name_encryption", True)
-        if not isinstance(target, str) or not TARGET.fullmatch(target) or ".." in target.split(":", 1)[-1].split("/"):
-            raise ValueError("Invalid crypt backing target")
-        if mode not in ("standard", "off", "obfuscate") or not isinstance(directories, bool):
-            raise ValueError("Invalid crypt encryption options")
-        result[name] = {"type": "crypt", "remote": target, "filename_encryption": mode,
-                        "directory_name_encryption": str(directories).lower()}
+    return encrypted, program, filename, remotes
+
+
+def normalize(settings):
+    """Validate opt-in configuration; reject arbitrary backends or secret fields."""
+    encrypted, program, filename, remotes = _validate_crypt_options(settings)
+    result = {name: _normalize_crypt_remote(name, entry) for name, entry in remotes.items()}
     return {"remotes": result, "encrypted": encrypted, "program": program, "config_file": filename}
 
 
@@ -205,47 +215,71 @@ def append(raw, missing):
                           for n, e in missing)
 
 
-def encrypted_update(path, before, current, missing, program, master):
+@dataclass(frozen=True)
+class EncryptionUpdate:
+    """All validated inputs for one encrypted Rclone config update."""
+
+    path: Path
+    before: bytes | None
+    current: dict
+    missing: dict
+    program: str
+    master: str
+
+
+def encrypted_update(options):
     """Stage only in private memory-backed storage and verify the encrypted result."""
     if run(["findmnt", "-n", "-o", "FSTYPE", "--target", "/dev/shm"]).strip() != b"tmpfs":
         raise ValueError("Encrypted staging requires tmpfs")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
         stage = Path(directory) / "rclone.conf"
         stage.touch(mode=0o600)
-        raw = before or b""
+        raw = options.before or b""
         stage.write_bytes(raw)
         if raw:
-            config_command(program, stage, master, "encryption", "remove")
+            config_command(options.program, stage, options.master, "encryption", "remove")
         clear = stage.read_bytes()
-        if parse(clear) != current:
+        if parse(clear) != options.current:
             raise ValueError("Cannot verify decrypted staging configuration")
-        updated = append(clear, missing)
+        updated = append(clear, options.missing)
         expected = parse(updated)
         stage.write_bytes(updated)
-        config_command(program, stage, master, "encryption", "set")
+        config_command(options.program, stage, options.master, "encryption", "set")
         encrypted = stage.read_bytes()
-        if HEADER not in encrypted.splitlines() or json.loads(config_command(program, stage, master, "dump")) != expected:
+        if HEADER not in encrypted.splitlines() or json.loads(config_command(options.program, stage, options.master, "dump")) != expected:
             raise ValueError("Cannot verify encrypted staging configuration")
-        atomic(path, before, encrypted)
+        atomic(options.path, options.before, encrypted)
+
+
+def _current_config_state(path, desired, master):
+    """Read and classify the existing config without changing its encryption mode."""
+    before = read_config(path)
+    raw = before or b""
+    encrypted = HEADER in raw.splitlines()
+    if raw and encrypted != desired["encrypted"]:
+        raise ValueError("Configuration encryption state differs; manual migration required")
+    current = json.loads(config_command(desired["program"], path, master, "dump")) if encrypted else parse(raw)
+    return before, raw, current
+
+
+def _apply_crypt_additions(path, before, raw, current, missing, desired, master):
+    """Apply selected remote additions through encrypted staging or atomic plaintext replacement."""
+    if not missing:
+        return
+    if desired["encrypted"]:
+        encrypted_update(EncryptionUpdate(path, before, current, missing, desired["program"], master))
+    else:
+        atomic(path, before, append(raw, missing))
 
 
 def reconcile(path, settings, secrets, apply=False):
     """Read-only plan or guarded atomic update."""
     desired = normalize(settings)
     passwords, master = credentials(desired, secrets)
-    before = read_config(path)
-    raw = before or b""
-    encrypted = HEADER in raw.splitlines()
-    if raw and encrypted != desired["encrypted"]:
-        raise ValueError("Configuration encryption state differs; manual migration required")
-    program = desired["program"]
-    current = json.loads(config_command(program, path, master, "dump")) if encrypted else parse(raw)
-    missing = additions(current, desired["remotes"], passwords, program, apply)
-    if missing and apply:
-        if desired["encrypted"]:
-            encrypted_update(path, before, current, missing, program, master)
-        else:
-            atomic(path, before, append(raw, missing))
+    before, raw, current = _current_config_state(path, desired, master)
+    missing = additions(current, desired["remotes"], passwords, desired["program"], apply)
+    if apply:
+        _apply_crypt_additions(path, before, raw, current, missing, desired, master)
     return bool(missing)
 
 
