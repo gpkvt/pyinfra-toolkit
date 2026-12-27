@@ -80,23 +80,8 @@ def selected_units(paths):
     return result
 
 
-def collect_units(root, inventory, source, args):
-    """Import reviewed unit definitions, never transient running state."""
-    additions = {scope: selected_units(paths) for scope, paths in (
-        ("system", getattr(args, "system_unit_file", [])), ("user", getattr(args, "user_unit_file", []))
-    ) if paths}
-    if not additions:
-        report_discovery(args, "Custom units: select reviewed files using --system-unit-file or --user-unit-file.")
-        return source
-    old, _ = assignment(source, "systemd_units")
-    declarations = configured(root, inventory, source, "systemd_units")
-    if len(declarations) > 1:
-        raise ValueError("Duplicate systemd_units declarations")
-    if declarations and old is None:
-        print("Systemd units belong to another inventory file; select that file explicitly.")
-        return source
-    updated = {} if old is None else old
-    normalize_units(updated)
+def _merge_selected_units(updated, additions):
+    """Add reviewed unit content and drop-ins without replacing existing definitions."""
     for scope, units in additions.items():
         current = updated.setdefault(scope, {})
         for unit, entry in units.items():
@@ -107,12 +92,36 @@ def collect_units(root, inventory, source, args):
                 dropins = definition.setdefault("dropins", {})
                 for name, value in entry["dropins"].items():
                     dropins.setdefault(name, value)
+
+
+def _current_unit_inventory(root, inventory, source):
+    """Resolve the single selected systemd_units declaration without executing it."""
+    old, _ = assignment(source, "systemd_units")
+    declarations = configured(root, inventory, source, "systemd_units")
+    if len(declarations) > 1:
+        raise ValueError("Duplicate systemd_units declarations")
+    if declarations and old is None:
+        print("Systemd units belong to another inventory file; select that file explicitly.")
+        return None
+    return {} if old is None else old
+
+
+def collect_units(root, inventory, source, args):
+    """Import reviewed unit definitions, never transient running state."""
+    additions = {scope: selected_units(paths) for scope, paths in (
+        ("system", getattr(args, "system_unit_file", [])), ("user", getattr(args, "user_unit_file", []))
+    ) if paths}
+    if not additions:
+        report_discovery(args, "Custom units: select reviewed files using --system-unit-file or --user-unit-file.")
+        return source
+    updated = _current_unit_inventory(root, inventory, source)
+    if updated is None:
+        return source
+    normalize_units(updated)
+    _merge_selected_units(updated, additions)
     normalize_units(updated)
     report_discovery(args, "Selected systemd unit files imported additively; lifecycle state not inferred.")
-    return replace_value(source, "systemd_units", updated)
-
-
-def collect_boot(root, inventory, source, args):
+    return replace_value(source, "systemd_units", updated)def collect_boot(root, inventory, source, args):
     """Import explicitly selected loader presentation policy, never boot IDs."""
     path = getattr(args, "boot_loader_file", None)
     if path is None:
