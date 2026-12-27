@@ -14,11 +14,12 @@ ASSETS = ROOT / 'files/docker/firefly-iii'
 PATCH = runpy.run_path(str(ASSETS / 'patch-fints-bank.py'))
 
 
-@pytest.mark.parametrize('state, apply, expected', [
+@pytest.mark.parametrize('case', [
     ('original', False, 'needed'), ('original', True, 'patched'),
     ('patched', True, 'unchanged'), ('modified', True, 'unsupported'),
 ])
-def test_snapshot_patch_validates_all_sources_before_writes(monkeypatch, tmp_path, capsys, state, apply, expected):
+def test_snapshot_patch_validates_all_sources_before_writes(monkeypatch, tmp_path, capsys, case):
+    state, apply, expected = case
     originals = {'/app/first.php': '<?php\nfunction original() {}\n',
                  '/app/RunImportBatched.php': '<?php\nfunction RunImport() {}\n'}
     desired = {'/app/first.php': '<?php\nfunction changed() {}\n',
