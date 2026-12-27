@@ -583,7 +583,7 @@ def _task_secret_references(root, relative, result):
     relative_path = path.relative_to(root).as_posix()
     for ref in sorted(direct | inferred):
         result["settings"].setdefault(ref, []).append(relative_path)
-    observed = {ref for node in ast.walk(tree) if (ref := secret_reference(node, {}))}
+    observed = {".".join(ref) for node in ast.walk(tree) if (ref := secret_reference(node, {}))}
     observed.update(aliased_secret_references(tree))
     for ref in sorted(observed):
         result["tasks"].setdefault(ref, []).append(relative_path)
