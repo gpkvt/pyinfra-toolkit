@@ -13,6 +13,8 @@ from helpers.cron_config import normalize as normalize_cron
 from helpers.zfs_manager import validate
 
 config = host.data.get("zfs", {})
+if not isinstance(config, dict) or not isinstance(config.get("enabled", False), bool):
+    raise ValueError("zfs configuration and enabled flag must be mappings/boolean")
 if config.get("enabled", False):
     validate({key: config.get(key, {}) for key in ("pools", "datasets", "snapshots", "snapshot_schedules", "scrub_schedules")})
     apt.packages(
