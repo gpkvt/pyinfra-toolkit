@@ -646,7 +646,8 @@ def _module_alias_observations(tree):
                         inferred.add(".".join(reference))
             previous = dict(aliases)
             aliases.clear()
-            target = assignment_targets(statement)
+            target = statement.targets[0] if isinstance(statement, ast.Assign) and len(statement.targets) == 1 else (
+                statement.target if isinstance(statement, ast.AnnAssign) else None)
             if isinstance(target, ast.Name) and target.id != "host":
                 if value is not None and not any(isinstance(node, ast.Call) for node in ast.walk(value)):
                     aliases.update(previous)
