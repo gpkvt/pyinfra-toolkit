@@ -232,16 +232,4 @@ def discover(text):
         if entry is not None:
             _add_font_alias(*entry, result)
     _apply_font_assignments(_collect_font_assignments(root), result)
-    return result"""Validate, render and discover reviewed Fontconfig rules and aliases."""
-
-import re
-import xml.etree.ElementTree as ET
-
-SCHEMA = {
-    "antialias": bool, "hinting": bool, "autohint": bool, "embeddedbitmap": bool,
-    "lcdfilter": {"lcdnone", "lcddefault", "lcdlight", "lcdlegacy"},
-    "aliases": "font-aliases", "rules": "font-rules",
-    "hintstyle": {"hintnone", "hintslight", "hintmedium", "hintfull"},
-    "rgba": {"none", "rgb", "bgr", "vrgb", "vbgr"},
-    "sans-serif": "fonts", "serif": "fonts", "monospace": "fonts",
-}
+    return result
