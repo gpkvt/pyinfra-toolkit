@@ -40,7 +40,10 @@ def validate_content(text, unit=None):
         _validate_systemd_line(line, sections)
     if not sections or (unit and unit.rsplit(".", 1)[1].capitalize() not in sections):
         raise ValueError("Systemd file lacks the expected unit section")
-    return text.removeprefix(MARKER + "\n").rstrip("\n") + "\ndef normalize(settings):
+    return text.removeprefix(MARKER + "\\n").rstrip("\\n") + "\\n"
+
+
+def normalize(settings):
     """Validate all scopes, unit identities, file content and optional lifecycle settings."""
     if not isinstance(settings, dict) or set(settings) - {"system", "user"}:
         raise ValueError("systemd_units must map system/user scopes")
