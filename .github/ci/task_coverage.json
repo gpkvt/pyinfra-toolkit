@@ -46,6 +46,7 @@
   "helpers/mount_config.py": "helper",
   "helpers/mpd_acl.py": "helper",
   "helpers/mullvad_config.py": "helper",
+  "helpers/network_profile_deployment.py": "helper",
   "helpers/network_profile_seed.py": "helper",
   "helpers/network_profiles.py": "helper",
   "helpers/portable_preferences.py": "helper",
