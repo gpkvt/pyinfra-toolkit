@@ -186,6 +186,8 @@ if host.data.get("fail2ban", {}).get("enabled", False) or (selected_tasks and "t
     include_selected("tasks/fail2ban.py")
 if host.data.get("dropbear", {}).get("enabled", False) or (selected_tasks and "tasks/dropbear.py" in selected_tasks):
     include_selected("tasks/dropbear.py")
+if host.data.get("zfs", {}).get("enabled", False) or (selected_tasks and "tasks/zfs.py" in selected_tasks):
+    include_selected("tasks/zfs.py")
 
 # Server services are opt-in and run after shared SSH policy reconciliation.
 if server_role_enabled:
