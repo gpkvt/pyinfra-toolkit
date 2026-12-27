@@ -64,6 +64,48 @@ def folder_path(value):
     return path
 
 
+def _validate_device_entry(identity, entry):
+    """Validate one UUID-selected remote device definition."""
+    device_id(identity)
+    if not isinstance(entry, dict) or set(entry) - DEVICE_FIELDS.keys():
+        raise ValueError("Unsupported Syncthing device option")
+    if "name" in entry and not text(entry["name"]):
+        raise ValueError("Invalid Syncthing device name")
+    if "paused" in entry and not isinstance(entry["paused"], bool):
+        raise ValueError("Invalid Syncthing device pause setting")
+    if "addresses" in entry:
+        values = entry["addresses"]
+        if not isinstance(values, list) or not values or not all(address(item) for item in values) or len(set(values)) != len(values):
+            raise ValueError("Invalid Syncthing device addresses")
+
+
+def _validate_folder_entry(identity, entry):
+    """Validate one folder path, property set and selected peer list."""
+    if not isinstance(identity, str) or not FOLDER_ID.fullmatch(identity) or not isinstance(entry, dict):
+        raise ValueError("Invalid Syncthing folder definition")
+    if set(entry) - (FOLDER_FIELDS.keys() | {"path", "type", "devices"}):
+        raise ValueError("Unsupported Syncthing folder option")
+    folder_path(entry.get("path"))
+    if "type" in entry and (not isinstance(entry["type"], str) or entry["type"] not in FOLDER_TYPES):
+        raise ValueError("Unsupported Syncthing folder type")
+    if "label" in entry and not text(entry["label"]):
+        raise ValueError("Invalid Syncthing folder label")
+    for key in ("paused", "watcher_enabled"):
+        if key in entry and not isinstance(entry[key], bool):
+            raise ValueError("Invalid Syncthing folder boolean")
+    if "rescan_interval" in entry:
+        value = entry["rescan_interval"]
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 86400:
+            raise ValueError("Invalid Syncthing rescan interval")
+    values = entry.get("devices", [])
+    if not isinstance(values, list):
+        raise ValueError("Syncthing folder devices must be a list")
+    for value in values:
+        device_id(value)
+    if len(set(values)) != len(values):
+        raise ValueError("Duplicate Syncthing folder device")
+
+
 def normalize(settings):
     """Validate all selected definitions without contacting the service."""
     if not isinstance(settings, dict) or set(settings) - {"devices", "folders"}:
@@ -72,45 +114,10 @@ def normalize(settings):
     if not isinstance(devices, dict) or not isinstance(folders, dict):
         raise ValueError("Syncthing devices and folders must be mappings")
     for identity, entry in devices.items():
-        device_id(identity)
-        if not isinstance(entry, dict) or set(entry) - DEVICE_FIELDS.keys():
-            raise ValueError("Unsupported Syncthing device option")
-        if "name" in entry and not text(entry["name"]):
-            raise ValueError("Invalid Syncthing device name")
-        if "paused" in entry and not isinstance(entry["paused"], bool):
-            raise ValueError("Invalid Syncthing device pause setting")
-        if "addresses" in entry:
-            values = entry["addresses"]
-            if not isinstance(values, list) or not values or not all(address(item) for item in values) or len(set(values)) != len(values):
-                raise ValueError("Invalid Syncthing device addresses")
+        _validate_device_entry(identity, entry)
     for identity, entry in folders.items():
-        if not isinstance(identity, str) or not FOLDER_ID.fullmatch(identity) or not isinstance(entry, dict):
-            raise ValueError("Invalid Syncthing folder definition")
-        if set(entry) - (FOLDER_FIELDS.keys() | {"path", "type", "devices"}):
-            raise ValueError("Unsupported Syncthing folder option")
-        folder_path(entry.get("path"))
-        if "type" in entry and (not isinstance(entry["type"], str) or entry["type"] not in FOLDER_TYPES):
-            raise ValueError("Unsupported Syncthing folder type")
-        if "label" in entry and not text(entry["label"]):
-            raise ValueError("Invalid Syncthing folder label")
-        for key in ("paused", "watcher_enabled"):
-            if key in entry and not isinstance(entry[key], bool):
-                raise ValueError("Invalid Syncthing folder boolean")
-        if "rescan_interval" in entry:
-            value = entry["rescan_interval"]
-            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 86400:
-                raise ValueError("Invalid Syncthing rescan interval")
-        values = entry.get("devices", [])
-        if not isinstance(values, list):
-            raise ValueError("Syncthing folder devices must be a list")
-        for value in values:
-            device_id(value)
-        if len(set(values)) != len(values):
-            raise ValueError("Duplicate Syncthing folder device")
-    return devices, folders
-
-
-def index(records, key):
+        _validate_folder_entry(identity, entry)
+    return devices, foldersdef index(records, key):
     """Reject incomplete or ambiguous API records, rather than assuming absence."""
     if not isinstance(records, list):
         raise ValueError("Invalid Syncthing configuration response")
