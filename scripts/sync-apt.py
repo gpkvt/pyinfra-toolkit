@@ -227,7 +227,10 @@ def collect(root, inventory, source, args):
                   "custom": custom, "configured": configured, "patterns": patterns})
     _report_package_candidates(args, state)
     source = merge_additions(source, "apt_sources", additions_sources)
-    return merge_additions(source, "apt_packages", state["additions"])def options(parser):
+    return merge_additions(source, "apt_packages", state["additions"])
+
+
+def options(parser):
     """Accept an optional administrator-provided baseline of package names."""
     parser.add_argument("--exclude-unverified", action="store_true",
                         help="Exclude new packages whose repository portability cannot be verified")
