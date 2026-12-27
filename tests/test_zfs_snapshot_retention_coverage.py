@@ -32,7 +32,7 @@ def test_scheduled_snapshot_prunes_only_old_exact_prefix_snapshots(monkeypatch):
 
     destroyed = [command[-1] for command in commands if command[:2] == ["zfs", "destroy"]]
     assert destroyed == existing[:2]
-        assert commands[0][-1] == "tank/data"
+    assert commands[0][-1] == "tank/data"
     assert commands[1][0:2] == ["zfs", "snapshot"]
     assert commands[2][0:2] == ["zfs", "list"]
 
@@ -41,7 +41,7 @@ def test_scheduled_snapshot_does_not_prune_if_listing_fails(monkeypatch):
     """A failed inventory read aborts retention instead of deleting blindly."""
     commands = []
 
-    def fake_run(args, check=False):
+    def fake_run(args, **_kwargs):
         commands.append(args)
         if len(commands) == 1:
             return "tank/data"
