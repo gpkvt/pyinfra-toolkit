@@ -200,7 +200,7 @@ class CrypttabHooks:
     identity: object = block_identity
 
 
-def _validate_existing_mapping(record, name, uuid, key, entry):
+def _validate_existing_mapping(record, uuid, key, entry):
     """Refuse to replace an existing crypttab record or change its options."""
     if record and (len(record) != 4 or record[1].lower() != "uuid=" + uuid
                    or record[2] != key or set(record[3].split(",")) != set(entry["options"])):
@@ -228,7 +228,7 @@ def plan(text, settings, keys, hooks=None):
         uuid, key = entry["uuid"], keys[name]
         hooks.key_check(key)
         record = records.get(name)
-        _validate_existing_mapping(record, name, uuid, key, entry)
+        _validate_existing_mapping(record, uuid, key, entry)
         nodes = hooks.probe(uuid)
         check_nodes(nodes, name, record is not None)
         _validate_unique_source(records, name, uuid, hooks.identity)
