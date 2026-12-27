@@ -92,6 +92,19 @@ def test_mpd_server_templates_agree(pyinfra_task_harness, case):
      None, (True, True, True, False)),
     (set(), "yes", (False, False, True, False)),
 ])
+def _mpd_restart_operations(harness):
+    """Collect the exact operations used by the MPD restart regression."""
+    reload_operation = next(item for item in operations(harness, "server", "shell")
+                            if item["commands"] == ["systemctl daemon-reload"])
+    services = operations(harness, "systemd", "service")
+    socket_stop = next(item for item in services if item["service"] == "mpd.socket" and not item["running"])
+    service_stop = next(item for item in services if item["service"] == "mpd.service"
+                        and item.get("running") is False)
+    restart = next(item for item in services if item.get("restarted"))
+    packages = [item["packages"] for item in operations(harness, "apt", "packages")]
+    return reload_operation, services, socket_stop, service_stop, restart, packages
+
+
 def test_mpd_restart_only_for_changes_or_listener_drift(pyinfra_task_harness, changed, drift, expected):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
@@ -102,21 +115,13 @@ def test_mpd_restart_only_for_changes_or_listener_drift(pyinfra_task_harness, ch
         if (module, name) == ("files", "template"):
             result.changed = kwargs["dest"] in changed
     reload_units, stop_socket, stop_service, restart_service = expected
-    reload_operation = next(item for item in operations(harness, "server", "shell")
-                            if item["commands"] == ["systemctl daemon-reload"])
-    services = operations(harness, "systemd", "service")
-    socket_stop = next(item for item in services if item["service"] == "mpd.socket" and not item["running"])
-    service_stop = next(item for item in services if item["service"] == "mpd.service"
-                        and item.get("running") is False)
-    restart = next(item for item in services if item.get("restarted"))
+    reload_operation, services, socket_stop, service_stop, restart, packages = _mpd_restart_operations(harness)
     assert reload_operation["_if"]() is reload_units
     assert socket_stop["_if"]() is stop_socket
     assert service_stop["_if"]() is stop_service
     assert restart["_if"]() is restart_service
-    # Stop activation before stopping the daemon to prevent a client reconnect race.
     assert services.index(socket_stop) < services.index(service_stop)
     assert harness.fact_requests == ([] if drift is None else [("Command", task.SOCKET_DRIFT)])
-    packages = [item["packages"] for item in operations(harness, "apt", "packages")]
     assert ["mpd", "mpc"] in packages and ["ncmpcpp"] in packages
 
 
