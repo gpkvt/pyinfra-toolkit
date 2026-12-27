@@ -903,7 +903,10 @@ def settings_source(path, scope):
         message = "Configuration is not valid UTF-8; use the external editor"
     except (OSError, ValueError, RecursionError):
         message = "Unable to read or analyze configuration; use the external editor"
-    return None, {}, messagedef setting_warning(scope, role, message):
+    return None, {}, message
+
+
+def setting_warning(scope, role, message):
     """Expose a file-level error without revealing source text or creating an edit."""
     path = f"[{role} unavailable]"
     return {
