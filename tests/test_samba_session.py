@@ -449,7 +449,7 @@ def test_parse_devices_rejects_malformed_or_ambiguous_physical_devices(response)
 
 def test_parse_devices_ignores_virtual_interfaces_and_accepts_empty_state():
     assert network.parse_devices("wg0:wireguard:connected\nbr0:bridge:connected\n") == {}
-    assert network.parse_devices("") == {}
+    assert not network.parse_devices("")
 
 
 def test_local_addresses_filters_unusable_or_unrelated_links():
@@ -520,20 +520,40 @@ def test_safe_directory_creates_private_directory_and_write_new_is_exclusive(tmp
     assert target.read_text(encoding="utf-8") == "synthetic-state"
 
 
-def test_session_active_uuid_rejects_ambiguous_device_mapping(tmp_path):
-    session = network.Session(tmp_path, lambda *_args, **_kwargs: SimpleNamespace(
-        stdout=f"{LAN_UUID}:wlan0\n{UNRELATED_UUID}:wlan0\n"))
+def test_start_refuses_ambiguous_active_connection_without_mutation(tmp_path):
+    session, host = make_session(tmp_path, lan=True)
+    original = host._nmcli_connection_query
+
+    def ambiguous(args):
+        result = original(args)
+        if args == ("-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active"):
+            return host.response(result.stdout + f"\\n{UNRELATED_UUID}:eth0\\n")
+        return result
+
+    host._nmcli_connection_query = ambiguous
     with pytest.raises(network.SessionError, match="Ambiguous active network"):
-        session._active_uuid("wlan0")
+        session.start(policy())
+    assert not session.journal.exists()
+    assert not any(args == ("nft", "-f", "-") for args, _ in host.calls)
 
 
-def test_session_remove_firewall_tolerates_missing_ufw_chain(tmp_path):
+def test_stop_tolerates_ufw_reload_that_removed_owned_chain(tmp_path):
     calls = []
+
     def command(*args, **_kwargs):
         calls.append(args)
-        return SimpleNamespace(stdout="-N unrelated\n", returncode=0)
+        if args == ("iptables", "-w", "-S"):
+            return SimpleNamespace(stdout="-N unrelated\\n", returncode=0)
+        if args == ("nft", "-j", "list", "tables"):
+            return SimpleNamespace(stdout=json.dumps({"nftables": []}), returncode=0)
+        raise AssertionError(f"Unexpected cleanup command: {args}")
+
     session = network.Session(tmp_path, command)
-    state = {"mode": "lan", "interface": "eth0", "bindings": [("192.168.4.10", "192.168.4.0/24")],
-             "token": "a" * 32}
-    session._remove_firewall(state)
-    assert calls == [("iptables", "-w", "-S")]
+    network.safe_directory(session.runtime, 0o700)
+    state = {"timer": False, "service": False, "mode": "lan", "interface": "eth0",
+             "bindings": [("192.168.4.10", "192.168.4.0/24")], "token": "a" * 32,
+             "dhcp_started": False, "profile": False, "include": False, "table": "owned"}
+    session.journal.write_text(json.dumps(state), encoding="utf-8")
+    session.stop()
+    assert not session.journal.exists()
+    assert calls == [("iptables", "-w", "-S"), ("nft", "-j", "list", "tables")]
