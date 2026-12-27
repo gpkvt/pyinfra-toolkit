@@ -471,7 +471,10 @@ def configure_network_profiles(settings):
     plans = [plan for identity, entry in sorted(desired.items())
              if (plan := _network_profile_plan(identity, entry, existing)) is not None]
     for identity, action, details in plans:
-        _apply_network_profile_plan(identity, action, details)def preference_plan(family, settings, script):
+        _apply_network_profile_plan(identity, action, details)
+
+
+def preference_plan(family, settings, script):
     """Inspect persistent configuration without exposing unrelated private values."""
     scope, relative, _kind = PREFERENCE_FILES[family]
     privileges = {"_sudo": True}
