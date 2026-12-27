@@ -227,26 +227,23 @@ def deploy_restic_password(payload, path, owner, group):
 
 def _restic_deployment_context(config):
     """Resolve validated Restic settings, ownership and generated schedule state."""
-    home = host.data.get("homedir")
-    target, repository, sources, exclude, program, install_rclone, version = restic_settings(config, home)
-    policy = restic_policy(config)
-    password_payload = restic_password()
-    remote_config = protondrive_config(config, target, repository)
-    owner, group = host.data.get("username"), host.data.get("usergroup")
-    if not owner or not group:
+    state = {"home": host.data.get("homedir")}
+    setting_names = ("target", "repository", "sources", "exclude", "program", "install_rclone", "version")
+    state.update(zip(setting_names, restic_settings(config, state["home"])))
+    state["policy"] = restic_policy(config)
+    state["password_payload"] = restic_password()
+    state["remote_config"] = protondrive_config(config, state["target"], state["repository"])
+    state["owner"], state["group"] = host.data.get("username"), host.data.get("usergroup")
+    if not state["owner"] or not state["group"]:
         raise ValueError("Restic requires username and usergroup")
-    directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
-    schedule, persistent, samples = scheduled_policy(config, sources, directory)
+    state["directory"] = f"{state['home'].rstrip('/')}/.config/pyinfra-restic"
+    schedule, persistent, samples = scheduled_policy(config, state["sources"], state["directory"])
+    state.update({"schedule": schedule, "persistent": persistent, "samples": samples})
     freshness_hours, failure_unit = freshness_policy(config, schedule)
-    plans = prepare_schedule(owner, directory, schedule, persistent, failure_unit)
-    return {
-        "home": home, "target": target, "repository": repository, "sources": sources,
-        "exclude": exclude, "program": program, "install_rclone": install_rclone,
-        "version": version, "policy": policy, "password_payload": password_payload,
-        "remote_config": remote_config, "owner": owner, "group": group, "directory": directory,
-        "schedule": schedule, "persistent": persistent, "samples": samples,
-        "freshness_hours": freshness_hours, "failure_unit": failure_unit, "plans": plans,
-    }
+    state.update({"freshness_hours": freshness_hours, "failure_unit": failure_unit})
+    state["plans"] = prepare_schedule(
+        state["owner"], state["directory"], schedule, persistent, failure_unit)
+    return state
 
 
 def _deploy_restic_tools(state):
