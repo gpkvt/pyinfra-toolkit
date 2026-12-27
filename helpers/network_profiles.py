@@ -10,6 +10,7 @@ BOOLS = {"connection.autoconnect", "ipv4.ignore-auto-dns", "ipv6.ignore-auto-dns
 LISTS = {"ipv4.dns", "ipv6.dns", "ipv4.addresses", "ipv6.addresses", "ipv4.dns-search", "ipv6.dns-search"}
 METHODS = {"ipv4.method": {"auto", "manual", "disabled"}, "ipv6.method": {"auto", "manual", "disabled", "link-local"}}
 FIELDS = tuple(sorted(BOOLS | LISTS | set(METHODS) | {"ipv4.gateway", "ipv6.gateway", "connection.autoconnect-priority"}))
+PROFILE_MARKER = " && printf '\\nPYINFRA_NM_OK\\n'"
 PROFILES_QUERY = "LC_ALL=C nmcli --terse --escape no --fields UUID,TYPE,NAME connection show"
 
 
