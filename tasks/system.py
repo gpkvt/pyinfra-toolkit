@@ -404,7 +404,7 @@ configure_systemd_units(configure_failure_notifications(
     host.data.get("failure_notifications", {}), host.data.get("systemd_units", {}),
 ))
 
-configure_network_profiles(host.data.get("network_profiles", {}))
+configure_network_profiles(host.data.get("network_profiles", {}), host, server)
 
 def preference_plan(family, settings, script):
     """Inspect persistent configuration without exposing unrelated private values."""
