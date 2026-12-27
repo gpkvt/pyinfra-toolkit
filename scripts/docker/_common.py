@@ -555,6 +555,18 @@ def _validate_minimum_secret(service, name, value, minimum):
         raise ConfigError(f"{service} {name} must be at least {minimum} characters")
 
 
+def _validate_mdmesh_secret(name, value):
+    """Require MDMesh credentials to have the original minimum length."""
+    if len(value) < 32:
+        raise ConfigError(f"Invalid format or length for secrets.docker.mdmesh.{name}")
+
+
+def _validate_firefly_secret(name, value):
+    """Require Firefly III cron tokens to be exactly 32 characters."""
+    if name == "cron_token" and len(value) != 32:
+        raise ConfigError("Firefly III cron_token must be exactly 32 characters")
+
+
 def _validate_urlsafe_database_secret(service, value):
     """Require URL-safe database passwords for service connection strings."""
     if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
@@ -591,13 +603,12 @@ def _validate_service_secret(service, name, value):
     validators = {
         "appflowy": lambda: _validate_appflowy_secret(name, value),
         "huginn": lambda: _validate_huginn_secret(name, value),
-        "mdmesh": lambda: _validate_minimum_secret("MDMesh", name, value, 32),
+        "mdmesh": lambda: _validate_mdmesh_secret(name, value),
         "miniflux": lambda: _validate_urlsafe_database_secret("Miniflux", value)
             if name == "postgres_password" else None,
         "linkwarden": lambda: _validate_urlsafe_database_secret("Linkwarden", value)
             if name == "postgres_password" else None,
-        "firefly-iii": lambda: _validate_minimum_secret("Firefly III cron_token", name, value, 32)
-            if name == "cron_token" and len(value) != 32 else None,
+        "firefly-iii": lambda: _validate_firefly_secret(name, value),
         "vaultwarden": lambda: _validate_vaultwarden_secret(name, value),
         "grafana": lambda: _validate_minimum_secret("Grafana", name, value, 16)
             if name == "admin_password" else None,
