@@ -532,61 +532,105 @@ def generate_value(spec):
     raise ConfigError("This secret must be supplied by its issuing application")
 
 
+def _validate_appflowy_secret(name, value):
+    """Validate AppFlowy key alphabet and per-secret length policy."""
+    minimums = {"postgres_password": 32, "admin_password": 16, "jwt_secret": 32,
+                "minio_access_key": 20, "minio_secret_key": 32}
+    minimum = minimums[name]
+    exact = name == "minio_access_key"
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", value) or len(value) < minimum or (exact and len(value) != minimum):
+        raise ConfigError(f"Invalid format or length for secrets.docker.appflowy.{name}")
+
+
+def _validate_huginn_secret(name, value):
+    """Validate Huginn token and password minimum lengths."""
+    minimum = 32 if name == "app_secret_token" else 16
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", value) or len(value) < minimum:
+        raise ConfigError(f"Invalid format or length for secrets.docker.huginn.{name}")
+
+
+def _validate_minimum_secret(service, name, value, minimum):
+    """Require a service-specific minimum credential length."""
+    if len(value) < minimum:
+        raise ConfigError(f"{service} {name} must be at least {minimum} characters")
+
+
+def _validate_urlsafe_database_secret(service, value):
+    """Require URL-safe database passwords for service connection strings."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ConfigError(f"{service} PostgreSQL password must be URL-safe")
+
+
+def _validate_rabbitmq_secret(name, value):
+    """Validate RabbitMQ username and password constraints."""
+    if name == "username" and not re.fullmatch(r"[A-Za-z0-9]+", value):
+        raise ConfigError("RabbitMQ username must be alphanumeric")
+    if name == "password":
+        _validate_minimum_secret("RabbitMQ", name, value, 16)
+
+
+def _validate_mosquitto_secret(name, value):
+    """Validate Mosquitto username and password constraints."""
+    if name == "username" and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
+        raise ConfigError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
+    if name == "password":
+        _validate_minimum_secret("Mosquitto", name, value, 20)
+
+
+def _validate_timetagger_secret(value):
+    """Require TimeTagger's username and bcrypt credential format."""
+    username, separator, password_hash = value.partition(":")
+    if not separator or not username or not password_hash.startswith(("$2a$", "$2b$", "$2y$")):
+        raise ConfigError("TimeTagger credentials must be username:bcrypt-hash")
+    if any(char in value for char in ("'", '"', "\\\\")):
+        raise ConfigError("TimeTagger credentials contain unsupported characters")
+
+
+def _validate_service_secret(service, name, value):
+    """Apply service-specific secret policy without revealing the credential."""
+    validators = {
+        "appflowy": lambda: _validate_appflowy_secret(name, value),
+        "huginn": lambda: _validate_huginn_secret(name, value),
+        "mdmesh": lambda: _validate_minimum_secret("MDMesh", name, value, 32),
+        "miniflux": lambda: _validate_urlsafe_database_secret("Miniflux", value)
+            if name == "postgres_password" else None,
+        "linkwarden": lambda: _validate_urlsafe_database_secret("Linkwarden", value)
+            if name == "postgres_password" else None,
+        "firefly-iii": lambda: _validate_minimum_secret("Firefly III cron_token", name, value, 32)
+            if name == "cron_token" and len(value) != 32 else None,
+        "vaultwarden": lambda: _validate_vaultwarden_secret(name, value),
+        "grafana": lambda: _validate_minimum_secret("Grafana", name, value, 16)
+            if name == "admin_password" else None,
+        "redis": lambda: _validate_redis_secret(name, value),
+        "rabbitmq": lambda: _validate_rabbitmq_secret(name, value),
+        "icinga": lambda: _validate_minimum_secret("Icinga", name, value, 16),
+        "mosquitto": lambda: _validate_mosquitto_secret(name, value),
+        "timetagger": lambda: _validate_timetagger_secret(value) if name == "credentials" else None,
+    }
+    validator = validators.get(service)
+    if validator:
+        validator()
+
+
+def _validate_vaultwarden_secret(name, value):
+    """Require the admin token to be an Argon2id PHC hash."""
+    if name == "admin_token" and not value.startswith("$argon2id$"):
+        raise ConfigError("Vaultwarden admin_token must be an Argon2id PHC hash")
+
+
+def _validate_redis_secret(name, value):
+    """Require a URL-safe Redis password with adequate entropy length."""
+    if name == "password" and (len(value) < 16 or not re.fullmatch(r"[A-Za-z0-9_-]+", value)):
+        raise ConfigError("Redis password must be at least 16 URL-safe characters")
+
+
 def validate_secret(service, path, value):
     """Validate generated or manually entered values without echoing them."""
     if not isinstance(value, str) or not value or any(char in value for char in ("\n", "\r", "\x00")):
         raise ConfigError(f"Invalid value for secrets.docker.{service}.{'.'.join(path)}")
-    if any(char in value for char in ("'", '"', "\\")):
+    if any(char in value for char in ("'", '"', "\\\\")):
         raise ConfigError(f"Unsupported characters in secrets.docker.{service}.{path[-1]}")
-    name = path[-1]
-    if service == "appflowy":
-        minimum = {"postgres_password": 32, "admin_password": 16, "jwt_secret": 32,
-                   "minio_access_key": 20, "minio_secret_key": 32}[name]
-        exact = name == "minio_access_key"
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value) or len(value) < minimum or (exact and len(value) != minimum):
-            raise ConfigError(f"Invalid format or length for secrets.docker.{service}.{name}")
-    elif service == "huginn":
-        minimum = 32 if name == "app_secret_token" else 16
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value) or len(value) < minimum:
-            raise ConfigError(f"Invalid format or length for secrets.docker.{service}.{name}")
-    elif service == "mdmesh":
-        if len(value) < 32 or any(char in value for char in ("'", '"', "\\")):
-            raise ConfigError(f"Invalid format or length for secrets.docker.{service}.{name}")
-    elif service == "miniflux" and name == "postgres_password":
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise ConfigError("Miniflux PostgreSQL password must be URL-safe")
-    elif service == "linkwarden" and name == "postgres_password":
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise ConfigError("Linkwarden PostgreSQL password must be URL-safe")
-    elif service == "firefly-iii" and name == "cron_token" and len(value) != 32:
-        raise ConfigError("Firefly III cron_token must be exactly 32 characters")
-    elif service == "vaultwarden" and name == "admin_token" and not value.startswith("$argon2id$"):
-        raise ConfigError("Vaultwarden admin_token must be an Argon2id PHC hash")
-    elif service == "grafana" and name == "admin_password" and len(value) < 16:
-        raise ConfigError("Grafana admin_password must be at least 16 characters")
-    elif service == "redis" and name == "password":
-        if len(value) < 16 or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise ConfigError("Redis password must be at least 16 URL-safe characters")
-    elif service == "rabbitmq":
-        if name == "username" and not re.fullmatch(r"[A-Za-z0-9]+", value):
-            raise ConfigError("RabbitMQ username must be alphanumeric")
-        if name == "password" and len(value) < 16:
-            raise ConfigError("RabbitMQ password must be at least 16 characters")
-    elif service == "icinga" and len(value) < 16:
-        raise ConfigError(f"Icinga {name} must be at least 16 characters")
-    elif service == "mosquitto":
-        if name == "username" and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
-            raise ConfigError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
-        if name == "password" and len(value) < 20:
-            raise ConfigError("Mosquitto password must be at least 20 characters")
-    elif service == "timetagger" and name == "credentials":
-        username, separator, password_hash = value.partition(":")
-        if not separator or not username or not password_hash.startswith(("$2a$", "$2b$", "$2y$")):
-            raise ConfigError("TimeTagger credentials must be username:bcrypt-hash")
-        if any(char in value for char in ("'", '"', "\\")):
-            raise ConfigError("TimeTagger credentials contain unsupported characters")
-
-
+    _validate_service_secret(service, path[-1], value)
 def reject_plaintext_credentials(value, path):
     """Reject credential-like keys from public host-data configuration objects."""
     if isinstance(value, dict):
