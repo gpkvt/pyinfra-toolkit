@@ -60,6 +60,13 @@ def validate(config):
             raise ValueError(f"Invalid ZFS dataset definition: {name!r}")
         if name.split("/", 1)[0] not in pools and not dataset.get("existing_pool", False):
             raise ValueError(f"Dataset {name!r} requires a pool definition or existing_pool: true")
+        dataset_type = dataset.get("type", "filesystem")
+        if dataset_type not in {"filesystem", "volume"}:
+            raise ValueError(f"Dataset {name!r} type must be filesystem or volume")
+        if dataset_type == "volume" and not isinstance(dataset.get("volsize"), (str, int)):
+            raise ValueError(f"ZFS volume {name!r} requires volsize")
+        if "sparse" in dataset and not isinstance(dataset["sparse"], bool):
+            raise ValueError(f"ZFS dataset {name!r} sparse must be a boolean")
         properties = dataset.get("properties", {})
         if not isinstance(properties, dict) or any(
             not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
@@ -158,7 +165,12 @@ def apply(config):
             run(["zpool", "set", f"{prop}={value}", name])
     for name, settings in datasets.items():
         if not exists("dataset", name) and settings.get("create", False):
-            run(["zfs", "create", "-p", name])
+            create_args = ["zfs", "create", "-p"]
+            if settings.get("type", "filesystem") == "volume":
+                if settings.get("sparse", False):
+                    create_args.append("-s")
+                create_args.extend(["-V", str(settings["volsize"])])
+            run([*create_args, name])
         for prop, value in property_changes("dataset", name, settings.get("properties", {})).items():
             run(["zfs", "set", f"{prop}={value}", name])
     for name, settings in snapshots.items():
