@@ -8,7 +8,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 - Give Caddy-facing Docker services unique default host ports (Miniflux 8081, TimeTagger 8082, Portainer 9002) and reject duplicate host ports across configured automatic Caddy routes. Existing explicit port overrides are preserved; services using old defaults will reconcile their published ports on deployment without touching persistent data.
 
 ### Added
-- Add opt-in ZFS management for explicitly configured pools, datasets, selected properties and named snapshots, with stable disk-ID validation and no destructive pool/dataset/snapshot removal.
+- Add opt-in ZFS management for explicitly configured pools, datasets, selected properties and named snapshots, with stable disk-ID validation, scheduled snapshots/scrubs and prefix-scoped retention; pool/dataset destruction remains unmanaged.
 - Integrate Samba into the opt-in Server role through `server.samba.enabled`, reusing the existing native on-demand task and top-level Samba share/network configuration.
 - Integrate WG-Easy into the opt-in Server role through `server.wg_easy.enabled`; it continues using the normal Docker dispatcher, Compose lifecycle and persistent host bind mount, with existing `docker[\"wg-easy\"]` overrides retained.
 - Add opt-in Grafana, Prometheus, Redis and RabbitMQ Docker tasks with loopback-only ports, encrypted service credentials where required, persistent host bind mounts, service guides and dispatcher coverage.
