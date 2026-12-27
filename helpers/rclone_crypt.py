@@ -19,8 +19,25 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
 TARGET = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_-]*:|/)[A-Za-z0-9_. /-]*\Z")
 
 
-def normalize(settings):
-    """Validate opt-in configuration; reject arbitrary backends or secret fields."""
+def _normalize_crypt_remote(name, entry):
+    """Validate and normalize one selected backing remote and encryption mode."""
+    if not isinstance(name, str) or not NAME.fullmatch(name) or name == "DEFAULT":
+        raise ValueError("Invalid crypt remote name")
+    if not isinstance(entry, dict) or set(entry) - {"remote", "filename_encryption", "directory_name_encryption"}:
+        raise ValueError("Invalid crypt remote definition")
+    target = entry.get("remote")
+    mode = entry.get("filename_encryption", "standard")
+    directories = entry.get("directory_name_encryption", True)
+    if not isinstance(target, str) or not TARGET.fullmatch(target) or ".." in target.split(":", 1)[-1].split("/"):
+        raise ValueError("Invalid crypt backing target")
+    if mode not in ("standard", "off", "obfuscate") or not isinstance(directories, bool):
+        raise ValueError("Invalid crypt encryption options")
+    return {"type": "crypt", "remote": target, "filename_encryption": mode,
+            "directory_name_encryption": str(directories).lower()}
+
+
+def _validate_crypt_options(settings):
+    """Validate global encrypted config options and return normalized settings."""
     if not isinstance(settings, dict) or set(settings) - {"remotes", "encrypted", "program", "config_file"}:
         raise ValueError("Invalid rclone crypt settings")
     encrypted = settings.get("encrypted", False)
@@ -33,25 +50,14 @@ def normalize(settings):
         raise ValueError("Invalid rclone configuration filename")
     if not isinstance(remotes, dict):
         raise ValueError("Invalid crypt remote mapping")
-    result = {}
-    for name, entry in remotes.items():
-        if not isinstance(name, str) or not NAME.fullmatch(name) or name == "DEFAULT":
-            raise ValueError("Invalid crypt remote name")
-        if not isinstance(entry, dict) or set(entry) - {"remote", "filename_encryption", "directory_name_encryption"}:
-            raise ValueError("Invalid crypt remote definition")
-        target = entry.get("remote")
-        mode = entry.get("filename_encryption", "standard")
-        directories = entry.get("directory_name_encryption", True)
-        if not isinstance(target, str) or not TARGET.fullmatch(target) or ".." in target.split(":", 1)[-1].split("/"):
-            raise ValueError("Invalid crypt backing target")
-        if mode not in ("standard", "off", "obfuscate") or not isinstance(directories, bool):
-            raise ValueError("Invalid crypt encryption options")
-        result[name] = {"type": "crypt", "remote": target, "filename_encryption": mode,
-                        "directory_name_encryption": str(directories).lower()}
-    return {"remotes": result, "encrypted": encrypted, "program": program, "config_file": filename}
+    return encrypted, program, filename, remotes
 
 
-def credentials(settings, secrets):
+def normalize(settings):
+    """Validate opt-in configuration; reject arbitrary backends or secret fields."""
+    encrypted, program, filename, remotes = _validate_crypt_options(settings)
+    result = {name: _normalize_crypt_remote(name, entry) for name, entry in remotes.items()}
+    return {"remotes": result, "encrypted": encrypted, "program": program, "config_file": filename}def credentials(settings, secrets):
     """Require vault-only raw passwords without printing any secret values."""
     if not isinstance(secrets, dict):
         raise ValueError("Invalid rclone crypt vault configuration")
