@@ -253,20 +253,24 @@ def _server_advice_error(error, options, failure):
 
 def _generate_local_advice(prompt, options, model, executable):
     """Resolve cache state and generate or retrieve one validated answer."""
-    context = _advice_cache_context(prompt, options, model, executable)
-    if isinstance(context, dict):
-        return context
-    cache, failure, identity = context
-    cached = _cached_advice(cache, failure, options)
-    if cached is not None:
-        return cached
-    if options.cache_only:
-        return _not_cached_advice(failure, options)
-    value = _advice_value(prompt, options, executable, model, identity)
-    validated = _validate_advice_value(value, options, failure)
-    if isinstance(validated, dict):
-        return validated
-    return _store_advice_value(validated, options, cache, failure)
+    failure = None
+    try:
+        context = _advice_cache_context(prompt, options, model, executable)
+        if isinstance(context, dict):
+            return context
+        cache, failure, identity = context
+        cached = _cached_advice(cache, failure, options)
+        if cached is not None:
+            return cached
+        if options.cache_only:
+            return _not_cached_advice(failure, options)
+        value = _advice_value(prompt, options, executable, model, identity)
+        validated = _validate_advice_value(value, options, failure)
+        if isinstance(validated, dict):
+            return validated
+        return _store_advice_value(validated, options, cache, failure)
+    except ServerError as error:
+        return _server_advice_error(error, options, failure)
 
 
 def local_advice(prompt, options=None):
