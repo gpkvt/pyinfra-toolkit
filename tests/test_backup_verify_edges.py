@@ -111,10 +111,21 @@ def test_borg_command_rejects_unrecognized_version_and_nonlocal_repository():
                 program_check=lambda _path: True, local_check=lambda _path, _remote: True,
                 version_query=lambda *_args: "borg unknown"))))
     assert backup_verify.borg_command(request) is None
-    request.options.version_query = lambda *_args: "borg 3.0.0"
+    request = backup_verify.VerificationRequest(
+        selected, Path("/root"), SECRET, "data", None,
+        backup_verify.VerificationOptions(
+            uid=0, username="root", home=Path("/root"),
+            adapters=backup_verify.VerificationAdapters(
+                program_check=lambda _path: True, local_check=lambda _path, _remote: True,
+                version_query=lambda *_args: "borg 3.0.0")))
     assert backup_verify.borg_command(request) is None
-    request.options.version_query = lambda *_args: "borg 2.0.0"
-    request.options.local_check = lambda _path, _remote: False
+    request = backup_verify.VerificationRequest(
+        selected, Path("/root"), SECRET, "data", None,
+        backup_verify.VerificationOptions(
+            uid=0, username="root", home=Path("/root"),
+            adapters=backup_verify.VerificationAdapters(
+                program_check=lambda _path: True, local_check=lambda _path, _remote: False,
+                version_query=lambda *_args: "borg 2.0.0")))
     assert backup_verify.borg_command(request) is None
 
 
@@ -127,7 +138,7 @@ def test_verification_options_legacy_arguments_and_unknown_keywords():
     assert invalid
     existing = opts(timeout=60)
     options, invalid = backup_verify._verification_options((), existing, {"allow_remote": True})
-    assert invalid and options.allow_remote is True and options.timeout == 60
+    assert not invalid and options.allow_remote is True and options.timeout == 60
 
 
 def test_trusted_program_rejects_missing_and_symlink_paths(tmp_path):
