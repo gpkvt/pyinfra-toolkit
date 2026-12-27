@@ -64,3 +64,25 @@ def test_zfs_manager_requires_explicit_existing_pool_for_external_datasets():
     with pytest.raises(ValueError, match="requires a pool definition"):
         zfs_manager.validate({"datasets": {"external/data": {"create": True}}})
     zfs_manager.validate({"datasets": {"external/data": {"existing_pool": True}}})
+
+
+
+def test_zfs_manager_validates_snapshot_retention_and_scrub_schedules():
+    pools, datasets, snapshots, snapshot_schedules, scrub_schedules = zfs_manager.validate({
+        "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
+        "datasets": {"tank/data": {"create": True}},
+        "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily", "keep": 7, "hour": 2}},
+        "scrub_schedules": {"tank": {"day_of_month": 1, "hour": 3}},
+    })
+    assert snapshot_schedules["daily"]["keep"] == 7
+    assert scrub_schedules["tank"]["day_of_month"] == 1
+
+
+def test_zfs_manager_rejects_unsafe_snapshot_retention_prefix():
+    import pytest
+
+    with pytest.raises(ValueError, match="prefix must be"):
+        zfs_manager.validate({
+            "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
+            "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily;rm", "keep": 7}},
+        })
