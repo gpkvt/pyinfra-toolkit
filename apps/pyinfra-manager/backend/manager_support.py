@@ -126,7 +126,8 @@ def local_description(source, subject="task", cache_only=False, refresh=False, s
     if subject == "configuration setting":
         advice_options = AdviceOptions(
             cache_only=cache_only, refresh=refresh,
-            response=AdviceResponse(validator=lambda value: valid_setting_answer(value, source["kind"])))
+            response=AdviceResponse(supplied=supplied,
+                                    validator=lambda value: valid_setting_answer(value, source["kind"])))
     result = local_advice(prompt, advice_options)
     if subject == "configuration setting" and result["description"].strip().rstrip(".").upper() == "UNKNOWN":
         return {**result, "status": "insufficient-evidence", "description": "", "detail": "Task usage did not establish a purpose"}
