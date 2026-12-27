@@ -167,37 +167,38 @@ class FakeHost:
         if self.failure and args[:len(self.failure)] == self.failure:
             raise network.SessionError("Synthetic command failure")
         exe, rest = args[0], args[1:]
-        elif exe == "nmcli":
+        if exe == "nmcli":
             result = self.nmcli(rest)
-        elif exe == "systemctl":
+        if exe == "systemctl":
             result = self.systemctl(rest, allowed)
-        elif exe in ("iptables", "ip6tables"):
+        if exe in ("iptables", "ip6tables"):
             result = self.packet_filter(exe, rest, allowed)
-        elif exe == "nft":
+        if exe == "nft":
             result = self.nft(rest, data)
-        elif args == ("ufw", "status"):
+        if args == ("ufw", "status"):
             result = self.response("Status: active\n" if self.state["firewall"] else "Status: inactive\n")
-        elif args == ("ip", "-j", "address", "show"):
+        if args == ("ip", "-j", "address", "show"):
             links = [link("eth0", "192.168.4.10", 24)] if self.lan else []
             if self.state["ap_active"]:
                 links.append(link("wlan0", "10.77.0.1", 24, carrier=False))
             result = self.response(json.dumps(links))
-        elif args == ("ip", "-j", "-4", "route", "show", "table", "all"):
+        if args == ("ip", "-j", "-4", "route", "show", "table", "all"):
             result = self.response(json.dumps(self.state["routes"]))
-        elif exe == "systemd-run":
+        if exe == "systemd-run":
             assert self.state["ap_active"] and self.state["guard"]
             assert "--port=0" in args and "--interface=wlan0" in args and "--conf-file=/dev/null" in args
             assert "--dhcp-option=3" in args and "--dhcp-option=6" in args
             unit = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--unit="))
             self.state["units"].add(unit)
             result = self.response()
-        elif args == ("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf"):
+        if args == ("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf"):
             contents = (self.root / "run/samba/pyinfra-session.conf").read_text(encoding="utf-8")
             result = self.response(contents.split("interfaces = ", 1)[1])
-        elif args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
+        if args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
             address = "0.0.0.0" if self.state["wrong_listener"] else "192.168.4.10" if self.lan else "10.77.0.1"
             result = self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
         else:
+            if "result" not in locals():
             raise AssertionError(f"Unexpected command: {args}")
         return result
 
