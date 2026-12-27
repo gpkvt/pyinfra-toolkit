@@ -587,6 +587,30 @@ def prompt_timetagger(existing, revealed=None):
     return value
 
 
+def _prompt_external_secret(service, path, label, spec, current):
+    """Retain or securely prompt for a credential managed by an external service."""
+    if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+        validate_secret(service, path, current)
+        return current, True
+    value = getpass.getpass(f"{label} (hidden; blank skips): ")
+    if value:
+        return value, False
+    if spec["required"]:
+        raise ConfigError(f"A value is required for {label}")
+    return None, True
+
+
+def _prompt_generated_secret(service, path, label, spec, current):
+    """Retain, replace or generate a locally managed credential."""
+    if current is not None:
+        if input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+            validate_secret(service, path, current)
+            return current, True
+        if input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
+            return getpass.getpass(f"{label} (hidden): "), False
+    return generate_value(spec), False
+
+
 def _prompt_secret_value(service, spec, current, revealed):
     """Prompt/generate one secret and indicate when an existing value is retained."""
     path = spec["path"]
@@ -599,22 +623,8 @@ def _prompt_secret_value(service, spec, current, revealed):
         answer = input(f"{label} [{default}] (Enter keeps): ").strip()
         return answer or default, False
     if kind == "external":
-        if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-            validate_secret(service, path, current)
-            return current, True
-        value = getpass.getpass(f"{label} (hidden; blank skips): ")
-        if not value:
-            if spec["required"]:
-                raise ConfigError(f"A value is required for {label}")
-            return None, True
-        return value, False
-    if current is not None:
-        if input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-            validate_secret(service, path, current)
-            return current, True
-        if input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
-            return getpass.getpass(f"{label} (hidden): "), False
-    return generate_value(spec), False
+        return _prompt_external_secret(service, path, label, spec, current)
+    return _prompt_generated_secret(service, path, label, spec, current)
 
 
 def _validate_postfix_secrets(updated):
