@@ -16,7 +16,7 @@ from manager_literals import (
 )
 
 from manager_analysis import (
-    assignment_index, discover_literal_settings, literal_dependencies,
+    assignment_index, literal_dependencies,
     project_dependencies, secret_references, setting_warning, settings_source,
     single_assignment_value,
 )
