@@ -217,28 +217,39 @@ def property_changes(kind, name, properties):
     return changes
 
 
-def state(config):
-    """Read live ZFS state and return needed/current; unexpected errors fail closed."""
-    pools, datasets, snapshots, _snapshot_schedules, _scrub_schedules = validate(config)
+def _pool_state(pools):
+    """Check declared pools and stage only creation or changed property work."""
     needed = []
     for name, settings in pools.items():
         pool_exists = exists("pool", name)
-        if not pool_exists:
-            if settings.get("create", False):
-                needed.append(("pool-create", name))
-            else:
-                raise RuntimeError(f"Configured ZFS pool {name!r} does not exist (set create: true to create it)")
-        if pool_exists:
-            needed.extend(("pool-property", name, prop) for prop in property_changes("pool", name, settings.get("properties", {})))
+        if not pool_exists and settings.get("create", False):
+            needed.append(("pool-create", name))
+        elif not pool_exists:
+            raise RuntimeError(f"Configured ZFS pool {name!r} does not exist (set create: true to create it)")
+        else:
+            needed.extend(("pool-property", name, prop)
+                         for prop in property_changes("pool", name, settings.get("properties", {})))
+    return needed
+
+
+def _dataset_state(datasets):
+    """Check declared datasets and stage only creation or changed property work."""
+    needed = []
     for name, settings in datasets.items():
         dataset_exists = exists("dataset", name)
-        if not dataset_exists:
-            if settings.get("create", False):
-                needed.append(("dataset-create", name))
-            else:
-                raise RuntimeError(f"Configured ZFS dataset {name!r} does not exist (set create: true to create it)")
-        if dataset_exists:
-            needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
+        if not dataset_exists and settings.get("create", False):
+            needed.append(("dataset-create", name))
+        elif not dataset_exists:
+            raise RuntimeError(f"Configured ZFS dataset {name!r} does not exist (set create: true to create it)")
+        else:
+            needed.extend(("dataset-property", name, prop)
+                         for prop in property_changes("dataset", name, settings.get("properties", {})))
+    return needed
+
+
+def _snapshot_state(snapshots, datasets):
+    """Check explicit snapshots and stage creation only when requested."""
+    needed = []
     for name, settings in snapshots.items():
         dataset = settings["dataset"]
         if dataset not in datasets and not exists("dataset", dataset):
@@ -249,21 +260,39 @@ def state(config):
                 needed.append(("snapshot-create", full_name))
             else:
                 raise RuntimeError(f"Configured ZFS snapshot {full_name!r} does not exist (set create: true to create it)")
-    for name, settings in _snapshot_schedules.items():
-        if not settings.get("present", True):
-            continue
-        dataset = settings["dataset"]
-        if not (dataset in datasets and datasets[dataset].get("create", False)) and not exists("dataset", dataset):
-            raise RuntimeError(f"Snapshot schedule {name!r} requires existing dataset {dataset!r} or a managed dataset with create: true")
-    for name, settings in _scrub_schedules.items():
-        if not settings.get("present", True):
-            continue
-        if not (name in pools and pools[name].get("create", False)) and not exists("pool", name):
-            raise RuntimeError(f"Scrub schedule requires existing pool {name!r} or a managed pool with create: true")
     return needed
 
 
-def apply(config):
+def _snapshot_schedule_state(schedules, datasets):
+    """Ensure every enabled snapshot schedule has a usable dataset."""
+    for name, settings in schedules.items():
+        if not settings.get("present", True):
+            continue
+        dataset = settings["dataset"]
+        managed = dataset in datasets and datasets[dataset].get("create", False)
+        if not managed and not exists("dataset", dataset):
+            raise RuntimeError(f"Snapshot schedule {name!r} requires existing dataset {dataset!r} or a managed dataset with create: true")
+
+
+def _scrub_schedule_state(schedules, pools):
+    """Ensure every enabled scrub schedule has a usable pool."""
+    for name, settings in schedules.items():
+        if not settings.get("present", True):
+            continue
+        managed = name in pools and pools[name].get("create", False)
+        if not managed and not exists("pool", name):
+            raise RuntimeError(f"Scrub schedule requires existing pool {name!r} or a managed pool with create: true")
+
+
+def state(config):
+    """Read live ZFS state and return needed/current; unexpected errors fail closed."""
+    pools, datasets, snapshots, snapshot_schedules, scrub_schedules = validate(config)
+    needed = _pool_state(pools)
+    needed.extend(_dataset_state(datasets))
+    needed.extend(_snapshot_state(snapshots, datasets))
+    _snapshot_schedule_state(snapshot_schedules, datasets)
+    _scrub_schedule_state(scrub_schedules, pools)
+    return neededdef apply(config):
     """Create missing explicitly requested objects and reconcile selected properties."""
     pools, datasets, snapshots, _snapshot_schedules, _scrub_schedules = validate(config)
     for name, settings in pools.items():
