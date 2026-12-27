@@ -60,8 +60,8 @@ def test_private_cli_lifecycle(monkeypatch, capsys, tmp_path, module, payload):
     assert path.stat().st_ino == original.st_ino
     path.chmod(0o644)
     path.parent.chmod(0o755)
-    assert invoke(monkeypatch, capsys, module, path, "status", payload)[:2] == (0, "needed")
-    assert invoke(monkeypatch, capsys, module, path, "apply", payload) == (0, "", "")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "status", payload))[:2] == (0, "needed")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "apply", payload)) == (0, "", "")
     assert path.read_bytes() == payload
     assert path.stat().st_mtime_ns == original.st_mtime_ns
     assert path.stat().st_mode & 0o777 == 0o600
@@ -171,7 +171,7 @@ def test_restic_manual_and_conflicting_password(monkeypatch, capsys, tmp_path):
     assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "status", b"different\n"))[:2] == (0, "mismatch")
     assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "apply", b"different\n"))[0] == 1
     assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "manual-apply")) == (0, "", "")
-    assert invoke(monkeypatch, capsys, restic_password, path, "manual-status")[:2] == (0, "current")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "manual-status"))[:2] == (0, "current")
     assert path.read_bytes() == PASSWORD
 
 
