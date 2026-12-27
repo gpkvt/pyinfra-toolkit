@@ -43,6 +43,35 @@ def validate_content(text, unit=None):
     return text.removeprefix(MARKER + "\n").rstrip("\n") + "\n"
 
 
+def _normalize_unit(unit, entry):
+    """Validate one unit identity, lifecycle policy and managed file content."""
+    if not isinstance(unit, str) or not UNIT.fullmatch(unit) or not isinstance(entry, dict):
+        raise ValueError("Unsupported systemd unit name or definition")
+    allowed = {"content", "dropins", "enabled", "running", "restart_on_change"}
+    if set(entry) - allowed:
+        raise ValueError("Unsupported systemd unit option")
+    cleaned = dict(entry)
+    for key in ("enabled", "running", "restart_on_change"):
+        if key in cleaned and not isinstance(cleaned[key], bool):
+            raise ValueError("Systemd lifecycle options must be booleans")
+    if "@." in unit and any(key in entry for key in ("enabled", "running", "restart_on_change")):
+        raise ValueError("Template unit lifecycle must be managed through an instance")
+    if cleaned.get("running") is False and cleaned.get("restart_on_change"):
+        raise ValueError("Stopped units cannot request restart on change")
+    if "content" in cleaned:
+        cleaned["content"] = validate_content(cleaned["content"], unit)
+    dropins = cleaned.get("dropins", {})
+    if not isinstance(dropins, dict) or not all(
+        isinstance(name, str) and DROPIN.fullmatch(name) for name in dropins
+    ):
+        raise ValueError("Invalid systemd drop-in filename")
+    if dropins:
+        cleaned["dropins"] = {name: validate_content(text) for name, text in dropins.items()}
+    if "content" not in cleaned and not dropins:
+        raise ValueError("A managed systemd unit requires a reviewed file or drop-in")
+    return cleaned
+
+
 def normalize(settings):
     """Validate all scopes, unit identities, file content and optional lifecycle settings."""
     if not isinstance(settings, dict) or set(settings) - {"system", "user"}:
@@ -51,30 +80,7 @@ def normalize(settings):
     for scope, units in settings.items():
         if not isinstance(units, dict):
             raise ValueError("Systemd scope must contain a unit mapping")
-        result[scope] = {}
-        for unit, entry in units.items():
-            if not isinstance(unit, str) or not UNIT.fullmatch(unit) or not isinstance(entry, dict):
-                raise ValueError("Unsupported systemd unit name or definition")
-            if set(entry) - {"content", "dropins", "enabled", "running", "restart_on_change"}:
-                raise ValueError("Unsupported systemd unit option")
-            cleaned = dict(entry)
-            for key in ("enabled", "running", "restart_on_change"):
-                if key in cleaned and not isinstance(cleaned[key], bool):
-                    raise ValueError("Systemd lifecycle options must be booleans")
-            if "@." in unit and any(key in entry for key in ("enabled", "running", "restart_on_change")):
-                raise ValueError("Template unit lifecycle must be managed through an instance")
-            if cleaned.get("running") is False and cleaned.get("restart_on_change"):
-                raise ValueError("Stopped units cannot request restart on change")
-            if "content" in cleaned:
-                cleaned["content"] = validate_content(cleaned["content"], unit)
-            dropins = cleaned.get("dropins", {})
-            if not isinstance(dropins, dict) or not all(isinstance(name, str) and DROPIN.fullmatch(name) for name in dropins):
-                raise ValueError("Invalid systemd drop-in filename")
-            if dropins:
-                cleaned["dropins"] = {name: validate_content(text) for name, text in dropins.items()}
-            if "content" not in cleaned and not dropins:
-                raise ValueError("A managed systemd unit requires a reviewed file or drop-in")
-            result[scope][unit] = cleaned
+        result[scope] = {unit: _normalize_unit(unit, entry) for unit, entry in units.items()}
     return result
 
 
