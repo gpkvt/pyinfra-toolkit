@@ -2,9 +2,9 @@
 
 import io
 import json
+from pathlib import Path
 import sqlite3
 import struct
-from types import SimpleNamespace
 
 import pytest
 
@@ -139,7 +139,8 @@ def test_safe_file_rejects_links_hardlinks_and_oversized_files(tmp_path):
 def test_safe_file_rejects_foreign_owner(tmp_path, monkeypatch):
     path = tmp_path / "profile"
     path.write_text("data", encoding="utf-8")
-    monkeypatch.setattr(browser.os, "getuid", lambda: browser.os.getuid() + 1)
+    real_getuid = browser.os.getuid
+    monkeypatch.setattr(browser.os, "getuid", lambda: real_getuid() + 1)
     with pytest.raises(ValueError, match="Unsafe"):
         browser.safe_file(path)
 
@@ -186,7 +187,6 @@ def test_discover_bookmarks_requires_unique_folder_and_closed_database(tmp_path)
         )
     with pytest.raises(ValueError, match="unique"):
         browser.discover_bookmarks(path, ["Docs"])
-    Path = __import__("pathlib").Path
     Path(str(path) + "-wal").write_bytes(b"pending")
     with pytest.raises(ValueError, match="Close the browser"):
         browser.discover_bookmarks(path, ["folder1"])
