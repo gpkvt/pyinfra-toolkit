@@ -75,7 +75,10 @@ def collect_overrides(root, inventory, source, args, installed):
         if discovered:
             _merge_flatpak_override(updated, app, discovered)
     report_discovery(args, "Flatpak: imported supported explicit permissions; environment and unsupported rules excluded.")
-    return replace_value(source, "flatpak_overrides", updated) if updated != current else sourcedef collect_remotes(root, inventory, source, args):
+    return replace_value(source, "flatpak_overrides", updated) if updated != current else source
+
+
+def collect_remotes(root, inventory, source, args):
     """Import only selected signed remotes with explicitly supplied public key paths."""
     current = normalize_remotes(selected_mapping(root, inventory, source, "flatpak_remotes"))
     actual = remote_rows(read_command("flatpak", "remotes", "--user", "--columns=name,url,options"))
