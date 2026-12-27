@@ -33,6 +33,9 @@ def validate(config):
             raise ValueError(f"Invalid ZFS pool definition: {name!r}")
         if not isinstance(pool.get("create", False), bool):
             raise ValueError(f"zfs.pools.{name}.create must be a boolean")
+        ashift = pool.get("ashift", 12)
+        if isinstance(ashift, bool) or not isinstance(ashift, int) or not 9 <= ashift <= 16:
+            raise ValueError(f"zfs.pools.{name}.ashift must be an integer from 9 to 16")
         devices = pool.get("devices", [])
         vdevs = pool.get("vdevs", [])
         if not isinstance(devices, list) or not isinstance(vdevs, list):
@@ -46,7 +49,12 @@ def validate(config):
             members = vdev.get("devices")
             if not isinstance(members, list) or not members:
                 raise ValueError(f"ZFS vdev {name!r} requires a non-empty devices list")
+            minimum = {"mirror": 2, "raidz1": 3, "raidz2": 4, "raidz3": 5}.get(vdev["type"], 1)
+            if len(members) < minimum:
+                raise ValueError(f"ZFS {vdev['type']} vdev in pool {name!r} requires at least {minimum} devices")
             all_devices.extend(members)
+        if len(set(all_devices)) != len(all_devices):
+            raise ValueError(f"ZFS pool {name!r} repeats a device across vdevs")
         if any(
             not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
             or "\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
@@ -76,7 +84,11 @@ def validate(config):
         dataset_type = dataset.get("type", "filesystem")
         if dataset_type not in {"filesystem", "volume"}:
             raise ValueError(f"Dataset {name!r} type must be filesystem or volume")
-        if dataset_type == "volume" and (isinstance(dataset.get("volsize"), bool) or not isinstance(dataset.get("volsize"), (str, int))):
+        if dataset_type == "volume" and (
+            isinstance(dataset.get("volsize"), bool)
+            or not isinstance(dataset.get("volsize"), (str, int))
+            or not re.fullmatch(r"[1-9][0-9]*[KMGTP]?B?", str(dataset.get("volsize")), re.IGNORECASE)
+        ):
             raise ValueError(f"ZFS volume {name!r} requires volsize")
         if "sparse" in dataset and not isinstance(dataset["sparse"], bool):
             raise ValueError(f"ZFS dataset {name!r} sparse must be a boolean")
@@ -217,7 +229,7 @@ def apply(config):
             vdev_args = list(settings.get("devices", []))
             for vdev in settings.get("vdevs", []):
                 vdev_args.extend([vdev["type"], *vdev["devices"]])
-            run(["zpool", "create", "-o", "ashift=12", name, *vdev_args])
+            run(["zpool", "create", "-o", f"ashift={settings.get('ashift', 12)}", name, *vdev_args])
         for prop, value in property_changes("pool", name, settings.get("properties", {})).items():
             run(["zpool", "set", f"{prop}={value}", name])
     for name, settings in datasets.items():
