@@ -48,16 +48,16 @@ class FakeHost:
             eth = "connected" if self.lan else "disconnected"
             wifi = "connected" if state["ap_active"] else "connecting" if state["busy"] else "disconnected"
             result = self.response(f"eth0:ethernet:{eth}\nwlan0:wifi:{wifi}\nwg0:wireguard:connected\n")
-        if args == ("-g", "WIFI-PROPERTIES.AP", "device", "show", "wlan0"):
+        elif args == ("-g", "WIFI-PROPERTIES.AP", "device", "show", "wlan0"):
             result = self.response("yes\n")
-        if args == ("-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active"):
+        elif args == ("-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active"):
             lines = [f"{UNRELATED_UUID}:wg0"]
             if self.lan:
                 lines.append(f'{state["lan_uuid"]}:eth0')
             if state["ap_active"]:
                 lines.append(f'{state["uuid"]}:wlan0')
             result = self.response("\n".join(lines))
-        if args[:2] == ("connection", "load"):
+        elif args[:2] == ("connection", "load"):
             profile = Path(args[2])
             assert len(args) == 3 and profile.is_file()
             assert profile.stat().st_mode & 0o777 == 0o600
@@ -72,69 +72,74 @@ class FakeHost:
             if state["busy_after_load"]:
                 state["busy"] = True
             result = self.response()
-        if args == ("--wait", "25", "connection", "up", "uuid", state["uuid"], "ifname", "wlan0"):
+        elif args == ("--wait", "25", "connection", "up", "uuid", state["uuid"], "ifname", "wlan0"):
             assert state["profile"] and state["guard"] and len(state["rules"]) == 3
             assert not state["busy"]
             state["ap_active"] = True
             result = self.response()
-        if args == ("-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show"):
+        elif args == ("-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show"):
             result = self.response(f'{state["uuid"]}:{state["profile"]}\n')
-        if args == ("-g", "UUID", "connection", "show"):
+        elif args == ("-g", "UUID", "connection", "show"):
             result = self.response(UNRELATED_UUID + ("\n" + state["uuid"] if state["profile"] else ""))
-        if args == ("--wait", "10", "connection", "down", "uuid", state["uuid"]):
+        elif args == ("--wait", "10", "connection", "down", "uuid", state["uuid"]):
             assert state["ap_active"]
             state["ap_active"] = False
             result = self.response()
-        if args == ("connection", "delete", "uuid", state["uuid"]):
+        elif args == ("connection", "delete", "uuid", state["uuid"]):
             assert state["profile"] and not state["ap_active"]
             state["profile"].unlink(missing_ok=True)
             state["profile"] = None
             result = self.response()
-        raise AssertionError(f"Unexpected NetworkManager command: {args}")
+        else:
+            raise AssertionError(f"Unexpected NetworkManager command: {args}")
         return result
 
     def systemctl(self, args, allowed):
         state = self.state
         if args[:2] == ("is-active", "--quiet") and len(args) == 3:
             result = self.response(code=0 if args[2] in state["units"] else 3, allowed=allowed)
-        if args[:4] == ("show", "-p", "LoadState", "--value") and len(args) == 5:
+        elif args[:4] == ("show", "-p", "LoadState", "--value") and len(args) == 5:
             assert args[4].startswith("pyinfra-samba-dhcp-")
             result = self.response("loaded" if args[4] in state["units"] else "not-found")
-        if args == ("unmask", "--quiet", "smbd.service"):
+        elif args == ("unmask", "--quiet", "smbd.service"):
             state["masked"] = False
             result = self.response()
-        if args == ("disable", "smbd.service"):
+        elif args == ("disable", "smbd.service"):
             assert not state["masked"]
             result = self.response()
-        if args == ("mask", "smbd.service"):
+        elif args == ("mask", "smbd.service"):
             state["masked"] = True
             result = self.response()
-        if args[0] == "start" and args[1] in ("smbd.service", "samba-idle.timer"):
+        elif args[0] == "start" and args[1] in ("smbd.service", "samba-idle.timer"):
             assert state["guard"] and not state["masked"]
             state["units"].add(args[1])
             result = self.response()
-        if args[0] == "stop" and (args[1] in ("smbd.service", "samba-idle.timer") or args[1].startswith("pyinfra-samba-dhcp-")):
+        elif args[0] == "stop" and (args[1] in ("smbd.service", "samba-idle.timer") or args[1].startswith("pyinfra-samba-dhcp-")):
             state["units"].discard(args[1])
             result = self.response()
-        raise AssertionError(f"Unexpected systemd command: {args}")
+        else:
+            raise AssertionError(f"Unexpected systemd command: {args}")
         return result
 
     def packet_filter(self, exe, args, allowed):
+        """Apply one strict packet-filter command and return its result."""
         assert args[0] == "-w"
         state = self.state
         if args in (("-w", "-S"), ("-w", "-S", network.CHAIN)):
-            result = self.response(f"-N {network.CHAIN}\n")
-        assert args[1] in ("-C", "-A", "-D") and args[2] == network.CHAIN
+            return self.response(f"-N {network.CHAIN}\n")
+        if args[1] not in ("-C", "-A", "-D") or args[2] != network.CHAIN:
+            raise AssertionError(f"Unexpected packet-filter command: {exe} {args}")
         rule = (exe, *args[3:])
+        if not any(part.startswith("pyinfra-samba-") for part in rule):
+            raise AssertionError(f"Unexpected packet-filter rule: {rule}")
         if args[1] == "-C":
-            result = self.response(code=0 if rule in state["rules"] else 1, allowed=allowed)
-        assert any(part.startswith("pyinfra-samba-") for part in rule)
+            return self.response(code=0 if rule in state["rules"] else 1, allowed=allowed)
         if args[1] == "-A":
             assert state["guard"]
             state["rules"].add(rule)
         else:
             state["rules"].remove(rule)
-        result = self.response()
+        return self.response()
 
     def nft(self, args, data):
         state = self.state
@@ -143,17 +148,18 @@ class FakeHost:
             if state["guard"]:
                 tables.append({"table": {"family": "inet", "name": state["guard"]}})
             result = self.response(json.dumps({"nftables": tables}))
-        if args == ("-f", "-"):
+        elif args == ("-f", "-"):
             assert data and not state["guard"]
             state["guard"] = data.splitlines()[0].split()[2]
             assert 'tcp dport 445 drop' in data
             result = self.response()
-        if args == ("delete", "table", "inet", state["guard"]):
+        elif args == ("delete", "table", "inet", state["guard"]):
             state["guard"] = None
             result = self.response()
-        if args == ("-j", "list", "counter", "inet", state["guard"], "smb_traffic"):
+        elif args == ("-j", "list", "counter", "inet", state["guard"], "smb_traffic"):
             result = self.response(json.dumps({"nftables": [{"counter": {"bytes": 42}}]}))
-        raise AssertionError(f"Unexpected nft command: {args}")
+        else:
+            raise AssertionError(f"Unexpected nft command: {args}")
         return result
 
     def __call__(self, *args, data=None, allowed=(0,)):
@@ -161,37 +167,38 @@ class FakeHost:
         if self.failure and args[:len(self.failure)] == self.failure:
             raise network.SessionError("Synthetic command failure")
         exe, rest = args[0], args[1:]
-        if exe == "nmcli":
+        elif exe == "nmcli":
             result = self.nmcli(rest)
-        if exe == "systemctl":
+        elif exe == "systemctl":
             result = self.systemctl(rest, allowed)
-        if exe in ("iptables", "ip6tables"):
+        elif exe in ("iptables", "ip6tables"):
             result = self.packet_filter(exe, rest, allowed)
-        if exe == "nft":
+        elif exe == "nft":
             result = self.nft(rest, data)
-        if args == ("ufw", "status"):
+        elif args == ("ufw", "status"):
             result = self.response("Status: active\n" if self.state["firewall"] else "Status: inactive\n")
-        if args == ("ip", "-j", "address", "show"):
+        elif args == ("ip", "-j", "address", "show"):
             links = [link("eth0", "192.168.4.10", 24)] if self.lan else []
             if self.state["ap_active"]:
                 links.append(link("wlan0", "10.77.0.1", 24, carrier=False))
             result = self.response(json.dumps(links))
-        if args == ("ip", "-j", "-4", "route", "show", "table", "all"):
+        elif args == ("ip", "-j", "-4", "route", "show", "table", "all"):
             result = self.response(json.dumps(self.state["routes"]))
-        if exe == "systemd-run":
+        elif exe == "systemd-run":
             assert self.state["ap_active"] and self.state["guard"]
             assert "--port=0" in args and "--interface=wlan0" in args and "--conf-file=/dev/null" in args
             assert "--dhcp-option=3" in args and "--dhcp-option=6" in args
             unit = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--unit="))
             self.state["units"].add(unit)
             result = self.response()
-        if args == ("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf"):
+        elif args == ("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf"):
             contents = (self.root / "run/samba/pyinfra-session.conf").read_text(encoding="utf-8")
             result = self.response(contents.split("interfaces = ", 1)[1])
-        if args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
+        elif args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
             address = "0.0.0.0" if self.state["wrong_listener"] else "192.168.4.10" if self.lan else "10.77.0.1"
             result = self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
-        raise AssertionError(f"Unexpected command: {args}")
+        else:
+            raise AssertionError(f"Unexpected command: {args}")
         return result
 
 
