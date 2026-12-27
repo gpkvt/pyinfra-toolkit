@@ -23,6 +23,10 @@ storage = {  # Storage inspection utilities.
     "health_checks": {},  # Optional named SMART/NVMe checks of stable whole-disk /dev/disk/by-id paths.
 }
 
+zfs = {  # Native ZFS pool and filesystem administration utilities.
+    "enabled": False,  # Installs zfsutils-linux and zfs-zed; does not create or alter pools or datasets.
+}
+
 peripherals = {  # Printer and scanner support.
     "enabled": False,  # Enables the optional printer/scanner package group.
     "printing": False,  # Installs printer support and enables CUPS when True.
