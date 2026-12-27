@@ -1,6 +1,7 @@
 """Static project and secret-reference analysis for the manager."""
 
 import ast
+from dataclasses import dataclass
 import json
 import re
 from pathlib import Path
@@ -238,18 +239,31 @@ def _dependency_source(root, relative, state):
     return relative, tree
 
 
-def _record_dependency_observations(relative, direct, inferred, children, dynamic, unresolved, state):
+@dataclass(frozen=True)
+class DependencyObservation:
+    """One file's direct/inferred references and traversal status."""
+
+    relative: str
+    direct: set
+    inferred: set
+    children: set
+    dynamic: bool
+    unresolved: bool
+
+
+def _record_dependency_observations(observation, state):
     """Merge references, includes and conservative static-analysis warnings."""
-    state["includes"][relative] = sorted(children)
-    state["pending"].update(children - state["visited"])
-    for key in direct:
+    relative = observation.relative
+    state["includes"][relative] = sorted(observation.children)
+    state["pending"].update(observation.children - state["visited"])
+    for key in observation.direct:
         state["references"].setdefault(key, set()).add(relative)
-    for key in inferred:
+    for key in observation.inferred:
         state["inferred"].setdefault(key, set()).add(relative)
     notes = []
-    if dynamic:
+    if observation.dynamic:
         notes.append("Computed configuration key")
-    if unresolved:
+    if observation.unresolved:
         notes.append("Dynamic, missing or external include")
     if notes:
         state["warnings"][relative] = notes
@@ -279,7 +293,7 @@ def project_dependencies(root, seeds):
         relative, tree = source
         direct, inferred, dynamic = observed_configuration(tree)
         children, unresolved = literal_dependencies(root, relative, tree)
-        _record_dependency_observations(relative, direct, inferred, children, dynamic, unresolved, state)
+        _record_dependency_observations(DependencyObservation(relative, direct, inferred, children, dynamic, unresolved), state)
     return _dependency_report(state)
 
 def assignment_targets(statement):
@@ -358,8 +372,19 @@ def _literal_setting_entry(scope, path, value, kind, description):
     return entry
 
 
-def _visit_literal_setting(source, scope, path, node, lines, result):
+@dataclass
+class LiteralSettingContext:
+    """Shared source and output state for recursive literal setting discovery."""
+
+    source: str
+    scope: str
+    lines: list
+    result: dict
+
+
+def _visit_literal_setting(context, path, node):
     """Recursively discover one safe literal setting and its unique mapping leaves."""
+    source, scope, lines, result = context.source, context.scope, context.lines, context.result
     if sensitive_setting(path):
         return
     try:
@@ -371,7 +396,7 @@ def _visit_literal_setting(source, scope, path, node, lines, result):
         children = _literal_mapping_children(path, node)
         if children:
             for child_path, child in children:
-                _visit_literal_setting(source, scope, child_path, child, lines, result)
+                _visit_literal_setting(context, child_path, child)
         return
     kind = kind or literal_kind(value)
     if kind is None or (isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node))):
@@ -383,14 +408,14 @@ def _visit_literal_setting(source, scope, path, node, lines, result):
 def discover_literal_settings(source, scope, tree=None):
     """Walk unique literal assignments and dictionaries, preserving source paths."""
     tree = ast.parse(source) if tree is None else tree
-    result, lines = {}, source.split("\n")
+    context = LiteralSettingContext(source, scope, source.split("\n"), {})
     for name, statements in assignment_index(tree).items():
         try:
             node = single_assignment_value(statements)
         except ValueError:
             continue
-        _visit_literal_setting(source, scope, name, node, lines, result)
-    return result
+        _visit_literal_setting(context, name, node)
+    return context.result
 
 
 def settings_source(path, scope):
