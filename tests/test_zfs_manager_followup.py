@@ -23,7 +23,7 @@ def test_validate_accepts_supported_vdev_roles_with_stable_device_ids(kind, coun
     ({"pools": {"tank": {"create": True, "vdevs": [{"type": "raidz2", "devices": ["/dev/disk/by-id/a"]}]}}}, "requires at least"),
     ({"pools": {"tank": {"create": True, "vdevs": [{"type": "spare", "devices": ["/dev/disk/by-id/a"]}]}}}, "requires a data vdev"),
     ({"pools": {"tank": {"create": True, "vdevs": [{"type": "mirror", "devices": ["/dev/disk/by-id/a", "/dev/disk/by-id/b"]}, {"type": "cache", "devices": ["/dev/disk/by-id/a"]}]}}}, "repeats a device"),
-    ({"datasets": {"tank/data": {"create": "yes"}}}, "create must be a boolean"),
+    ({"datasets": {"tank/data": {"create": "yes", "existing_pool": True}}}, "create must be a boolean"),
     ({"datasets": {"tank/data": {"existing_pool": "yes"}}}, "existing_pool must be a boolean"),
     ({"datasets": {"tank/data": {"type": "volume", "existing_pool": True, "volsize": "0G"}}}, "requires volsize"),
     ({"datasets": {"tank/data": {"type": "volume", "existing_pool": True, "volsize": "1.5G"}}}, "requires volsize"),
@@ -49,7 +49,7 @@ def test_state_checks_existing_pool_dataset_properties_and_enabled_schedules(mon
     config = {
         "pools": {"tank": {"properties": {"autotrim": True}}},
         "datasets": {"tank/data": {"properties": {"compression": "zstd"}}},
-        "snapshot_schedules": {"daily": {"dataset": "external/data", "keep": 2}},
+        "snapshot_schedules": {"daily": {"dataset": "external/data", "keep": 2, "existing_pool": True}},
         "scrub_schedules": {"external": {}},
     }
     assert zfs.state(config) == [
@@ -64,7 +64,7 @@ def test_apply_creates_pool_vdev_dataset_filesystem_and_non_sparse_volume(monkey
     commands = []
     monkeypatch.setattr(zfs, "exists", lambda kind, name: (kind, name) in existing)
     monkeypatch.setattr(zfs, "property_changes", lambda *_: {})
-    def run(args, check=False):
+    def run(args, _check=False):
         commands.append(args)
         if args[:2] == ["zpool", "create"]:
             existing.add(("pool", args[4]))
@@ -109,7 +109,7 @@ def test_scheduled_snapshot_prunes_only_exact_managed_timestamp_names(monkeypatc
 
 
 @pytest.mark.parametrize("dataset,prefix,keep", [
-    ("tank/../data", "pyinfra", 2), ("tank/data", "bad prefix", 2),
+    ("tank/data space", "pyinfra", 2), ("tank/data", "bad prefix", 2),
     ("tank/data", "pyinfra", 0), ("tank/data", "pyinfra", True),
 ])
 def test_scheduled_snapshot_rejects_unsafe_dataset_prefix_or_retention(monkeypatch, dataset, prefix, keep):
@@ -137,6 +137,7 @@ def test_main_apply_reports_current_or_applied_state(monkeypatch, capsys):
     monkeypatch.setattr(zfs, "apply", lambda _config: None)
     zfs.main()
     assert capsys.readouterr().out == "current\n"
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(config)))
     monkeypatch.setattr(zfs, "state", lambda _config: [("dataset-create", "tank/data")])
     zfs.main()
     assert capsys.readouterr().out == "applied\n"
