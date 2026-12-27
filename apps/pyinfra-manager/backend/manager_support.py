@@ -251,6 +251,24 @@ def _server_advice_error(error, options, failure):
     return {"status": error.status, "description": "", "detail": error.detail}
 
 
+def _generate_local_advice(prompt, options, model, executable):
+    """Resolve cache state and generate or retrieve one validated answer."""
+    context = _advice_cache_context(prompt, options, model, executable)
+    if isinstance(context, dict):
+        return context
+    cache, failure, identity = context
+    cached = _cached_advice(cache, failure, options)
+    if cached is not None:
+        return cached
+    if options.cache_only:
+        return _not_cached_advice(failure, options)
+    value = _advice_value(prompt, options, executable, model, identity)
+    validated = _validate_advice_value(value, options, failure)
+    if isinstance(validated, dict):
+        return validated
+    return _store_advice_value(validated, options, cache, failure)
+
+
 def local_advice(prompt, options=None):
     """Run bounded local inference; an absent character limit bypasses caching."""
     options = AdviceOptions() if options is None else options
@@ -259,20 +277,7 @@ def local_advice(prompt, options=None):
         return {"status": status, "description": ""}
     failure = None
     try:
-        context = _advice_cache_context(prompt, options, model, executable)
-        if isinstance(context, dict):
-            return context
-        cache, failure, identity = context
-        cached = _cached_advice(cache, failure, options)
-        if cached is not None:
-            return cached
-        if options.cache_only:
-            return _not_cached_advice(failure, options)
-        value = _advice_value(prompt, options, executable, model, identity)
-        validated = _validate_advice_value(value, options, failure)
-        if isinstance(validated, dict):
-            return validated
-        return _store_advice_value(validated, options, cache, failure)
+        return _generate_local_advice(prompt, options, model, executable)
     except ServerError as error:
         return _server_advice_error(error, options, failure)
     except (OSError, ValueError):
