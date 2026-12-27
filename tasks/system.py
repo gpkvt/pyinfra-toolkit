@@ -343,35 +343,47 @@ def prepare_unit_scope(scope, units):
     return account, available, manager_options, updates
 
 
+def _deploy_systemd_unit_files(scope, account, updates, manager_options):
+    """Stage selected unit/drop-in files and return their per-unit change results."""
+    unit_results = {}
+    for unit, changes in updates.items():
+        unit_results[unit] = [
+            files.put(name=f"Manage {scope} systemd unit file {PurePosixPath(path).name}",
+                      src=StringIO(content), dest=path, user=account, group=group, mode=mode,
+                      _sudo=True, **({"_sudo_user": account} if scope == "user" else {}))
+            for path, content, group, mode in changes
+        ]
+    return unit_results
+
+
+def _reload_systemd_manager(scope, available, unit_results, manager_options):
+    """Reload a scope manager only when its deployed unit files actually changed."""
+    changed = [item for results in unit_results.values() for item in results]
+    if available and changed:
+        systemd.daemon_reload(name=f"Reload {scope} systemd manager after unit changes",
+                              _if=any_changed(*changed), **manager_options)
+
+
+def _apply_systemd_unit_lifecycle(scope, entries, unit_results, manager_options):
+    """Apply only explicitly requested enabled/running and restart-on-change state."""
+    for unit, entry in entries.items():
+        if "running" in entry or "enabled" in entry:
+            systemd.service(name=f"Manage {scope} systemd state of {unit}", service=unit,
+                            running=entry.get("running"), enabled=entry.get("enabled"), **manager_options)
+        if entry.get("restart_on_change") and unit_results[unit]:
+            systemd.service(name=f"Restart changed running {scope} unit {unit}", service=unit,
+                            running=None, restarted=True, _if=any_changed(*unit_results[unit]), **manager_options)
+
+
 def configure_systemd_units(settings):
     """Manage reviewed unit files, reload on change and preserve unspecified state."""
     normalized = normalize_units(settings)
     plans = {scope: prepare_unit_scope(scope, units) for scope, units in normalized.items() if units}
     for scope, (account, available, manager_options, updates) in plans.items():
-        unit_results = {}
-        for unit, changes in updates.items():
-            unit_results[unit] = [
-                files.put(name=f"Manage {scope} systemd unit file {PurePosixPath(path).name}",
-                          src=StringIO(content), dest=path, user=account, group=group, mode=mode,
-                          _sudo=True, **({"_sudo_user": account} if scope == "user" else {}))
-                for path, content, group, mode in changes
-            ]
-        changed = [item for results in unit_results.values() for item in results]
-        if available and changed:
-            systemd.daemon_reload(name=f"Reload {scope} systemd manager after unit changes",
-                                  _if=any_changed(*changed), **manager_options)
-        if not available:
-            continue
-        for unit, entry in normalized[scope].items():
-            if "running" in entry or "enabled" in entry:
-                systemd.service(name=f"Manage {scope} systemd state of {unit}", service=unit,
-                                running=entry.get("running"), enabled=entry.get("enabled"), **manager_options)
-            if entry.get("restart_on_change") and unit_results[unit]:
-                systemd.service(name=f"Restart changed running {scope} unit {unit}", service=unit,
-                                running=None, restarted=True, _if=any_changed(*unit_results[unit]), **manager_options)
-
-
-def configure_failure_notifications(settings, custom_units):
+        unit_results = _deploy_systemd_unit_files(scope, account, updates, manager_options)
+        _reload_systemd_manager(scope, available, unit_results, manager_options)
+        if available:
+            _apply_systemd_unit_lifecycle(scope, normalized[scope], unit_results, manager_options)def configure_failure_notifications(settings, custom_units):
     """Provision private destinations before making the notification unit available."""
     if not isinstance(settings, dict):
         raise ValueError("failure_notifications must be a mapping")
