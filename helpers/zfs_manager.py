@@ -237,7 +237,7 @@ def state(config):
 
 def apply(config):
     """Create missing explicitly requested objects and reconcile selected properties."""
-    pools, datasets, snapshots, snapshot_schedules, scrub_schedules = validate(config)
+    pools, datasets, snapshots, _snapshot_schedules, _scrub_schedules = validate(config)
     for name, settings in pools.items():
         if not exists("pool", name) and settings.get("create", False):
             vdev_args = list(settings.get("devices", []))
@@ -260,6 +260,39 @@ def apply(config):
         full_name = f"{settings['dataset']}@{name}"
         if not exists("snapshot", full_name) and settings.get("create", False):
             run(["zfs", "snapshot", full_name])
+
+
+def scheduled_snapshot(dataset, prefix, keep):
+    """Create timestamped snapshots and prune only exact managed-prefix timestamps."""
+    if not isinstance(dataset, str) or not DATASET_NAME.fullmatch(dataset):
+        raise ValueError("Invalid scheduled snapshot dataset")
+    if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", prefix):
+        raise ValueError("Invalid scheduled snapshot prefix")
+    if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
+        raise ValueError("Snapshot retention must be a positive integer")
+    run(["zfs", "list", "-H", "-t", "filesystem,volume", "-o", "name", dataset])
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    full_name = f"{dataset}@{prefix}-{stamp}"
+    if not exists("snapshot", full_name):
+        run(["zfs", "snapshot", full_name])
+    output = run(["zfs", "list", "-H", "-t", "snapshot", "-o", "name", "-s", "creation", "-r", dataset])
+    managed = [
+        name for name in output.splitlines()
+        if name.startswith(f"{dataset}@")
+        and re.fullmatch(re.escape(prefix) + r"-\\d{8}T\\d{6}Z", name.partition("@")[2])
+    ]
+    for old in managed[:-keep]:
+        run(["zfs", "destroy", old])
+
+
+def scrub(pool):
+    """Start a scrub only when the pool has no scrub or resilver already running."""
+    if not isinstance(pool, str) or not POOL_NAME.fullmatch(pool):
+        raise ValueError("Invalid ZFS pool name for scrub")
+    status = run(["zpool", "status", pool])
+    if re.search(r"(?:scrub|resilver) in progress", status, re.IGNORECASE):
+        return
+    run(["zpool", "scrub", pool])
 
 
 def main():
