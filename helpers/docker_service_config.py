@@ -100,7 +100,10 @@ def private_environment(service, options, credentials, version=None):
     if any(not isinstance(credentials.get(key), str) or not credentials[key] for key in keys.values()):
         raise ValueError("Missing or invalid Docker vault credential")
     _validate_private_credentials(service, credentials)
-    return _mapped_environment(service, credentials, version)"""Pure Compose template inputs and private environment rendering shared with deployment."""
+    return _mapped_environment(service, credentials, version)
+
+
+"""Pure Compose template inputs and private environment rendering shared with deployment."""
 
 import ipaddress
 import json
