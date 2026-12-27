@@ -28,7 +28,7 @@ def test_preview_apply_noop(tmp_path):
     original = "# existing\nother UUID=other none luks\n"
     path.write_text(original, encoding="utf-8")
     path.chmod(0o640)
-    assert crypt.reconcile(path, SETTINGS, {}, probe=probe, key_check=no_key)
+    assert crypt.reconcile(path, SETTINGS, {}, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
     assert path.read_text() == original
     assert crypt.reconcile(path, SETTINGS, {}, apply=True, probe=probe, key_check=no_key)
     assert path.read_text() == original + LINE
@@ -115,7 +115,7 @@ def test_descendant_system_mount_refused(tmp_path):
         return [{"type": "part", "mountpoints": [None], "children": [
             {"type": "crypt", "path": "/dev/mapper/archive", "mountpoints": ["/"]}]}]
     with pytest.raises(ValueError):
-        crypt.reconcile(path, SETTINGS, {}, apply=True, probe=active, key_check=no_key)
+        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=active, key_check=no_key))
     with pytest.raises(ValueError):
         crypt.discover(LINE, ["archive"], probe=active)
     assert not path.exists()
@@ -129,5 +129,5 @@ def test_alias_mapping_conflict(tmp_path):
         assert source in {"/dev/synthetic", "/dev/disk/by-uuid/" + UUID}
         return 42
     with pytest.raises(ValueError, match="different crypttab mapping"):
-        crypt.reconcile(path, SETTINGS, {}, apply=True, probe=probe, key_check=no_key, identity=identity)
+        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key, identity=identity))
     assert path.read_text() == original
