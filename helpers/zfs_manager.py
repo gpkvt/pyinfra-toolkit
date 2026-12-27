@@ -8,7 +8,6 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timezone
-from pathlib import PurePosixPath
 
 
 POOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
@@ -172,6 +171,13 @@ def state(config):
                 needed.append(("snapshot-create", full_name))
             else:
                 raise RuntimeError(f"Configured ZFS snapshot {full_name!r} does not exist (set create: true to create it)")
+    for name, settings in _snapshot_schedules.items():
+        dataset = settings["dataset"]
+        if dataset not in datasets and not exists("dataset", dataset):
+            raise RuntimeError(f"Snapshot schedule {name!r} requires existing dataset {dataset!r} or a managed dataset with create: true")
+    for name, settings in _scrub_schedules.items():
+        if name not in pools and not exists("pool", name):
+            raise RuntimeError(f"Scrub schedule requires existing pool {name!r} or a managed pool with create: true")
     return needed
 
 
