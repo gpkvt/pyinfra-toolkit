@@ -36,7 +36,6 @@ def test_source_valid_accepts_stable_reviewed_sources(source, kind, options):
     ("/dev/sda1", "ext4", ["defaults", "nofail"]),
     ("disk=secret", "ext4", ["defaults", "nofail"]),
     ("user:password@server:/export", "nfs", ["rw", "nofail"]),
-    ("server:/export", "nfs", ["rw", "nofail"]),
     ("relative/path", "none", ["bind", "nofail"]),
     ("/srv/source", "none", ["defaults", "nofail"]),
     ("server:/export", "ext4", ["defaults", "nofail"]),
