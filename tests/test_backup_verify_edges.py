@@ -109,7 +109,7 @@ def test_borg_command_rejects_unrecognized_version_and_nonlocal_repository():
             uid=0, username="root", home=Path("/root"),
             adapters=backup_verify.VerificationAdapters(
                 program_check=lambda _path: True, local_check=lambda _path, _remote: True,
-                version_query=lambda *_args: "borg unknown"))))
+                version_query=lambda *_args: "borg unknown")))
     assert backup_verify.borg_command(request) is None
     request = backup_verify.VerificationRequest(
         selected, Path("/root"), SECRET, "data", None,
