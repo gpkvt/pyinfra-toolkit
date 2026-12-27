@@ -167,7 +167,10 @@ def test_reconcile_masked_access_and_default_acls(isolated_library_parent):
     before = {(path, attribute): os.getxattr(path, attribute) for path, attribute, _ in paths}
     context = MpdAclTestContext(uid, other, group, library, song, entries, paths, before)
     _assert_masked_acl_paths(context)
-    _assert_new_file_inherits_acl(context)"""Exercise the Linux ACL implementation on isolated synthetic files."""
+    _assert_new_file_inherits_acl(context)
+
+
+"""Exercise the Linux ACL implementation on isolated synthetic files."""
 
 from dataclasses import dataclass
 import os
