@@ -351,7 +351,7 @@ class EvidenceScanner:
             if self.calls_left <= 0:
                 break
 
-    def _imported_function(self, name):
+    def _imported_function(self, name, stack):
         """Resolve one explicit imported helper and its isolated source scanner."""
         imported = self.imports[name]
         if imported is None:
@@ -361,7 +361,7 @@ class EvidenceScanner:
         if resolved is None:
             return None
         source, tree = resolved
-        if source == self.origin[0]:
+        if source == self.origin[0] or source in stack:
             return None
         child = EvidenceScanner(tree, self.evidence, source, self.helpers)
         function = child.functions.get(function_name)
@@ -370,7 +370,7 @@ class EvidenceScanner:
 
     def follow_import(self, name, call, aliases, stack):
         """Follow one explicit imported function using its own lexical module."""
-        resolved = self._imported_function(name)
+        resolved = self._imported_function(name, stack)
         if resolved is None:
             return
         child, function = resolved
