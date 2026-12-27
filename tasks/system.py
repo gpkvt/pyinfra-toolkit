@@ -150,7 +150,6 @@ from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
-from common import command_output_text
 from helpers.editor_environment import validate as validate_editors
 from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTENT as NOTIFICATION_CONTENT, configuration as notification_configuration
 from helpers.network_profile_deployment import configure_network_profiles
