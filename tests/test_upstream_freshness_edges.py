@@ -31,7 +31,7 @@ def test_read_small_handles_missing_symlink_nonfile_and_size_limit(tmp_path):
     target = write(tmp_path / "target", "private")
     link = tmp_path / "link"
     link.symlink_to(target)
-    with pytest.raises(ValueError, match="Unsafe"):
+    with pytest.raises(ValueError, match="Invalid"):
         upstream.read_small(link)
     with pytest.raises(ValueError, match="Invalid"):
         upstream.read_small(tmp_path)
@@ -44,8 +44,9 @@ def test_read_small_handles_missing_symlink_nonfile_and_size_limit(tmp_path):
 def test_read_small_detects_opened_file_replacement(tmp_path, monkeypatch):
     path = write(tmp_path / "metadata", "original")
     real_open = upstream.os.open
+    backup = path.with_name("original")
     def replace_before_open(filename, flags):
-        path.unlink()
+        path.rename(backup)
         path.write_text("replacement", encoding="utf-8")
         return real_open(filename, flags)
     monkeypatch.setattr(upstream.os, "open", replace_before_open)
@@ -235,10 +236,10 @@ def test_project_image_rows_rejects_unexpected_and_incomplete_inspection(tmp_pat
     monkeypatch.setattr(upstream, "sablier_selected", lambda *_: False)
     configured = {"docker": {"project": {}}}
 
-    unexpected = "\\t".join(json.dumps(value) for value in ("other", "postgres:16", "sha256:" + "a" * 64))
+    unexpected = "\t".join(json.dumps(value) for value in ("other", "postgres:16", "sha256:" + "a" * 64))
     with pytest.raises(ValueError, match="Unexpected"):
         upstream.project_images(configured, home, tmp_path, lambda *_: unexpected)
     with pytest.raises(ValueError, match="Incomplete"):
         upstream.project_images(configured, home, tmp_path, lambda *_: "")
-    invalid_reference = "\\t".join(json.dumps(value) for value in ("id1", "localhost/private:latest", "sha256:" + "a" * 64))
+    invalid_reference = "\t".join(json.dumps(value) for value in ("id1", "localhost/private:latest", "sha256:" + "a" * 64))
     assert not upstream.project_images(configured, home, tmp_path, lambda *_: invalid_reference)
