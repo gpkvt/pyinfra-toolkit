@@ -54,7 +54,7 @@ def test_execute_timeout_escalates_to_sigkill_after_graceful_interrupt(monkeypat
             return -signal.SIGKILL
 
     process = Process()
-    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *_args, **_kwargs: process)
     monkeypatch.setattr(backup_verify.os, "killpg", lambda pid, sig: signals.append((pid, sig)))
 
     assert backup_verify.execute(["restic", "check"], {}, 5) is None
@@ -81,7 +81,7 @@ def test_execute_handles_process_exit_during_timeout_signal(monkeypatch):
             return -signal.SIGINT
 
     process = Process()
-    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *_args, **_kwargs: process)
 
     def exited(_pid, _sig):
         raise ProcessLookupError
@@ -112,7 +112,7 @@ def test_execute_keyboard_interrupt_uses_graceful_cleanup(monkeypatch):
             return 130
 
     process = Process()
-    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *_args, **_kwargs: process)
     monkeypatch.setattr(backup_verify.os, "killpg", lambda pid, sig: signals.append((pid, sig)))
 
     assert backup_verify.execute(["borg", "check"], {}, 30) is None
