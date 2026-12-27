@@ -7,8 +7,8 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import PurePosixPath
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 
 
 POOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
@@ -29,7 +29,7 @@ def validate(config):
         if not isinstance(entries, dict):
             raise ValueError(f"zfs.{label} must be a mapping")
     for name, pool in pools.items():
-        if not POOL_NAME.fullmatch(name) or name in {".", ".."} or not isinstance(pool, dict):
+        if not isinstance(name, str) or not POOL_NAME.fullmatch(name) or name in {".", ".."} or not isinstance(pool, dict):
             raise ValueError(f"Invalid ZFS pool definition: {name!r}")
         if not isinstance(pool.get("create", False), bool):
             raise ValueError(f"zfs.pools.{name}.create must be a boolean")
@@ -44,7 +44,7 @@ def validate(config):
             raise ValueError(f"zfs.pools.{name} must use devices or vdevs, not both")
         all_devices = list(devices)
         for vdev in vdevs:
-            if not isinstance(vdev, dict) or vdev.get("type") not in {"mirror", "raidz1", "raidz2", "raidz3", "spare", "log", "cache"}:
+            if not isinstance(vdev, dict) or not isinstance(vdev.get("type"), str) or vdev.get("type") not in {"mirror", "raidz1", "raidz2", "raidz3", "spare", "log", "cache"}:
                 raise ValueError(f"Invalid ZFS vdev layout for pool {name!r}")
             members = vdev.get("devices")
             if not isinstance(members, list) or not members:
@@ -65,13 +65,13 @@ def validate(config):
             raise ValueError(f"zfs.pools.{name}.devices or vdevs is required when create is true")
         properties = pool.get("properties", {})
         if not isinstance(properties, dict) or any(
-            not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
+            not isinstance(key, str) or not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
             or isinstance(value, str) and ("\x00" in value or "\n" in value or "\r" in value)
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS pool {name!r}")
     for name, dataset in datasets.items():
-        if not DATASET_NAME.fullmatch(name) or not isinstance(dataset, dict):
+        if not isinstance(name, str) or not DATASET_NAME.fullmatch(name) or not isinstance(dataset, dict):
             raise ValueError(f"Invalid ZFS dataset definition: {name!r}")
         if not isinstance(dataset.get("existing_pool", False), bool):
             raise ValueError(f"zfs.datasets.{name}.existing_pool must be a boolean")
@@ -82,7 +82,7 @@ def validate(config):
         if not isinstance(dataset.get("create", False), bool):
             raise ValueError(f"zfs.datasets.{name}.create must be a boolean")
         dataset_type = dataset.get("type", "filesystem")
-        if dataset_type not in {"filesystem", "volume"}:
+        if not isinstance(dataset_type, str) or dataset_type not in {"filesystem", "volume"}:
             raise ValueError(f"Dataset {name!r} type must be filesystem or volume")
         if dataset_type == "volume" and (
             isinstance(dataset.get("volsize"), bool)
