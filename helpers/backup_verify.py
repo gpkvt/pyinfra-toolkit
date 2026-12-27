@@ -180,10 +180,18 @@ def _verification_request(configured, credentials, mode, options):
     return VerificationRequest(config, home, password, mode, context, options)
 
 
-def verify(configured, secrets, mode, options=None):
+def verify(configured, secrets, mode, allow_remote=False, timeout=300, *, options=None,
+           username=None, home=None, uid=None, run=execute, program_check=trusted_program,
+           version_query=version, local_check=local_repository_allowed):
     """Return fixed status labels; a failed check is not automatically proof of corruption."""
     row = {"setting": "backup-" + mode, "status": "unknown"}
-    options = VerificationOptions() if options is None else options
+    if options is None:
+        options = VerificationOptions(allow_remote, timeout, username, home, uid,
+                                     run, program_check, version_query, local_check)
+    else:
+        options.allow_remote = options.allow_remote or allow_remote
+        if timeout != 300:
+            options.timeout = timeout
     if mode not in MODES or not isinstance(options.timeout, int) or isinstance(options.timeout, bool) or not 1 <= options.timeout <= 86400:
         return row
     if not isinstance(configured.get("backup"), dict):
@@ -205,4 +213,3 @@ def verify(configured, secrets, mode, options=None):
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         pass
     return row
-
