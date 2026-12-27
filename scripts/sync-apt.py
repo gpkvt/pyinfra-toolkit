@@ -185,14 +185,14 @@ def collect(root, inventory, source, args):
     unavailable = candidates - actual
     unverified = actual - reproducible
     skipped_unverified = candidates & unverified if strict else set()
-    report_discovery(args, f"APT: {len(additions)} to import, {len(installed) - len(candidates) - len(versioned) - len(custom)} excluded "
+    report_discovery(args, f"APT: {len(additions)} to import, {len(state["installed"]) - len(state["candidates"]) - len(state["versioned"]) - len(state["custom"])} excluded "
           f"(managed/baseline), {len(versioned)} release-specific excluded, "
           f"{len(custom)} explicitly excluded, {len(skipped_unverified)} portability excluded, "
           f"{len(unavailable)} unavailable.")
     if getattr(args, "verbose", False):
         report_selection((
-            ("Skip release-specific", versioned),
-            ("Skip excluded", custom), ("Skip unavailable", unavailable),
+            ("Skip release-specific", state["versioned"]),
+            ("Skip excluded", state["custom"]), ("Skip unavailable", unavailable),
             ("Skip repository portability unverified", skipped_unverified),
             ("Already configured, release-specific (preserved)", filter(release_specific, configured_names)),
             ("Already configured, excluded (preserved)",
