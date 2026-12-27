@@ -34,6 +34,12 @@ except ImportError:
     from _service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
 
 
+__all__ = [
+    "ConfigError", "SECRET_CONFIG_KEY", "generate_value", "is_placeholder",
+    "parse_secrets", "reject_plaintext_credentials", "secret_scope",
+    "validate_config_option", "validate_secret",
+]
+
 ROOT = Path(__file__).resolve().parents[2]
 MAX_CONFIG_SIZE = 4 * 1024 * 1024
 HOST_PATTERN = re.compile(r"(?:@local|[A-Za-z0-9_.-]{1,128})\Z")
@@ -787,9 +793,8 @@ def _prepare_vault_state(service, args, vault, updated_config, cleanup):
         raise ConfigError(f"Vault directory does not exist: {vault.parent}")
     lock_fd = lock_vault_directory(vault)
     cleanup.callback(os.close, lock_fd)
-    temporary_directory = tempfile.TemporaryDirectory(prefix="pyinfra-docker-wizard-")
-    cleanup.callback(temporary_directory.cleanup)
-    temporary = Path(temporary_directory.name)
+    temporary = Path(tempfile.mkdtemp(prefix="pyinfra-docker-wizard-"))
+    cleanup.callback(shutil.rmtree, temporary)
     os.chmod(temporary, 0o700)
     document, source, plaintext = load_vault(vault, temporary)
     docker_scope = secret_scope(document, args.host)
