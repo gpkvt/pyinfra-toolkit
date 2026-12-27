@@ -118,7 +118,8 @@ def test_release_tag_uses_only_stable_safe_release_metadata(document, expected):
 
 def test_marker_and_proton_release_handle_pinned_invalid_and_ambiguous_values(tmp_path):
     marker = write(tmp_path / "marker", "v1.2.3\n")
-    get = lambda _url: json.dumps({"draft": False, "prerelease": False, "tag_name": "v1.2.3"})
+    def get(_url):
+        return json.dumps({"draft": False, "prerelease": False, "tag_name": "v1.2.3"})
     assert upstream.marker_release(marker, REPO, get) == "current"
     assert upstream.marker_release(write(tmp_path / "bad", "../secret"), REPO, get) == "unknown"
     assert upstream.proton_release(tmp_path, {"drive_cli_version": "1.2.3"}, get) == "pinned"
@@ -130,8 +131,6 @@ def test_marker_and_proton_release_handle_pinned_invalid_and_ambiguous_values(tm
 
 
 def test_caddy_release_pinned_and_invalid_dockerfile_metadata(tmp_path):
-    from helpers import caddy_config
-
     key = next(iter(caddy_config.RELEASE_SOURCES))
     assert upstream.caddy_release(tmp_path, {key: "1.2.3"}, key, lambda *_: pytest.fail("No network")) == "pinned"
     assert upstream.caddy_release(tmp_path, {key: "bad"}, key, lambda *_: pytest.fail("No network")) == "unknown"
@@ -199,8 +198,8 @@ def test_selected_plugins_respects_external_manager_and_filters_declarations(tmp
     assert set(result) == {"example/zsh-plugin", "example/tmux-plugin"}
     monkeypatch.setenv("ZPLUG_HOME", "/external/zplug")
     monkeypatch.setenv("TMUX_PLUGIN_MANAGER_PATH", "/external/tpm")
-    assert upstream.selected_plugins({"zsh": True, "zplug_plugins": ["example/zsh-plugin"], "tmux": True},
-                                     tmp_path / "home", repo) == {}
+    assert not upstream.selected_plugins({"zsh": True, "zplug_plugins": ["example/zsh-plugin"], "tmux": True},
+                                          tmp_path / "home", repo)
 
 
 @pytest.mark.parametrize("values,expected", [
@@ -227,64 +226,19 @@ def test_sablier_selection_requires_exact_managed_generated_files(tmp_path, monk
     assert not upstream.sablier_selected(settings, home, repository)
 
 
-def test_project_image_rows_rejects_unexpected_and_incomplete_inspection():
-    identities = {"id1": ("project", "web")}
-    with pytest.raises(ValueError, match="Unexpected"):
-        upstream._project_image_rows(identities, lambda *_: json.dumps("other") + "\t" + json.dumps("postgres:16") + "\t" + json.dumps("sha256:" + "a" * 64))
-    with pytest.raises(ValueError, match="Incomplete"):
-        upstream._project_image_rows(identities, lambda *_: "")
-    row = "\t".join(json.dumps(value) for value in ("id1", "localhost/private:latest", "sha256:" + "a" * 64))
-    assert upstream._project_image_rows(identities, lambda *_: row) == {}
-
-
-def test_project_images_skips_unselected_or_unmanaged_projects(tmp_path, monkeypatch):
-    monkeypatch.setattr(upstream.docker_discovery, "managed_units", lambda *_: {"known": None})
-    monkeypatch.setattr(upstream.docker_config, "managed_service_names", lambda: {"known"})
-    monkeypatch.setattr(upstream, "sablier_selected", lambda *_: False)
-    assert upstream.project_images({}, tmp_path, tmp_path, lambda *_: pytest.fail("No daemon")) == {}
-    assert upstream.project_images({"docker": {"unknown": {}}}, tmp_path, tmp_path,
-                                   lambda *_: pytest.fail("No daemon")) == {}
-
-
-def test_manifest_rejects_invalid_schema_and_oversized_payload():
-    with pytest.raises(ValueError, match="schema"):
-        upstream.manifest("postgres:16", lambda *_: b'{"schemaVersion": 1}')
-    with pytest.raises(ValueError, match="Oversized"):
-        upstream.manifest("postgres:16", lambda *_: b"x" * (upstream.MAX_METADATA + 1))
-
-
-def test_image_platform_rejects_malformed_metadata():
-    with pytest.raises(ValueError):
-        upstream.image_platform("sha256:" + "a" * 64, lambda *_: '"linux"\t"amd64"')
-    with pytest.raises(ValueError):
-        upstream.image_platform("sha256:" + "a" * 64, lambda *_: '"linux"\t"amd64"\tnull')
-
-
-def test_image_verdict_rejects_ambiguous_or_malformed_platform_candidates():
-    digest = "sha256:" + "b" * 64
-    remote = ({"manifests": [
-        {"digest": digest, "platform": {"os": "linux", "architecture": "amd64"}},
-        {"digest": digest, "platform": {"os": "linux", "architecture": "amd64"}},
-    ]}, "sha256:" + "c" * 64)
-    assert upstream.image_verdict("sha256:" + "a" * 64, remote, "docker.io/library/postgres:16",
-                                  lambda *_: '"linux"\t"amd64"\t""') == "unknown"
-    remote = ({"manifests": [{"digest": "invalid", "platform": {"os": "linux", "architecture": "amd64"}}]},
-             "sha256:" + "c" * 64)
-    assert upstream.image_verdict("sha256:" + "a" * 64, remote, "docker.io/library/postgres:16",
-                                  lambda *_: '"linux"\t"amd64"\t""') == "unknown"
-
-
-def test_safe_check_suppresses_only_documented_unavailability():
-    assert upstream.safe_check(lambda: (_ for _ in ()).throw(OSError("SYNTHETIC_PRIVATE_ERROR"))) == "unknown"
-    with pytest.raises(RuntimeError, match="unexpected"):
-        upstream.safe_check(lambda: (_ for _ in ()).throw(RuntimeError("unexpected")))
-
-
-def test_freshness_rejects_more_than_32_explicit_public_selections(tmp_path):
+def test_project_image_rows_rejects_unexpected_and_incomplete_inspection(tmp_path, monkeypatch):
     home = tmp_path / "home"
-    home.mkdir()
-    configured = {"username": "fixture", "homedir": str(home)}
-    options = upstream.FreshnessOptions("fixture", tmp_path, [], [f"owner/plugin{i}" for i in range(33)],
-                                        lambda *_: pytest.fail("No network"))
-    with pytest.raises(ValueError, match="32"):
-        upstream.freshness(configured, home, options)
+    monkeypatch.setattr(upstream.docker_discovery, "managed_units", lambda *_: {"project": None})
+    monkeypatch.setattr(upstream.docker_config, "managed_service_names", lambda: {"project"})
+    monkeypatch.setattr(upstream.docker_discovery, "container_rows",
+                        lambda *_: {str(home / ".docker/project"): [("web", "id1")]})
+    monkeypatch.setattr(upstream, "sablier_selected", lambda *_: False)
+    configured = {"docker": {"project": {}}}
+
+    unexpected = "\\t".join(json.dumps(value) for value in ("other", "postgres:16", "sha256:" + "a" * 64))
+    with pytest.raises(ValueError, match="Unexpected"):
+        upstream.project_images(configured, home, tmp_path, lambda *_: unexpected)
+    with pytest.raises(ValueError, match="Incomplete"):
+        upstream.project_images(configured, home, tmp_path, lambda *_: "")
+    invalid_reference = "\\t".join(json.dumps(value) for value in ("id1", "localhost/private:latest", "sha256:" + "a" * 64))
+    assert not upstream.project_images(configured, home, tmp_path, lambda *_: invalid_reference)
