@@ -9,10 +9,8 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import server
 
 from common import command_output_text
-PROFILE_MARKER = " && printf '\\nPYINFRA_NM_OK\\n'"
-
 from helpers.network_profiles import (
-    PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows,
+    PROFILE_MARKER, PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows,
     profile_query, parse_properties, create_keyfile,
 )
 
