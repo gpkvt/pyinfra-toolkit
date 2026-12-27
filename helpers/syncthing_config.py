@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 import http.client
-import http.client
 import ipaddress
 import json
 import os
