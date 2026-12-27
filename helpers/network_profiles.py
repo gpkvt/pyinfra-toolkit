@@ -50,7 +50,7 @@ def _normalize_list(key, value, family):
     normalized = []
     for item in value:
         if key.endswith("dns-search"):
-            if not re.fullmatch(r"~?\\.|~?[A-Za-z0-9][A-Za-z0-9.-]*", item):
+            if not re.fullmatch(r"~?\.|~?[A-Za-z0-9][A-Za-z0-9.-]*", item):
                 raise ValueError("Invalid DNS search domain")
             normalized.append(item)
             continue
