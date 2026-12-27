@@ -114,9 +114,9 @@ def _font_edit(child, edits):
     if name not in FONT_EDITS or name in edits:
         return None
     schema = SCHEMA[name]
-    valid = child[0].tag == ("bool" if schema is bool else "const")
-    valid = valid and (schema is not bool or raw in {"true", "false"})
-    return (raw == "true" if schema is bool else raw) if valid else None
+    is_valid = child[0].tag == ("bool" if schema is bool else "const")
+    is_valid = is_valid and (schema is not bool or raw in {"true", "false"})
+    return (raw == "true" if schema is bool else raw) if is_valid else None
 
 
 def read_font_rule(match):
