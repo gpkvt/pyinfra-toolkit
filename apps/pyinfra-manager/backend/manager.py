@@ -314,24 +314,24 @@ def setting_catalog():
     return result
 
 
-def replace_setting(source, spec, value):
-    """Replace or insert one literal, preserving untouched source bytes."""
-    tree = ast.parse(source)
-    path = spec["path"]
-    node = setting_node(tree, path)
-    if node is not None:
-        try:
-            old = setting_value(spec, ast.literal_eval(node))
-        except (ValueError, TypeError) as error:
-            raise ManagerError("Computed setting; use the external editor") from error
-        if same_setting_value(spec, old, value):
-            return source
-        if isinstance(node, ast.Dict) and spec["kind"] in {"mapping", "json"}:
-            return replace_mapping(source, spec, old, value)
-        if isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node)):
-            raise ManagerError("Commented list; use the external editor to preserve comments")
-        return replace_node(source, node, repr(value))
-    if same_setting_value(spec, value, spec["default"]):
+def _replace_existing_setting(source, spec, node, value):
+    """Update an existing literal while preserving surrounding source."""
+    try:
+        old = setting_value(spec, ast.literal_eval(node))
+    except (ValueError, TypeError) as error:
+        raise ManagerError("Computed setting; use the external editor") from error
+    if same_setting_value(spec, old, value):
+        return source
+    if isinstance(node, ast.Dict) and spec["kind"] in {"mapping", "json"}:
+        return replace_mapping(source, spec, old, value)
+    if isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node)):
+        raise ManagerError("Commented list; use the external editor to preserve comments")
+    return replace_node(source, node, repr(value))
+
+
+def _insert_missing_setting(source, tree, path, value, default):
+    """Insert a missing nested setting, preserving existing mapping text."""
+    if same_setting_value(spec_value=value, actual=default):
         return source
     parts = path.split(".")
     pending = value
@@ -341,8 +341,6 @@ def replace_setting(source, spec, value):
         if parent is not None:
             if not isinstance(parent, ast.Dict):
                 raise ManagerError("Computed mapping; use the external editor")
-            # Insert before the first key (or closing brace for an empty mapping),
-            # retaining all existing comments, whitespace and expressions.
             if parent.keys:
                 first = parent.keys[0]
                 return insert_at(source, first.lineno, first.col_offset, f"{key!r}: {pending!r}, ")
@@ -351,6 +349,71 @@ def replace_setting(source, spec, value):
     return source.rstrip("\n") + f"\n{parts[0]} = {pending!r}\n"
 
 
+def replace_setting(source, spec, value):
+    """Replace or insert one literal, preserving untouched source bytes."""
+    tree = ast.parse(source)
+    node = setting_node(tree, spec["path"])
+    if node is not None:
+        return _replace_existing_setting(source, spec, node, value)
+    return _insert_missing_setting(source, tree, spec["path"], value, spec["default"])
+
+
+def _prepare_setting_edit(change, batch):
+    """Validate one requested edit and stage its source change in a batch."""
+    if not isinstance(change, dict) or set(change) != {"id", "value", "expected", "present"}:
+        raise ManagerError("Invalid setting edit")
+    ident = change["id"]
+    schema, seen = batch["schema"], batch["seen"]
+    if not isinstance(ident, str) or ident not in schema or ident in seen:
+        raise ManagerError("Unknown, duplicate or externally changed setting")
+    seen.add(ident)
+    spec = schema[ident]
+    scope = spec["scope"]
+    sources, originals = batch["sources"], batch["originals"]
+    if scope not in sources:
+        sources[scope] = originals[scope] = read_config(scope)
+    node = setting_node(ast.parse(originals[scope]), spec["path"])
+    actual = spec["default"] if node is None else setting_value(spec, ast.literal_eval(node))
+    if not same_setting_value(spec, actual, change["expected"]) or (node is not None) != change["present"]:
+        raise ManagerError("Configuration changed externally; reload settings")
+    value = requested_setting_value(spec, change["value"])
+    choices = system_choices(spec, batch["catalogs"], actual)
+    if choices is not None and value != actual and value not in choices:
+        raise ManagerError(f"Choose a supported {spec['label']} from the local catalog")
+    sources[scope] = replace_setting(sources[scope], spec, value)
+
+
+def _validate_setting_batch(batch):
+    """Validate staged files and detect external edits before any write."""
+    for scope, source in batch["sources"].items():
+        validate_config(source, scope)
+        if read_config(scope) != batch["originals"][scope]:
+            raise ManagerError("Configuration changed externally; reload settings")
+
+
+def _write_setting_batch(batch):
+    """Persist validated staged files and report whether any changed."""
+    changed = False
+    for scope, source in batch["sources"].items():
+        changed = save_config(scope, source) or changed
+    return changed
+
+
+def save_settings(changes):
+    """Validate the entire requested batch before writing each changed file."""
+    if not isinstance(changes, list):
+        raise ManagerError("Expected a list of setting edits")
+    batch = {
+        "schema": {spec["id"]: spec for spec in settings_schema()},
+        "sources": {},
+        "originals": {},
+        "seen": set(),
+        "catalogs": {},
+    }
+    for change in changes:
+        _prepare_setting_edit(change, batch)
+    _validate_setting_batch(batch)
+    return _write_setting_batch(batch)
 def save_settings(changes):
     """Validate the entire requested batch before writing each changed file."""
     if not isinstance(changes, list):
