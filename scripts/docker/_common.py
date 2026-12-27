@@ -355,28 +355,19 @@ def render_service_entry(service, config, descriptions, indent):
     return "\n".join(lines)
 
 
-def update_config_source(source, service, config):
-    """Update only the selected service AST node, preserving unrelated source/comments."""
-    try:
-        tree = ast.parse(source)
-    except SyntaxError as error:
-        raise ConfigError("The host configuration contains invalid Python syntax") from error
+def _docker_assignments(tree):
+    """Find top-level literal docker assignment nodes."""
+    return [
+        (node, node.value) for node in tree.body
+        if (isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "docker" for target in node.targets
+        )) or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+               and node.target.id == "docker")
+    ]
 
-    assignments = []
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "docker"
-                                                for target in node.targets):
-            assignments.append((node, node.value))
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "docker":
-            assignments.append((node, node.value))
-    if len(assignments) > 1:
-        raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
-    descriptions = {key: value["description"] for key, value in CONFIG[service].items()}
-    if not assignments:
-        block = "docker = {\n" + render_service_entry(service, config, descriptions, "    ") + "\n}\n"
-        return source.rstrip() + "\n\n" + block
 
-    assignment, docker_node = assignments[0]
+def _validate_docker_mapping(docker_node):
+    """Validate the top-level docker mapping and return its literal keys/data."""
     if not isinstance(docker_node, ast.Dict):
         raise ConfigError("The top-level docker value must be a literal dictionary")
     try:
@@ -392,25 +383,29 @@ def update_config_source(source, service, config):
         keys.append(key_node.value)
     if len(keys) != len(set(keys)):
         raise ConfigError("Duplicate Docker service keys found; resolve them manually")
+    return docker_data, keys
 
+
+def _replace_docker_service(source, docker_node, service, config, descriptions, keys):
+    """Replace one existing service dictionary by byte offsets."""
+    raw = source.encode("utf-8")
+    value_node = docker_node.values[keys.index(service)]
+    if not isinstance(value_node, ast.Dict):
+        raise ConfigError(f"docker.{service} must be a literal dictionary")
+    start = ast_offset(value_node, line_offsets(source))
+    end = ast_offset(value_node, line_offsets(source), end=True)
+    replacement = render_service(config, descriptions).encode("utf-8")
+    return (raw[:start] + replacement + raw[end:]).decode("utf-8")
+
+
+def _append_docker_service(source, assignment, docker_node, service, config, descriptions):
+    """Insert a new service entry while retaining source comments and layout."""
     offsets = line_offsets(source)
     raw = source.encode("utf-8")
-    if service in keys:
-        if docker_data.get(service) == config:
-            return source
-        value_node = docker_node.values[keys.index(service)]
-        if not isinstance(value_node, ast.Dict) or not isinstance(docker_data.get(service), dict):
-            raise ConfigError(f"docker.{service} must be a literal dictionary")
-        start = ast_offset(value_node, offsets)
-        end = ast_offset(value_node, offsets, end=True)
-        replacement = render_service(config, descriptions).encode("utf-8")
-        return (raw[:start] + replacement + raw[end:]).decode("utf-8")
-
     close = ast_offset(docker_node, offsets, end=True) - 1
     indent = " " * (assignment.col_offset + 4)
     if docker_node.values:
-        last_value = docker_node.values[-1]
-        last_end = ast_offset(last_value, offsets, end=True)
+        last_end = ast_offset(docker_node.values[-1], offsets, end=True)
         line_end = raw.find(b"\n", last_end, close)
         if line_end < 0:
             line_end = close
@@ -423,6 +418,28 @@ def update_config_source(source, service, config):
     return (raw[:close] + insertion + raw[close:]).decode("utf-8")
 
 
+def update_config_source(source, service, config):
+    """Update only the selected service AST node, preserving unrelated source/comments."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as error:
+        raise ConfigError("The host configuration contains invalid Python syntax") from error
+    assignments = _docker_assignments(tree)
+    if len(assignments) > 1:
+        raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
+    descriptions = {key: value["description"] for key, value in CONFIG[service].items()}
+    if not assignments:
+        block = "docker = {\n" + render_service_entry(service, config, descriptions, "    ") + "\n}\n"
+        return source.rstrip() + "\n\n" + block
+    assignment, docker_node = assignments[0]
+    docker_data, keys = _validate_docker_mapping(docker_node)
+    if service in keys:
+        if docker_data.get(service) == config:
+            return source
+        if not isinstance(docker_data.get(service), dict):
+            raise ConfigError(f"docker.{service} must be a literal dictionary")
+        return _replace_docker_service(source, docker_node, service, config, descriptions, keys)
+    return _append_docker_service(source, assignment, docker_node, service, config, descriptions)
 def nested_get(mapping, path):
     """Return a nested value without creating missing mappings."""
     value = mapping
