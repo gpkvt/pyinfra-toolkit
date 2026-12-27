@@ -105,8 +105,8 @@ def test_keyword_regression_with_real_ai_context(monkeypatch, data_directory):
     (data_directory / "node.py").write_text("proton = {'pass': True, 'vpn': True}\n", encoding="utf-8")
     monkeypatch.setattr(manager_support, "model_status", lambda: {"status": "ready"})
 
-    def advice(prompt, cache_only=False, **_kwargs):
-        assert cache_only
+    def advice(prompt, options=None, **_kwargs):
+        assert options.cache_only
         assert '"proton.pass"' in prompt or '"proton.vpn"' in prompt
         return {"status": "not-cached", "description": ""}
 
@@ -234,8 +234,9 @@ def test_description_batch_tolerates_disappearing_task(monkeypatch, data_directo
     ])
     monkeypatch.setattr(manager_support, "model_status", lambda: {"status": "ready"})
 
-    def advice(prompt, cache_only=False, **_kwargs):
+    def advice(prompt, options=None, **_kwargs):
         assert "feature" in prompt
+        cache_only = options.cache_only
         return ({"status": "not-cached", "description": ""} if cache_only else
                 {"status": "generated", "description": "Configure a feature."})
 
