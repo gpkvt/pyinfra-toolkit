@@ -167,7 +167,9 @@ def test_mount_orchestration_is_noop_for_current_fstab_and_rejects_unreadable_fa
     assert len(operations(harness, "files", "directory")) == 1
     assert not operations(harness, "files", "line")
 
-    harness = pyinfra_task_harness
+    harness.calls.clear()
+    harness.fact_requests.clear()
+    harness.explicit_facts.clear()
     harness.enable_strict_facts()
     harness.explicit_facts[("File", None)] = None
     with pytest.raises(ValueError, match="existing regular /etc/fstab"):
