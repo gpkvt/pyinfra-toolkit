@@ -896,7 +896,6 @@ def setting_warning(scope, role, message):
     }
 
 
-
 def safe_data_directory(root, directory):
     """Reject symlinked path components and paths outside the project."""
     try:
