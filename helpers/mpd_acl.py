@@ -88,7 +88,11 @@ class AclOptions:
     apply: bool
 
 
-def reconcile_entry(fd, uid, groups, options):
+def reconcile_entry(fd, uid, groups, options, *legacy):
+    if legacy:
+        options = AclOptions(options, *legacy)
+    elif not isinstance(options, AclOptions):
+        options = AclOptions(options, False, False)
     """Inspect an opened inode and modify only necessary access/default ACLs."""
     info = os.fstat(fd)
     # O_PATH descriptors pin the inode without opening device nodes or following symlinks.
