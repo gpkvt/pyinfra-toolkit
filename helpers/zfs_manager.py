@@ -58,7 +58,7 @@ def validate(config):
         properties = pool.get("properties", {})
         if not isinstance(properties, dict) or any(
             not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
-            or isinstance(value, str) and ("\\x00" in value or "\\n" in value or "\\r" in value)
+            or isinstance(value, str) and ("\x00" in value or "\n" in value or "\r" in value)
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS pool {name!r}")
@@ -172,20 +172,22 @@ def state(config):
     pools, datasets, snapshots, _snapshot_schedules, _scrub_schedules = validate(config)
     needed = []
     for name, settings in pools.items():
-        if not exists("pool", name):
+        pool_exists = exists("pool", name)
+        if not pool_exists:
             if settings.get("create", False):
                 needed.append(("pool-create", name))
             else:
                 raise RuntimeError(f"Configured ZFS pool {name!r} does not exist (set create: true to create it)")
-        if exists("pool", name):
+        if pool_exists:
             needed.extend(("pool-property", name, prop) for prop in property_changes("pool", name, settings.get("properties", {})))
     for name, settings in datasets.items():
-        if not exists("dataset", name):
+        dataset_exists = exists("dataset", name)
+        if not dataset_exists:
             if settings.get("create", False):
                 needed.append(("dataset-create", name))
             else:
                 raise RuntimeError(f"Configured ZFS dataset {name!r} does not exist (set create: true to create it)")
-        if exists("dataset", name):
+        if dataset_exists:
             needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
     for name, settings in snapshots.items():
         full_name = f"{settings['dataset']}@{name}"
@@ -227,7 +229,7 @@ def apply(config):
             run(["zfs", "set", f"{prop}={value}", name])
     for name, settings in snapshots.items():
         full_name = f"{settings['dataset']}@{name}"
-        if not exists("dataset", full_name) and settings.get("create", False):
+        if not exists("snapshot", full_name) and settings.get("create", False):
             run(["zfs", "snapshot", full_name])
 
 
