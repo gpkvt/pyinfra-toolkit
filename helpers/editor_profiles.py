@@ -124,7 +124,10 @@ def normalize_entry(entry, named=False):
     _validate_snippets(entry.get("snippets", {}))
     if not isinstance(entry.get("settings", {}), dict):
         raise ValueError("Profile settings must be a mapping")
-    return entrydef normalize(settings):
+    return entry
+
+
+def normalize(settings):
     """Validate default and named profile selections."""
     if not isinstance(settings, dict) or set(settings) - {"keybindings", "snippets", "profiles", "create_profiles"}:
         raise ValueError("Invalid VSCodium profile settings")
