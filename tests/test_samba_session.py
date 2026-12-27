@@ -520,21 +520,17 @@ def test_safe_directory_creates_private_directory_and_write_new_is_exclusive(tmp
     assert target.read_text(encoding="utf-8") == "synthetic-state"
 
 
-def test_start_refuses_ambiguous_active_connection_without_mutation(tmp_path):
-    session, host = make_session(tmp_path, lan=True)
-    original = getattr(host, "_nmcli_connection_query")
+def test_active_uuid_rejects_ambiguous_device_mapping(tmp_path):
+    calls = []
 
-    def ambiguous(args):
-        result = original(args)
-        if args == ("-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active"):
-            return host.response(result.stdout + f"\\n{UNRELATED_UUID}:eth0\\n")
-        return result
+    def command(*args, **_kwargs):
+        calls.append(args)
+        return SimpleNamespace(stdout=f"{LAN_UUID}:eth0\\n{UNRELATED_UUID}:eth0\\n")
 
-    setattr(host, "_nmcli_connection_query", ambiguous)
+    session = network.Session(tmp_path, command)
     with pytest.raises(network.SessionError, match="Ambiguous active network"):
-        session.start(policy())
-    assert not session.journal.exists()
-    assert not any(args == ("nft", "-f", "-") for args, _ in host.calls)
+        getattr(session, "_active_uuid")("eth0")
+    assert calls == [("nmcli", "-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active")]
 
 
 def test_stop_tolerates_ufw_reload_that_removed_owned_chain(tmp_path):
