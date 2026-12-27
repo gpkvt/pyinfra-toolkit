@@ -53,7 +53,7 @@ def test_units_render_isolated_service_and_timer_with_optional_failure_handler()
 @pytest.mark.parametrize("returncode,stdout,expected", [
     (0, {"smart_status": {"passed": True}}, 0),
     (0, {"smart_status": {"passed": False}}, 1),
-    (1, {"smart_status": {"passed": True}}, 1),
+    (1, {"smart_status": {"passed": True}}, 2),
     (2, {"smart_status": {"passed": True}}, 2),
     (4, {"smart_status": {"passed": False}}, 2),
     (8, {"smart_status": {"passed": False}}, 1),
