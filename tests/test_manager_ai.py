@@ -391,7 +391,7 @@ def _cancel_local_ai_batch(root, events):
                 worker.wait(timeout=6)
 
 
-def _assert_cancelled_ai_cache(root, evidence, target, source):
+def _assert_cancelled_ai_cache(evidence, target, source):
     """Check completed cache survives, interrupted request is uncached and inventory untouched."""
     for name, status in (("fast_feature", "cached"), ("slow_feature", "not-cached")):
         context = setting_context({"path": name, "kind": "boolean"}, evidence[name])
@@ -412,7 +412,7 @@ def test_cancel_worker_during_batch_keeps_completed_cache_and_reaps_server(local
     (root / "deploy.py").write_text("host.data.fast_feature\nhost.data.slow_feature\n", encoding="utf-8")
     evidence = setting_evidence(root, ["deploy.py"], {"fast_feature", "slow_feature"})
     _cancel_local_ai_batch(root, events)
-    _assert_cancelled_ai_cache(root, evidence, target, source)
+    _assert_cancelled_ai_cache(evidence, target, source)
 
 
 def test_setting_validation_and_failed_regeneration_preserve_cached_answer(monkeypatch, local_engine):
