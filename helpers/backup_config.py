@@ -207,60 +207,28 @@ class ResticWrapperOptions:
     freshness_source: str | None = None
 
 
-def restic_wrapper(args, directory, sources, policy, options=None):
-    """Build a manual CLI with scoped retention and success-based check intervals."""
-    options = ResticWrapperOptions() if options is None else options
-    caches, compression, retention, checks = policy
-    command = shlex.join(args)
-    cache_flag = " --exclude-caches" if caches else ""
-    identity = sha256(args[2].encode()).hexdigest()
-    state = shlex.quote(f"{directory}/checks-{identity}")
-    password = shlex.quote(f"{directory}/password")
-    exclusions = shlex.quote(f"{directory}/exclude.txt")
-    source_args = shlex.join(sources)
-    path_filters = shlex.join([arg for source in sources for arg in ("--path", source)])
-    retain = shlex.join(retention)
-    if retention:
-        forget = (
-            '    case "$#" in\n'
-            '        0) ;;\n'
-            '        1) [ "$1" = --dry-run ] || { echo "Use forget [--dry-run]" >&2; exit 2; } ;;\n'
-            '        *) echo "Use forget [--dry-run]" >&2; exit 2 ;;\n'
-            '    esac\n'
-            f'    exec {command} forget --host "$(hostname)" --group-by host,paths {path_filters} {retain} "$@"\n'
-        )
-    else:
-        forget = '    echo "Retention is disabled; no snapshots removed." >&2\n    exit 2\n'
+def _wrapper_forget(state):
+    """Render a guarded retention command or an explicit no-retention refusal."""
+    if not state["retention"]:
+        return '    echo "Retention is disabled; no snapshots removed." >&2\n    exit 2\n'
+    command, path_filters, retain = state["command"], state["path_filters"], state["retain"]
     return (
-        "#!/bin/sh\nset -eu\numask 077\n"
-        'if [ "$#" -eq 0 ]; then\n'
-        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | freshness | init | snapshots | check | prune | restore ..." >&2\n'
-        "    exit 2\nfi\n"
-        f"if [ ! -r {password} ]; then\n"
-        '    echo "Restic password file missing or unreadable; set secrets.backup_secrets.restic_password and redeploy." >&2\n'
-        "    exit 1\nfi\n"
-        "due() {\n"
-        '    [ "$2" -gt 0 ] || return 1\n'
-        '    [ -f "$1" ] || return 0\n'
-        '    last=$(stat -c %Y -- "$1") || exit 1\n'
-        '    now=$(date +%s) || exit 1\n'
-        '    [ "$last" -gt "$now" ] || [ "$((now - last))" -ge "$2" ]\n'
-        "}\n"
-        'case "$1" in\n'
-        "backup)\n"
-        f"    if [ ! -r {exclusions} ]; then\n"
-        '        echo "Restic exclusion file missing or unreadable; redeploy backup configuration." >&2\n'
-        "        exit 1\n    fi\n"
-        "    shift\n"
-        f'    exec {command} backup --compression {compression}{cache_flag} --exclude-file {exclusions} "$@" -- {source_args}\n'
-        "    ;;\n"
-        "forget)\n"
-        "    shift\n"
-        + forget +
-        "    ;;\n"
+        '    case "$#" in\n'
+        '        0) ;;\n'
+        '        1) [ "$1" = --dry-run ] || { echo "Use forget [--dry-run]" >&2; exit 2; } ;;\n'
+        '        *) echo "Use forget [--dry-run]" >&2; exit 2 ;;\n'
+        '    esac\n'
+        f'    exec {command} forget --host "$(hostname)" --group-by host,paths {path_filters} {retain} "$@"\n'
+    )
+
+
+def _wrapper_maintenance(state):
+    """Render success-based Restic integrity check scheduling with a shared lock."""
+    command, checks, path = state["command"], state["checks"], state["state"]
+    return (
         "maintenance)\n"
         '    [ "$#" -eq 1 ] || { echo "Use maintenance without arguments" >&2; exit 2; }\n'
-        f"    state={state}\n"
+        f"    state={path}\n"
         '    mkdir -p -- "$state"\n'
         '    exec 9>"$state/lock"\n'
         '    flock -n 9 || { echo "Restic maintenance already running or lock unavailable" >&2; exit 1; }\n'
@@ -274,11 +242,77 @@ def restic_wrapper(args, directory, sources, policy, options=None):
         '        echo "No Restic integrity checks due."\n'
         "    fi\n"
         "    ;;\n"
-        + restore_case(command, path_filters, directory, options.samples)
-        + freshness_case(args, sources, options.freshness_hours, options.freshness_source) +
+    )
+
+
+def _wrapper_backup(state):
+    """Render a backup command with validated compression, exclusions and sources."""
+    return (
+        "backup)\n"
+        f"    if [ ! -r {state['exclusions']} ]; then\n"
+        '        echo "Restic exclusion file missing or unreadable; redeploy backup configuration." >&2\n'
+        "        exit 1\n    fi\n"
+        "    shift\n"
+        f'    exec {state["command"]} backup --compression {state["compression"]}{state["cache_flag"]} '
+        f'--exclude-file {state["exclusions"]} "$@" -- {state["source_args"]}\n'
+        "    ;;\n"
+    )
+
+
+def _wrapper_state(args, directory, sources, policy, options):
+    """Precompute all safely quoted wrapper values and optional subcommands."""
+    caches, compression, retention, checks = policy
+    command = shlex.join(args)
+    identity = sha256(args[2].encode()).hexdigest()
+    state = {
+        "args": args, "directory": directory, "sources": sources, "options": options,
+        "command": command, "compression": compression, "retention": retention, "checks": checks,
+        "cache_flag": " --exclude-caches" if caches else "",
+        "state": shlex.quote(f"{directory}/checks-{identity}"),
+        "password": shlex.quote(f"{directory}/password"),
+        "exclusions": shlex.quote(f"{directory}/exclude.txt"),
+        "source_args": shlex.join(sources),
+        "path_filters": shlex.join([arg for source in sources for arg in ("--path", source)]),
+        "retain": shlex.join(retention),
+    }
+    state["forget"] = _wrapper_forget(state)
+    state["backup"] = _wrapper_backup(state)
+    state["maintenance"] = _wrapper_maintenance(state)
+    state["restore"] = restore_case(command, state["path_filters"], directory, options.samples)
+    state["freshness"] = freshness_case(args, sources, options.freshness_hours, options.freshness_source)
+    return state
+
+
+def _render_wrapper(state):
+    """Assemble the wrapper's fixed command dispatch from reviewed fragments."""
+    return (
+        "#!/bin/sh\nset -eu\numask 077\n"
+        'if [ "$#" -eq 0 ]; then\n'
+        '    echo "Usage: run backup [--dry-run] | forget [--dry-run] | maintenance | verify-restore | freshness | init | snapshots | check | prune | restore ..." >&2\n'
+        "    exit 2\nfi\n"
+        f"if [ ! -r {state['password']} ]; then\n"
+        '    echo "Restic password file missing or unreadable; set secrets.backup_secrets.restic_password and redeploy." >&2\n'
+        "    exit 1\nfi\n"
+        "due() {\n"
+        '    [ "$2" -gt 0 ] || return 1\n'
+        '    [ -f "$1" ] || return 0\n'
+        '    last=$(stat -c %Y -- "$1") || exit 1\n'
+        '    now=$(date +%s) || exit 1\n'
+        '    [ "$last" -gt "$now" ] || [ "$((now - last))" -ge "$2" ]\n'
+        "}\n"
+        'case "$1" in\n'
+        + state["backup"]
+        + "forget)\n    shift\n" + state["forget"] + "    ;;\n"
+        + state["maintenance"]
+        + state["restore"] + state["freshness"] +
         "*)\n"
-        f'    exec {command} "$@"\n'
+        f'    exec {state["command"]} "$@"\n'
         "    ;;\n"
         "esac\n"
     )
 
+
+def restic_wrapper(args, directory, sources, policy, options=None):
+    """Build a manual CLI with scoped retention and success-based check intervals."""
+    options = ResticWrapperOptions() if options is None else options
+    return _render_wrapper(_wrapper_state(args, directory, sources, policy, options))
