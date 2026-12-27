@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 import apt_sources_sync as apt_sync
+from apt_sources_sync import SourceOptions, SourcePlanOptions
 
 
 KEY = "/etc/apt/keyrings/vendor.gpg"
@@ -41,7 +42,7 @@ def test_invalid_deb822_stanza_is_not_imported(suffix):
 
 @pytest.mark.parametrize("types", [[], ["rpm"]])
 def test_unknown_source_types_are_rejected(types):
-    assert apt_sync.source_definition(URL, "stable", ["main"], [], types, KEY) is None
+    assert apt_sync.source_definition(URL, "stable", SourceOptions(["main"], [], types, KEY)) is None
 
 
 def test_incomplete_armored_key_is_rejected():
@@ -190,16 +191,16 @@ def test_global_fingerprint_export_preserves_only_requested_keys(tmp_path, monke
 
 
 def test_source_plan_refuses_invalid_configuration_and_preserves_known_sources(monkeypatch):
-    definition = apt_sync.source_definition(URL, "stable", [], [], ["deb"], KEY)
+    definition = apt_sync.source_definition(URL, "stable", SourceOptions([], [], ["deb"], KEY))
     assert apt_sync.repository_indexes(definition) == {(URL, "stable")}
-    source_only = apt_sync.source_definition(URL, "stable", [], [], ["deb-src"], KEY)
+    source_only = apt_sync.source_definition(URL, "stable", SourceOptions([], [], ["deb-src"], KEY))
     assert not apt_sync.repository_indexes(source_only)
     with pytest.raises(ValueError, match="must be a mapping"):
         apt_sync.source_plan("apt_sources = []", [definition])
     monkeypatch.setattr(apt_sync, "public_key_material", lambda _path: pytest.fail("Unexpected key read"))
-    assert apt_sync.source_plan("", [definition], sync=True, distro_indexes={(URL, "stable")}) == ({}, {(URL, "stable")})
+    assert apt_sync.source_plan("", [definition], SourcePlanOptions(sync=True, distro_indexes={(URL, "stable")})) == ({}, {(URL, "stable")})
     disabled = {**definition, "enabled": False}
-    assert apt_sync.source_plan(f"apt_sources = {{'vendor': {disabled!r}}}", [definition], sync=True) == ({}, set())
+    assert apt_sync.source_plan(f"apt_sources = {{'vendor': {disabled!r}}}", [definition], SourcePlanOptions(sync=True)) == ({}, set())
     assert apt_sync.import_signing({"keys": []}, {}, {}) is None
     assert apt_sync.import_signing({"inline_key": "é"}, {}, {}) is None
     monkeypatch.setattr(apt_sync, "validate_public_key", lambda *_args: None)
@@ -225,7 +226,7 @@ def test_source_plan_reuses_key_material_and_never_overwrites_occupied_name(monk
         return {"public_data": "abcdef", "fingerprints": [FINGERPRINT]}
 
     monkeypatch.setattr(apt_sync, "public_key_material", material)
-    additions, usable = apt_sync.source_plan("", [first, second], sync=True)
+    additions, usable = apt_sync.source_plan("", [first, second], SourcePlanOptions(sync=True))
     assert reads == [KEY]
     assert usable == {(URL, "stable/main"), (URL, "testing/main")}
     assert len(additions) == 2
@@ -233,5 +234,5 @@ def test_source_plan_reuses_key_material_and_never_overwrites_occupied_name(monk
                       if source["repository"]["distribution"] == "stable")
     reads.clear()
     reserved = f"apt_sources = {{{first_name!r}: {second!r}}}"
-    assert apt_sync.source_plan(reserved, [first], sync=True) == ({}, set())
+    assert apt_sync.source_plan(reserved, [first], SourcePlanOptions(sync=True)) == ({}, set())
     assert not reads
