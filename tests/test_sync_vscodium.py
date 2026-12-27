@@ -122,7 +122,7 @@ def _assert_vscodium_write_modes(context):
     with pytest.raises(ValueError):
         context.sync["atomic_write"](context.inventory, b"stale", b"new")
     with pytest.raises(ValueError):
-        sync["update_inventory"]("vscodium = {}\nvscodium = {}\n".replace("\\n", "\n"), [], {})
+        context.sync["update_inventory"]("vscodium = {}\nvscodium = {}\n", [], {})
 
 
 def test_vscodium_inventory_preview_write_and_noop(tmp_path, monkeypatch, capsys):
