@@ -72,6 +72,11 @@ def _assert_mpd_server_templates(harness, case):
     assert not harness.fact_requests
 
 
+@pytest.mark.parametrize("case", [
+    ({}, "127.0.0.1", "127.0.0.1:6600", "/var/lib/mpd/music", "default"),
+    ({"bind_address": "fd00::42", "port": 6601, "music_directory": "/srv/My Music",
+      "alsa_device": "hw:1,0"}, "fd00::42", "[fd00::42]:6601", "/srv/My Music", "hw:1,0"),
+])
 def test_mpd_server_templates_agree(pyinfra_task_harness, case):
     """Exercise exact MPD socket/config/service templates for default and custom settings."""
     pyinfra_task_harness.enable_strict_facts()
