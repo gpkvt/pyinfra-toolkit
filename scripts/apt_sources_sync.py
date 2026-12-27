@@ -9,6 +9,7 @@ import tempfile
 import stat
 from pathlib import Path
 from urllib.parse import urlsplit
+import hashlib
 from hashlib import sha256
 
 from sync_common import contains_secret
@@ -89,6 +90,17 @@ def source_definition(url, suite, options=None, *legacy):
             "components": options.components, "architectures": options.architectures, "types": options.types,
         },
     }
+
+
+# Map traditional one-line names to equivalent Deb822 fields.
+OPTION_NAMES = {
+    "arch+": "Architectures-Add", "arch-": "Architectures-Remove",
+    "lang": "Languages", "lang+": "Languages-Add", "lang-": "Languages-Remove",
+    "target": "Targets", "target+": "Targets-Add", "target-": "Targets-Remove",
+}
+CORE_FIELDS = {"types", "uris", "suites", "components", "architectures", "signed-by", "enabled"}
+SAFE_FALSE = {"trusted", "allow-insecure", "allow-weak", "allow-downgrade-to-insecure"}
+SAFE_TRUE = {"check-valid-until", "check-date"}
 
 
 def repository_options(fields):
