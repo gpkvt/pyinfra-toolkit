@@ -2,16 +2,14 @@
 """Shared interactive configuration and encrypted-secret editor for Docker services."""
 
 import argparse
+from dataclasses import dataclass
 import ast
-import base64
 import fcntl
 import getpass
-import ipaddress
 import json
 import os
 import pprint
 import re
-import secrets as random_secrets
 import shutil
 import stat
 import subprocess
@@ -21,14 +19,25 @@ from contextlib import ExitStack
 from pathlib import Path
 try:
     from scripts.docker._service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
+    from scripts.docker._validation import (
+        ConfigError, SECRET_CONFIG_KEY, generate_value, is_placeholder, parse_secrets,
+        reject_plaintext_credentials, secret_scope, validate_config_option, validate_secret,
+    )
 except ImportError:
     from _service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
+    from _validation import (
+        ConfigError, SECRET_CONFIG_KEY, generate_value, is_placeholder, parse_secrets,
+        reject_plaintext_credentials, secret_scope, validate_config_option, validate_secret,
+    )
 
-
+__all__ = [
+    "ConfigError", "SECRET_CONFIG_KEY", "generate_value", "is_placeholder",
+    "parse_secrets", "reject_plaintext_credentials", "secret_scope",
+    "validate_config_option", "validate_secret",
+]
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_CONFIG_SIZE = 4 * 1024 * 1024
-SECRET_CONFIG_KEY = re.compile(r"(password|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credential|(?:^|[_-])key$)", re.IGNORECASE)
 HOST_PATTERN = re.compile(r"(?:@local|[A-Za-z0-9_.-]{1,128})\Z")
 
 
@@ -180,11 +189,16 @@ CONFIG = {
 CONFIG.update(EXTRA_CONFIG)
 
 
-def secret(path, kind="hex", size=32, required=True, prompt=None, default=None):
+def secret(path, *legacy, **options):
     """Describe one encrypted value, including safe generation behavior."""
-    return {"path": path.split("."), "kind": kind, "size": size, "required": required,
-            "prompt": prompt or path, "default": default}
-
+    values = {"kind": "hex", "size": 32, "required": True, "prompt": None, "default": None}
+    if len(legacy) > len(values):
+        raise ConfigError("Invalid secret schema options")
+    values.update(dict(zip(values, legacy)))
+    values.update(options)
+    return {"path": path.split("."), "kind": values["kind"], "size": values["size"],
+            "required": values["required"], "prompt": values["prompt"] or path,
+            "default": values["default"]}
 
 SECRETS = {
     "appflowy": [
@@ -259,10 +273,6 @@ SECRETS = {
     ],
 }
 SECRETS.update(EXTRA_SECRETS)
-
-
-class ConfigError(Exception):
-    """Safe diagnostic that never includes configuration or secret values."""
 
 
 def safe_read(path, private=False):
@@ -355,28 +365,19 @@ def render_service_entry(service, config, descriptions, indent):
     return "\n".join(lines)
 
 
-def update_config_source(source, service, config):
-    """Update only the selected service AST node, preserving unrelated source/comments."""
-    try:
-        tree = ast.parse(source)
-    except SyntaxError as error:
-        raise ConfigError("The host configuration contains invalid Python syntax") from error
+def _docker_assignments(tree):
+    """Find top-level literal docker assignment nodes."""
+    return [
+        (node, node.value) for node in tree.body
+        if (isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "docker" for target in node.targets
+        )) or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+               and node.target.id == "docker")
+    ]
 
-    assignments = []
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "docker"
-                                                for target in node.targets):
-            assignments.append((node, node.value))
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "docker":
-            assignments.append((node, node.value))
-    if len(assignments) > 1:
-        raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
-    descriptions = {key: value["description"] for key, value in CONFIG[service].items()}
-    if not assignments:
-        block = "docker = {\n" + render_service_entry(service, config, descriptions, "    ") + "\n}\n"
-        return source.rstrip() + "\n\n" + block
 
-    assignment, docker_node = assignments[0]
+def _validate_docker_mapping(docker_node):
+    """Validate the top-level docker mapping and return its literal keys/data."""
     if not isinstance(docker_node, ast.Dict):
         raise ConfigError("The top-level docker value must be a literal dictionary")
     try:
@@ -392,25 +393,39 @@ def update_config_source(source, service, config):
         keys.append(key_node.value)
     if len(keys) != len(set(keys)):
         raise ConfigError("Duplicate Docker service keys found; resolve them manually")
+    return docker_data, keys
 
+
+@dataclass(frozen=True)
+class DockerEditContext:
+    """Selected service, literal values and option comments for one source edit."""
+
+    service: str
+    config: dict
+    descriptions: dict
+    keys: list
+
+
+def _replace_docker_service(source, docker_node, context):
+    """Replace one existing service dictionary by byte offsets."""
+    raw = source.encode("utf-8")
+    value_node = docker_node.values[context.keys.index(context.service)]
+    if not isinstance(value_node, ast.Dict):
+        raise ConfigError(f"docker.{context.service} must be a literal dictionary")
+    offsets = line_offsets(source)
+    start, end = ast_offset(value_node, offsets), ast_offset(value_node, offsets, end=True)
+    replacement = render_service(context.config, context.descriptions).encode("utf-8")
+    return (raw[:start] + replacement + raw[end:]).decode("utf-8")
+
+
+def _append_docker_service(source, assignment, docker_node, context):
+    """Insert a new service entry while retaining source comments and layout."""
     offsets = line_offsets(source)
     raw = source.encode("utf-8")
-    if service in keys:
-        if docker_data.get(service) == config:
-            return source
-        value_node = docker_node.values[keys.index(service)]
-        if not isinstance(value_node, ast.Dict) or not isinstance(docker_data.get(service), dict):
-            raise ConfigError(f"docker.{service} must be a literal dictionary")
-        start = ast_offset(value_node, offsets)
-        end = ast_offset(value_node, offsets, end=True)
-        replacement = render_service(config, descriptions).encode("utf-8")
-        return (raw[:start] + replacement + raw[end:]).decode("utf-8")
-
     close = ast_offset(docker_node, offsets, end=True) - 1
     indent = " " * (assignment.col_offset + 4)
     if docker_node.values:
-        last_value = docker_node.values[-1]
-        last_end = ast_offset(last_value, offsets, end=True)
+        last_end = ast_offset(docker_node.values[-1], offsets, end=True)
         line_end = raw.find(b"\n", last_end, close)
         if line_end < 0:
             line_end = close
@@ -418,11 +433,32 @@ def update_config_source(source, service, config):
         if b"," not in segment:
             raw = raw[:last_end] + b"," + raw[last_end:]
             close += 1
-    entry = render_service_entry(service, config, descriptions, indent).encode("utf-8")
+    entry = render_service_entry(context.service, context.config, context.descriptions, indent).encode("utf-8")
     insertion = b"\n" + entry + b"\n" + (b" " * assignment.col_offset)
     return (raw[:close] + insertion + raw[close:]).decode("utf-8")
 
-
+def update_config_source(source, service, config):
+    """Update only the selected service AST node, preserving unrelated source/comments."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as error:
+        raise ConfigError("The host configuration contains invalid Python syntax") from error
+    assignments = _docker_assignments(tree)
+    if len(assignments) > 1:
+        raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
+    descriptions = {key: value["description"] for key, value in CONFIG[service].items()}
+    if not assignments:
+        block = "docker = {\n" + render_service_entry(service, config, descriptions, "    ") + "\n}\n"
+        return source.rstrip() + "\n\n" + block
+    assignment, docker_node = assignments[0]
+    docker_data, keys = _validate_docker_mapping(docker_node)
+    if service in keys:
+        if docker_data.get(service) == config:
+            return source
+        if not isinstance(docker_data.get(service), dict):
+            raise ConfigError(f"docker.{service} must be a literal dictionary")
+        return _replace_docker_service(source, docker_node, DockerEditContext(service, config, descriptions, keys))
+    return _append_docker_service(source, assignment, docker_node, DockerEditContext(service, config, descriptions, keys))
 def nested_get(mapping, path):
     """Return a nested value without creating missing mappings."""
     value = mapping
@@ -459,184 +495,56 @@ def nested_delete(mapping, path):
     current.pop(path[-1], None)
 
 
-def is_placeholder(value):
-    """Recognize tracked example values so they are never mistaken for credentials."""
-    return isinstance(value, str) and value.startswith(("REPLACE_", "YOUR_", "CHANGE_ME"))
+def _prompt_boolean(key, default):
+    """Prompt for a boolean option and reject ambiguous answers."""
+    answer = input(f"{key} [{str(default).lower()}] (true/false, Enter keeps): ").strip().lower()
+    if not answer:
+        return default
+    if answer in ("true", "yes", "y", "1"):
+        return True
+    if answer in ("false", "no", "n", "0"):
+        return False
+    raise ConfigError(f"{key} must be true or false")
 
 
-def parse_secrets(data):
-    """Parse strict JSON and reject duplicate keys."""
-    def unique_pairs(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ConfigError("The encrypted vault contains duplicate JSON keys")
-            result[key] = value
-        return result
-
+def _prompt_json(key, default, shown):
+    """Prompt for structured JSON while retaining the existing value on blank."""
+    answer = input(f"{key} JSON [{shown}] (Enter keeps): ").strip()
+    if not answer:
+        return default
     try:
-        value = json.loads(data, object_pairs_hook=unique_pairs)
-    except (json.JSONDecodeError, UnicodeDecodeError) as error:
-        raise ConfigError("The encrypted vault is not valid JSON") from error
-    if not isinstance(value, dict):
-        raise ConfigError("The encrypted vault root must be a JSON object")
-    return value
+        return json.loads(answer)
+    except json.JSONDecodeError as error:
+        raise ConfigError(f"{key} must be valid JSON") from error
 
 
-def secret_scope(document, host):
-    """Select the host-specific or legacy flat secret mapping without mixing formats."""
-    modern = not document or "hosts" in document or "shared" in document
-    if modern:
-        if set(document) - {"hosts", "shared"}:
-            raise ConfigError("Refusing to mix legacy flat secrets with shared/hosts vault format")
-        hosts = document.setdefault("hosts", {})
-        if not isinstance(hosts, dict):
-            raise ConfigError("The encrypted vault hosts section must be an object")
-        host_data = hosts.setdefault(host, {})
-    else:
-        host_data = document
-    if not isinstance(host_data, dict):
-        raise ConfigError("The selected host secret scope must be an object")
-    docker = host_data.setdefault("docker", {})
-    if not isinstance(docker, dict):
-        raise ConfigError("The selected host docker secret scope must be an object")
-    return docker
+def _prompt_integer(key, default, existing):
+    """Prompt for an integer option without displaying existing sensitive values."""
+    display = default if not existing else "existing value hidden"
+    answer = input(f"{key} [{display}] (Enter keeps): ").strip()
+    if not answer:
+        return default
+    try:
+        return int(answer)
+    except ValueError as error:
+        raise ConfigError(f"{key} must be an integer") from error
 
 
-def generate_value(spec):
-    """Generate only values whose formats are defined by the service contract."""
-    kind = spec["kind"]
-    if kind == "hex":
-        return random_secrets.token_hex(spec["size"])
-    if kind == "urlsafe":
-        return random_secrets.token_urlsafe(spec["size"])
-    if kind == "laravel":
-        return "base64:" + base64.b64encode(random_secrets.token_bytes(32)).decode("ascii")
-    raise ConfigError("This secret must be supplied by its issuing application")
+def _prompt_string(key, default, shown):
+    """Prompt for a string option and preserve the current value on blank."""
+    answer = input(f"{key} [{shown}] (Enter keeps): ").strip()
+    return answer if answer else default
 
 
-def validate_secret(service, path, value):
-    """Validate generated or manually entered values without echoing them."""
-    if not isinstance(value, str) or not value or any(char in value for char in ("\n", "\r", "\x00")):
-        raise ConfigError(f"Invalid value for secrets.docker.{service}.{'.'.join(path)}")
-    if any(char in value for char in ("'", '"', "\\")):
-        raise ConfigError(f"Unsupported characters in secrets.docker.{service}.{path[-1]}")
-    name = path[-1]
-    if service == "appflowy":
-        minimum = {"postgres_password": 32, "admin_password": 16, "jwt_secret": 32,
-                   "minio_access_key": 20, "minio_secret_key": 32}[name]
-        exact = name == "minio_access_key"
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value) or len(value) < minimum or (exact and len(value) != minimum):
-            raise ConfigError(f"Invalid format or length for secrets.docker.{service}.{name}")
-    elif service == "huginn":
-        minimum = 32 if name == "app_secret_token" else 16
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value) or len(value) < minimum:
-            raise ConfigError(f"Invalid format or length for secrets.docker.{service}.{name}")
-    elif service == "mdmesh":
-        if len(value) < 32 or any(char in value for char in ("'", '"', "\\")):
-            raise ConfigError(f"Invalid format or length for secrets.docker.{service}.{name}")
-    elif service == "miniflux" and name == "postgres_password":
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise ConfigError("Miniflux PostgreSQL password must be URL-safe")
-    elif service == "linkwarden" and name == "postgres_password":
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise ConfigError("Linkwarden PostgreSQL password must be URL-safe")
-    elif service == "firefly-iii" and name == "cron_token" and len(value) != 32:
-        raise ConfigError("Firefly III cron_token must be exactly 32 characters")
-    elif service == "vaultwarden" and name == "admin_token" and not value.startswith("$argon2id$"):
-        raise ConfigError("Vaultwarden admin_token must be an Argon2id PHC hash")
-    elif service == "grafana" and name == "admin_password" and len(value) < 16:
-        raise ConfigError("Grafana admin_password must be at least 16 characters")
-    elif service == "redis" and name == "password":
-        if len(value) < 16 or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise ConfigError("Redis password must be at least 16 URL-safe characters")
-    elif service == "rabbitmq":
-        if name == "username" and not re.fullmatch(r"[A-Za-z0-9]+", value):
-            raise ConfigError("RabbitMQ username must be alphanumeric")
-        if name == "password" and len(value) < 16:
-            raise ConfigError("RabbitMQ password must be at least 16 characters")
-    elif service == "icinga" and len(value) < 16:
-        raise ConfigError(f"Icinga {name} must be at least 16 characters")
-    elif service == "mosquitto":
-        if name == "username" and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
-            raise ConfigError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
-        if name == "password" and len(value) < 20:
-            raise ConfigError("Mosquitto password must be at least 20 characters")
-    elif service == "timetagger" and name == "credentials":
-        username, separator, password_hash = value.partition(":")
-        if not separator or not username or not password_hash.startswith(("$2a$", "$2b$", "$2y$")):
-            raise ConfigError("TimeTagger credentials must be username:bcrypt-hash")
-        if any(char in value for char in ("'", '"', "\\")):
-            raise ConfigError("TimeTagger credentials contain unsupported characters")
-
-
-def reject_plaintext_credentials(value, path):
-    """Reject credential-like keys from public host-data configuration objects."""
-    if isinstance(value, dict):
-        for key, child in value.items():
-            safe_homepage_reference = (
-                isinstance(child, str)
-                and re.fullmatch(r"\{\{HOMEPAGE_(?:VAR|FILE)_[A-Z0-9_]+\}\}", child)
-            )
-            if SECRET_CONFIG_KEY.search(str(key)) and not safe_homepage_reference:
-                raise ConfigError(
-                    f"{path}.{key} resembles a credential; store it in encrypted secrets instead"
-                )
-            reject_plaintext_credentials(child, f"{path}.{key}")
-    elif isinstance(value, list):
-        for index, child in enumerate(value):
-            reject_plaintext_credentials(child, f"{path}[{index}]")
-
-
-def validate_config_option(key, expected, value):
-    """Reject values whose Python type or constrained numeric range conflicts with the task."""
+def _prompt_config_value(key, expected, default, existing, shown):
+    """Choose the appropriate safe prompt for a declared config value."""
     if isinstance(expected, bool):
-        valid = isinstance(value, bool)
-    elif isinstance(expected, int):
-        valid = isinstance(value, int) and not isinstance(value, bool)
-    elif isinstance(expected, str):
-        valid = isinstance(value, str) and (bool(value) or expected == "")
-    elif isinstance(expected, list):
-        valid = isinstance(value, list)
-    elif isinstance(expected, dict):
-        valid = isinstance(value, dict)
-    else:
-        valid = type(value) is type(expected)
-    if not valid:
-        raise ConfigError(f"{key} has the wrong value type")
-    if key.endswith("port") or key in ("port", "web_port", "ui_port"):
-        if not 1 <= value <= 65535:
-            raise ConfigError(f"{key} must be a TCP/UDP port between 1 and 65535")
-    if key == "postgres_version" and value < 1:
-        raise ConfigError("postgres_version must be a positive major version")
-    if key in ("uid", "gid") and value < 0:
-        raise ConfigError(f"{key} must not be negative")
-    if key == "listen_address":
-        try:
-            if not ipaddress.ip_address(value).is_loopback:
-                raise ConfigError("listen_address must be loopback-only")
-        except ValueError as error:
-            raise ConfigError("listen_address must be a loopback IPv4 or IPv6 address") from error
-    if key == "ignoreip":
-        if not re.fullmatch(r"[A-Za-z0-9.:/ ]+", value):
-            raise ConfigError("ignoreip must contain only IP addresses/CIDRs separated by spaces")
-        try:
-            for network in value.split():
-                ipaddress.ip_network(network, strict=False)
-        except ValueError as error:
-            raise ConfigError("ignoreip contains an invalid IP address or CIDR") from error
-    if key == "mynetworks":
-        if not re.fullmatch(r"[A-Za-z0-9.:/,-]+", value):
-            raise ConfigError("mynetworks must be a comma-separated IP/CIDR list")
-        try:
-            for network in value.split(","):
-                ipaddress.ip_network(network.strip(), strict=False)
-        except ValueError as error:
-            raise ConfigError("mynetworks contains an invalid IP address or CIDR") from error
-    if key == "fints_bank_sync" and value not in ("off", "booked", "effective"):
-        raise ConfigError("fints_bank_sync must be off, booked or effective")
-    if isinstance(value, (dict, list)):
-        reject_plaintext_credentials(value, f"docker.{key}")
+        return _prompt_boolean(key, default)
+    if isinstance(expected, (dict, list)):
+        return _prompt_json(key, default, shown)
+    if isinstance(expected, int) and not isinstance(expected, bool):
+        return _prompt_integer(key, default, key in existing)
+    return _prompt_string(key, default, shown)
 
 
 def prompt_config(service, existing):
@@ -647,42 +555,11 @@ def prompt_config(service, existing):
         default = existing.get(key, expected)
         if key in existing:
             validate_config_option(key, expected, default)
-        shown = ("existing value hidden" if key in existing else json.dumps(default, ensure_ascii=False))
-        if isinstance(expected, bool):
-            answer = input(f"{key} [{str(default).lower()}] (true/false, Enter keeps): ").strip().lower()
-            if not answer:
-                value = default
-            elif answer in ("true", "yes", "y", "1"):
-                value = True
-            elif answer in ("false", "no", "n", "0"):
-                value = False
-            else:
-                raise ConfigError(f"{key} must be true or false")
-        elif isinstance(expected, (dict, list)):
-            answer = input(f"{key} JSON [{shown}] (Enter keeps): ").strip()
-            if not answer:
-                value = default
-            else:
-                try:
-                    value = json.loads(answer)
-                except json.JSONDecodeError as error:
-                    raise ConfigError(f"{key} must be valid JSON") from error
-        elif isinstance(expected, int) and not isinstance(expected, bool):
-            answer = input(f"{key} [{default if key not in existing else 'existing value hidden'}] (Enter keeps): ").strip()
-            if not answer:
-                value = default
-            else:
-                try:
-                    value = int(answer)
-                except ValueError as error:
-                    raise ConfigError(f"{key} must be an integer") from error
-        else:
-            answer = input(f"{key} [{shown}] (Enter keeps): ").strip()
-            value = answer if answer else default
+        shown = "existing value hidden" if key in existing else json.dumps(default, ensure_ascii=False)
+        value = _prompt_config_value(key, expected, default, existing, shown)
         validate_config_option(key, expected, value)
         result[key] = value
     return result
-
 
 def prompt_timetagger(existing, revealed=None):
     """Create a bcrypt hash; retain plaintext only for an explicitly requested reveal."""
@@ -710,6 +587,44 @@ def prompt_timetagger(existing, revealed=None):
     return value
 
 
+def _prompt_secret_value(service, spec, current, revealed):
+    """Prompt/generate one secret and indicate when an existing value is retained."""
+    path = spec["path"]
+    label = ".".join(path)
+    kind = spec["kind"]
+    if kind == "timetagger":
+        return prompt_timetagger(current, revealed), False
+    if kind == "text":
+        default = current if current is not None else spec.get("default", "")
+        answer = input(f"{label} [{default}] (Enter keeps): ").strip()
+        return answer or default, False
+    if kind == "external":
+        if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+            validate_secret(service, path, current)
+            return current, True
+        value = getpass.getpass(f"{label} (hidden; blank skips): ")
+        if not value:
+            if spec["required"]:
+                raise ConfigError(f"A value is required for {label}")
+            return None, True
+        return value, False
+    if current is not None:
+        if input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+            validate_secret(service, path, current)
+            return current, True
+        if input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
+            return getpass.getpass(f"{label} (hidden): "), False
+    return generate_value(spec), False
+
+
+def _validate_postfix_secrets(updated):
+    """Require both credentials whenever Postfix SMTP relay auth is configured."""
+    has_user = bool(updated.get("relayhost_username"))
+    has_password = bool(updated.get("relayhost_password"))
+    if has_user != has_password:
+        raise ConfigError("Postfix upstream SMTP authentication requires both relayhost_username and relayhost_password")
+
+
 def prompt_secrets(service, docker_scope, revealed=None, config=None):
     """Collect credentials; optionally retain changed values for an explicit post-write reveal."""
     specs = SECRETS.get(service, [])
@@ -718,8 +633,7 @@ def prompt_secrets(service, docker_scope, revealed=None, config=None):
     existing = docker_scope.get(service, {})
     if not isinstance(existing, dict):
         raise ConfigError(f"Existing secrets.docker.{service} must be an object")
-    updated = dict(existing)
-    changed_paths = set()
+    updated, changed_paths = dict(existing), set()
     for spec in specs:
         path = spec["path"]
         if service == "redis" and config is not None and not config.get("password_enabled", True):
@@ -729,46 +643,18 @@ def prompt_secrets(service, docker_scope, revealed=None, config=None):
             nested_delete(updated, path)
             changed_paths.add(tuple(path))
             current = None
-        label = ".".join(path)
-        if spec["kind"] == "timetagger":
-            value = prompt_timetagger(current, revealed)
-        elif spec["kind"] == "text":
-            default = current if current is not None else spec.get("default", "")
-            answer = input(f"{label} [{default}] (Enter keeps): ").strip()
-            value = answer or default
-        elif spec["kind"] == "external":
-            if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-                validate_secret(service, path, current)
-                continue
-            value = getpass.getpass(f"{label} (hidden; blank skips): ")
-            if not value:
-                if spec["required"]:
-                    raise ConfigError(f"A value is required for {label}")
-                continue
-        else:
-            if current is not None:
-                if input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-                    validate_secret(service, path, current)
-                    continue
-                if input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
-                    value = getpass.getpass(f"{label} (hidden): ")
-                else:
-                    value = generate_value(spec)
-            else:
-                value = generate_value(spec)
+        value, retained = _prompt_secret_value(service, spec, current, revealed)
+        if retained:
+            continue
         validate_secret(service, path, value)
         if current != value:
             nested_set(updated, path, value)
             changed_paths.add(tuple(path))
             if revealed is not None and spec["kind"] != "timetagger":
-                revealed[label] = value
+                revealed[".".join(path)] = value
     if service == "postfix":
-        has_user = bool(updated.get("relayhost_username"))
-        has_password = bool(updated.get("relayhost_password"))
-        if has_user != has_password:
-            raise ConfigError("Postfix upstream SMTP authentication requires both relayhost_username and relayhost_password")
+        _validate_postfix_secrets(updated)
     return updated, len(changed_paths)
-
 
 def decrypt_vault(vault, plaintext_path):
     """Decrypt to a private temporary path; never capture plaintext in process output."""
@@ -851,10 +737,8 @@ def build_parser(service):
     return parser
 
 
-def main(service, argv=None):
-    """Run one service wizard with preview-by-default and explicit write confirmation."""
-    parser = build_parser(service)
-    args = parser.parse_args(argv)
+def _validate_wizard_args(service, args, parser):
+    """Reject unsafe or unsupported wizard execution modes before reading files."""
     if not HOST_PATTERN.fullmatch(args.host):
         parser.error("--host must be @local or a simple inventory hostname")
     if args.write and args.dry_run:
@@ -871,100 +755,143 @@ def main(service, argv=None):
     if SECRETS.get(service) and not shutil.which("gpg"):
         parser.error("GPG is required to manage this service's encrypted secrets")
 
+
+def _read_service_config(config_path, service):
+    """Read and validate the existing host-data docker mapping without executing it."""
+    config_bytes = safe_read(config_path)
+    if config_bytes is None:
+        raise ConfigError(f"Host data file does not exist: {config_path}")
+    config_source = config_bytes.decode("utf-8")
+    assignments = _docker_assignments(ast.parse(config_source))
+    if len(assignments) > 1:
+        raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
+    try:
+        current_docker = ast.literal_eval(assignments[0][1]) if assignments else {}
+    except (ValueError, TypeError, SyntaxError) as error:
+        raise ConfigError("The host data docker assignment must contain literal values only") from error
+    if not isinstance(current_docker, dict):
+        raise ConfigError("The host data docker assignment must be a dictionary")
+    current_service = current_docker.get(service, {})
+    if not isinstance(current_service, dict):
+        raise ConfigError(f"docker.{service} must be a dictionary")
+    return config_bytes, config_source, current_service
+
+
+def _prepare_vault_state(service, args, vault, updated_config, cleanup):
+    """Load locked encrypted secrets and stage the requested changes privately."""
+    state = {"changed": False, "document": None, "source": None, "plaintext": None,
+             "temporary": None, "count": 0, "revealed": {}}
+    manage_secrets = bool(SECRETS.get(service)) and not (
+        service == "redis" and not updated_config.get("password_enabled", True))
+    if not manage_secrets:
+        return state
+    if not vault.parent.is_dir():
+        raise ConfigError(f"Vault directory does not exist: {vault.parent}")
+    lock_fd = lock_vault_directory(vault)
+    cleanup.callback(os.close, lock_fd)
+    temporary = Path(tempfile.mkdtemp(prefix="pyinfra-docker-wizard-"))
+    cleanup.callback(shutil.rmtree, temporary)
+    os.chmod(temporary, 0o700)
+    document, source, plaintext = load_vault(vault, temporary)
+    docker_scope = secret_scope(document, args.host)
+    updated_service, count = prompt_secrets(
+        service, docker_scope, state["revealed"] if args.show_secrets else None, updated_config)
+    if updated_service != docker_scope.get(service, {}):
+        docker_scope[service] = updated_service
+    state.update({
+        "changed": count > 0 or source == "plaintext",
+        "document": document,
+        "source": source,
+        "plaintext": plaintext,
+        "temporary": temporary,
+        "count": count,
+    })
+    return state
+
+
+def _show_wizard_preview(service, config_changed, vault_state):
+    """Summarize pending changes without exposing any secret contents."""
+    print(f"Service: {service}")
+    print(f"Host data: {'will be updated' if config_changed else 'unchanged'}")
+    if vault_state["source"] == "plaintext":
+        status = "plaintext vault conversion required"
+    elif vault_state["count"]:
+        status = f"{vault_state['count']} value(s) prepared"
+    else:
+        status = "unchanged"
+    print(f"Encrypted secrets: {status}")
+
+
+def _confirm_wizard_write(service):
+    """Require the service name as explicit confirmation before writes."""
+    confirmation = input(f"Type {service!r} to write the configuration and encrypted secrets: ")
+    if confirmation == service:
+        return True
+    print("Cancelled; no files were changed.")
+    return False
+
+
+def _commit_wizard_changes(context):
+    """Recheck stale inputs, then commit encrypted vault before host configuration."""
+    if safe_read(context["config_path"]) != context["config_bytes"]:
+        raise ConfigError("Host data changed while the wizard was open; rerun and review the current file")
+    vault_state = context["vault_state"]
+    if vault_state["changed"] and vault_state["document"] is not None:
+        save_vault(vault_state["document"], context["vault"], vault_state["source"],
+                   vault_state["plaintext"], vault_state["temporary"])
+    if context["config_changed"]:
+        mode = stat.S_IMODE(context["config_path"].stat().st_mode)
+        atomic_write(context["config_path"], context["updated_source"].encode("utf-8"), mode)
+
+
+def _show_secret_reveal(revealed):
+    """Display newly created values only after the user explicitly opted in."""
+    if revealed:
+        print("New or replaced secret values (store securely; terminal output may be logged):")
+        for label, value in revealed.items():
+            print(f"  {label}: {value}")
+    else:
+        print("No new or replaced secret values to display.")
+
+
+def _run_wizard(service, args):
+    """Collect, preview and safely commit one service's config and secret changes."""
     config_path = Path(os.path.abspath(args.config or ROOT / "group_data" / f"{args.host}.py"))
     vault = Path(os.path.abspath(args.vault))
-    try:
-        with ExitStack() as cleanup:
-            config_bytes = safe_read(config_path)
-            if config_bytes is None:
-                raise ConfigError(f"Host data file does not exist: {config_path}")
-            config_source = config_bytes.decode("utf-8")
-            tree = ast.parse(config_source)
-            docker_nodes = [
-                node.value for node in tree.body
-                if (isinstance(node, ast.Assign) and any(
-                    isinstance(target, ast.Name) and target.id == "docker" for target in node.targets
-                )) or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
-                       and node.target.id == "docker")
-            ]
-            if len(docker_nodes) > 1:
-                raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
-            try:
-                current_docker = ast.literal_eval(docker_nodes[0]) if docker_nodes else {}
-            except (ValueError, TypeError, SyntaxError) as error:
-                raise ConfigError("The host data docker assignment must contain literal values only") from error
-            if not isinstance(current_docker, dict):
-                raise ConfigError("The host data docker assignment must be a dictionary")
-            current_service = current_docker.get(service, {})
-            if not isinstance(current_service, dict):
-                raise ConfigError(f"docker.{service} must be a dictionary")
-            updated_config = prompt_config(service, current_service)
-            updated_source = update_config_source(config_source, service, updated_config)
-            config_changed = updated_source != config_source
-
-            secret_changed = 0
-            revealed_secrets = {}
-            updated_secrets = None
-            vault_source = None
-            plaintext = None
-            temporary = None
-            manage_secrets = bool(SECRETS.get(service)) and not (service == "redis" and not updated_config.get("password_enabled", True))
-            if manage_secrets:
-                if not vault.parent.is_dir():
-                    raise ConfigError(f"Vault directory does not exist: {vault.parent}")
-                lock_fd = lock_vault_directory(vault)
-                cleanup.callback(os.close, lock_fd)
-                temporary = Path(cleanup.enter_context(
-                    tempfile.TemporaryDirectory(prefix="pyinfra-docker-wizard-")
-                ))
-                os.chmod(temporary, 0o700)
-                document, vault_source, plaintext = load_vault(vault, temporary)
-                docker_scope = secret_scope(document, args.host)
-                updated_service, secret_changed = prompt_secrets(
-                    service, docker_scope, revealed_secrets if args.show_secrets else None, updated_config
-                )
-                if updated_service != docker_scope.get(service, {}):
-                    docker_scope[service] = updated_service
-                updated_secrets = document
-
-            vault_changed = secret_changed > 0 or vault_source == "plaintext"
-            print(f"Service: {service}")
-            print(f"Host data: {'will be updated' if config_changed else 'unchanged'}")
-            vault_status = "plaintext vault conversion required" if vault_source == "plaintext" else (
-                f"{secret_changed} value(s) prepared" if secret_changed else "unchanged"
-            )
-            print(f"Encrypted secrets: {vault_status}")
-            if not args.write:
-                print("Preview only; no files were changed. Re-run with --write to apply.")
-                return 0
-            if not config_changed and not vault_changed:
-                print("No changes required.")
-                return 0
-            confirmation = input(f"Type {service!r} to write the configuration and encrypted secrets: ")
-            if confirmation != service:
-                print("Cancelled; no files were changed.")
-                return 1
-
-            # Detect edits made while the wizard was collecting values. Do this
-            # before replacing either file so a stale preview cannot clobber work.
-            if safe_read(config_path) != config_bytes:
-                raise ConfigError("Host data changed while the wizard was open; rerun and review the current file")
-            if vault_changed and updated_secrets is not None:
-                # Vault changes are committed first. A later host-data write failure
-                # leaves unused credentials in the vault, never a config without secrets.
-                save_vault(updated_secrets, vault, vault_source, plaintext, temporary)
-            if config_changed:
-                mode = stat.S_IMODE(config_path.stat().st_mode)
-                atomic_write(config_path, updated_source.encode("utf-8"), mode)
-            print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
-            if args.show_secrets:
-                if revealed_secrets:
-                    print("New or replaced secret values (store securely; terminal output may be logged):")
-                    for label, value in revealed_secrets.items():
-                        print(f"  {label}: {value}")
-                else:
-                    print("No new or replaced secret values to display.")
+    with ExitStack() as cleanup:
+        config_bytes, config_source, current_service = _read_service_config(config_path, service)
+        updated_config = prompt_config(service, current_service)
+        updated_source = update_config_source(config_source, service, updated_config)
+        config_changed = updated_source != config_source
+        vault_state = _prepare_vault_state(service, args, vault, updated_config, cleanup)
+        _show_wizard_preview(service, config_changed, vault_state)
+        if not args.write:
+            print("Preview only; no files were changed. Re-run with --write to apply.")
             return 0
+        if not config_changed and not vault_state["changed"]:
+            print("No changes required.")
+            return 0
+        if not _confirm_wizard_write(service):
+            return 1
+        context = {
+            "config_path": config_path, "config_bytes": config_bytes,
+            "updated_source": updated_source, "config_changed": config_changed,
+            "vault": vault, "vault_state": vault_state,
+        }
+        _commit_wizard_changes(context)
+        print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
+        if args.show_secrets:
+            _show_secret_reveal(vault_state["revealed"])
+        return 0
+
+
+def main(service, argv=None):
+    """Run one service wizard with preview-by-default and explicit write confirmation."""
+    parser = build_parser(service)
+    args = parser.parse_args(argv)
+    _validate_wizard_args(service, args, parser)
+    try:
+        return _run_wizard(service, args)
     except (ConfigError, OSError, UnicodeError, SyntaxError, ValueError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
