@@ -1,5 +1,7 @@
 """Private, additive Syncthing configuration via its granular REST API."""
 
+from dataclasses import dataclass
+import http.client
 import http.client
 import ipaddress
 import json
