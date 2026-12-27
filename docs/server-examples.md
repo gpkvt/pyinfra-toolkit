@@ -13,7 +13,7 @@ The server role combines host-level access and network policy with optional serv
 - [Fail2ban](fail2ban.md) — native host intrusion prevention for authentication logs; review trusted administrator addresses before enabling the SSH jail.
 - [Postfix SMTP relay](docker/postfix.md) — loopback-only outbound relay for trusted applications, not a public inbound mail server.
 
-The guides describe each service's own configuration and prerequisites. They are separate opt-in features; linking them here does not enable them automatically.
+The guides describe each service's own configuration and prerequisites. They are separate opt-in features; linking them here does not enable them automatically. Samba file exchange can also be selected through `server.samba.enabled`; it reuses the existing top-level `samba` settings.
 
 ## Firewall
 
