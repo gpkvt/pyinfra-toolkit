@@ -116,7 +116,10 @@ def normalize(settings):
         raise ValueError("network_profiles must be a mapping")
     result = {identity: _normalize_profile(identity, entry) for identity, entry in settings.items()}
     _validate_unique_profile_names(result)
-    return resultdef profile_rows(output):
+    return result
+
+
+def profile_rows(output):
     """Parse UUID/type/name rows; names may contain colons."""
     profiles = {}
     for line in output.splitlines():
