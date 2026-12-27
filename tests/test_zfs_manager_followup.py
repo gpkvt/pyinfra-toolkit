@@ -50,7 +50,7 @@ def test_state_checks_existing_pool_dataset_properties_and_enabled_schedules(mon
         "pools": {"tank": {"properties": {"autotrim": True}}},
         "datasets": {"tank/data": {"properties": {"compression": "zstd"}}},
         "snapshot_schedules": {"daily": {"dataset": "external/data", "keep": 2, "existing_pool": True}},
-        "scrub_schedules": {"external": {}},
+        "scrub_schedules": {"external": {"existing_pool": True}},
     }
     assert zfs.state(config) == [
         ("pool-property", "tank", "autotrim"),
