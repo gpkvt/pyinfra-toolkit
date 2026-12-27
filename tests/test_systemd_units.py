@@ -96,15 +96,11 @@ def test_validate_content_rejects_empty_oversized_and_sensitive_values(text):
     ("[Service]\nSetCredential=credential:value\n", "Inline environment"),
 ])
 def test_validate_content_rejects_unsafe_directives(text, message):
-    from helpers.systemd_units import validate_content
-
     with pytest.raises(ValueError, match=message):
         validate_content(text)
 
 
 def test_validate_content_accepts_comments_tabs_and_normalizes_managed_marker():
-    from helpers.systemd_units import validate_content
-
     source = MARKER + "\n# reviewed\n[Service]\n\tType=oneshot\n"
     assert validate_content(source, "example.service") == "# reviewed\n[Service]\n\tType=oneshot\n"
     assert validate_content("; comment only\n[Service]\nExecStart=/bin/true\n")
