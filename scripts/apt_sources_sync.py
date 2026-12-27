@@ -68,10 +68,15 @@ class SourceOptions:
     key: str
 
 
-def source_definition(url, suite, options=None, *legacy):
+def source_definition(url, suite, *args, options=None):
     """Represent only options supported without weakening APT verification."""
-    if legacy:
-        options = SourceOptions(options, *legacy)
+    if options is not None and args:
+        raise ValueError("Pass APT source options either positionally or by keyword")
+    if options is None and args:
+        if isinstance(args[0], SourceOptions) and len(args) == 1:
+            options = args[0]
+        else:
+            options = SourceOptions(*args)
     if not isinstance(options, SourceOptions):
         raise ValueError("APT source options must be a SourceOptions instance")
     if not public_url(url) or not TOKEN.fullmatch(suite):
