@@ -3,7 +3,7 @@
 import argparse
 import runpy
 
-from apt_sources_sync import discover_sources, key_urls, source_plan, distribution_indexes
+from apt_sources_sync import SourcePlanOptions, discover_sources, key_urls, source_plan, distribution_indexes
 import apt_sources_sync
 from sync_inventory import assignment, merge_additions
 
@@ -31,12 +31,12 @@ def test_discovery_and_explicit_key_mapping(tmp_path, monkeypatch):
     assert len(definitions) == 3
     assert not source_plan("", definitions)[0]
     urls = key_urls(["/etc/apt/keyrings/vendor.asc=https://vendor.example/key.asc"])
-    added, usable = source_plan("", definitions, sync=True, urls=urls)
+    added, usable = source_plan("", definitions, SourcePlanOptions(sync=True, urls=urls))
     assert len(added) == 1
     assert usable == {("https://vendor.example/deb", "stable/main")}
     updated = merge_additions("", "apt_sources", added)
     assert assignment(updated, "apt_sources")[0] == added
-    assert source_plan(updated, definitions, sync=True, urls=urls) == ({}, usable)
+    assert source_plan(updated, definitions, SourcePlanOptions(sync=True, urls=urls)) == ({}, usable)
     with pytest.raises(ValueError):
         key_urls(["/etc/apt/keyrings/vendor.asc=https://user:secret@vendor.example/key"])
 
@@ -128,12 +128,12 @@ def test_automatic_public_key_source_import(monkeypatch):
     ))
     material = {"public_data": "abcdef", "fingerprints": ["A" * 40]}
     monkeypatch.setattr(apt_sources_sync, "public_key_material", lambda _path: material)
-    additions, usable = source_plan("", definitions, sync=True)
+    additions, usable = source_plan("", definitions, SourcePlanOptions(sync=True))
     assert len(additions) == 1
     assert usable == {("https://vendor.example/deb", "stable/main")}
     assert next(iter(additions.values()))["key"]["public_data"] == "abcdef"
     updated = merge_additions("", "apt_sources", additions)
-    assert source_plan(updated, definitions, sync=True) == ({}, usable)
+    assert source_plan(updated, definitions, SourcePlanOptions(sync=True)) == ({}, usable)
 
 
 def test_public_key_rejects_non_key(tmp_path):
@@ -154,7 +154,7 @@ def test_multiple_keyrings_and_selectors(monkeypatch):
                         lambda path: {"public_data": "abcdef"} if path.endswith(".gpg") else None)
     assert not source_plan("", definitions, sync=True)[0]
     urls = key_urls(["/usr/share/keyrings/two.asc=https://vendor.example/key.asc"])
-    added, usable = source_plan("", definitions, sync=True, urls=urls)
+    added, usable = source_plan("", definitions, SourcePlanOptions(sync=True, urls=urls))
     entry = next(iter(added.values()))
     assert len(entry["keys"]) == 2
     assert entry["signed_by_fingerprints"] == [fingerprint]
@@ -175,7 +175,7 @@ def test_inline_deb822_key_preserves_armor(monkeypatch):
                         if data == armor.encode() and suffix == ".asc" else None)
     added, usable = source_plan("", definitions, sync=True)
     assert next(iter(added.values()))["inline_key"] == armor
-    assert source_plan(merge_additions("", "apt_sources", added), definitions, sync=True) == ({}, usable)
+    assert source_plan(merge_additions("", "apt_sources", added), definitions, SourcePlanOptions(sync=True)) == ({}, usable)
 
 
 def test_repository_options_and_disabled_sources(monkeypatch, capsys):
