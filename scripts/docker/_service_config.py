@@ -1,15 +1,32 @@
 """Shared option and secret schemas for the expanded Docker service wizard catalog."""
 
+from dataclasses import dataclass
+
 
 def option(default, description):
     """Describe a public host-data option with its default and operator guidance."""
     return {"default": default, "description": description}
 
 
-def secret(path, kind="hex", size=32, required=True, prompt=None, default=None):
+@dataclass(frozen=True)
+class SecretOptions:
+    """Generation, validation and prompt behavior for one encrypted secret."""
+
+    kind: str = "hex"
+    size: int = 32
+    required: bool = True
+    prompt: str | None = None
+    default: str | None = None
+
+
+def secret(path, options=None, **legacy_options):
     """Describe encrypted secret generation and prompt behavior."""
-    return {"path": path.split("."), "kind": kind, "size": size, "required": required,
-            "prompt": prompt or path, "default": default}
+    if options is None and legacy_options:
+        options = SecretOptions(**legacy_options)
+    options = SecretOptions() if options is None else options
+    return {"path": path.split("."), "kind": options.kind, "size": options.size,
+            "required": options.required, "prompt": options.prompt or path,
+            "default": options.default}
 
 
 CONFIG = {
@@ -70,23 +87,23 @@ CONFIG = {
 }
 
 SECRETS = {
-    "grafana": [secret("admin_password", size=24)],
-    "redis": [secret("password", kind="urlsafe", size=32)],
+    "grafana": [secret("admin_password", SecretOptions(size=24))],
+    "redis": [secret("password", SecretOptions(kind="urlsafe", size=32))],
     "rabbitmq": [
-        secret("username", kind="text", required=True, default="worker"),
-        secret("password", size=24),
+        secret("username", SecretOptions(kind="text", required=True, default="worker")),
+        secret("password", SecretOptions(size=24)),
     ],
     "icinga": [
-        secret("web_admin_password", size=24),
-        secret("database_password", size=32),
-        secret("database_root_password", size=32),
+        secret("web_admin_password", SecretOptions(size=24)),
+        secret("database_password", SecretOptions(size=32)),
+        secret("database_root_password", SecretOptions(size=32)),
     ],
     "postfix": [
-        secret("relayhost_username", kind="external", required=False),
-        secret("relayhost_password", kind="external", required=False),
+        secret("relayhost_username", SecretOptions(kind="external", required=False)),
+        secret("relayhost_password", SecretOptions(kind="external", required=False)),
     ],
     "mosquitto": [
-        secret("username", kind="text", required=True, default="mqtt_client"),
+        secret("username", SecretOptions(kind="text", required=True, default="mqtt_client")),
         secret("password", kind="urlsafe", size=32),
     ],
 
