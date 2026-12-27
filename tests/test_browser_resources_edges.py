@@ -16,14 +16,14 @@ def lz4_literal(document):
     remaining = len(payload) - 15
     extension = b""
     while remaining >= 255:
-        extension += b"\\xff"
+        extension += b"\xff"
         remaining -= 255
     extension += bytes([remaining]) if len(payload) >= 15 else b""
     token = bytes([min(len(payload), 15) << 4])
-    return b"mozLz40\\0" + struct.pack("<I", len(payload)) + token + extension + payload
+    return b"mozLz40\0" + struct.pack("<I", len(payload)) + token + extension + payload
 
 
-@pytest.mark.parametrize("value", [None, "", "  ", "x" * 257, "token ghp_1234567890", "line\\nbreak"])
+@pytest.mark.parametrize("value", [None, "", "  ", "x" * 257, "token ghp_1234567890", "line\nbreak"])
 def test_title_rejects_empty_oversized_or_secret_labels(value):
     assert not browser.title(value)
 
@@ -194,11 +194,11 @@ def test_discover_bookmarks_requires_unique_folder_and_closed_database(tmp_path)
 
 
 @pytest.mark.parametrize("source", [
-    b"invalid", b"mozLz40\\0", b"mozLz40\\0" + struct.pack("<I", browser.MAX_BYTES + 1),
-    b"mozLz40\\0" + struct.pack("<I", 2) + b"0abc",
-    b"mozLz40\\0" + struct.pack("<I", 15) + b"\\xf0",
-    b"mozLz40\\0" + struct.pack("<I", 4) + b"\\x00\\x00\\x00",
-    b"mozLz40\\0" + struct.pack("<I", 5) + b"\\x10x",
+    b"invalid", b"mozLz40\0", b"mozLz40\0" + struct.pack("<I", browser.MAX_BYTES + 1),
+    b"mozLz40\0" + struct.pack("<I", 2) + b"0abc",
+    b"mozLz40\0" + struct.pack("<I", 15) + b"\xf0",
+    b"mozLz40\0" + struct.pack("<I", 4) + b"\x00\x00\x00",
+    b"mozLz40\0" + struct.pack("<I", 5) + b"\x10x",
 ])
 def test_decompress_search_rejects_malformed_or_oversized_blocks(source):
     with pytest.raises(ValueError):
