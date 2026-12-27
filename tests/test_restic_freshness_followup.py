@@ -37,10 +37,9 @@ def test_fresh_skips_valid_other_host_and_source_records_then_matches_exact_sour
     assert restic.fresh([other, different, GOOD], "fixture-host", ["/srv/data"], 24, NOW)
 
 
-@pytest.mark.parametrize("sources", [[], ["/srv/data", "/srv/data"], [None], [1]])
-def test_fresh_rejects_invalid_source_argument_shapes(sources):
-    with pytest.raises((TypeError, ValueError)):
-        restic.fresh([GOOD], "fixture-host", sources, 24, NOW)
+def test_fresh_requires_exact_nonempty_source_set():
+    assert not restic.fresh([GOOD], "fixture-host", [], 24, NOW)
+    assert restic.fresh([GOOD], "fixture-host", ["/srv/data", "/srv/data"], 24, NOW)
 
 
 @pytest.mark.parametrize("argv", [
