@@ -42,22 +42,33 @@ class FakeHost:
         assert code in allowed
         return SimpleNamespace(stdout=output, returncode=code)
 
-    def nmcli(self, args):
-        state = self.state
+    def _nmcli_device(self, args):
         if args == ("-t", "--escape", "no", "-f", "DEVICE,TYPE,STATE", "device", "status"):
             eth = "connected" if self.lan else "disconnected"
-            wifi = "connected" if state["ap_active"] else "connecting" if state["busy"] else "disconnected"
-            result = self.response(f"eth0:ethernet:{eth}\nwlan0:wifi:{wifi}\nwg0:wireguard:connected\n")
-        elif args == ("-g", "WIFI-PROPERTIES.AP", "device", "show", "wlan0"):
-            result = self.response("yes\n")
-        elif args == ("-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active"):
+            wifi = "connected" if self.state["ap_active"] else "connecting" if self.state["busy"] else "disconnected"
+            return self.response(f"eth0:ethernet:{eth}\nwlan0:wifi:{wifi}\nwg0:wireguard:connected\n")
+        if args == ("-g", "WIFI-PROPERTIES.AP", "device", "show", "wlan0"):
+            return self.response("yes\n")
+        raise AssertionError(f"Unexpected NetworkManager device command: {args}")
+
+    def _nmcli_connection_query(self, args):
+        state = self.state
+        if args == ("-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active"):
             lines = [f"{UNRELATED_UUID}:wg0"]
             if self.lan:
                 lines.append(f'{state["lan_uuid"]}:eth0')
             if state["ap_active"]:
                 lines.append(f'{state["uuid"]}:wlan0')
-            result = self.response("\n".join(lines))
-        elif args[:2] == ("connection", "load"):
+            return self.response("\n".join(lines))
+        if args == ("-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show"):
+            return self.response(f'{state["uuid"]}:{state["profile"]}\n')
+        if args == ("-g", "UUID", "connection", "show"):
+            return self.response(UNRELATED_UUID + ("\n" + state["uuid"] if state["profile"] else ""))
+        raise AssertionError(f"Unexpected NetworkManager query: {args}")
+
+    def _nmcli_connection_lifecycle(self, args):
+        state = self.state
+        if args[:2] == ("connection", "load"):
             profile = Path(args[2])
             assert len(args) == 3 and profile.is_file()
             assert profile.stat().st_mode & 0o777 == 0o600
@@ -71,28 +82,29 @@ class FakeHost:
             assert parser["ipv4"]["method"] == "manual" and parser["ipv6"]["method"] == "disabled"
             if state["busy_after_load"]:
                 state["busy"] = True
-            result = self.response()
-        elif args == ("--wait", "25", "connection", "up", "uuid", state["uuid"], "ifname", "wlan0"):
+            return self.response()
+        if args == ("--wait", "25", "connection", "up", "uuid", state["uuid"], "ifname", "wlan0"):
             assert state["profile"] and state["guard"] and len(state["rules"]) == 3
             assert not state["busy"]
             state["ap_active"] = True
-            result = self.response()
-        elif args == ("-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show"):
-            result = self.response(f'{state["uuid"]}:{state["profile"]}\n')
-        elif args == ("-g", "UUID", "connection", "show"):
-            result = self.response(UNRELATED_UUID + ("\n" + state["uuid"] if state["profile"] else ""))
-        elif args == ("--wait", "10", "connection", "down", "uuid", state["uuid"]):
+            return self.response()
+        if args == ("--wait", "10", "connection", "down", "uuid", state["uuid"]):
             assert state["ap_active"]
             state["ap_active"] = False
-            result = self.response()
-        elif args == ("connection", "delete", "uuid", state["uuid"]):
+            return self.response()
+        if args == ("connection", "delete", "uuid", state["uuid"]):
             assert state["profile"] and not state["ap_active"]
             state["profile"].unlink(missing_ok=True)
             state["profile"] = None
-            result = self.response()
-        else:
-            raise AssertionError(f"Unexpected NetworkManager command: {args}")
-        return result
+            return self.response()
+        raise AssertionError(f"Unexpected NetworkManager lifecycle command: {args}")
+
+    def nmcli(self, args):
+        if args[0] != "connection":
+            return self._nmcli_device(args)
+        if "show" in args:
+            return self._nmcli_connection_query(args)
+        return self._nmcli_connection_lifecycle(args)
 
     def systemctl(self, args, allowed):
         state = self.state
@@ -162,42 +174,51 @@ class FakeHost:
             raise AssertionError(f"Unexpected nft command: {args}")
         return result
 
-    def __call__(self, *args, data=None, allowed=(0,)):
-        self.calls.append((args, data))
-        if self.failure and args[:len(self.failure)] == self.failure:
-            raise network.SessionError("Synthetic command failure")
-        exe, rest = args[0], args[1:]
-        result = None
+    def _dispatch_executable(self, exe, rest, args, data, allowed):
         if exe == "nmcli":
-            result = self.nmcli(rest)
+            return self.nmcli(rest)
         if exe == "systemctl":
-            result = self.systemctl(rest, allowed)
+            return self.systemctl(rest, allowed)
         if exe in ("iptables", "ip6tables"):
-            result = self.packet_filter(exe, rest, allowed)
+            return self.packet_filter(exe, rest, allowed)
         if exe == "nft":
-            result = self.nft(rest, data)
+            return self.nft(rest, data)
+        return None
+
+    def _dispatch_system_command(self, args):
         if args == ("ufw", "status"):
-            result = self.response("Status: active\n" if self.state["firewall"] else "Status: inactive\n")
+            return self.response("Status: active\n" if self.state["firewall"] else "Status: inactive\n")
         if args == ("ip", "-j", "address", "show"):
             links = [link("eth0", "192.168.4.10", 24)] if self.lan else []
             if self.state["ap_active"]:
                 links.append(link("wlan0", "10.77.0.1", 24, carrier=False))
-            result = self.response(json.dumps(links))
+            return self.response(json.dumps(links))
         if args == ("ip", "-j", "-4", "route", "show", "table", "all"):
-            result = self.response(json.dumps(self.state["routes"]))
-        if exe == "systemd-run":
+            return self.response(json.dumps(self.state["routes"]))
+        if args and args[0] == "systemd-run":
             assert self.state["ap_active"] and self.state["guard"]
             assert "--port=0" in args and "--interface=wlan0" in args and "--conf-file=/dev/null" in args
             assert "--dhcp-option=3" in args and "--dhcp-option=6" in args
             unit = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--unit="))
             self.state["units"].add(unit)
-            result = self.response()
+            return self.response()
         if args == ("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf"):
             contents = (self.root / "run/samba/pyinfra-session.conf").read_text(encoding="utf-8")
-            result = self.response(contents.split("interfaces = ", 1)[1])
+            return self.response(contents.split("interfaces = ", 1)[1])
         if args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
-            address = "0.0.0.0" if self.state["wrong_listener"] else "192.168.4.10" if self.lan else "10.77.0.1"
-            result = self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
+            address = ("0.0.0.0" if self.state["wrong_listener"] else
+                       "192.168.4.10" if self.lan else "10.77.0.1")
+            return self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
+        return None
+
+    def __call__(self, *args, data=None, allowed=(0,)):
+        self.calls.append((args, data))
+        if self.failure and args[:len(self.failure)] == self.failure:
+            raise network.SessionError("Synthetic command failure")
+        exe, rest = args[0], args[1:]
+        result = self._dispatch_executable(exe, rest, args, data, allowed)
+        if result is None:
+            result = self._dispatch_system_command(args)
         if result is None:
             raise AssertionError(f"Unexpected command: {args}")
         return result
