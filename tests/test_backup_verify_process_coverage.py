@@ -126,7 +126,7 @@ def test_version_uses_bounded_noninteractive_subprocess(monkeypatch, tmp_path):
     def fake_run(args, **kwargs):
         captured["args"] = args
         captured.update(kwargs)
-        return SimpleNamespace(stdout="borg 2.0.0\\n")
+        return SimpleNamespace(stdout="borg 2.0.0" + chr(10))
 
     monkeypatch.setattr(backup_verify.subprocess, "run", fake_run)
 
