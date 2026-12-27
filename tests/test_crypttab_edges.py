@@ -55,7 +55,7 @@ def test_key_paths_requires_exact_vault_reference():
         crypt.key_paths(desired, None)
 
 
-def test_safe_info_rejects_wrong_owner_permissions_and_hardlinks(tmp_path, monkeypatch):
+def test_safe_info_rejects_wrong_owner_permissions_and_hardlinks(tmp_path):
     path = tmp_path / "crypttab"
     path.write_text(RECORD + "\n", encoding="utf-8")
     path.chmod(0o600)
@@ -169,4 +169,4 @@ def test_reconcile_empty_settings_and_unsafe_parent_are_noops_or_fail_closed(tmp
     link = tmp_path / "linked"
     link.symlink_to(victim, target_is_directory=True)
     with pytest.raises(ValueError, match="Unsafe crypttab ancestor"):
-        crypt.reconcile(link / "crypttab", ENTRY, {})
+        crypt.reconcile(link / "sub" / "crypttab", ENTRY, {})
