@@ -224,6 +224,22 @@ def resources(entry):
     return result
 
 
+def _plan_file_change(directory, family, filename, wanted):
+    """Read and compare one resource without mutating its target."""
+    path = directory / filename
+    info, original, actual = read(path, [] if family == "keybindings" else {})
+    if family == "keybindings":
+        merged = merge_bindings(actual, wanted)
+    else:
+        if not isinstance(actual, dict):
+            raise ValueError("Invalid VSCodium JSON object")
+        merged = {**actual, **wanted}
+    if merged == actual:
+        return None
+    content = (json.dumps(merged, ensure_ascii=False, indent=4, allow_nan=False) + "\n").encode("utf-8")
+    return path, info, original, content
+
+
 def plan(root, settings):
     """Compare all selected resources before performing any write."""
     normalize(settings)
@@ -234,17 +250,9 @@ def plan(root, settings):
     changes = []
     for directory, entry in groups:
         for family, filename, wanted in resources(entry):
-            path = directory / filename
-            info, original, actual = read(path, [] if family == "keybindings" else {})
-            if family == "keybindings":
-                merged = merge_bindings(actual, wanted)
-            else:
-                if not isinstance(actual, dict):
-                    raise ValueError("Invalid VSCodium JSON object")
-                merged = {**actual, **wanted}
-            if merged != actual:
-                content = (json.dumps(merged, ensure_ascii=False, indent=4, allow_nan=False) + "\n").encode("utf-8")
-                changes.append((path, info, original, content))
+            change = _plan_file_change(directory, family, filename, wanted)
+            if change is not None:
+                changes.append(change)
     return changes
 
 
