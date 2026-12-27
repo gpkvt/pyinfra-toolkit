@@ -117,7 +117,7 @@ def test_release_tag_uses_only_stable_safe_release_metadata(document, expected):
 
 
 def test_marker_and_proton_release_handle_pinned_invalid_and_ambiguous_values(tmp_path):
-    marker = write(tmp_path / "marker", "v1.2.3\\n")
+    marker = write(tmp_path / "marker", "v1.2.3\n")
     get = lambda _url: json.dumps({"draft": False, "prerelease": False, "tag_name": "v1.2.3"})
     assert upstream.marker_release(marker, REPO, get) == "current"
     assert upstream.marker_release(write(tmp_path / "bad", "../secret"), REPO, get) == "unknown"
@@ -140,43 +140,43 @@ def test_caddy_release_pinned_and_invalid_dockerfile_metadata(tmp_path):
 
 def test_git_origin_branch_and_packed_reference_validation(tmp_path):
     git = tmp_path / "clone/.git"
-    write(git / "config", '[remote "origin"]\\nurl = https://github.com/example/plugin.git\\n')
-    write(git / "HEAD", "ref: refs/heads/main\\n")
-    write(git / "packed-refs", COMMIT + " refs/heads/main\\n")
+    write(git / "config", '[remote "origin"]\nurl = https://github.com/example/plugin.git\n')
+    write(git / "HEAD", "ref: refs/heads/main\n")
+    write(git / "packed-refs", COMMIT + " refs/heads/main\n")
     assert upstream.local_git_revision(git.parent, REPO) == ("main", COMMIT)
     (git / "refs/heads").mkdir(parents=True)
-    write(git / "refs/heads/main", "bad-revision\\n")
+    write(git / "refs/heads/main", "bad-revision\n")
     assert upstream.local_git_revision(git.parent, REPO) is None
     (git / "refs/heads/main").unlink()
-    write(git / "packed-refs", COMMIT + " refs/heads/main\\n" + COMMIT + " refs/heads/main\\n")
+    write(git / "packed-refs", COMMIT + " refs/heads/main\n" + COMMIT + " refs/heads/main\n")
     assert upstream.local_git_revision(git.parent, REPO) is None
 
 
 @pytest.mark.parametrize("head", [
-    "detached-head\\n", "ref: refs/heads/../private\\n", "ref: refs/heads/a//b\\n",
-    "ref: refs/tags/v1.2.3\\n",
+    "detached-head\n", "ref: refs/heads/../private\n", "ref: refs/heads/a//b\n",
+    "ref: refs/tags/v1.2.3\n",
 ])
 def test_git_head_rejects_detached_or_unsafe_refs(tmp_path, head):
     git = tmp_path / ".git"
-    write(git / "config", '[remote "origin"]\\nurl = https://github.com/example/plugin.git\\n')
+    write(git / "config", '[remote "origin"]\nurl = https://github.com/example/plugin.git\n')
     write(git / "HEAD", head)
     assert upstream.local_git_revision(tmp_path, REPO) is None
 
 
 def test_git_origin_rejects_includes_and_mismatched_remote(tmp_path):
     git = tmp_path / ".git"
-    write(git / "config", '[include "extra"]\\npath = ../private\\n[remote "origin"]\\nurl = https://github.com/example/plugin.git\\n')
-    write(git / "HEAD", "ref: refs/heads/main\\n")
+    write(git / "config", '[include "extra"]\npath = ../private\n[remote "origin"]\nurl = https://github.com/example/plugin.git\n')
+    write(git / "HEAD", "ref: refs/heads/main\n")
     write(git / "refs/heads/main", COMMIT)
     assert upstream.local_git_revision(tmp_path, REPO) is None
-    write(git / "config", '[remote "origin"]\\nurl = https://github.com/other/project.git\\n')
+    write(git / "config", '[remote "origin"]\nurl = https://github.com/other/project.git\n')
     assert upstream.local_git_revision(tmp_path, REPO) is None
 
 
 def test_plugin_current_rejects_private_or_unexpected_api_evidence(tmp_path):
     git = tmp_path / ".git"
-    write(git / "config", '[remote "origin"]\\nurl = git@github.com:example/plugin.git\\n')
-    write(git / "HEAD", "ref: refs/heads/main\\n")
+    write(git / "config", '[remote "origin"]\nurl = git@github.com:example/plugin.git\n')
+    write(git / "HEAD", "ref: refs/heads/main\n")
     write(git / "refs/heads/main", COMMIT)
     prefix = "https://api.github.com/repos/example/plugin"
     private = {prefix: json.dumps({"private": True, "full_name": REPO, "default_branch": "main"})}
@@ -188,7 +188,7 @@ def test_plugin_current_rejects_private_or_unexpected_api_evidence(tmp_path):
 
 def test_selected_plugins_respects_external_manager_and_filters_declarations(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
-    write(repo / "files/tmux/tmux.conf", "set -g @plugin 'example/tmux-plugin'\\nset -g @plugin 'bad name/repo'\\n")
+    write(repo / "files/tmux/tmux.conf", "set -g @plugin 'example/tmux-plugin'\nset -g @plugin 'bad name/repo'\n")
     monkeypatch.delenv("ZPLUG_HOME", raising=False)
     monkeypatch.delenv("ZPLUG_REPOS", raising=False)
     monkeypatch.delenv("TMUX_PLUGIN_MANAGER_PATH", raising=False)
@@ -216,24 +216,24 @@ def test_sablier_selection_requires_exact_managed_generated_files(tmp_path, monk
     repository = tmp_path / "repo"
     settings = {"docker_sablier": {"enabled": False}}
     assert not upstream.sablier_selected(settings, home, repository)
-    monkeypatch.setattr(upstream.docker_discovery, "simple_template", lambda *_: "expected\\n")
+    monkeypatch.setattr(upstream.docker_discovery, "simple_template", lambda *_: "expected\n")
     monkeypatch.setattr(upstream.docker_discovery, "file_metadata", lambda *_: True)
     project = home / ".docker/sablier"
-    write(project / "sablier.yaml", "expected\\n")
-    write(project / "docker-compose.yml", "expected\\n")
+    write(project / "sablier.yaml", "expected\n")
+    write(project / "docker-compose.yml", "expected\n")
     settings["docker_sablier"]["enabled"] = True
     assert upstream.sablier_selected(settings, home, repository)
-    write(project / "docker-compose.yml", "changed\\n")
+    write(project / "docker-compose.yml", "changed\n")
     assert not upstream.sablier_selected(settings, home, repository)
 
 
 def test_project_image_rows_rejects_unexpected_and_incomplete_inspection():
     identities = {"id1": ("project", "web")}
     with pytest.raises(ValueError, match="Unexpected"):
-        upstream._project_image_rows(identities, lambda *_: json.dumps("other") + "\\t" + json.dumps("postgres:16") + "\\t" + json.dumps("sha256:" + "a" * 64))
+        upstream._project_image_rows(identities, lambda *_: json.dumps("other") + "\t" + json.dumps("postgres:16") + "\t" + json.dumps("sha256:" + "a" * 64))
     with pytest.raises(ValueError, match="Incomplete"):
         upstream._project_image_rows(identities, lambda *_: "")
-    row = "\\t".join(json.dumps(value) for value in ("id1", "localhost/private:latest", "sha256:" + "a" * 64))
+    row = "\t".join(json.dumps(value) for value in ("id1", "localhost/private:latest", "sha256:" + "a" * 64))
     assert upstream._project_image_rows(identities, lambda *_: row) == {}
 
 
@@ -255,9 +255,9 @@ def test_manifest_rejects_invalid_schema_and_oversized_payload():
 
 def test_image_platform_rejects_malformed_metadata():
     with pytest.raises(ValueError):
-        upstream.image_platform("sha256:" + "a" * 64, lambda *_: '"linux"\\t"amd64"')
+        upstream.image_platform("sha256:" + "a" * 64, lambda *_: '"linux"\t"amd64"')
     with pytest.raises(ValueError):
-        upstream.image_platform("sha256:" + "a" * 64, lambda *_: '"linux"\\t"amd64"\\tnull')
+        upstream.image_platform("sha256:" + "a" * 64, lambda *_: '"linux"\t"amd64"\tnull')
 
 
 def test_image_verdict_rejects_ambiguous_or_malformed_platform_candidates():
@@ -267,11 +267,11 @@ def test_image_verdict_rejects_ambiguous_or_malformed_platform_candidates():
         {"digest": digest, "platform": {"os": "linux", "architecture": "amd64"}},
     ]}, "sha256:" + "c" * 64)
     assert upstream.image_verdict("sha256:" + "a" * 64, remote, "docker.io/library/postgres:16",
-                                  lambda *_: '"linux"\\t"amd64"\\t""') == "unknown"
+                                  lambda *_: '"linux"\t"amd64"\t""') == "unknown"
     remote = ({"manifests": [{"digest": "invalid", "platform": {"os": "linux", "architecture": "amd64"}}]},
              "sha256:" + "c" * 64)
     assert upstream.image_verdict("sha256:" + "a" * 64, remote, "docker.io/library/postgres:16",
-                                  lambda *_: '"linux"\\t"amd64"\\t""') == "unknown"
+                                  lambda *_: '"linux"\t"amd64"\t""') == "unknown"
 
 
 def test_safe_check_suppresses_only_documented_unavailability():
