@@ -122,6 +122,8 @@ def validate(config):
     for name, schedule in snapshot_schedules.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS snapshot schedule: {name!r}")
+        if not isinstance(schedule.get("present", True), bool):
+            raise ValueError(f"zfs.snapshot_schedules.{name}.present must be a boolean")
         dataset = schedule.get("dataset")
         prefix = schedule.get("prefix", "pyinfra")
         keep = schedule.get("keep")
@@ -142,6 +144,8 @@ def validate(config):
             raise ValueError(f"Invalid ZFS scrub schedule: {name!r}")
         if not isinstance(schedule.get("existing_pool", False), bool):
             raise ValueError(f"zfs.scrub_schedules.{name}.existing_pool must be a boolean")
+        if not isinstance(schedule.get("present", True), bool):
+            raise ValueError(f"zfs.scrub_schedules.{name}.present must be a boolean")
         if name not in pools and not schedule.get("existing_pool", False):
             raise ValueError(f"Scrub schedule for {name!r} requires a pool definition or existing_pool: true")
     return pools, datasets, snapshots, snapshot_schedules, scrub_schedules
@@ -218,10 +222,14 @@ def state(config):
             else:
                 raise RuntimeError(f"Configured ZFS snapshot {full_name!r} does not exist (set create: true to create it)")
     for name, settings in _snapshot_schedules.items():
+        if not settings.get("present", True):
+            continue
         dataset = settings["dataset"]
         if not (dataset in datasets and datasets[dataset].get("create", False)) and not exists("dataset", dataset):
             raise RuntimeError(f"Snapshot schedule {name!r} requires existing dataset {dataset!r} or a managed dataset with create: true")
     for name, settings in _scrub_schedules.items():
+        if not settings.get("present", True):
+            continue
         if not (name in pools and pools[name].get("create", False)) and not exists("pool", name):
             raise RuntimeError(f"Scrub schedule requires existing pool {name!r} or a managed pool with create: true")
     return needed
