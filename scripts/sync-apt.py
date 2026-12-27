@@ -8,7 +8,7 @@ from pathlib import Path
 
 from sync_common import report_discovery
 from sync_inventory import assignment, configured, merge_additions, read_command, run_sync
-from apt_sources_sync import discover_sources, key_urls, source_plan, local_distribution_indexes
+from apt_sources_sync import SourcePlanOptions, discover_sources, key_urls, source_plan, local_distribution_indexes
 
 PACKAGE = re.compile(r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?")
 
@@ -175,10 +175,11 @@ def _package_candidates(root, inventory, source, args):
 
 def _repository_state(source, args):
     """Collect only locally discoverable APT indexes and reviewed source additions."""
-    return source_plan(
-        source, discover_sources(), sync=getattr(args, "sync_sources", False),
+    plan_options = SourcePlanOptions(
+        sync=getattr(args, "sync_sources", False),
         urls=key_urls(getattr(args, "key_url", [])), distro_indexes=local_distribution_indexes(),
         verbose=getattr(args, "verbose", False), diff=getattr(args, "diff", False))
+    return source_plan(source, discover_sources(), plan_options)
 
 
 def _classify_package_candidates(candidates, configured_packages, usable, strict):
