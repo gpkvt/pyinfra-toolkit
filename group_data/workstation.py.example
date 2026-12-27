@@ -23,6 +23,15 @@ storage = {  # Storage inspection utilities.
     "health_checks": {},  # Optional named SMART/NVMe checks of stable whole-disk /dev/disk/by-id paths.
 }
 
+zfs = {  # Native ZFS storage configuration and administration.
+    "enabled": False,  # Installs ZFS utilities and enables the declarative management below.
+    "pools": {},  # Named pool mappings: create, stable devices/vdev layouts, ashift (9-16) and pool properties.
+    "datasets": {},  # Dataset mappings: create and selected ZFS properties (mountpoint, quota, compression, etc.).
+    "snapshots": {},  # Named one-time snapshots: dataset plus create=True; snapshots are never auto-pruned.
+    "snapshot_schedules": {},  # Named cron schedules: dataset, prefix, keep, standard cron fields and present=False removal.
+    "scrub_schedules": {},  # Pool names mapped to standard cron fields; present=False removes a configured cron job.
+}
+
 peripherals = {  # Printer and scanner support.
     "enabled": False,  # Enables the optional printer/scanner package group.
     "printing": False,  # Installs printer support and enables CUPS when True.

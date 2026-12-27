@@ -97,9 +97,9 @@ def task_environment(monkeypatch):
     monkeypatch.setitem(sys.modules, "pyinfra.facts.server", facts_server)
     monkeypatch.setitem(sys.modules, "pyinfra.facts.hardware", facts_hardware)
     operations = types.ModuleType("pyinfra.operations")
-    for name in ("apt", "files", "server"):
+    for name in ("apt", "files", "server", "crontab"):
         module = types.ModuleType(f"pyinfra.operations.{name}")
-        for function in ("packages", "template", "service"):
+        for function in ("packages", "template", "service", "crontab", "directory", "put"):
             setattr(module, function, operation(name))
         setattr(operations, name, module)
         monkeypatch.setitem(sys.modules, f"pyinfra.operations.{name}", module)

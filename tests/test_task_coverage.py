@@ -343,6 +343,8 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                     "wg0": {"interface": {"Address": ["10.80.0.1/24"], "ListenPort": 51820}},
                 },
             }
+        elif relative_path == "tasks/zfs.py":
+            data = {"zfs": {"enabled": True}}
         elif relative_path == "tasks/cron.py":
             data = {
                 "username": "tester",

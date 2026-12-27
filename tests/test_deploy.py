@@ -122,6 +122,18 @@ def test_deploy_keeps_core_tasks_enabled(monkeypatch):
 
 
 
+def test_deploy_includes_zfs_only_when_enabled_or_explicitly_selected(monkeypatch):
+    disabled = run_deploy(monkeypatch, {"zfs": {"enabled": False}})
+    assert "tasks/zfs.py" not in disabled
+
+    enabled = run_deploy(monkeypatch, {"zfs": {"enabled": True}})
+    assert "tasks/zfs.py" in enabled
+
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/zfs.py")
+    selected = run_deploy(monkeypatch, {"zfs": {"enabled": False}})
+    assert selected == ["tasks/zfs.py"]
+
+
 def test_deploy_includes_cron_task_only_when_jobs_are_configured(monkeypatch):
     without_jobs = run_deploy(monkeypatch, {}, cron_jobs=[])
     assert "tasks/cron.py" not in without_jobs

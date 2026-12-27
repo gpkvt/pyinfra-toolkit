@@ -82,6 +82,53 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
     storage = {"enabled": True}
     ```
 
+??? example "ZFS administration"
+
+    Installs Debian's `zfsutils-linux` and `zfs-zed` packages. Define only storage objects you want managed: missing pools/datasets/snapshots are created only when their explicit `create` flag is true; selected pool and dataset properties are reconciled on every run only when they differ. Pool creation requires stable `/dev/disk/by-id/` device paths and is never forced. Existing pool topology is not modified. Removing entries from inventory never destroys pools, datasets or devices; named one-time snapshots are not auto-pruned. Scheduled snapshot retention explicitly removes only matching timestamped snapshots under its configured prefix. Pool imports/exports, scrub schedules and destructive lifecycle actions remain administrator-managed. ZFS kernel-module availability depends on the target kernel and package sources.
+
+    ```python
+    zfs = {
+        "enabled": True,  # Install ZFS tools and manage the explicitly declared objects below.
+        "pools": {
+            "tank": {
+                "create": True,  # Create only if absent; existing pool layout is never changed.
+                "ashift": 12,  # Pool sector alignment value (9-16); set for target disk sector sizes.
+                "vdevs": [{"type": "mirror", "devices": ["/dev/disk/by-id/ata-EXAMPLE_DISK_A", "/dev/disk/by-id/ata-EXAMPLE_DISK_B"]}],  # Explicit mirror layout; stable device IDs, review before creation.
+                "properties": {"autotrim": "on"},  # Selected pool properties; only differing values are set.
+            },
+        },
+        "datasets": {
+            "tank/data": {
+                "create": True,  # Create dataset only if absent.
+                "properties": {"compression": "zstd", "mountpoint": "/srv/data", "atime": "off"},  # Selected dataset properties.
+            },
+            "tank/backups": {
+                "create": True,  # Create dataset only if absent.
+                "properties": {"compression": "lz4", "quota": "2T"},  # Example capacity limit and compression.
+            },
+            "tank/iscsi": {
+                "create": True,  # Create a zvol only if absent.
+                "type": "volume",  # Use a ZFS block volume instead of a mounted filesystem.
+                "volsize": "100G",  # Required logical volume size.
+                "sparse": True,  # Allow thin provisioning; monitor pool capacity.
+                "properties": {"volblocksize": "16K"},  # Block size must be selected before creation for best results.
+            },
+        },
+        "snapshots": {
+            "baseline": {"dataset": "tank/data", "create": True},  # Create tank/data@baseline once; no automatic deletion.
+        },
+        "snapshot_schedules": {
+            "data_daily": {"dataset": "tank/data", "prefix": "daily", "keep": 14, "hour": 2, "minute": 0},  # Daily snapshots; retain 14 under this prefix.
+        },
+        "scrub_schedules": {
+            "tank": {"day_of_month": 1, "hour": 3, "minute": 0},  # Monthly scrub; skip active scrub/resilver.
+        },
+    }
+    ```
+
+    Scheduled snapshots use UTC timestamp names and prune only snapshots matching their configured dataset/prefix retention policy; this explicitly configured cleanup is limited to that prefix. Scrub jobs run through root cron and skip pools already scrubbing or resilvering. Set a schedule's `present: False` to remove its named cron entry; keep the declaration as a tombstone until pyinfra applies the removal. These schedules require the configured pool/dataset to exist (or be created by this same ZFS config). Existing pools or datasets can be referenced without creation using `create: False` (the default). For datasets or snapshots on a pool not declared in `pools`, set `existing_pool: True` to acknowledge it is administrator-managed. Property values are passed to ZFS CLI; verify property names and semantics for your installed OpenZFS version. The task compares live state before changes, fails closed if state cannot be read, and is dry-run safe through pyinfra.
+
+
 ??? example "Printers and scanners"
 
     Printing enables CUPS, then checks and applies selected queues and user defaults in the same deployment. Dry runs conservatively list potential preference changes. Select scanning independently.

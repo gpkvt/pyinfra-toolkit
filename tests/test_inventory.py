@@ -24,7 +24,7 @@ def test_workstation_group_data_has_expected_features_and_defaults():
     workstation = {key: value for key, value in group_data.items() if not key.startswith("__")}
 
     expected_features = {
-        "power", "hardware", "storage",
+        "power", "hardware", "storage", "zfs",
         "peripherals", "desktop", "maintenance", "cosmic", "limusic",
     }
     assert set(workstation) == expected_features
@@ -33,6 +33,7 @@ def test_workstation_group_data_has_expected_features_and_defaults():
         "power-profiles-daemon", "tlp",
     }
     assert workstation["hardware"]["cpu_vendor"] in {None, "intel", "amd"}
+    assert workstation["zfs"]["enabled"] is False
 
 
 def test_server_group_data_has_opt_in_service_defaults():
