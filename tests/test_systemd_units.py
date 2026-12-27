@@ -6,7 +6,7 @@ import pytest
 
 from conftest import load_module
 from sync_inventory import assignment
-from helpers.systemd_units import MARKER, desired_files, normalize, reconcile
+from helpers.systemd_units import MARKER, desired_files, normalize, reconcile, validate_content
 
 BODY = "[Service]\nType=oneshot\nExecStart=/usr/bin/true\n"
 SETTINGS = {"system": {"example.service": {"content": BODY}}}
@@ -82,8 +82,6 @@ def test_import_selected_unit_without_lifecycle(tmp_path):
     "[Service]\nSetCredentialEncrypted=secret:SYNTHETIC\n",
 ])
 def test_validate_content_rejects_empty_oversized_and_sensitive_values(text):
-    from helpers.systemd_units import validate_content
-
     with pytest.raises(ValueError, match="Invalid or potentially sensitive"):
         validate_content(text)
 
