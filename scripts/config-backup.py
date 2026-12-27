@@ -404,38 +404,48 @@ def timer_state(name):
     return values["UnitFileState"] == "enabled", values["ActiveState"] == "active"
 
 
-def timer(root, settings, profile, enable):
-    """Manage a dedicated user timer, never modify normal backup schedules."""
-    directory = absolute(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
-    if any(path.is_symlink() for path in (directory, *directory.parents)):
-        raise ConfigError("Unsafe user systemd configuration path")
+def _timer_definitions(root, settings, profile, directory):
+    """Build the exact managed service and daily timer unit contents."""
     prefix = "pyinfra-config-backup-" + profile
     name = prefix + ".timer"
     header = "# Managed by pyinfra-toolkit configuration backup\n"
-    definitions = {
-        prefix + ".service": header + "[Unit]\nDescription=Pyinfra configuration file backup to Proton Drive\n"
-        "[Service]\nType=oneshot\nUMask=0077\nExecStart=:" + " ".join(map(unit_arg, (sys.executable,
-            root / "scripts/config-backup.py"))) + " --root " + unit_arg(root) + " --settings " + unit_arg(settings) + " backup\n",
-        name: header + "[Unit]\nDescription=Daily pyinfra configuration backup\n[Timer]\nOnCalendar=daily\n"
-        "Persistent=true\n[Install]\nWantedBy=timers.target\n",
-    }
-    for filename in definitions:
+    command = " ".join(map(unit_arg, (sys.executable, root / "scripts/config-backup.py")))
+    service = (header + "[Unit]\nDescription=Pyinfra configuration file backup to Proton Drive\n"
+               "[Service]\nType=oneshot\nUMask=0077\nExecStart=:" + command
+               + " --root " + unit_arg(root) + " --settings " + unit_arg(settings) + " backup\n")
+    timer_unit = (header + "[Unit]\nDescription=Daily pyinfra configuration backup\n[Timer]\nOnCalendar=daily\n"
+                  "Persistent=true\n[Install]\nWantedBy=timers.target\n")
+    return name, {prefix + ".service": service, name: timer_unit}
+
+
+def _validate_timer_units(directory, definitions):
+    """Refuse symlink paths and overwrite of any unmanaged or drifted unit."""
+    if any(path.is_symlink() for path in (directory, *directory.parents)):
+        raise ConfigError("Unsafe user systemd configuration path")
+    header = "# Managed by pyinfra-toolkit configuration backup\n"
+    for filename, definition in definitions.items():
         path = directory / filename
         if exists(path) and not read_file(path).startswith(header.encode()):
             raise ConfigError("Refusing to overwrite an unmanaged timer unit")
-    if not enable:
-        if exists(directory / name):
-            enabled, active = timer_state(name)
-            if enabled or active:
-                subprocess.run(["systemctl", "--user", "disable", "--now", name], check=True)
-        return
+        if exists(path) and read_file(path) != definition.encode():
+            raise ConfigError("Managed unit settings differ; review existing units before changing settings")
+
+
+def _disable_backup_timer(directory, name):
+    """Disable and stop only the exact managed timer when it is active."""
+    path = directory / name
+    if exists(path):
+        enabled, active = timer_state(name)
+        if enabled or active:
+            subprocess.run(["systemctl", "--user", "disable", "--now", name], check=True)
+
+
+def _enable_backup_timer(root, settings, directory, name, definitions):
+    """Create missing managed units, reload only on change and enable the daily timer."""
     if exists(root / MARKER):
         raise ConfigError("Remote-only inventory is already versioned; no local backup timer is needed")
     collect(root)
-    for filename, definition in definitions.items():
-        path = directory / filename
-        if exists(path) and read_file(path) != definition.encode():
-            raise ConfigError("Managed unit settings differ; review existing units before changing settings")
+    _validate_timer_units(directory, definitions)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     changed = False
     for filename, definition in definitions.items():
@@ -450,7 +460,14 @@ def timer(root, settings, profile, enable):
         subprocess.run(["systemctl", "--user", "enable", "--now", name], check=True)
 
 
-def main(argv=None):
+def timer(root, settings, profile, enable):
+    """Manage a dedicated user timer, never modify normal backup schedules."""
+    directory = absolute(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
+    name, definitions = _timer_definitions(root, settings, profile, directory)
+    if not enable:
+        _disable_backup_timer(directory, name)
+    else:
+        _enable_backup_timer(root, settings, directory, name, definitions)def main(argv=None):
     """Expose explicit initialization, recovery, scheduling and remote inventory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
