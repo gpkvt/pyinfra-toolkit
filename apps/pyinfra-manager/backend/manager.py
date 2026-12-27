@@ -331,9 +331,9 @@ def _replace_existing_setting(source, spec, node, value):
 
 def _insert_missing_setting(source, tree, spec, value):
     """Insert a missing nested setting, preserving existing mapping text."""
+    path, default = spec["path"], spec["default"]
     if same_setting_value(spec, value, default):
         return source
-    path, default = spec["path"], spec["default"]
     parts = path.split(".")
     pending = value
     while len(parts) > 1:
