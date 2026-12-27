@@ -19,8 +19,10 @@ class SecretOptions:
     default: str | None = None
 
 
-def secret(path, options=None):
+def secret(path, options=None, **legacy_options):
     """Describe encrypted secret generation and prompt behavior."""
+    if options is None and legacy_options:
+        options = SecretOptions(**legacy_options)
     options = SecretOptions() if options is None else options
     return {"path": path.split("."), "kind": options.kind, "size": options.size,
             "required": options.required, "prompt": options.prompt or path,
