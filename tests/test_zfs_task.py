@@ -86,3 +86,49 @@ def test_zfs_manager_rejects_unsafe_snapshot_retention_prefix():
             "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
             "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily;rm", "keep": 7}},
         })
+
+
+
+def test_zfs_task_schedules_manager_only_for_configured_storage(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.load("zfs.py", {"zfs": {
+        "enabled": True,
+        "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
+        "datasets": {"tank/data": {"create": True, "properties": {"compression": "zstd"}}},
+    }})
+    assert any(namespace == "files" for namespace, _, _ in harness.calls)
+    assert any(namespace == "server" for namespace, _, _ in harness.calls)
+    assert any("zfs_manager.py apply" in str(kwargs.get("commands", [])) for namespace, _, kwargs in harness.calls if namespace == "server")
+
+
+def test_zfs_manager_apply_creates_only_declared_missing_objects(monkeypatch):
+    existing = set()
+    commands = []
+
+    def fake_exists(kind, name):
+        return (kind, name) in existing
+
+    def fake_run(args, check=False):
+        commands.append(args)
+        if args[:2] == ["zpool", "create"]:
+            existing.add(("pool", args[args.index("tank")]))
+        elif args[:2] == ["zfs", "create"]:
+            existing.add(("dataset", args[-1]))
+        elif args[:2] == ["zfs", "snapshot"]:
+            existing.add(("snapshot", args[-1]))
+        return ""
+
+    monkeypatch.setattr(zfs_manager, "exists", fake_exists)
+    monkeypatch.setattr(zfs_manager, "run", fake_run)
+    monkeypatch.setattr(zfs_manager, "property_changes", lambda kind, name, properties: {})
+    zfs_manager.apply({
+        "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
+        "datasets": {"tank/data": {"create": True}},
+        "snapshots": {"baseline": {"dataset": "tank/data", "create": True}},
+    })
+    assert ("pool", "tank") in existing
+    assert ("dataset", "tank/data") in existing
+    assert ("snapshot", "tank/data@baseline") in existing
+    assert [command[:2] for command in commands] == [["zpool", "create"], ["zfs", "create"], ["zfs", "snapshot"]]
+    assert not any(command[:2] == ["zpool", "destroy"] or command[:2] == ["zfs", "destroy"] for command in commands)
