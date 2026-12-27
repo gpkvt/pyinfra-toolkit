@@ -1,7 +1,8 @@
-"""Regression tests for the opt-in native ZFS package task."""
+"""Regression tests for opt-in ZFS tools and declarative storage management."""
 
 from conftest import ROOT
 from helpers.task_selection import selectable_tasks
+from helpers import zfs_manager
 
 
 def test_zfs_task_installs_tools_only_when_enabled(pyinfra_task_harness):
@@ -27,3 +28,32 @@ def test_zfs_task_is_documented_and_registered_for_partial_deployments():
     assert "tasks/zfs.py" in selectable_tasks(ROOT)
     assert "tasks/zfs.py" in (ROOT / "docs/tasks.md").read_text(encoding="utf-8")
     assert "zfs.enabled" in (ROOT / "docs/feature-reference.md").read_text(encoding="utf-8")
+
+
+
+def test_zfs_manager_validates_creation_and_stable_device_paths():
+    pools, datasets, snapshots = zfs_manager.validate({
+        "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"], "properties": {"autotrim": "on"}}},
+        "datasets": {"tank/data": {"create": True, "properties": {"compression": "zstd", "quota": "1T"}}},
+        "snapshots": {"baseline": {"dataset": "tank/data", "create": True}},
+    })
+    assert pools["tank"]["create"] is True
+    assert datasets["tank/data"]["properties"]["compression"] == "zstd"
+    assert snapshots["baseline"]["dataset"] == "tank/data"
+
+
+def test_zfs_manager_rejects_unstable_or_missing_pool_devices():
+    import pytest
+
+    with pytest.raises(ValueError, match="stable /dev/disk/by-id"):
+        zfs_manager.validate({"pools": {"tank": {"create": True, "devices": ["/dev/sda"]}}})
+    with pytest.raises(ValueError, match="devices is required"):
+        zfs_manager.validate({"pools": {"tank": {"create": True}}})
+
+
+def test_zfs_manager_requires_explicit_existing_pool_for_external_datasets():
+    import pytest
+
+    with pytest.raises(ValueError, match="requires a pool definition"):
+        zfs_manager.validate({"datasets": {"external/data": {"create": True}}})
+    zfs_manager.validate({"datasets": {"external/data": {"existing_pool": True}}})
