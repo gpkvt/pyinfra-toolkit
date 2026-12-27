@@ -66,7 +66,7 @@ def _assert_vscodium_preview(sync, args, inventory, original, secret, capsys):
     assert "+ extensions: 'vendor.tool'" in captured.out
     assert "+ settings.editor.fontSize: 14" in captured.out
     assert "Local extension: gpkvt.pyinfra-gpg-vault" in captured.out
-    assert "Add: gpkvt.pyinfra-gpg-vvault" not in captured.out
+    assert "Add: gpkvt.pyinfra-gpg-vault" not in captured.out
     assert "Settings excluded by portability filter: 1" in captured.out
     assert str(inventory) in captured.out and captured.err == ""
     assert secret not in captured.out and secret not in captured.err
