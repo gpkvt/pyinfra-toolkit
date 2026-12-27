@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import PurePosixPath
 from datetime import datetime, timezone
 
 
@@ -30,6 +31,8 @@ def validate(config):
     for name, pool in pools.items():
         if not POOL_NAME.fullmatch(name) or name in {".", ".."} or not isinstance(pool, dict):
             raise ValueError(f"Invalid ZFS pool definition: {name!r}")
+        if not isinstance(pool.get("create", False), bool):
+            raise ValueError(f"zfs.pools.{name}.create must be a boolean")
         devices = pool.get("devices", [])
         vdevs = pool.get("vdevs", [])
         if not isinstance(devices, list) or not isinstance(vdevs, list):
@@ -46,7 +49,7 @@ def validate(config):
             all_devices.extend(members)
         if any(
             not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
-            or "\\x00" in device or device.endswith("/")
+            or "\\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
             for device in all_devices
         ):
             raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
@@ -63,22 +66,27 @@ def validate(config):
             raise ValueError(f"Invalid ZFS dataset definition: {name!r}")
         if name.split("/", 1)[0] not in pools and not dataset.get("existing_pool", False):
             raise ValueError(f"Dataset {name!r} requires a pool definition or existing_pool: true")
+        if not isinstance(dataset.get("create", False), bool):
+            raise ValueError(f"zfs.datasets.{name}.create must be a boolean")
         dataset_type = dataset.get("type", "filesystem")
         if dataset_type not in {"filesystem", "volume"}:
             raise ValueError(f"Dataset {name!r} type must be filesystem or volume")
-        if dataset_type == "volume" and not isinstance(dataset.get("volsize"), (str, int)):
+        if dataset_type == "volume" and (isinstance(dataset.get("volsize"), bool) or not isinstance(dataset.get("volsize"), (str, int))):
             raise ValueError(f"ZFS volume {name!r} requires volsize")
         if "sparse" in dataset and not isinstance(dataset["sparse"], bool):
             raise ValueError(f"ZFS dataset {name!r} sparse must be a boolean")
         properties = dataset.get("properties", {})
         if not isinstance(properties, dict) or any(
             not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
+            or isinstance(value, str) and ("\\x00" in value or "\\n" in value or "\\r" in value)
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS dataset {name!r}")
     for name, snapshot in snapshots.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]+", name) or not isinstance(snapshot, dict):
             raise ValueError(f"Invalid ZFS snapshot definition: {name!r}")
+        if not isinstance(snapshot.get("create", False), bool):
+            raise ValueError(f"zfs.snapshots.{name}.create must be a boolean")
         dataset = snapshot.get("dataset")
         if not isinstance(dataset, str) or not DATASET_NAME.fullmatch(dataset):
             raise ValueError(f"Snapshot {name!r} requires a valid dataset")
