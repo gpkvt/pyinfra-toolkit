@@ -632,7 +632,10 @@ def merge_ini(lines, desired, *, preserve_value_whitespace=False):
              "replacements": {}, "additions": {}}
     for key, value in sorted(desired.items()):
         _stage_ini_change(state, key, value)
-    return _render_ini_changes(state)def gpg_entries(lines, desired):
+    return _render_ini_changes(state)
+
+
+def gpg_entries(lines, desired):
     """Find exact selected directives without reading or displaying unrelated values."""
     entries = {}
     for index, line in enumerate(lines):
