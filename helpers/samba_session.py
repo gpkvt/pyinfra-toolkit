@@ -457,7 +457,9 @@ class Session:
             self._save(state)
         except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration):
             self.stop()
-            raise    def _stop_dhcp(self, state):
+            raise
+
+    def _stop_dhcp(self, state):
         """Stop the unique transient DHCP unit, not a system DHCP service."""
         unit = state["dhcp"]
         loaded = self.command("systemctl", "show", "-p", "LoadState", "--value", unit, allowed=(0, 1)).stdout.strip()
