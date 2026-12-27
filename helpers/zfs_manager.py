@@ -41,14 +41,14 @@ def _pool_devices(name, pool):
         if len(members) < minimum:
             raise ValueError(f"ZFS {vdev['type']} vdev in pool {name!r} requires at least {minimum} devices")
         all_devices.extend(members)
-    if len(set(all_devices)) != len(all_devices):
-        raise ValueError(f"ZFS pool {name!r} repeats a device across vdevs")
     if any(
         not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
         or "\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
         for device in all_devices
     ):
         raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
+    if len(set(all_devices)) != len(all_devices):
+        raise ValueError(f"ZFS pool {name!r} repeats a device across vdevs")
     return all_devices
 
 
@@ -104,7 +104,8 @@ def _validate_datasets(datasets, pools):
             raise ValueError(f"ZFS dataset {name!r} sparse must be a boolean")
         properties = dataset.get("properties", {})
         if not isinstance(properties, dict) or any(
-            not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
+            not isinstance(key, str) or not PROPERTY_NAME.fullmatch(key)
+            or not isinstance(value, (str, int, bool))
             or isinstance(value, str) and ("\x00" in value or "\n" in value or "\r" in value)
             for key, value in properties.items()
         ):
