@@ -1,6 +1,7 @@
 """Static project and secret-reference analysis for the manager."""
 
 import ast
+from dataclasses import dataclass
 import json
 import re
 from pathlib import Path
@@ -238,8 +239,9 @@ def _dependency_source(root, relative, state):
     return relative, tree
 
 
-def _record_dependency_observations(relative, direct, inferred, children, dynamic, unresolved, state):
+def _record_dependency_observations(relative, observations, state):
     """Merge references, includes and conservative static-analysis warnings."""
+    direct, inferred, children, dynamic, unresolved = observations
     state["includes"][relative] = sorted(children)
     state["pending"].update(children - state["visited"])
     for key in direct:
@@ -279,7 +281,7 @@ def project_dependencies(root, seeds):
         relative, tree = source
         direct, inferred, dynamic = observed_configuration(tree)
         children, unresolved = literal_dependencies(root, relative, tree)
-        _record_dependency_observations(relative, direct, inferred, children, dynamic, unresolved, state)
+        _record_dependency_observations(relative, (direct, inferred, children, dynamic, unresolved), state)
     return _dependency_report(state)
 
 def assignment_targets(statement):
@@ -358,7 +360,17 @@ def _literal_setting_entry(scope, path, value, kind, description):
     return entry
 
 
-def _visit_literal_setting(source, scope, path, node, lines, result):
+@dataclass
+class LiteralSettingContext:
+    """Shared source context and output mapping for recursive discovery."""
+
+    source: str
+    scope: str
+    lines: list
+    result: dict
+
+
+def _visit_literal_setting(context, path, node):
     """Recursively discover one safe literal setting and its unique mapping leaves."""
     if sensitive_setting(path):
         return
@@ -368,28 +380,28 @@ def _visit_literal_setting(source, scope, path, node, lines, result):
         value = None
     kind = structured_kind(path, node, value)
     if isinstance(node, ast.Dict) and kind is None:
-        children = _literal_mapping_children(path, node)
-        if children:
-            for child_path, child in children:
-                _visit_literal_setting(source, scope, child_path, child, lines, result)
+        for child_path, child in _literal_mapping_children(path, node):
+            _visit_literal_setting(context, child_path, child)
         return
     kind = kind or literal_kind(value)
-    if kind is None or (isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node))):
+    if kind is None or (isinstance(node, ast.List)
+                        and has_source_comments(ast.get_source_segment(context.source, node))):
         return
-    result[path] = _literal_setting_entry(
-        scope, path, value, kind, _literal_description(node, lines))
+    context.result[path] = _literal_setting_entry(
+        context.scope, path, value, kind, _literal_description(node, context.lines))
 
 
 def discover_literal_settings(source, scope, tree=None):
     """Walk unique literal assignments and dictionaries, preserving source paths."""
     tree = ast.parse(source) if tree is None else tree
     result, lines = {}, source.split("\n")
+    context = LiteralSettingContext(source, scope, lines, result)
     for name, statements in assignment_index(tree).items():
         try:
             node = single_assignment_value(statements)
         except ValueError:
             continue
-        _visit_literal_setting(source, scope, name, node, lines, result)
+        _visit_literal_setting(context, name, node)
     return result
 
 
