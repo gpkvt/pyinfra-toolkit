@@ -62,9 +62,9 @@ def test_local_description_caches_without_resending_literals(monkeypatch, tmp_pa
     monkeypatch.setattr(support.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
     calls = []
 
-    def complete(_engine, _model, prompt, tokens):
+    def complete(_engine, _model, prompt, options):
         calls.append(prompt)
-        assert tokens == 96
+        assert options.tokens == 96
         assert "synthetic-secret-76432" not in prompt
         return "Configure a service."
 
