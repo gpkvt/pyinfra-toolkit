@@ -248,27 +248,36 @@ def encrypted_update(options):
         atomic(options.path, options.before, encrypted)
 
 
-def reconcile(path, settings, secrets, apply=False):
-    """Read-only plan or guarded atomic update."""
-    desired = normalize(settings)
-    passwords, master = credentials(desired, secrets)
+def _current_config_state(path, desired, master):
+    """Read and classify the existing config without changing its encryption mode."""
     before = read_config(path)
     raw = before or b""
     encrypted = HEADER in raw.splitlines()
     if raw and encrypted != desired["encrypted"]:
         raise ValueError("Configuration encryption state differs; manual migration required")
-    program = desired["program"]
-    current = json.loads(config_command(program, path, master, "dump")) if encrypted else parse(raw)
-    missing = additions(current, desired["remotes"], passwords, program, apply)
-    if missing and apply:
-        if desired["encrypted"]:
-            encrypted_update(EncryptionUpdate(path, before, current, missing, program, master))
-        else:
-            atomic(path, before, append(raw, missing))
-    return bool(missing)
+    current = json.loads(config_command(desired["program"], path, master, "dump")) if encrypted else parse(raw)
+    return before, raw, current
 
 
-def main():
+def _apply_crypt_additions(path, before, raw, current, missing, desired, master):
+    """Apply selected remote additions through encrypted staging or atomic plaintext replacement."""
+    if not missing:
+        return
+    if desired["encrypted"]:
+        encrypted_update(EncryptionUpdate(path, before, current, missing, desired["program"], master))
+    else:
+        atomic(path, before, append(raw, missing))
+
+
+def reconcile(path, settings, secrets, apply=False):
+    """Read-only plan or guarded atomic update."""
+    desired = normalize(settings)
+    passwords, master = credentials(desired, secrets)
+    before, raw, current = _current_config_state(path, desired, master)
+    missing = additions(current, desired["remotes"], passwords, desired["program"], apply)
+    if apply:
+        _apply_crypt_additions(path, before, raw, current, missing, desired, master)
+    return bool(missing)def main():
     """Report status only, even when a subprocess returns private diagnostics."""
     try:
         mode, filename = sys.argv[1:]
