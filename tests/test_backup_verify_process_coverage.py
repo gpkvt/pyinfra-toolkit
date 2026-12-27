@@ -337,9 +337,8 @@ def test_restic_remote_command_requires_private_rclone_config(monkeypatch, tmp_p
 
 
 def test_borg_integrity_mode_does_not_request_full_data_verification():
-    selected = {
-        "backup": {"enabled": True, "backend": "borgmatic", "target": "local"},
-    }
+    selected = config()
+    selected["backup"]["backend"] = "borgmatic"
     calls = []
     result = backup_verify.verify(
         selected,
