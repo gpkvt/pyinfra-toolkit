@@ -67,8 +67,12 @@ class SourceOptions:
     key: str
 
 
-def source_definition(url, suite, options):
+def source_definition(url, suite, options=None, *legacy):
     """Represent only options supported without weakening APT verification."""
+    if legacy:
+        options = SourceOptions(options, *legacy)
+    if not isinstance(options, SourceOptions):
+        raise ValueError("APT source options must be a SourceOptions instance")
     if not public_url(url) or not TOKEN.fullmatch(suite):
         return None
     if not all(TOKEN.fullmatch(value) for value in options.components + options.architectures):
@@ -386,7 +390,10 @@ def import_signing(definition, urls, cached_keys):
         return _import_inline_signing(definition)
     if definition.get("global_fingerprint_source"):
         return _import_global_signing(definition)
-    return _import_repository_keys(definition, urls, cached_keys)@dataclass(frozen=True)
+    return _import_repository_keys(definition, urls, cached_keys)
+
+
+@dataclass(frozen=True)
 class SourcePlanOptions:
     """Explicit source import, trust, and reporting controls."""
 
@@ -449,8 +456,10 @@ def _report_source_plan(options, state):
         print("Warning: some sources were not imported; use --sync-sources, or review unsupported or unreadable public keys.")
 
 
-def source_plan(source, definitions, options=None):
+def source_plan(source, definitions, options=None, **legacy_options):
     """Preserve existing entries and return additions and reproducible index pairs."""
+    if options is None and legacy_options:
+        options = SourcePlanOptions(**legacy_options)
     options = SourcePlanOptions() if options is None else options
     existing, known = _index_existing_sources(source)
     state = {"additions": {}, "usable": set(options.distro_indexes), "missing": 0, "cached_keys": {}}
