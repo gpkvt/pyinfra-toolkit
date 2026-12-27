@@ -12,7 +12,7 @@ import tempfile
 import urllib.request
 
 from manager_literals import (
-    sensitive_setting, DYNAMIC_MAPPINGS, has_source_comments,
+    sensitive_setting, literal_kind, DYNAMIC_MAPPINGS, has_source_comments, structured_kind,
 )
 
 from manager_analysis import (
@@ -27,7 +27,7 @@ __all__ = [
     "literal_dependencies", "local_description", "ai_setup_status", "ai_setup_test",
     "download_model", "save_ai_preferences", "model_status", "project_advice",
     "project_dependencies", "readonly_settings", "safe_data_directory", "secret_references",
-    "single_assignment_value", "settings_source", "setting_warning", "has_source_comments",
+    "single_assignment_value", "settings_source", "setting_warning", "has_source_comments", "literal_kind", "structured_kind",
 ]
 
 from manager_ai import (
