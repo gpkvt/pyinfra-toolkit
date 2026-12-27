@@ -225,6 +225,13 @@ class FakeHost:
         return result
 
 
+
+def test_fake_host_routes_networkmanager_connection_queries():
+    host = FakeHost(Path("/tmp/unused"))
+    result = host("nmcli", "-t", "--escape", "no", "-f", "UUID,DEVICE", "connection", "show", "--active")
+    assert result.stdout == f"{UNRELATED_UUID}:wg0"
+
+
 def make_session(tmp_path, lan=False):
     host = FakeHost(tmp_path, lan)
     session = network.Session(tmp_path, host)
