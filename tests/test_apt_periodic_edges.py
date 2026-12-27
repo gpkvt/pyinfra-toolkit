@@ -39,7 +39,7 @@ def test_parse_accepts_only_requested_shell_values_without_evaluation():
 @pytest.mark.parametrize("output", [
     "", "UPDATE='1'", "UPDATE='1'\nUPDATE='2'\nUPGRADE='1'",
     "UPDATE='1'\nUPGRADE='1'\nEXTRA='value'", "UPDATE=$(touch /tmp/not-run)",
-    "UPDATE='3651'\nUPGRADE='1'", 
+    "UPDATE='3651'\nUPGRADE='1'",
     "UPDATE='1'\nUPGRADE='1'\n\n", "UPDATE='always'\nUPGRADE='-1'",
 ])
 def test_parse_rejects_missing_duplicate_extra_or_shell_syntax(output):
