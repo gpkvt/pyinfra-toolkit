@@ -151,7 +151,7 @@ def test_version_uses_bounded_noninteractive_subprocess(monkeypatch, tmp_path):
     ],
 )
 def test_trusted_program_requires_root_owned_private_executable_ancestors(
-    monkeypatch, file_mode, directory_mode, file_type, expected
+    monkeypatch, file_mode, directory_mode, expected
 ):
     program = Path("/usr/bin/restic")
     entries = {
