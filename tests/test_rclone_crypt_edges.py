@@ -127,3 +127,117 @@ def test_parse_disables_interpolation_and_rejects_defaults_and_duplicate_section
 ])
 def test_definition_matches_respects_rclone_defaults(actual, expected, matched):
     assert crypt.definition_matches(actual, expected) is matched
+
+def test_passwords_match_checks_both_credentials_without_rotation(monkeypatch):
+    monkeypatch.setattr(crypt, "matches", lambda stored, clear: stored == "opaque-" + clear)
+    assert crypt.passwords_match({"password": "opaque-one", "password2": "opaque-two"},
+                                 {"password": "one", "password2": "two"})
+    assert crypt.passwords_match({}, {})
+    assert not crypt.passwords_match({"password2": "opaque-two"}, {"password2": "wrong"})
+    assert not crypt.passwords_match({"password": None}, {})
+
+
+def test_dependency_validation_accepts_local_alias_chain_and_rejects_missing_or_cycles():
+    crypt.validate_dependencies({"storage": {"type": "local"}}, {"archive": {"remote": "storage:archive"}})
+    crypt.validate_dependencies({"alias": {"type": "alias", "remote": "storage:root"},
+                                 "storage": {"type": "local"}}, {"archive": {"remote": "alias:archive"}})
+    with pytest.raises(ValueError, match="Missing or cyclic"):
+        crypt.validate_dependencies({}, {"archive": {"remote": "missing:archive"}})
+    with pytest.raises(ValueError, match="Missing or cyclic"):
+        crypt.validate_dependencies({"alias": {"type": "alias", "remote": "archive:loop"}},
+                                    {"archive": {"remote": "alias:loop"}})
+
+
+def test_additions_are_preview_only_and_existing_mismatches_require_migration(monkeypatch):
+    desired = crypt.normalize(SETTINGS)["remotes"]
+    passwords, _ = crypt.credentials(crypt.normalize(SETTINGS), SECRETS)
+    assert crypt.additions({}, desired, passwords, "rclone", False) == [("archive", desired["archive"])]
+    monkeypatch.setattr(crypt, "obscure", lambda _program, value: "opaque-" + value)
+    applied = crypt.additions({}, desired, passwords, "rclone", True)
+    assert applied[0][1]["password"] == "opaque-SYNTHETIC_PASSWORD"
+    current = {"archive": {**desired["archive"], "password": "opaque-SYNTHETIC_PASSWORD"}}
+    monkeypatch.setattr(crypt, "matches", lambda stored, clear: stored == "opaque-" + clear)
+    assert crypt.additions(current, desired, passwords, "rclone", False) == []
+    with pytest.raises(ValueError, match="definition differs"):
+        crypt.additions({"archive": {"type": "crypt", "remote": "/different"}}, desired, passwords, "rclone", False)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink", "wrong-mode", "directory"])
+def test_read_config_rejects_unsafe_existing_config(tmp_path, kind):
+    folder = tmp_path / "rclone"
+    folder.mkdir(mode=0o700)
+    path = folder / "rclone.conf"
+    source = folder / "source"
+    source.write_text("[remote]\\ntype = local\\n", encoding="utf-8")
+    source.chmod(0o600)
+    if kind == "symlink":
+        path.symlink_to(source)
+    elif kind == "hardlink":
+        os.link(source, path)
+    elif kind == "wrong-mode":
+        source.chmod(0o640)
+        path = source
+    else:
+        path.mkdir()
+    with pytest.raises(ValueError, match="Unsafe"):
+        crypt.read_config(path)
+
+
+def test_read_config_rejects_writable_parent_and_symlink_ancestor(tmp_path):
+    folder = tmp_path / "rclone"
+    folder.mkdir(mode=0o700)
+    folder.chmod(0o777)
+    with pytest.raises(ValueError, match="directory"):
+        crypt.read_config(folder / "rclone.conf")
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    alias = tmp_path / "alias"
+    alias.symlink_to(real, target_is_directory=True)
+    with pytest.raises(ValueError, match="parent"):
+        crypt.read_config(alias / "rclone.conf")
+
+
+def test_atomic_refuses_concurrent_replacement_and_cleans_temporary_file(tmp_path, monkeypatch):
+    path = tmp_path / "rclone.conf"
+    path.write_bytes(b"[storage]\\ntype = local\\n")
+    path.chmod(0o600)
+    original = path.read_bytes()
+    monkeypatch.setattr(crypt, "read_config", lambda _path: b"concurrent-change")
+    with pytest.raises(ValueError, match="concurrently"):
+        crypt.atomic(path, original, b"new")
+    assert path.read_bytes() == original
+    assert not list(tmp_path.glob("tmp*"))
+
+
+def test_atomic_new_file_uses_exclusive_link_and_private_mode(tmp_path):
+    path = tmp_path / "new/rclone.conf"
+    crypt.atomic(path, None, b"[archive]\\ntype = crypt\\n")
+    assert path.read_bytes().startswith(b"[archive]")
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert not list(path.parent.glob("tmp*"))
+
+
+def test_append_retains_existing_bytes_and_adds_only_missing_section():
+    raw = b"# keep exact formatting\\n[storage]\\ntype = local\\n"
+    updated = crypt.append(raw, [("archive", {"type": "crypt", "remote": "storage:archive"})])
+    assert updated.startswith(raw)
+    assert updated.count(b"[storage]") == 1
+    assert b"[archive]\\ntype = crypt\\nremote = storage:archive\\n" in updated
+
+
+def test_reconcile_rejects_encryption_mode_mismatch_without_writes(tmp_path):
+    path = tmp_path / "rclone.conf"
+    path.write_bytes(crypt.HEADER + b"synthetic-encrypted-data")
+    path.chmod(0o600)
+    with pytest.raises(ValueError, match="encryption state differs"):
+        crypt.reconcile(path, SETTINGS, SECRETS, apply=True)
+    assert path.read_bytes() == crypt.HEADER + b"synthetic-encrypted-data"
+
+
+def test_main_invalid_input_reports_only_generic_status(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(crypt.sys, "argv", ["rclone-crypt", "bad", str(tmp_path / "config")])
+    monkeypatch.setattr(crypt.sys, "stdin", io.StringIO('{"settings": {"remotes": {}}, "secrets": {}}'))
+    assert crypt.main() == 1
+    captured = capsys.readouterr()
+    assert captured.out == "invalid\\n"
+    assert "SYNTHETIC" not in captured.out + captured.err
