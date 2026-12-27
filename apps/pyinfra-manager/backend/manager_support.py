@@ -851,25 +851,23 @@ def discover_literal_settings(source, scope, tree=None):
 
 def settings_source(path, scope):
     """Read one file without evaluation, returning a safe diagnostic on failure."""
+    message = ""
     try:
         if path.is_symlink():
-            return None, {}, "Refusing a symlinked configuration file"
-        if not path.is_file():
-            if path.exists():
-                return None, {}, "Configuration is not a regular file"
-            return None, {}, ""
-        source = path.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=scope)
-        return tree, discover_literal_settings(source, scope, tree), ""
+            message = "Refusing a symlinked configuration file"
+        elif not path.is_file():
+            message = "Configuration is not a regular file" if path.exists() else ""
+        else:
+            source = path.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=scope)
+            return tree, discover_literal_settings(source, scope, tree), ""
     except SyntaxError as error:
-        return None, {}, f"Invalid Python syntax at line {error.lineno}; use the external editor"
+        message = f"Invalid Python syntax at line {error.lineno}; use the external editor"
     except UnicodeError:
-        return None, {}, "Configuration is not valid UTF-8; use the external editor"
+        message = "Configuration is not valid UTF-8; use the external editor"
     except (OSError, ValueError, RecursionError):
-        return None, {}, "Unable to read or analyze configuration; use the external editor"
-
-
-def setting_warning(scope, role, message):
+        message = "Unable to read or analyze configuration; use the external editor"
+    return None, {}, messagedef setting_warning(scope, role, message):
     """Expose a file-level error without revealing source text or creating an edit."""
     path = f"[{role} unavailable]"
     return {
