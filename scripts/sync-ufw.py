@@ -129,8 +129,12 @@ def _source_managed_rules(source, reserved):
     rules, _ = literal_config(source, "ufw")
     if reserved is not None:
         reserved.update(rules)
-    return {_managed_rule(config, name) for name, config in rules.items()
-            if _managed_rule(config, name) is not None}
+    result = set()
+    for name, config in rules.items():
+        identity = _managed_rule(config, name)
+        if identity is not None:
+            result.add(identity)
+    return result
 
 
 def managed_rules(root, inventory, original, *, reserved=None):
