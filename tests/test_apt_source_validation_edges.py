@@ -198,7 +198,7 @@ def test_source_plan_refuses_invalid_configuration_and_preserves_known_sources(m
     with pytest.raises(ValueError, match="must be a mapping"):
         apt_sync.source_plan("apt_sources = []", [definition])
     monkeypatch.setattr(apt_sync, "public_key_material", lambda _path: pytest.fail("Unexpected key read"))
-    assert apt_sync.source_plan("", [definition], sync=True, distro_indexes={(URL, "stable")}) == ({}, {(URL, "stable")})
+    assert apt_sync.source_plan("", [definition], SourcePlanOptions(sync=True, distro_indexes={(URL, "stable")})) == ({}, {(URL, "stable")})
     disabled = {**definition, "enabled": False}
     assert apt_sync.source_plan(f"apt_sources = {{'vendor': {disabled!r}}}", [definition], sync=True) == ({}, set())
     assert apt_sync.import_signing({"keys": []}, {}, {}) is None
@@ -226,7 +226,7 @@ def test_source_plan_reuses_key_material_and_never_overwrites_occupied_name(monk
         return {"public_data": "abcdef", "fingerprints": [FINGERPRINT]}
 
     monkeypatch.setattr(apt_sync, "public_key_material", material)
-    additions, usable = apt_sync.source_plan("", [first, second], sync=True)
+    additions, usable = apt_sync.source_plan("", [first, second], SourcePlanOptions(sync=True))
     assert reads == [KEY]
     assert usable == {(URL, "stable/main"), (URL, "testing/main")}
     assert len(additions) == 2
@@ -234,5 +234,5 @@ def test_source_plan_reuses_key_material_and_never_overwrites_occupied_name(monk
                       if source["repository"]["distribution"] == "stable")
     reads.clear()
     reserved = f"apt_sources = {{{first_name!r}: {second!r}}}"
-    assert apt_sync.source_plan(reserved, [first], sync=True) == ({}, set())
+    assert apt_sync.source_plan(reserved, [first], SourcePlanOptions(sync=True)) == ({}, set())
     assert not reads
