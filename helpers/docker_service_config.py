@@ -133,6 +133,20 @@ ENV_KEYS = {
 }
 
 
+def env_text(service, values):
+    """Encode the shared literal Compose dotenv format without evaluating values."""
+    if not isinstance(values, dict):
+        raise ValueError(f"Private environment for {service!r} must be a dictionary")
+    if any(not isinstance(key, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or key.startswith("COMPOSE_") for key in values):
+        raise ValueError("Invalid private environment variable name")
+    lines = []
+    for key, value in sorted(values.items()):
+        if not isinstance(value, str) or any(character in value for character in ("\n", "\r", "\x00", "'", "\\")):
+            raise ValueError(f"Private environment value for {key} must be a single-line string without quotes or backslashes")
+        lines.append(f"{key}='{value}'")
+    return "\n".join(lines) + "\n" if lines else ""
+
+
 def checked_options(result):
     """Reject unresolved template values before rendering."""
     if any(value is None for value in result.values()):
