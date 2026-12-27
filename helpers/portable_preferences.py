@@ -12,7 +12,7 @@ import tempfile
 from urllib.parse import urlsplit
 from helpers import fontconfig_preferences, kdeconnect_preferences
 
-from helpers.portable_preferences_selection import selected_preferences, typed, typed_gtk
+from helpers.portable_preferences_selection import configure as configure_selection, selected_preferences, typed, typed_gtk
 
 MARKER = "# Managed by pyinfra-toolkit"
 # Dedicated files and existing files have different ownership/update rules.
@@ -905,6 +905,9 @@ def target_source():
         "sys.modules['helpers'] = package\n"
         + dependencies + f"exec({source!r})\n"
     )
+
+
+configure_selection(globals())
 
 
 __all__ = ["selected_preferences", "typed", "typed_gtk"]
