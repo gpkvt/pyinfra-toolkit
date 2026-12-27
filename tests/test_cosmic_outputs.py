@@ -188,7 +188,7 @@ def test_validate_group_rejects_invalid_output_options(mutation, message):
 def test_validate_group_requires_enabled_output_and_valid_mirror_target():
     first = {"connector": "DP-1", "make": "Example", "model": "Panel"}
     second = {"connector": "DP-2", "make": "Example", "model": "Panel"}
-    configs = valid_settings() * 2
+    configs = [valid_settings()[0].copy(), valid_settings()[0].copy()]
     configs[0]["enabled"] = False
     configs[1]["enabled"] = False
     with pytest.raises(ValueError, match="enabled output"):
