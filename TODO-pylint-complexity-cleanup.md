@@ -34,7 +34,7 @@ Final acceptance:
 | PYL-11 | Docker helper/configuration orchestration: `scripts/docker/_common.py`, `scripts/docker/_service_config.py` | #782, #793, #799 | #793 merged; #782 needs further module extraction and required lint repair; #799 outstanding |
 | PYL-12 | Syncthing, upstream freshness and ZFS helpers: `helpers/syncthing_config.py`, `helpers/upstream_freshness.py`, `helpers/zfs_manager.py` | #789, #813, #778 | #778, #789 and #813 merged |
 | PYL-13 | Samba session and MPD tests: `tests/test_samba_session.py`, `tests/test_mpd.py`, `tests/test_mpd_acl.py` | #815, #829, #830, #832 | #815, #829, #830 and #832 merged |
-| PYL-14 | Remaining test fixture/parameter complexity: `tests/test_deploy.py`, `tests/test_backup_helper_coverage.py`, `tests/test_docker_service_validation_edges.py`, `tests/test_fints_bank_snapshot.py`, `tests/test_installer.py`, `tests/test_standalone_task_edges.py`, `tests/test_sync_cli_edges.py`, `tests/test_sync_common.py`, `tests/test_sync_system_cosmic_edges.py`, `tests/test_sync_vscodium.py` | #831, #827 | #827 and #831 merged; recheck remaining diagnostics after integration |
+| PYL-14 | Remaining test fixture/parameter complexity: `tests/test_deploy.py`, `tests/test_backup_helper_coverage.py`, `tests/test_docker_service_validation_edges.py`, `tests/test_fints_bank_snapshot.py`, `tests/test_installer.py`, `tests/test_standalone_task_edges.py`, `tests/test_sync_cli_edges.py`, `tests/test_sync_common.py`, `tests/test_sync_system_cosmic_edges.py`, `tests/test_sync_vscodium.py` | #831, #833 | #827, #831 and #833 merged; recheck remaining diagnostics after integration |
 
 ## Verification baseline and known regressions
 
@@ -45,4 +45,4 @@ Final acceptance:
 
 ## Completion evidence
 
-Merged this response: #790, #800, #803, #806, #807, #813, #815, #817, #818, #819, #827, #828, #829, #830, #831, #832. Earlier completed: #785, #788, #793, #802, #804, #805, #822, #826. #782 and #786 remain blocked on refactor/test repairs; #783, #780, #781, #784 etc. must be reconciled against latest main. Record final advisory output and full check results here as work is completed. Remove this ledger from main only after every item and final verification is complete.
+Merged this response: #790, #800, #803, #806, #807, #813, #815, #817, #818, #819, #827, #828, #829, #830, #831, #832. Earlier completed: #785, #788, #793, #802, #804, #805, #822, #826, #833. #782 and #786 remain blocked on refactor/test repairs; #783, #780, #781, #784 etc. must be reconciled against latest main. Record final advisory output and full check results here as work is completed. Remove this ledger from main only after every item and final verification is complete.
