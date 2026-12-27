@@ -84,7 +84,12 @@ def test_confirmed_write_updates_only_selected_service_and_preserves_mode(
     assert wizard._run_wizard("adguard_home", wizard_args(config, tmp_path / "unused.gpg", write=True)) == 0
 
     tree = ast.parse(config.read_text(encoding="utf-8"))
-    assignment = next(node for node in tree.body if isinstance(node, ast.Assign))
+    assignment = next(
+        node for node in tree.body
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "docker" for target in node.targets
+        )
+    )
     assert ast.literal_eval(assignment.value) == {"adguard_home": {"web_port": 3001}}
     assert "username = 'fixture'" in config.read_text(encoding="utf-8")
     assert config.stat().st_mode & 0o777 == 0o640
