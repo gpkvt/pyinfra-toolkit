@@ -978,3 +978,32 @@ def test_remote_only_inventory_prevents_local_configuration_and_vault_creation(m
             operation()
     assert not (tmp_path / "group_data").exists()
     assert not (tmp_path / "secrets.json.gpg").exists()
+
+
+
+def test_manager_cli_parser_preserves_run_arguments():
+    args = manager._build_parser().parse_args([
+        "run", "@local", "remote", "--task", "tasks/system.py", "--apply",
+    ])
+    assert args.action == "run"
+    assert args.host == ["@local", "remote"]
+    assert args.tasks == ["tasks/system.py"]
+    assert args.apply is True
+
+
+def test_manager_cli_dispatch_routes_config_validation(monkeypatch, tmp_path):
+    target = tmp_path / "local.py"
+    target.write_text("feature = True\n", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(manager, "validate_config", lambda source, key: calls.append((source, key)))
+    args = manager._build_parser().parse_args(["validate-config", "local", str(target)])
+    assert manager._dispatch_action(args) == {"valid": True}
+    assert calls == [("feature = True\n", "local")]
+
+
+def test_manager_cli_dispatch_defaults_to_deployment(monkeypatch):
+    calls = []
+    monkeypatch.setattr(manager, "run_deployment", lambda *args: calls.append(args) or {"returncode": 0})
+    args = manager._build_parser().parse_args(["run", "@local", "--task", "tasks/system.py"])
+    assert manager._dispatch_action(args) == {"returncode": 0}
+    assert calls == [(["@local"], False, ["tasks/system.py"])]
