@@ -404,7 +404,7 @@ def timer_state(name):
     return values["UnitFileState"] == "enabled", values["ActiveState"] == "active"
 
 
-def _timer_definitions(root, settings, profile, directory):
+def _timer_definitions(root, settings, profile):
     """Build the exact managed service and daily timer unit contents."""
     prefix = "pyinfra-config-backup-" + profile
     name = prefix + ".timer"
@@ -440,7 +440,7 @@ def _disable_backup_timer(directory, name):
             subprocess.run(["systemctl", "--user", "disable", "--now", name], check=True)
 
 
-def _enable_backup_timer(root, settings, directory, name, definitions):
+def _enable_backup_timer(root, directory, name, definitions):
     """Create missing managed units, reload only on change and enable the daily timer."""
     if exists(root / MARKER):
         raise ConfigError("Remote-only inventory is already versioned; no local backup timer is needed")
@@ -463,11 +463,11 @@ def _enable_backup_timer(root, settings, directory, name, definitions):
 def timer(root, settings, profile, enable):
     """Manage a dedicated user timer, never modify normal backup schedules."""
     directory = absolute(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
-    name, definitions = _timer_definitions(root, settings, profile, directory)
+    name, definitions = _timer_definitions(root, settings, profile)
     if not enable:
         _disable_backup_timer(directory, name)
     else:
-        _enable_backup_timer(root, settings, directory, name, definitions)
+        _enable_backup_timer(root, directory, name, definitions)
 
 
 def main(argv=None):
