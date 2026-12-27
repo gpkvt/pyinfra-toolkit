@@ -660,8 +660,8 @@ def reject_plaintext_credentials(value, path):
             reject_plaintext_credentials(child, f"{path}[{index}]")
 
 
-def validate_config_option(key, expected, value):
-    """Reject values whose Python type or constrained numeric range conflicts with the task."""
+def _validate_config_type(key, expected, value):
+    """Check that a configured option retains its declared Python type."""
     if isinstance(expected, bool):
         valid = isinstance(value, bool)
     elif isinstance(expected, int):
@@ -676,6 +676,34 @@ def validate_config_option(key, expected, value):
         valid = type(value) is type(expected)
     if not valid:
         raise ConfigError(f"{key} has the wrong value type")
+
+
+def _validate_network_option(key, value):
+    """Validate IP address, CIDR and loopback-specific configuration fields."""
+    if key == "listen_address":
+        try:
+            if not ipaddress.ip_address(value).is_loopback:
+                raise ConfigError("listen_address must be loopback-only")
+        except ValueError as error:
+            raise ConfigError("listen_address must be a loopback IPv4 or IPv6 address") from error
+    if key not in {"ignoreip", "mynetworks"}:
+        return
+    pattern = r"[A-Za-z0-9.:/ ]+" if key == "ignoreip" else r"[A-Za-z0-9.:/,-]+"
+    message = ("ignoreip must contain only IP addresses/CIDRs separated by spaces"
+               if key == "ignoreip" else "mynetworks must be a comma-separated IP/CIDR list")
+    if not re.fullmatch(pattern, value):
+        raise ConfigError(message)
+    try:
+        networks = value.split() if key == "ignoreip" else value.split(",")
+        for network in networks:
+            ipaddress.ip_network(network.strip(), strict=False)
+    except ValueError as error:
+        label = "ignoreip" if key == "ignoreip" else "mynetworks"
+        raise ConfigError(f"{label} contains an invalid IP address or CIDR") from error
+
+
+def _validate_config_special(key, value):
+    """Validate task-specific numeric and enumerated configuration values."""
     if key.endswith("port") or key in ("port", "web_port", "ui_port"):
         if not 1 <= value <= 65535:
             raise ConfigError(f"{key} must be a TCP/UDP port between 1 and 65535")
@@ -683,32 +711,68 @@ def validate_config_option(key, expected, value):
         raise ConfigError("postgres_version must be a positive major version")
     if key in ("uid", "gid") and value < 0:
         raise ConfigError(f"{key} must not be negative")
-    if key == "listen_address":
-        try:
-            if not ipaddress.ip_address(value).is_loopback:
-                raise ConfigError("listen_address must be loopback-only")
-        except ValueError as error:
-            raise ConfigError("listen_address must be a loopback IPv4 or IPv6 address") from error
-    if key == "ignoreip":
-        if not re.fullmatch(r"[A-Za-z0-9.:/ ]+", value):
-            raise ConfigError("ignoreip must contain only IP addresses/CIDRs separated by spaces")
-        try:
-            for network in value.split():
-                ipaddress.ip_network(network, strict=False)
-        except ValueError as error:
-            raise ConfigError("ignoreip contains an invalid IP address or CIDR") from error
-    if key == "mynetworks":
-        if not re.fullmatch(r"[A-Za-z0-9.:/,-]+", value):
-            raise ConfigError("mynetworks must be a comma-separated IP/CIDR list")
-        try:
-            for network in value.split(","):
-                ipaddress.ip_network(network.strip(), strict=False)
-        except ValueError as error:
-            raise ConfigError("mynetworks contains an invalid IP address or CIDR") from error
     if key == "fints_bank_sync" and value not in ("off", "booked", "effective"):
         raise ConfigError("fints_bank_sync must be off, booked or effective")
+
+
+def validate_config_option(key, expected, value):
+    """Reject values whose Python type or constrained numeric range conflicts with the task."""
+    _validate_config_type(key, expected, value)
+    _validate_config_special(key, value)
+    _validate_network_option(key, value)
     if isinstance(value, (dict, list)):
         reject_plaintext_credentials(value, f"docker.{key}")
+
+def _prompt_boolean(key, default):
+    """Prompt for a boolean option and reject ambiguous answers."""
+    answer = input(f"{key} [{str(default).lower()}] (true/false, Enter keeps): ").strip().lower()
+    if not answer:
+        return default
+    if answer in ("true", "yes", "y", "1"):
+        return True
+    if answer in ("false", "no", "n", "0"):
+        return False
+    raise ConfigError(f"{key} must be true or false")
+
+
+def _prompt_json(key, default, shown):
+    """Prompt for structured JSON while retaining the existing value on blank."""
+    answer = input(f"{key} JSON [{shown}] (Enter keeps): ").strip()
+    if not answer:
+        return default
+    try:
+        return json.loads(answer)
+    except json.JSONDecodeError as error:
+        raise ConfigError(f"{key} must be valid JSON") from error
+
+
+def _prompt_integer(key, default, existing):
+    """Prompt for an integer option without displaying existing sensitive values."""
+    display = default if not existing else "existing value hidden"
+    answer = input(f"{key} [{display}] (Enter keeps): ").strip()
+    if not answer:
+        return default
+    try:
+        return int(answer)
+    except ValueError as error:
+        raise ConfigError(f"{key} must be an integer") from error
+
+
+def _prompt_string(key, default, shown):
+    """Prompt for a string option and preserve the current value on blank."""
+    answer = input(f"{key} [{shown}] (Enter keeps): ").strip()
+    return answer if answer else default
+
+
+def _prompt_config_value(key, expected, default, existing, shown):
+    """Choose the appropriate safe prompt for a declared config value."""
+    if isinstance(expected, bool):
+        return _prompt_boolean(key, default)
+    if isinstance(expected, (dict, list)):
+        return _prompt_json(key, default, shown)
+    if isinstance(expected, int) and not isinstance(expected, bool):
+        return _prompt_integer(key, default, key in existing)
+    return _prompt_string(key, default, shown)
 
 
 def prompt_config(service, existing):
@@ -719,42 +783,11 @@ def prompt_config(service, existing):
         default = existing.get(key, expected)
         if key in existing:
             validate_config_option(key, expected, default)
-        shown = ("existing value hidden" if key in existing else json.dumps(default, ensure_ascii=False))
-        if isinstance(expected, bool):
-            answer = input(f"{key} [{str(default).lower()}] (true/false, Enter keeps): ").strip().lower()
-            if not answer:
-                value = default
-            elif answer in ("true", "yes", "y", "1"):
-                value = True
-            elif answer in ("false", "no", "n", "0"):
-                value = False
-            else:
-                raise ConfigError(f"{key} must be true or false")
-        elif isinstance(expected, (dict, list)):
-            answer = input(f"{key} JSON [{shown}] (Enter keeps): ").strip()
-            if not answer:
-                value = default
-            else:
-                try:
-                    value = json.loads(answer)
-                except json.JSONDecodeError as error:
-                    raise ConfigError(f"{key} must be valid JSON") from error
-        elif isinstance(expected, int) and not isinstance(expected, bool):
-            answer = input(f"{key} [{default if key not in existing else 'existing value hidden'}] (Enter keeps): ").strip()
-            if not answer:
-                value = default
-            else:
-                try:
-                    value = int(answer)
-                except ValueError as error:
-                    raise ConfigError(f"{key} must be an integer") from error
-        else:
-            answer = input(f"{key} [{shown}] (Enter keeps): ").strip()
-            value = answer if answer else default
+        shown = "existing value hidden" if key in existing else json.dumps(default, ensure_ascii=False)
+        value = _prompt_config_value(key, expected, default, existing, shown)
         validate_config_option(key, expected, value)
         result[key] = value
     return result
-
 
 def prompt_timetagger(existing, revealed=None):
     """Create a bcrypt hash; retain plaintext only for an explicitly requested reveal."""
