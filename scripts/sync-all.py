@@ -131,9 +131,7 @@ def _append_editor_options(command, args):
 
 
 def _append_system_options(command, args):
-    """Append optional system task toggles and boot loader configuration."""
-    if getattr(args, "boot_loader_file", None):
-        command.extend(("--boot-loader-file", args.boot_loader_file))
+    """Append the optional system task toggle."""
     if getattr(args, "sync_apt_periodic", False):
         command.append("--sync-apt-periodic")
 
