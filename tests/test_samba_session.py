@@ -399,3 +399,141 @@ def test_ap_address_collision_checks_existing_link_even_without_carrier():
     with pytest.raises(ValueError, match="existing address"):
         network.check_overlap(ipaddress.ip_network("10.77.0.0/24"),
                               [link("wg0", "10.77.0.20", 24, carrier=False)], [])
+
+
+@pytest.mark.parametrize(("config", "interface"), [
+    ({"network_mode": "automatic"}, "eth0"),
+    ({"ap_ssid": "unsafe\\nname"}, "eth0"),
+    ({"ap_ssid": "trailing "}, "eth0"),
+    ({"ap_interface": "lo"}, "eth0"),
+    ({"ap_interface": "bad;name"}, "eth0"),
+    ({"ap_network": "not-a-network"}, "eth0"),
+    ({"ap_network": "8.8.8.0/24"}, "eth0"),
+    ({"ap_network": "10.77.0.0/23"}, "eth0"),
+    ({}, "bad/name"),
+])
+def test_policy_rejects_invalid_network_and_adapter_settings(config, interface):
+    with pytest.raises(network.SessionError):
+        network.settings(config, ["192.168.4.0/24"], 60, interface)
+
+
+def test_policy_fixed_mode_package_selection_is_minimal():
+    fixed_without_monitor = policy(network_mode="fixed", idle_timeout=0)
+    fixed_with_monitor = policy(network_mode="fixed", idle_timeout=60)
+    automatic = policy()
+    assert network.packages(fixed_without_monitor) == ["samba", "smbclient"]
+    assert network.packages(fixed_with_monitor) == ["samba", "smbclient", "nftables"]
+    assert network.packages(automatic) == ["samba", "smbclient", "nftables", "iptables", "iproute2",
+                                           "dnsmasq-base", "python3"]
+
+
+@pytest.mark.parametrize("failure", [OSError("missing executable"), network.subprocess.TimeoutExpired("nmcli", 35)])
+def test_execute_hides_command_failure_details(monkeypatch, failure):
+    monkeypatch.setattr(network.subprocess, "run", lambda *_args, **_kwargs: (_ for _ in ()).throw(failure))
+    with pytest.raises(network.SessionError, match="nmcli could not be executed"):
+        network.execute("nmcli", "status")
+
+
+def test_execute_rejects_unexpected_exit_code_and_allows_explicit_codes(monkeypatch):
+    monkeypatch.setattr(network.subprocess, "run", lambda *_args, **_kwargs: SimpleNamespace(returncode=3, stdout=""))
+    with pytest.raises(network.SessionError, match="exit 3"):
+        network.execute("systemctl", "is-active", "missing.service")
+    assert network.execute("systemctl", "is-active", "missing.service", allowed=(0, 3)).returncode == 3
+
+
+@pytest.mark.parametrize("response", ["malformed", "bad/name:wifi:disconnected", "wlan0:wifi:down\\nwlan0:wifi:up"])
+def test_parse_devices_rejects_malformed_or_ambiguous_physical_devices(response):
+    with pytest.raises(network.SessionError):
+        network.parse_devices(response)
+
+
+def test_parse_devices_ignores_virtual_interfaces_and_accepts_empty_state():
+    assert network.parse_devices("wg0:wireguard:connected\\nbr0:bridge:connected\\n") == {}
+    assert network.parse_devices("") == {}
+
+
+def test_local_addresses_filters_unusable_or_unrelated_links():
+    links = [
+        link("eth0", "192.168.4.10", 24, carrier=False),
+        {"ifname": "eth0", "flags": ["UP", "LOWER_UP"], "addr_info": [
+            {"family": "inet", "scope": "host", "local": "127.0.0.1", "prefixlen": 8},
+            {"family": "inet", "scope": "global", "tentative": True, "local": "192.168.4.11", "prefixlen": 24},
+            {"family": "inet", "scope": "global", "dadfailed": True, "local": "192.168.4.12", "prefixlen": 24},
+            {"family": "inet", "scope": "global", "local": "169.254.1.1", "prefixlen": 16},
+            {"family": "inet", "scope": "global", "local": "192.168.4.13", "prefixlen": 24},
+        ]},
+        link("wlan0", "192.168.4.20", 24),
+    ]
+    assert network.local_addresses(links, "eth0") == [ipaddress.ip_interface("192.168.4.13/24")]
+    assert network.local_addresses(links, "eth0", require_carrier=False) == [
+        ipaddress.ip_interface("192.168.4.13/24")]
+
+
+def test_trusted_bindings_intersects_allowed_networks_and_address_families():
+    addresses = [ipaddress.ip_interface("192.168.4.10/24"), ipaddress.ip_interface("8.8.8.8/24"),
+                 ipaddress.ip_interface("fd00:4::10/64")]
+    allowed = [ipaddress.ip_network("192.168.4.0/25"), ipaddress.ip_network("fd00:4::/64")]
+    assert network.trusted_bindings(addresses, allowed) == [
+        ("192.168.4.10", "192.168.4.0/25"), ("fd00:4::10", "fd00:4::/64")]
+
+
+def test_select_network_uses_only_disconnected_selected_wifi_for_ap():
+    selected_policy = policy(ap_interface="wlan0")
+    devices = {"eth0": ("ethernet", "disconnected"), "wlan0": ("wifi", "disconnected"),
+               "wlan1": ("wifi", "disconnected")}
+    calls = []
+    selected = network.select_network(selected_policy, devices, [], lambda name: calls.append(name) or name == "wlan0")
+    assert selected == {"mode": "ap", "interface": "wlan0", "bindings": [("10.77.0.1", "10.77.0.0/24")]}
+    assert calls == ["wlan0"]
+
+
+def test_select_network_refuses_busy_physical_adapter_without_trusted_binding():
+    devices = {"eth0": ("ethernet", "connected"), "wlan0": ("wifi", "disconnected")}
+    with pytest.raises(network.SessionError, match="connected or busy"):
+        network.select_network(policy(), devices, [], lambda _name: pytest.fail("Must not start AP"))
+
+
+def test_safe_directory_rejects_symlink_ancestor_and_writable_directory(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    link_path = tmp_path / "link"
+    link_path.symlink_to(target, target_is_directory=True)
+    with pytest.raises(network.SessionError, match="ancestor"):
+        network.safe_directory(link_path / "child", 0o700)
+    unsafe = tmp_path / "unsafe"
+    unsafe.mkdir()
+    unsafe.chmod(0o777)
+    with pytest.raises(network.SessionError, match="Unsafe Samba runtime directory"):
+        network.safe_directory(unsafe, 0o700)
+
+
+def test_safe_directory_creates_private_directory_and_write_new_is_exclusive(tmp_path):
+    directory = tmp_path / "runtime"
+    network.safe_directory(directory, 0o700)
+    assert directory.stat().st_mode & 0o777 == 0o700
+    target = directory / "state"
+    network.write_new(target, "synthetic-state")
+    assert target.read_text(encoding="utf-8") == "synthetic-state"
+    assert target.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(FileExistsError):
+        network.write_new(target, "replacement")
+    assert target.read_text(encoding="utf-8") == "synthetic-state"
+
+
+def test_session_active_uuid_rejects_ambiguous_device_mapping(tmp_path):
+    session = network.Session(tmp_path, lambda *_args, **_kwargs: SimpleNamespace(
+        stdout=f"{LAN_UUID}:wlan0\\n{UNRELATED_UUID}:wlan0\\n"))
+    with pytest.raises(network.SessionError, match="Ambiguous active network"):
+        session._active_uuid("wlan0")
+
+
+def test_session_remove_firewall_tolerates_missing_ufw_chain(tmp_path):
+    calls = []
+    def command(*args, **_kwargs):
+        calls.append(args)
+        return SimpleNamespace(stdout="-N unrelated\\n", returncode=0)
+    session = network.Session(tmp_path, command)
+    state = {"mode": "lan", "interface": "eth0", "bindings": [("192.168.4.10", "192.168.4.0/24")],
+             "token": "a" * 32}
+    session._remove_firewall(state)
+    assert calls == [("iptables", "-w", "-S")]
