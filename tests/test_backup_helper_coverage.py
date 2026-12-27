@@ -93,8 +93,8 @@ def test_reject_unsafe_paths(monkeypatch, capsys, tmp_path, module, kind):
         destination.mkdir()
         path.parent.parent.symlink_to(destination, target_is_directory=True)
     payload = REMOTE if module is rclone_config else PASSWORD
-    assert invoke(monkeypatch, capsys, module, path, "status", payload)[:2] == (0, "invalid")
-    assert invoke(monkeypatch, capsys, module, path, "apply", payload)[0] == 1
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "status", payload))[:2] == (0, "invalid")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "apply", payload))[0] == 1
     assert target.read_bytes() == b"keep"
     if kind == "ancestor":
         assert not (destination / "private").exists()
