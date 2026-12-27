@@ -24,7 +24,7 @@ Final acceptance:
 | PYL-01 | Manager orchestration, CLI, inventory and configuration complexity: `apps/pyinfra-manager/backend/manager.py`, `manager_edit.py`, `manager_support.py` | #780 | In progress; tests and pre-commit need repair |
 | PYL-02 | Manager AI request/cancellation APIs and tests: `manager_ai.py`, `tests/test_manager_ai.py` | #786, #828 | #828 merged; #786 outstanding |
 | PYL-03 | Manager static analysis, description enrichment and mapping edits: `manager_support.py`, `manager_description.py`, `tests` | #791, #785, #790 | #785 and #790 merged; #791 outstanding |
-| PYL-04 | Backup configuration, verification and recorded health: `helpers/backup_config.py`, `helpers/backup_verify.py`, `helpers/recorded_health.py`, `tasks/workstation/backup.py` | #783, #784, #798, #818 | #784 and #818 merged; #798 tests/pre-commit pass but still needs merge; #783 outstanding |
+| PYL-04 | Backup configuration, verification and recorded health: `helpers/backup_config.py`, `helpers/backup_verify.py`, `helpers/recorded_health.py`, `tasks/workstation/backup.py` | #783, #784, #798, #818 | #784 and #818 merged; #798 and #783 still outstanding; #783 regression tests pass but pre-commit needs repair |
 | PYL-05 | Crypttab and rclone crypt APIs/planning: `helpers/crypttab_config.py`, `helpers/rclone_crypt.py`, `tasks` | #787, #788 | #787 and #788 merged |
 | PYL-06 | Portable preferences, editor profiles and Fontconfig: `helpers/portable_preferences.py`, `helpers/editor_profiles.py`, `helpers/fontconfig_preferences.py` | #781, #800 | #800 merged; #781 outstanding |
 | PYL-07 | Systemd and NetworkManager planning/lifecycle: `helpers/systemd_units.py`, `helpers/network_profiles.py`, `tasks/systemd_units.py` | #819, #820, #823 | #819 merged; #820/#823 outstanding |
