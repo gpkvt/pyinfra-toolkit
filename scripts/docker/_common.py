@@ -18,21 +18,17 @@ import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 try:
+    from scripts.docker._service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
     from scripts.docker._validation import (
         ConfigError, SECRET_CONFIG_KEY, generate_value, is_placeholder, parse_secrets,
         reject_plaintext_credentials, secret_scope, validate_config_option, validate_secret,
     )
 except ImportError:
+    from _service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
     from _validation import (
         ConfigError, SECRET_CONFIG_KEY, generate_value, is_placeholder, parse_secrets,
         reject_plaintext_credentials, secret_scope, validate_config_option, validate_secret,
     )
-
-try:
-    from scripts.docker._service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
-except ImportError:
-    from _service_config import CONFIG as EXTRA_CONFIG, SECRETS as EXTRA_SECRETS
-
 
 __all__ = [
     "ConfigError", "SECRET_CONFIG_KEY", "generate_value", "is_placeholder",
