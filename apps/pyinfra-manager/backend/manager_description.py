@@ -256,6 +256,8 @@ def populate_descriptions(rows, kind, contexts, options):
             continue
         _record_description_result(row, result, state, options.cache_only)
     return rows if not options.report_status else _description_summary(state)
+
+
 def quality_report(rows):
     """Report coverage and missing reasons without returning any setting values."""
     counts, missing, conflicts, failures = {}, [], [], []
