@@ -111,7 +111,7 @@ def test_profile_uuid_requires_canonical_lowercase_identity(value):
         profile_uuid(value)
 
 
-@pytest.mark.parametrize("value", ["", " padded", "padded ", "semi;colon", "back\slash",
+@pytest.mark.parametrize("value", ["", " padded", "padded ", "semi;colon", r"back\slash",
                                   "line\nbreak", "non-ascii-é", "control\x01"])
 def test_text_values_reject_keyfile_injection_and_nonportable_values(value):
     assert not text_value(value)
@@ -146,8 +146,6 @@ def test_network_property_normalization_rejects_invalid_values(key, value):
 
 
 def test_network_property_normalization_accepts_ipv4_ipv6_and_empty_gateway():
-    from helpers.network_profiles import normalize_value
-
     assert normalize_value("ipv4.dns", ["192.0.2.53", "198.51.100.53"]) == "192.0.2.53,198.51.100.53"
     assert normalize_value("ipv6.addresses", ["2001:db8::1/64"]) == "2001:db8::1/64"
     assert normalize_value("ipv6.gateway", "") == ""
@@ -160,7 +158,7 @@ def test_network_property_normalization_accepts_ipv4_ipv6_and_empty_gateway():
     {"name": "wired", "kind": "ethernet", "create": True, "ssid": "not-allowed"},
     {"name": "wired", "kind": "ethernet", "create": True, "security": "wpa-psk"},
     {"name": "wired", "kind": "ethernet", "create": "yes"},
-    {"name": "wired", "kind": "ethernet", "settings": {"ipv4.method": "manual"}},
+    {"name": "wired", "kind": "ethernet", "create": True, "settings": {"ipv4.method": "manual"}},
     {"name": "wired", "kind": "ethernet", "ssid": "creation-only"},
     {"name": "bad\nname", "kind": "ethernet"},
 ])
@@ -170,8 +168,6 @@ def test_profile_creation_schema_rejects_invalid_entries(entry):
 
 
 def test_profile_query_and_property_parser_enforce_exact_allowlist():
-    from helpers.network_profiles import profile_query
-
     with pytest.raises(ValueError, match="Unsupported"):
         profile_query(UUID, ("wifi-security.psk",))
     with pytest.raises(ValueError, match="Unexpected"):
