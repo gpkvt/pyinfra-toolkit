@@ -48,10 +48,11 @@ def test_cron_imports_only_selected_literal_commands():
     assert jobs[0]["hour"] == "1"
 
 
-@pytest.mark.parametrize(("code", "stderr", "success"), [
+@pytest.mark.parametrize("case", [
     (0, "", True), (1, "no crontab for tester", True), (1, "permission denied", False),
 ], ids=["read", "empty", "failure"])
-def test_cron_cli_preview_and_errors(inventory, monkeypatch, capsys, code, stderr, success):
+def test_cron_cli_preview_and_errors(inventory, monkeypatch, capsys, case):
+    code, stderr, success = case
     synthetic = "0 1 * * * /usr/bin/true\n0 2 * * * /bin/example --password=SYNTHETIC_ABC123\n"
     def run(command, **_kwargs):
         assert command == ["crontab", "-l"]
