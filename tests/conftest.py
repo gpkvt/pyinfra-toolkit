@@ -5,6 +5,7 @@ import builtins
 import importlib.machinery
 import importlib.util
 import json
+import os
 import runpy
 import sys
 import types
@@ -14,6 +15,16 @@ import pytest
 
 
 pytest_plugins = ("fd_trace",)
+
+
+@pytest.fixture(autouse=True)
+def restrictive_test_umask():
+    """Make filesystem fixtures safe regardless of the invoking user's umask."""
+    previous = os.umask(0o022)
+    try:
+        yield
+    finally:
+        os.umask(previous)
 
 
 PYINFRA_SPEC = importlib.machinery.ModuleSpec("pyinfra", loader=None, is_package=True)
