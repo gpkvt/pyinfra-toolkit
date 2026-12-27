@@ -343,7 +343,7 @@ def prepare_unit_scope(scope, units):
     return account, available, manager_options, updates
 
 
-def _deploy_systemd_unit_files(scope, account, updates, manager_options):
+def _deploy_systemd_unit_files(scope, account, updates):
     """Stage selected unit/drop-in files and return their per-unit change results."""
     unit_results = {}
     for unit, changes in updates.items():
@@ -380,7 +380,7 @@ def configure_systemd_units(settings):
     normalized = normalize_units(settings)
     plans = {scope: prepare_unit_scope(scope, units) for scope, units in normalized.items() if units}
     for scope, (account, available, manager_options, updates) in plans.items():
-        unit_results = _deploy_systemd_unit_files(scope, account, updates, manager_options)
+        unit_results = _deploy_systemd_unit_files(scope, account, updates)
         _reload_systemd_manager(scope, available, unit_results, manager_options)
         if available:
             _apply_systemd_unit_lifecycle(scope, normalized[scope], unit_results, manager_options)
