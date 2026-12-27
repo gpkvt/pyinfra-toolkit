@@ -109,10 +109,16 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
         "snapshots": {
             "baseline": {"dataset": "tank/data", "create": True},  # Create tank/data@baseline once; no automatic deletion.
         },
+        "snapshot_schedules": {
+            "data_daily": {"dataset": "tank/data", "prefix": "daily", "keep": 14, "hour": 2, "minute": 0},  # Daily snapshots; retain 14 under this prefix.
+        },
+        "scrub_schedules": {
+            "tank": {"day_of_month": 1, "hour": 3, "minute": 0},  # Monthly scrub; skip active scrub/resilver.
+        },
     }
     ```
 
-    Existing pools or datasets can be referenced without creation using `create: False` (the default). For datasets or snapshots on a pool not declared in `pools`, set `existing_pool: True` to acknowledge it is administrator-managed. Property values are passed to ZFS CLI; verify property names and semantics for your installed OpenZFS version. The task compares live state before changes, fails closed if state cannot be read, and is dry-run safe through pyinfra.
+    Scheduled snapshots use UTC timestamp names and prune only snapshots matching their configured dataset/prefix retention policy; this explicitly configured cleanup is limited to that prefix. Scrub jobs run through root cron and skip pools already scrubbing or resilvering. These schedules require the configured pool/dataset to exist (or be created by this same ZFS config). Existing pools or datasets can be referenced without creation using `create: False` (the default). For datasets or snapshots on a pool not declared in `pools`, set `existing_pool: True` to acknowledge it is administrator-managed. Property values are passed to ZFS CLI; verify property names and semantics for your installed OpenZFS version. The task compares live state before changes, fails closed if state cannot be read, and is dry-run safe through pyinfra.
 
 
 ??? example "Printers and scanners"
