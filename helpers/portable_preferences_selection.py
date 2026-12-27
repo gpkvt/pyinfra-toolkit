@@ -22,7 +22,9 @@ FILES: dict = {}
 SCHEMAS: dict = {}
 discover_grub: Callable = _unconfigured
 discover_rclone: Callable = _unconfigured
-fontconfig_preferences: Any = type("FontconfigAdapter", (), {"normalize": staticmethod(_unconfigured)})()
+fontconfig_preferences: Any = type("FontconfigAdapter", (), {
+    "discover": staticmethod(_unconfigured), "normalize": staticmethod(_unconfigured),
+})()
 valid: Callable = _unconfigured
 
 
