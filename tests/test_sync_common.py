@@ -145,8 +145,8 @@ def test_grouped_diff_ignores_package_and_mapping_order(capsys):
     (["--diff", "--verbose"], True, True, True),
 ])
 def test_sync_reporting_modes(tmp_path, capsys, case):
-    flags, diff, summary, detail = case
     """Verbosity is independent of semantic changes and never writes inventory."""
+    flags, diff, summary, detail = case
     parser = argparse.ArgumentParser()
     add_sync_arguments(parser)
     args = parser.parse_args(flags)
