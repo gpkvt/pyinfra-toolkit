@@ -112,7 +112,10 @@ def collect(root, inventory, source, args):
         report_discovery(args, "Portable preferences: differing existing inventory declarations retained.")
     updated = merge_missing(current, {family: values for family, values in state["additions"].items() if values})
     normalize(updated)
-    return replace_value(source, "portable_preferences", updated) if updated != current else sourcedef add_options(parser):
+    return replace_value(source, "portable_preferences", updated) if updated != current else source
+
+
+def add_options(parser):
     """Select reviewed files or conservative standard-path discovery."""
     add_discovery_options(parser)
     parser.add_argument("--bluetooth-device", nargs=2, action="append", default=[], metavar=("ADAPTER", "DEVICE"),
