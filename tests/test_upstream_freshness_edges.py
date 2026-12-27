@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from helpers import upstream_freshness as upstream
+from helpers import caddy_config, upstream_freshness as upstream
 
 REPO = "example/plugin"
 COMMIT = "a" * 40
