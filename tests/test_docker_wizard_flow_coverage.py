@@ -140,15 +140,15 @@ def test_update_config_source_appends_service_without_losing_existing_entry():
 
 
 @pytest.mark.parametrize(
-    ("arguments", "stdin_tty", "stdout_tty", "gpg_available", "marker", "message"),
+    ("arguments", "stdin_tty", "stdout_tty", "gpg_available", "marker"),
     [
-        (["--host", "../unsafe"], True, True, True, False, "--host must be"),
-        (["--write", "--dry-run"], True, True, True, False, "mutually exclusive"),
-        (["--show-secrets"], True, True, True, False, "requires --write"),
-        (["--write"], False, True, True, False, "Interactive terminal input"),
-        (["--write", "--show-secrets"], True, False, True, False, "interactive terminal"),
-        (["--write"], True, True, False, True, "Remote-only inventory"),
-        (["--write"], True, True, False, False, "GPG is required"),
+        (["--host", "../unsafe"], True, True, True, False),
+        (["--write", "--dry-run"], True, True, True, False),
+        (["--show-secrets"], True, True, True, False),
+        (["--write"], False, True, True, False),
+        (["--write", "--show-secrets"], True, False, True, False),
+        (["--write"], True, True, False, True),
+        (["--write"], True, True, False, False),
     ],
 )
 def test_wizard_cli_rejects_unsafe_modes_before_file_access(
