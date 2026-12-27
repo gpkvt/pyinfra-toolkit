@@ -55,7 +55,7 @@ def test_main_reports_only_generic_status_and_handles_unavailable_repository(mon
         type("Result", (), {"stdout": json.dumps([SNAPSHOT]).encode()})())
     monkeypatch.setattr(restic, "fresh", lambda *_: True)
     assert restic.main() == 0
-    assert capsys.readouterr().out == "Restic backup is fresh.\n"
+    assert capsys.readouterr().out == "Restic freshness check passed.\n"
     monkeypatch.setattr(restic, "fresh", lambda *_: False)
     assert restic.main() == 1
     assert capsys.readouterr().err == "Restic backup is stale.\n"
@@ -72,4 +72,4 @@ def test_main_handles_repository_command_and_metadata_errors(monkeypatch, capsys
     monkeypatch.setattr(restic.sys, "argv", ["freshness", "24", '["/etc"]', "restic"])
     monkeypatch.setattr(restic.subprocess, "run", lambda *args, **kwargs: (_ for _ in ()).throw(error))
     assert restic.main() == 2
-    assert capsys.readouterr().err == "Restic freshness check unavailable: cannot read repository metadata.\n"
+    assert capsys.readouterr().err == "Restic freshness check unavailable: cannot verify snapshot metadata.\n"
