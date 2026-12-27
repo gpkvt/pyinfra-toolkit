@@ -1,7 +1,6 @@
 """Exercise Docker discovery using temporary files and strict synthetic daemon replies."""
 
 import json
-import os
 
 import pytest
 
@@ -90,12 +89,12 @@ def test_container_rows_groups_multiple_services_and_rejects_malformed_json():
         ("/home/fixture/.docker/other", "worker", "c" * 64),
     ]
     output = "\n".join("\t".join(json.dumps(value) for value in row) for row in rows)
-    assert discovery.container_rows(lambda *args: output) == {
+    assert discovery.container_rows(lambda *_args: output) == {
         project: [("web", "a" * 64), ("db", "b" * 64)],
         "/home/fixture/.docker/other": [("worker", "c" * 64)],
     }
     with pytest.raises(json.JSONDecodeError):
-        discovery.container_rows(lambda *args: '"unterminated')
+        discovery.container_rows(lambda *_args: '"unterminated')
 
 
 @pytest.mark.parametrize(("value", "expected"), [
