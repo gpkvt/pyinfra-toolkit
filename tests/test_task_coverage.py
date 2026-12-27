@@ -58,7 +58,6 @@ def test_coverage_entries_use_supported_execution_kinds():
 
     assert not invalid, f"Unsupported CI coverage kinds: {invalid}"
     assert coverage.get("helpers/homepage_config.py") == "helper"
-    "helpers/network_profile_deployment.py": "helper",
     assert coverage.get("helpers/cosmic_config.py") == "helper"
     assert all(
         kind == "deployment"
