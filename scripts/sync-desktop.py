@@ -39,6 +39,8 @@ def _merge_desktop_preferences(current, args):
 
 def _merge_launcher_family(current, args, key, option, folder):
     """Import selected launcher files additively after validating their content."""
+    if not getattr(args, option, []):
+        return current
     autostart = key == "autostart"
     existing = validate_launchers(current.get(key, {}), autostart=autostart)
     additions = {}
