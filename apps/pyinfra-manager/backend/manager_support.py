@@ -549,7 +549,7 @@ def aliased_secret_references(tree):
 
 
 def _secret_paths(value, prefix=()):
-    """Yield only schema leaf paths with literal safe key components."""
+    """Yield schema leaf paths only; never serialize or expose the associated values."""
     if isinstance(value, dict):
         for key, child in value.items():
             if re.fullmatch(r"[a-zA-Z0-9_@-]+", key):
