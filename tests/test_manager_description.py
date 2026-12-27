@@ -37,10 +37,10 @@ def test_group_saves_only_validated_answers_and_retries_other_items(monkeypatch)
     contexts = [context("app.enabled"), context("app.pass")]
     calls = []
 
-    def advice(prompt, **options):
+    def advice(prompt, options):
         assert '"app.enabled"' in prompt and '"app.pass"' in prompt
-        assert options["response_schema"]["required"] == ["0", "1"]
-        assert options["max_chars"] is None
+        assert options.response_schema["required"] == ["0", "1"]
+        assert options.max_chars is None
         return {"status": "generated", "description": json.dumps({
             "0": {"description": "Enable the application.", "evidence": [0]},
             "1": {"description": "Wrong answer.", "evidence": [12]},
