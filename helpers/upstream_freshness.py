@@ -25,7 +25,11 @@ UNAVAILABLE = (OSError, ValueError, TypeError, KeyError, AttributeError,
 class NoRedirect(request.HTTPRedirectHandler):
     """Refuse redirects instead of disclosing requests to unexpected hosts."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(self, *args, **kwargs):
+        req = kwargs.get("req") if "req" in kwargs else args[0]
+        fp = kwargs.get("fp") if "fp" in kwargs else args[1]
+        code = kwargs.get("code") if "code" in kwargs else args[2]
+        headers = kwargs.get("headers") if "headers" in kwargs else args[4]
         raise error.HTTPError(req.full_url, code, "Unexpected metadata redirect", headers, fp)
 
 
@@ -267,30 +271,26 @@ def sablier_selected(configured, home, repository):
     return True
 
 
-def project_images(configured, home, repository, query):
-    """Read immutable image references for configured, recognized local projects."""
-    desired = configured.get("docker")
-    if not isinstance(desired, dict) or not desired:
-        return {}
-    projects = set(desired) & set(docker_discovery.managed_units(home)) & docker_config.managed_service_names()
-    if sablier_selected(configured, home, repository):
-        projects.add("sablier")
-    if not projects:
-        return {}
+def _project_container_identities(projects, home, query):
+    """Map recognized managed container IDs to their project and service names."""
     containers = docker_discovery.container_rows(query)
     identities = {}
     for name in projects:
-        for service, identity in containers.get(str(home / ".docker" / name), []):
+        directory = str(home / ".docker" / name)
+        for service, identity in containers.get(directory, []):
             if identity in identities:
                 raise ValueError("Duplicate local container identity")
             identities[identity] = (name, service)
-    if not identities:
-        return {}
-    raw = query(*docker_discovery.DOCKER, "inspect", "--type", "container", "--format", docker_discovery.IMAGE_FORMAT, "--", *sorted(identities))
-    result = {}
-    seen = set()
+    return identities
+
+
+def _project_image_rows(identities, query):
+    """Validate inspected immutable image IDs and aggregate by project/service."""
+    raw = query(*docker_discovery.DOCKER, "inspect", "--type", "container",
+                "--format", docker_discovery.IMAGE_FORMAT, "--", *sorted(identities))
+    result, seen = {}, set()
     for line in raw.splitlines():
-        identity, reference, image_id = (json.loads(value) for value in line.split("\t"))
+        identity, reference, image_id = (json.loads(value) for value in line.split("\\t"))
         if identity not in identities or identity in seen or not isinstance(image_id, str) or not re.fullmatch(DIGEST, image_id):
             raise ValueError("Unexpected local image evidence")
         seen.add(identity)
@@ -303,6 +303,20 @@ def project_images(configured, home, repository, query):
     if seen != set(identities):
         raise ValueError("Incomplete local image evidence")
     return result
+
+
+def project_images(configured, home, repository, query):
+    """Read immutable image references for configured, recognized local projects."""
+    desired = configured.get("docker")
+    if not isinstance(desired, dict) or not desired:
+        return {}
+    projects = set(desired) & set(docker_discovery.managed_units(home)) & docker_config.managed_service_names()
+    if sablier_selected(configured, home, repository):
+        projects.add("sablier")
+    if not projects:
+        return {}
+    identities = _project_container_identities(projects, home, query)
+    return _project_image_rows(identities, query) if identities else {}
 
 
 def local_images(projects):
