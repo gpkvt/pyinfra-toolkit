@@ -47,7 +47,7 @@ def validate(config):
             isinstance(vdev, dict) and isinstance(vdev.get("type"), str)
             and vdev.get("type") in {"mirror", "raidz1", "raidz2", "raidz3"}
             for vdev in vdevs
-        ): 
+        ):
             raise ValueError(f"ZFS pool {name!r} requires a data vdev")
         for vdev in vdevs:
             if not isinstance(vdev, dict) or not isinstance(vdev.get("type"), str) or vdev.get("type") not in {"mirror", "raidz1", "raidz2", "raidz3", "spare", "log", "cache"}:
