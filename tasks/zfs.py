@@ -84,6 +84,7 @@ if config.get("enabled", False):
             "name": f"pyinfra-zfs-snapshot-{name}",
             "command": command,
             "scope": "root",
+            "present": settings.get("present", True),
             **{field: settings[field] for field in ("minute", "hour", "day_of_month", "month", "day_of_week", "special_time") if field in settings},
         })
     for pool, settings in config.get("scrub_schedules", {}).items():
