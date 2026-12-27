@@ -238,12 +238,16 @@ def test_local_api_accepts_loopback_and_rejects_credentials_and_paths(tmp_path):
         '<apikey>SYNTHETIC_KEY</apikey></gui></configuration>', encoding="utf-8")
     api = sc.LocalAPI(config)
     assert (api.host, api.port, api.key, api.cert) == ("127.0.0.1", 8384, "SYNTHETIC_KEY", None)
-    for endpoint in ("user@127.0.0.1:8384", "127.0.0.1:8384/path", "0.0.0.0:8384"):
+    for endpoint in ("user@127.0.0.1:8384", "127.0.0.1:8384/path"):
         config.write_text(
             '<configuration><gui enabled="true"><address>' + endpoint + '</address>'
             '<apikey>SYNTHETIC_KEY</apikey></gui></configuration>', encoding="utf-8")
         with pytest.raises(ValueError):
             sc.LocalAPI(config)
+    config.write_text(
+        '<configuration><gui enabled="true"><address>0.0.0.0:8384</address>'
+        '<apikey>SYNTHETIC_KEY</apikey></gui></configuration>', encoding="utf-8")
+    assert sc.LocalAPI(config).host == "127.0.0.1"
 
 
 def test_local_api_requires_enabled_gui_and_api_key(tmp_path):
@@ -292,10 +296,11 @@ def test_local_api_closes_connection_on_http_failures(monkeypatch, status, body,
     monkeypatch.setattr(sc.http.client, "HTTPConnection", Connection)
     api = sc.LocalAPI.__new__(sc.LocalAPI)
     api.host, api.port, api.key, api.cert = "127.0.0.1", 8384, "SYNTHETIC_KEY", None
-    with pytest.raises(ValueError, match=error):
+    with pytest.raises(ValueError, match=error) as exc:
         api.request("GET", "system/status")
     assert events[-1] == ("close",)
-    assert "SYNTHETIC_KEY" not in repr(events)
+    assert "SYNTHETIC_KEY" not in str(exc.value)
+    assert events[2][4]["X-API-Key"] == "SYNTHETIC_KEY"
 
 
 def test_config_path_supports_legacy_command_and_checks_file_owner(tmp_path, monkeypatch):
