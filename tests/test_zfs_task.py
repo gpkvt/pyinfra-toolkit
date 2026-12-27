@@ -54,7 +54,7 @@ def test_zfs_manager_rejects_unstable_or_missing_pool_devices():
 
     with pytest.raises(ValueError, match="stable /dev/disk/by-id"):
         zfs_manager.validate({"pools": {"tank": {"create": True, "devices": ["/dev/sda"]}}})
-    with pytest.raises(ValueError, match="devices is required"):
+    with pytest.raises(ValueError, match="devices or vdevs is required"):
         zfs_manager.validate({"pools": {"tank": {"create": True}}})
 
 
