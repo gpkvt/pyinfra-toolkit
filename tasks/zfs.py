@@ -1,12 +1,12 @@
-"""Install native ZFS pool and filesystem administration tools.
+"""Install ZFS tools and safely manage configured pools, datasets and snapshots.
 
-This task installs the distribution ZFS utilities only. It never creates,
-destroys, imports, exports, mounts, snapshots or scrubs a pool automatically.
-Existing ZFS pool and dataset state is left to the administrator.
+Management is opt-in. Creation is explicit; existing objects are never destroyed
+or recreated. Selected properties are reconciled only when their values differ.
 """
+import json
 
 from pyinfra import host
-from pyinfra.operations import apt
+from pyinfra.operations import apt, files, server
 
 config = host.data.get("zfs", {})
 if config.get("enabled", False):
@@ -16,3 +16,44 @@ if config.get("enabled", False):
         present=True,
         _sudo=True,
     )
+
+    if any(config.get(key) for key in ("pools", "datasets", "snapshots")):
+        files.put(
+            name="Install ZFS configuration manager",
+            src="helpers/zfs_manager.py",
+            dest="/usr/local/lib/pyinfra-zfs/zfs_manager.py",
+            user="root",
+            group="root",
+            mode="0755",
+            _sudo=True,
+        )
+        payload = json.dumps({
+            key: config.get(key, {})
+            for key in ("pools", "datasets", "snapshots")
+        })
+
+        status_command = "python3 /usr/local/lib/pyinfra-zfs/zfs_manager.py status"
+        apply_command = "python3 /usr/local/lib/pyinfra-zfs/zfs_manager.py apply"
+
+        def needs_change():
+            success, output = host.run_shell_command(
+                status_command,
+                _stdin=payload,
+                _sudo=True,
+                print_input=False,
+                print_output=False,
+            )
+            status = output.stdout.strip() if success else "invalid"
+            if status not in {"needed", "current"}:
+                raise ValueError(
+                    "Cannot safely inspect ZFS state; verify installed tools, pool availability and configuration"
+                )
+            return status == "needed"
+
+        server.shell(
+            name="Create configured ZFS pools, datasets and snapshots and reconcile properties",
+            commands=[apply_command],
+            _stdin=payload,
+            _sudo=True,
+            _if=needs_change,
+        )
