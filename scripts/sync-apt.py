@@ -175,11 +175,11 @@ def _package_candidates(root, inventory, source, args):
 
 def _repository_state(source, args):
     """Collect only locally discoverable APT indexes and reviewed source additions."""
-    options = SourcePlanOptions(
+    plan_options = SourcePlanOptions(
         sync=getattr(args, "sync_sources", False),
         urls=key_urls(getattr(args, "key_url", [])), distro_indexes=local_distribution_indexes(),
         verbose=getattr(args, "verbose", False), diff=getattr(args, "diff", False))
-    return source_plan(source, discover_sources(), options)
+    return source_plan(source, discover_sources(), plan_options)
 
 
 def _classify_package_candidates(candidates, configured_packages, usable, strict):
