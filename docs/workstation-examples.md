@@ -92,7 +92,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
         "pools": {
             "tank": {
                 "create": True,  # Create only if absent; existing pool layout is never changed.
-                "devices": ["/dev/disk/by-id/ata-EXAMPLE_DISK_A", "/dev/disk/by-id/ata-EXAMPLE_DISK_B"],  # Stable device IDs; review before first pool creation.
+                "vdevs": [{"type": "mirror", "devices": ["/dev/disk/by-id/ata-EXAMPLE_DISK_A", "/dev/disk/by-id/ata-EXAMPLE_DISK_B"]}],  # Explicit mirror layout; stable device IDs, review before creation.
                 "properties": {"autotrim": "on"},  # Selected pool properties; only differing values are set.
             },
         },
