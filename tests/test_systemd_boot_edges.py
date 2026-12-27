@@ -152,7 +152,7 @@ def test_reconcile_rechecks_boot_partition_before_any_write(tmp_path):
     assert loader.read_bytes() == before
 
 
-def test_main_invalid_mode_reports_only_generic_status(monkeypatch, capsys, tmp_path):
+def test_main_invalid_mode_reports_only_generic_status(monkeypatch, capsys):
     monkeypatch.setattr(boot.sys, "argv", ["systemd-boot", "invalid"])
     monkeypatch.setattr(boot.sys, "stdin", io.StringIO('{"loader": {"editor": false}}'))
     assert boot.main() == 1
