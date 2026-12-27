@@ -12,6 +12,8 @@ import tempfile
 from urllib.parse import urlsplit
 from helpers import fontconfig_preferences, kdeconnect_preferences
 
+from helpers.portable_preferences_selection import configure as configure_selection, selected_preferences, typed, typed_gtk
+
 MARKER = "# Managed by pyinfra-toolkit"
 # Dedicated files and existing files have different ownership/update rules.
 FILES = {
@@ -115,6 +117,29 @@ def integer(value, low, high):
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
+def _valid_named_value(value, rule):
+    """Validate constrained portable string formats."""
+    if rule == "fingerprint":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
+    if rule == "name":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+    if rule == "gtk-label":
+        pattern = r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}"
+        credential = r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
+        return (isinstance(value, str) and value == value.strip()
+                and bool(re.fullmatch(pattern, value)) and not re.search(credential, value))
+    if rule == "device-name":
+        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
+    if rule == "device-addresses":
+        address = r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}"
+        return isinstance(value, str) and all(re.fullmatch(address, item) for item in value.split(", "))
+    if rule == "volume":
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+    if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
+        return fontconfig_preferences.valid(value, rule)
+    return False
+
+
 def valid(value, rule):
     """Accept only known portable typed values."""
     if rule is bool:
@@ -124,26 +149,10 @@ def valid(value, rule):
     if isinstance(rule, set):
         return isinstance(value, str) and value in rule
     if rule == "rates":
-        return isinstance(value, list) and bool(value) and all(integer(item, 8000, 384000) for item in value) and len(set(value)) == len(value)
-    if rule == "fingerprint":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
-    if rule == "name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
-    if rule == "gtk-label":
-        return (isinstance(value, str) and value == value.strip() and
-                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}", value)) and
-                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
-    if rule == "device-name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
-    if rule == "device-addresses":
-        return isinstance(value, str) and all(
-            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}", item) for item in value.split(", ")
-        )
-    if rule == "volume":
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
-    if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
-        return fontconfig_preferences.valid(value, rule)
-    return False
+        return (isinstance(value, list) and bool(value)
+                and all(integer(item, 8000, 384000) for item in value)
+                and len(set(value)) == len(value))
+    return _valid_named_value(value, rule)
 
 
 def normalize_limits(values):
@@ -151,16 +160,60 @@ def normalize_limits(values):
     if not isinstance(values, dict):
         raise ValueError("PAM limits must be a mapping")
     for domain, items in values.items():
-        if not isinstance(domain, str) or not re.fullmatch(r"\*|@?[A-Za-z_][A-Za-z0-9_.-]*", domain) or not isinstance(items, dict):
-            raise ValueError("Invalid PAM limits domain")
-        for item, bounds in items.items():
-            if item not in {"nofile", "nproc", "memlock", "core", "fsize", "stack", "as"} or not isinstance(bounds, dict):
-                raise ValueError("Unsupported PAM limit")
-            if not bounds or set(bounds) - {"soft", "hard"} or not all(integer(value, 0, 2**31 - 1) for value in bounds.values()):
-                raise ValueError("Invalid PAM limit bound")
-            if "soft" in bounds and "hard" in bounds and bounds["soft"] > bounds["hard"]:
-                raise ValueError("PAM soft limit exceeds hard limit")
+        _validate_limit_domain(domain, items)
     return values
+
+
+def _validate_limit_domain(domain, items):
+    """Validate one domain's requested PAM resource bounds."""
+    domain_pattern = r"\*|@?[A-Za-z_][A-Za-z0-9_.-]*"
+    if not isinstance(domain, str) or not re.fullmatch(domain_pattern, domain) or not isinstance(items, dict):
+        raise ValueError("Invalid PAM limits domain")
+    for item, bounds in items.items():
+        _validate_limit_item(item, bounds)
+
+
+def _validate_limit_item(item, bounds):
+    """Validate one allowed PAM resource and its soft/hard bounds."""
+    allowed = {"nofile", "nproc", "memlock", "core", "fsize", "stack", "as"}
+    if item not in allowed or not isinstance(bounds, dict):
+        raise ValueError("Unsupported PAM limit")
+    if not bounds or set(bounds) - {"soft", "hard"} or not all(integer(value, 0, 2**31 - 1) for value in bounds.values()):
+        raise ValueError("Invalid PAM limit bound")
+    if "soft" in bounds and "hard" in bounds and bounds["soft"] > bounds["hard"]:
+        raise ValueError("PAM soft limit exceeds hard limit")
+
+
+def rclone_option(key, value):
+    """Allow only non-secret, single-line options without credential-bearing URLs."""
+    if not isinstance(value, str) or not value or not value.isprintable() or len(value) > 1024:
+        return False
+    if _contains_credential_option(value):
+        return False
+    if key in {"url", "endpoint"}:
+        return _valid_rclone_endpoint(value)
+    if key == "remote":
+        return not any(char in value for char in "\r\n") and "://" not in value and "?" not in value and "@" not in value
+    if key == "port":
+        return value.isascii() and value.isdigit() and 1 <= int(value) <= 65535
+    return bool(re.fullmatch(r"[A-Za-z0-9_.:@-]+", value))
+
+
+def _contains_credential_option(value):
+    """Reject credential-bearing options and private key material."""
+    pattern = (r"(?i)(?:password|passwd|passphrase|secret|token|credential|api[_-]?key)\s*=|"
+               r"-----BEGIN |(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}")
+    return bool(re.search(pattern, value))
+
+
+def _valid_rclone_endpoint(value):
+    """Accept only HTTPS endpoints without embedded credentials or query data."""
+    try:
+        parsed = urlsplit(value)
+        return (parsed.scheme == "https" and bool(parsed.hostname)
+                and not any((parsed.username, parsed.password, parsed.query, parsed.fragment)))
+    except ValueError:
+        return False
 
 
 
@@ -174,26 +227,6 @@ RCLONE_FIELDS = {
     "drive": {"scope"}, "crypt": {"remote"},
 }
 
-
-def rclone_option(key, value):
-    """Allow only non-secret, single-line options without credential-bearing URLs."""
-    if not isinstance(value, str) or not value or not value.isprintable() or len(value) > 1024:
-        return False
-    if re.search(r"(?i)(?:password|passwd|passphrase|secret|token|credential|api[_-]?key)\s*=|"
-                 r"-----BEGIN |(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value):
-        return False
-    if key in {"url", "endpoint"}:
-        try:
-            parsed = urlsplit(value)
-            return (parsed.scheme == "https" and bool(parsed.hostname) and not any(
-                (parsed.username, parsed.password, parsed.query, parsed.fragment)))
-        except ValueError:
-            return False
-    if key == "remote":
-        return not any(char in value for char in "\\\r\n") and "://" not in value and "?" not in value and "@" not in value
-    if key == "port":
-        return value.isascii() and value.isdigit() and 1 <= int(value) <= 65535
-    return bool(re.fullmatch(r"[A-Za-z0-9_.:@-]+", value))
 
 
 def normalize_rclone(settings):
@@ -219,6 +252,7 @@ def normalize_rclone(settings):
         if not all(rclone_option(key, value) for key, value in entry.items() if key not in {"type", "create"}):
             raise ValueError("Invalid rclone option")
     return settings
+
 
 
 def rclone_sections(text):
@@ -490,28 +524,34 @@ def discover_grub(source):
     return options
 
 
+def _validate_pipewire(options):
+    """Enforce cross-field PipeWire clock constraints."""
+    minimum = options.get("default.clock.min-quantum", 16)
+    maximum = options.get("default.clock.max-quantum", 8192)
+    if minimum > maximum:
+        raise ValueError("PipeWire minimum quantum exceeds maximum")
+    rate = options.get("default.clock.rate")
+    allowed = options.get("default.clock.allowed-rates")
+    if rate is not None and allowed is not None and rate not in allowed:
+        raise ValueError("PipeWire default rate must be in allowed rates")
+
+
 def normalize(settings):
     """Validate all desired families before any deployment read."""
     if not isinstance(settings, dict) or set(settings) - FILES.keys():
         raise ValueError("Unsupported portable_preferences family")
+    validators = {
+        "grub": normalize_grub,
+        "bluetooth_devices": normalize_bluetooth_devices,
+        "rclone": normalize_rclone,
+        "kdeconnect_plugins": normalize_kde_plugins,
+        "kdeconnect_plugin_settings": kdeconnect_preferences.normalize,
+        "pam_limits": normalize_limits,
+    }
     for family, options in settings.items():
-        if family == "grub":
-            normalize_grub(options)
-            continue
-        if family == "bluetooth_devices":
-            normalize_bluetooth_devices(options)
-            continue
-        if family == "rclone":
-            normalize_rclone(options)
-            continue
-        if family == "kdeconnect_plugins":
-            normalize_kde_plugins(options)
-            continue
-        if family == "kdeconnect_plugin_settings":
-            kdeconnect_preferences.normalize(options)
-            continue
-        if family == "pam_limits":
-            normalize_limits(options)
+        validator = validators.get(family)
+        if validator:
+            validator(options)
             continue
         schema = SCHEMAS[family]
         if not isinstance(options, dict) or set(options) - schema.keys():
@@ -519,13 +559,8 @@ def normalize(settings):
         if not all(valid(value, schema[key]) for key, value in options.items()):
             raise ValueError("Invalid portable preference value")
         if family == "pipewire":
-            if options.get("default.clock.min-quantum", 16) > options.get("default.clock.max-quantum", 8192):
-                raise ValueError("PipeWire minimum quantum exceeds maximum")
-            rate = options.get("default.clock.rate")
-            if rate is not None and "default.clock.allowed-rates" in options and rate not in options["default.clock.allowed-rates"]:
-                raise ValueError("PipeWire default rate must be in allowed rates")
+            _validate_pipewire(options)
     return settings
-
 
 def literal(value):
     """Serialize a typed scalar without permitting syntax injection."""
@@ -562,33 +597,44 @@ def ini_positions(lines, desired, *, preserve_value_whitespace=False):
     return sections, entries
 
 
+def _stage_ini_change(state, key, value):
+    """Stage one selected INI option replacement or addition."""
+    section, option = key.split(".", 1)
+    rendered = literal(value)
+    entries, sections, lines = state["entries"], state["sections"], state["lines"]
+    if key in entries:
+        index, previous = entries[key]
+        if previous != rendered:
+            state["replacements"][index] = f"{option}={rendered}"
+        return
+    if section in sections:
+        end = next((index for index in range(sections[section] + 1, len(lines))
+                    if lines[index].lstrip().startswith("[")), len(lines))
+        state["additions"].setdefault(end, []).append(f"{option}={rendered}")
+    else:
+        state["additions"].setdefault(section, []).append(f"{option}={rendered}")
+
+
+def _render_ini_changes(state):
+    """Apply staged INI edits while retaining all unrelated lines and comments."""
+    result = []
+    for index, line in enumerate(state["lines"]):
+        result.extend(state["additions"].get(index, []))
+        result.append(state["replacements"].get(index, line))
+    result.extend(state["additions"].get(len(state["lines"]), []))
+    for section in sorted(key for key in state["additions"] if isinstance(key, str)):
+        result.extend(["", f"[{section}]", *state["additions"][section]])
+    return result
+
+
 def merge_ini(lines, desired, *, preserve_value_whitespace=False):
     """Preserve unrelated entries and comments; add absent selected sections."""
     sections, entries = ini_positions(lines, desired, preserve_value_whitespace=preserve_value_whitespace)
-    replacements = {}
-    additions = {}
+    state = {"lines": lines, "sections": sections, "entries": entries,
+             "replacements": {}, "additions": {}}
     for key, value in sorted(desired.items()):
-        section, option = key.split(".", 1)
-        rendered = literal(value)
-        if key in entries:
-            index, previous = entries[key]
-            if previous != rendered:
-                replacements[index] = f"{option}={rendered}"
-        else:
-            if section in sections:
-                end = next((index for index in range(sections[section] + 1, len(lines))
-                            if lines[index].lstrip().startswith("[")), len(lines))
-                additions.setdefault(end, []).append(f"{option}={rendered}")
-            else:
-                additions.setdefault(section, []).append(f"{option}={rendered}")
-    result = []
-    for index, line in enumerate(lines):
-        result.extend(additions.get(index, []))
-        result.append(replacements.get(index, line))
-    result.extend(additions.get(len(lines), []))
-    for section in sorted(key for key in additions if isinstance(key, str)):
-        result.extend(["", f"[{section}]", *additions[section]])
-    return result
+        _stage_ini_change(state, key, value)
+    return _render_ini_changes(state)
 
 
 def gpg_entries(lines, desired):
@@ -646,115 +692,6 @@ def render(family, options):
     raise ValueError("Family requires a preserving merge")
 
 
-def typed(raw, rule):
-    """Parse reviewed configuration values; unknown or unsupported values are omitted."""
-    if rule is bool:
-        if raw.lower() not in {"true", "false", "yes", "no"}:
-            raise ValueError("Unsupported boolean")
-        return raw.lower() in {"true", "yes"}
-    if isinstance(rule, tuple):
-        return int(raw)
-    if rule == "volume":
-        return float(raw)
-    if rule == "rates":
-        if not re.fullmatch(r"\[\s*\d+(?:\s+\d+)*\s*\]", raw):
-            raise ValueError("Unsupported rate list")
-        return [int(item) for item in raw[1:-1].split()]
-    return raw
-
-
-def typed_gtk(raw, rule):
-    """Use GLib key-file boolean syntax, including numeric equivalents."""
-    if rule == "gtk-label":
-        return raw.replace(r"\s", " ")
-    raw = raw.rstrip(" \t")
-    if rule is bool:
-        if raw not in {"true", "false", "1", "0"}:
-            raise ValueError("Unsupported GTK boolean")
-        return raw in {"true", "1"}
-    if isinstance(rule, tuple) and not re.fullmatch(r"[+-]?[0-9]+", raw):
-        raise ValueError("Unsupported GTK integer")
-    return typed(raw, rule)
-
-
-def selected_preferences(family, text):
-    """Read selected supported directives, not arbitrary configuration or runtime state."""
-    if family == "grub":
-        return discover_grub(text)
-    if family == "rclone":
-        return discover_rclone(text)
-    schema = SCHEMAS.get(family, {})
-    kind = FILES[family][2]
-    lines = text.splitlines()
-    raw = {}
-    if kind in {"ini", "ini_dropin", "toml"}:
-        _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in KEYFILE_FAMILIES)
-        raw = {key: value for key, (_, value) in entries.items()}
-    elif kind == "gpg":
-        entries = gpg_entries(lines, schema)
-        raw = {key: ("true" if schema[key] is bool and not value else value) for key, (_, value) in entries.items()}
-    elif kind == "ssh":
-        names = {key.lower(): key for key in schema}
-        for line in lines:
-            fields = line.strip().split(None, 1)
-            if not fields or fields[0].startswith("#"):
-                continue
-            if fields[0].lower() == "match":
-                break
-            key = names.get(fields[0].lower())
-            if key and len(fields) == 2:
-                if key in raw:
-                    raise ValueError("Duplicate SSH server directive")
-                raw[key] = fields[1].split("#", 1)[0].strip()
-    elif kind == "spa":
-        active = False
-        for line in lines:
-            stripped = line.split("#", 1)[0].strip()
-            if stripped == SECTIONS[family] + " = {":
-                active = True
-                continue
-            if stripped == "}":
-                active = False
-                continue
-            if active:
-                key, separator, value = stripped.partition("=")
-                key = key.strip()
-                if separator and key in schema:
-                    if key in raw:
-                        raise ValueError("Duplicate audio setting")
-                    raw[key] = value.strip()
-    elif kind == "limits":
-        result = {}
-        for line in lines:
-            fields = line.split("#", 1)[0].split()
-            if len(fields) != 4:
-                continue
-            domain, bound, item, value = fields
-            try:
-                entry = {domain: {item: {bound: int(value)}}}
-                normalize_limits(entry)
-            except ValueError:
-                continue
-            target = result.setdefault(domain, {}).setdefault(item, {})
-            if bound in target:
-                raise ValueError("Duplicate PAM limit")
-            target[bound] = int(value)
-        return normalize_limits(result)
-    elif kind == "xml":
-        return fontconfig_preferences.discover(text)
-    result = {}
-    for key, value in raw.items():
-        try:
-            if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
-                value = json.loads(value)
-            parsed = typed_gtk(value, schema[key]) if family in KEYFILE_FAMILIES else typed(value, schema[key])
-        except ValueError:
-            continue
-        if valid(parsed, schema[key]):
-            result[key] = parsed
-    return result
-
-
 def merge_keyfile(family, original, options):
     """Create or merge GLib key files without rewriting equivalent values."""
     normalize({family: options})
@@ -791,37 +728,49 @@ def merge_mc(original, options, skin):
     return "\n".join(updated).lstrip("\n") + "\n" if configured is None else "\n".join(updated) + "\n"
 
 
+def _desired_kdeconnect_device(original, options):
+    """Merge selected KDE Connect plugin options into its existing INI file."""
+    previous = kde_review_lines(original or "")
+    updated = merge_ini(previous, kde_plugin_options(options))
+    if updated == previous:
+        return original
+    rendered = "\n".join(updated) + "\n"
+    return rendered if original is not None else rendered.lstrip("\n")
+
+
+def _desired_ini_file(original, options, kind):
+    """Merge selected INI/TOML/GPG values while preserving unrelated lines."""
+    if original is None and kind != "gpg":
+        raise ValueError("Existing application configuration required")
+    previous = (original or "").splitlines()
+    updated = merge_gpg(previous, options) if kind == "gpg" else merge_ini(previous, options)
+    return original if updated == previous else "\n".join(updated) + "\n"
+
+
+def _desired_owned_file(original, wanted):
+    """Refuse to replace unmanaged preference files with generated content."""
+    if original is not None and original != wanted:
+        owned = original.startswith(MARKER + "\n") or "<!-- Managed by pyinfra-toolkit -->" in original
+        if not owned:
+            raise ValueError("Conflicting unmanaged preference file")
+    return wanted
+
+
 def desired_text(family, original, options):
     """Merge existing files privately or render a dedicated ownership-marked fragment."""
     if family == "kdeconnect_plugin_file":
         plugin, settings = options
         return kdeconnect_preferences.merge(plugin, original, settings)
     if family == "kdeconnect_device":
-        previous = kde_review_lines(original or "")
-        updated = merge_ini(previous, kde_plugin_options(options))
-        if updated == previous:
-            return original
-        rendered = "\n".join(updated) + "\n"
-        return rendered if original is not None else rendered.lstrip("\n")
+        return _desired_kdeconnect_device(original, options)
     kind = FILES[family][2]
     if kind == "rclone":
         return merge_rclone(original, options)
     if family in KEYFILE_FAMILIES:
         return merge_keyfile(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
-        if original is None and kind != "gpg":
-            raise ValueError("Existing application configuration required")
-        previous = (original or "").splitlines()
-        updated = merge_gpg(previous, options) if kind == "gpg" else merge_ini(previous, options)
-        if updated == previous:
-            return original
-        return "\n".join(updated) + "\n"
-    wanted = render(family, options)
-    if original is not None and original != wanted:
-        owned = original.startswith(MARKER + "\n") or "<!-- Managed by pyinfra-toolkit -->" in original
-        if not owned:
-            raise ValueError("Conflicting unmanaged preference file")
-    return wanted
+        return _desired_ini_file(original, options, kind)
+    return _desired_owned_file(original, render(family, options))
 
 
 def safe_info(path, directory=False):
@@ -941,7 +890,7 @@ def reconcile_file(path, family, options, apply=False):
 def target_source():
     """Bundle reviewed helper dependencies for a target without the toolkit installed."""
     source = Path(__file__).read_text(encoding="utf-8")
-    modules = ("fontconfig_preferences", "kdeconnect_preferences")
+    modules = ("fontconfig_preferences", "kdeconnect_preferences", "portable_preferences_selection")
     dependencies = ""
     for name in modules:
         module_source = Path(__file__).with_name(name + ".py").read_text(encoding="utf-8")
@@ -956,6 +905,12 @@ def target_source():
         "sys.modules['helpers'] = package\n"
         + dependencies + f"exec({source!r})\n"
     )
+
+
+configure_selection(globals())
+
+
+__all__ = ["selected_preferences", "typed", "typed_gtk"]
 
 
 def main():
