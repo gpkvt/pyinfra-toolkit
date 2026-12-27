@@ -191,7 +191,7 @@ def rclone_option(key, value):
     if key in {"url", "endpoint"}:
         return _valid_rclone_endpoint(value)
     if key == "remote":
-        return not any(char in value for char in "\\\\r\\n") and "://" not in value and "?" not in value and "@" not in value
+        return not any(char in value for char in "\r\n") and "://" not in value and "?" not in value and "@" not in value
     if key == "port":
         return value.isascii() and value.isdigit() and 1 <= int(value) <= 65535
     return bool(re.fullmatch(r"[A-Za-z0-9_.:@-]+", value))
