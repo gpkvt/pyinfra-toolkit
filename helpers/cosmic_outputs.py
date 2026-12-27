@@ -105,7 +105,9 @@ class Reader:
         if depth > 30:
             raise ValueError("COSMIC output layout nesting exceeds limit")
         token = self.take()
-        return self._compound_value(token, depth) if token in {"[", "("} else self._scalar_value(token, depth)    def span(self):
+        return self._compound_value(token, depth) if token in {"[", "("} else self._scalar_value(token, depth)
+
+    def span(self):
         """Return parsed value, original text and replacement offsets."""
         start = self.tokens[self.position].start()
         value = self.value()
