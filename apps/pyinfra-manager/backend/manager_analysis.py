@@ -380,8 +380,10 @@ def _visit_literal_setting(context, path, node):
         value = None
     kind = structured_kind(path, node, value)
     if isinstance(node, ast.Dict) and kind is None:
-        for child_path, child in _literal_mapping_children(path, node):
-            _visit_literal_setting(context, child_path, child)
+        children = _literal_mapping_children(path, node)
+        if children:
+            for child_path, child in children:
+                _visit_literal_setting(context, child_path, child)
         return
     kind = kind or literal_kind(value)
     if kind is None or (isinstance(node, ast.List)
