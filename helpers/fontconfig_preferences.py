@@ -15,22 +15,24 @@ SCHEMA = {
 def valid(value, rule):
     """Validate selected font names, alias lists, rendering values and rules."""
     if rule is bool:
-        return isinstance(value, bool)
-    if isinstance(rule, set):
-        return isinstance(value, str) and value in rule
-    if rule == "font-name":
-        return (isinstance(value, str) and value == value.strip() and
-                bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,80}", value)) and
-                not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
-    if rule == "fonts":
-        return isinstance(value, list) and bool(value) and all(valid(item, "font-name") for item in value)
-    if rule == "font-aliases":
-        return (isinstance(value, dict) and all(valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
-                                              and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items()))
-    if rule == "font-rules":
-        return isinstance(value, list) and bool(value) and all(valid_font_rule(item) for item in value)
-    return False
-
+        result = isinstance(value, bool)
+    elif isinstance(rule, set):
+        result = isinstance(value, str) and value in rule
+    elif rule == "font-name":
+        result = (isinstance(value, str) and value == value.strip()
+                  and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,80}", value))
+                  and not re.search(r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value))
+    elif rule == "fonts":
+        result = isinstance(value, list) and bool(value) and all(valid(item, "font-name") for item in value)
+    elif rule == "font-aliases":
+        result = isinstance(value, dict) and all(
+            valid(key, "font-name") and key not in {"sans-serif", "serif", "monospace"}
+            and valid(fonts, "fonts") and key not in fonts for key, fonts in value.items())
+    elif rule == "font-rules":
+        result = isinstance(value, list) and bool(value) and all(valid_font_rule(item) for item in value)
+    else:
+        result = False
+    return result
 
 FONT_EDITS = {"antialias", "hinting", "autohint", "embeddedbitmap", "lcdfilter", "hintstyle", "rgba"}
 FONT_NUMERIC_TESTS = {"size", "pixelsize", "dpi"}
@@ -84,40 +86,57 @@ def render_font_rule(root, rule):
     render_font_edits(match, rule["edits"])
 
 
+def _font_test(child, edits):
+    """Parse one supported Fontconfig condition or reject it."""
+    if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
+        return None
+    name, raw = child.get("name"), child[0].text
+    if child.tag != "test" or edits or set(child.attrib) != {"name", "compare"}:
+        return None
+    if name in FONT_NUMERIC_TESTS and child[0].tag == "double":
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw):
+            return None
+        value = float(raw)
+    elif name in FONT_TEXT_TESTS and child[0].tag == "string":
+        value = raw
+    else:
+        return None
+    return {"name": name, "compare": child.get("compare"), "value": value}
+
+
+def _font_edit(child, edits):
+    """Parse one supported Fontconfig assignment without duplicate keys."""
+    if (len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None
+            or child.tag != "edit" or set(child.attrib) != {"name", "mode"}
+            or child.get("mode") != "assign"):
+        return None
+    name, raw = child.get("name"), child[0].text
+    if name not in FONT_EDITS or name in edits:
+        return None
+    schema = SCHEMA[name]
+    if child[0].tag != ("bool" if schema is bool else "const"):
+        return None
+    if schema is bool and raw not in {"true", "false"}:
+        return None
+    return raw == "true" if schema is bool else raw
+
+
 def read_font_rule(match):
     """Import a complete supported rule, or skip it without changing its meaning."""
     if set(match.attrib) != {"target"} or match.get("target") not in {"pattern", "font"}:
         return None
     tests, edits = [], {}
     for child in match:
-        if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
+        test = _font_test(child, edits)
+        if test is not None:
+            tests.append(test)
+            continue
+        value = _font_edit(child, edits)
+        if value is None:
             return None
-        name, raw = child.get("name"), child[0].text
-        if child.tag == "test" and not edits and set(child.attrib) == {"name", "compare"}:
-            if name in FONT_NUMERIC_TESTS and child[0].tag == "double":
-                if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw):
-                    return None
-                value = float(raw)
-            elif name in FONT_TEXT_TESTS and child[0].tag == "string":
-                value = raw
-            else:
-                return None
-            tests.append({"name": name, "compare": child.get("compare"), "value": value})
-        elif (child.tag == "edit" and set(child.attrib) == {"name", "mode"}
-              and child.get("mode") == "assign" and name in FONT_EDITS and name not in edits):
-            schema = SCHEMA[name]
-            if child[0].tag != ("bool" if schema is bool else "const"):
-                return None
-            if schema is bool and raw not in {"true", "false"}:
-                return None
-            edits[name] = raw == "true" if schema is bool else raw
-        else:
-            return None
+        edits[child.get("name")] = value
     rule = {"target": match.get("target"), "tests": tests, "edits": edits}
-    return rule if valid_font_rule(rule) else None
-
-
-def render_fonts(options):
+    return rule if valid_font_rule(rule) else Nonedef render_fonts(options):
     """Generate a dedicated Fontconfig XML fragment using structured XML elements."""
     root = ET.Element("fontconfig")
     attributes = {key: value for key, value in options.items() if key in FONT_EDITS}
