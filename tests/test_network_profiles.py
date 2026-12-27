@@ -7,7 +7,7 @@ import pytest
 
 from conftest import load_module
 from sync_inventory import assignment
-from helpers.network_profiles import PROFILE_MARKER, PROFILES_QUERY, FIELDS, normalize, profile_query, parse_properties, create_keyfile
+from helpers.network_profiles import (PROFILE_MARKER, PROFILES_QUERY, FIELDS, normalize, profile_query, parse_properties, create_keyfile, profile_uuid, text_value, profile_rows, normalize_value, export_properties)
 from helpers.network_profile_seed import inspect, seed
 
 UUID = "12345678-1234-4234-8234-123456789abc"
@@ -107,8 +107,6 @@ def test_wifi_creation_uses_private_stdin(pyinfra_task_harness, monkeypatch):
 @pytest.mark.parametrize("value", [None, "", "12345678123442348234123456789ABC",
                                   "{12345678-1234-4234-8234-123456789abc}", "not-a-uuid"])
 def test_profile_uuid_requires_canonical_lowercase_identity(value):
-    from helpers.network_profiles import profile_uuid
-
     with pytest.raises((ValueError, AttributeError)):
         profile_uuid(value)
 
@@ -116,14 +114,10 @@ def test_profile_uuid_requires_canonical_lowercase_identity(value):
 @pytest.mark.parametrize("value", ["", " padded", "padded ", "semi;colon", "back\slash",
                                   "line\nbreak", "non-ascii-é", "control\x01"])
 def test_text_values_reject_keyfile_injection_and_nonportable_values(value):
-    from helpers.network_profiles import text_value
-
     assert not text_value(value)
 
 
 def test_profile_rows_preserve_colons_in_names_and_normalize_known_types():
-    from helpers.network_profiles import profile_rows
-
     assert profile_rows(f"{UUID}:802-3-ethernet:Office: VLAN 42") == {
         UUID: ("ethernet", "Office: VLAN 42")}
     with pytest.raises(ValueError, match="Duplicate"):
@@ -147,8 +141,6 @@ def test_profile_rows_preserve_colons_in_names_and_normalize_known_types():
     ("unsupported.property", "value"),
 ])
 def test_network_property_normalization_rejects_invalid_values(key, value):
-    from helpers.network_profiles import normalize_value
-
     with pytest.raises((ValueError, TypeError)):
         normalize_value(key, value)
 
@@ -192,8 +184,6 @@ def test_profile_query_and_property_parser_enforce_exact_allowlist():
 
 
 def test_export_properties_omits_invalid_live_values():
-    from helpers.network_profiles import export_properties
-
     assert export_properties({
         "connection.autoconnect": "maybe",
         "ipv4.dns": "192.0.2.53,not-an-ip",
