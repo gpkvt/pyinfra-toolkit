@@ -132,3 +132,19 @@ def test_zfs_manager_apply_creates_only_declared_missing_objects(monkeypatch):
     assert ("snapshot", "tank/data@baseline") in existing
     assert [command[:2] for command in commands] == [["zpool", "create"], ["zfs", "create"], ["zfs", "snapshot"]]
     assert not any(command[:2] == ["zpool", "destroy"] or command[:2] == ["zfs", "destroy"] for command in commands)
+
+
+
+def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.load("zfs.py", {"zfs": {
+        "enabled": True,
+        "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
+        "datasets": {"tank/data": {"create": True}},
+        "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily", "keep": 7, "hour": 2, "minute": 0}},
+        "scrub_schedules": {"tank": {"day_of_month": 1, "hour": 3, "minute": 0}},
+    }})
+    jobs = [kwargs for namespace, operation, kwargs in harness.calls if namespace == "crontab" and operation == "crontab"]
+    assert {job["cron_name"] for job in jobs} == {"pyinfra-zfs-snapshot-daily", "pyinfra-zfs-scrub-tank"}
+    assert all(job["user"] == "root" and job["present"] is True for job in jobs)
+    assert any(namespace == "apt" and kwargs.get("packages") == ["cron"] for namespace, _, kwargs in harness.calls)
