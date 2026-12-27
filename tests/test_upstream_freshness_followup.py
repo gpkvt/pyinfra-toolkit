@@ -103,5 +103,5 @@ def test_application_rows_include_only_explicitly_enabled_release_checks(monkeyp
     assert ("proton-drive", "pinned") in rows
     assert ("caddy-caddy", "different") in rows
     assert ("rclone", "unknown") in rows
-    assert upstream.application_rows({"limusic": {"enabled": False}, "caddy_enabled": False}, tmp_path,
-                                    tmp_path, lambda *_: pytest.fail("No query"), lambda *_: pytest.fail("No get")) == []
+    assert not upstream.application_rows({"limusic": {"enabled": False}, "caddy_enabled": False}, tmp_path,
+                                         tmp_path, lambda *_: pytest.fail("No query"), lambda *_: pytest.fail("No get"))
