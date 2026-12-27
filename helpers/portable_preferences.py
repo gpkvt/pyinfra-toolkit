@@ -120,7 +120,7 @@ def integer(value, low, high):
 def _valid_gtk_label(value):
     """Reject malformed labels and credential-shaped strings."""
     pattern = r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}"
-    credential = r"(?i)\\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
+    credential = r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
     return (isinstance(value, str) and value == value.strip()
             and bool(re.fullmatch(pattern, value)) and not re.search(credential, value))
 
