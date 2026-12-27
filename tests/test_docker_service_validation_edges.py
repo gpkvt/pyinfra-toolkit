@@ -34,7 +34,7 @@ def fixture_service_harness(pyinfra_task_harness, monkeypatch):
     return harness, deployment, directories
 
 
-@pytest.mark.parametrize(("service", "setting", "value", "message"), [
+@pytest.mark.parametrize("case", [
     ("appflowy", "postgres_password", "short", "postgres_password must be at least"),
     ("appflowy", "admin_password", "short", "admin_password must be at least"),
     ("appflowy", "jwt_secret", "short", "jwt_secret must be at least"),
@@ -58,7 +58,8 @@ def fixture_service_harness(pyinfra_task_harness, monkeypatch):
         "appflowy-missing", "firefly-cron", "firefly-missing", "miniflux-unsafe", "miniflux-missing",
         "linkwarden-unsafe", "linkwarden-missing", "paperless-postgres", "paperless-secret",
         "snipe-missing", "timetagger-colon", "timetagger-user", "timetagger-hash", "timetagger-newline"])
-def test_invalid_service_credentials_fail_before_deployment(service_harness, monkeypatch, service, setting, value, message):
+def test_invalid_service_credentials_fail_before_deployment(service_harness, monkeypatch, case):
+    service, setting, value, message = case
     harness, deployment, directories = service_harness
     monkeypatch.setattr(builtins, "secrets", {"docker": {service: {**VALID[service], setting: value}}})
     with pytest.raises(ValueError, match=message) as exc:

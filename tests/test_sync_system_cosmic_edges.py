@@ -65,12 +65,13 @@ def test_cosmic_rejects_malformed_center_and_nonmapping_component():
         module["update_local_config"]("cosmic = {'dock': 1}\n", {"dock": {"position": "top"}})
 
 
-@pytest.mark.parametrize(("script", "exists", "has_setting", "expected"), [
+@pytest.mark.parametrize("case", [
     ("sync-cosmic.py", False, False, 1),
     ("sync-cosmic.py", True, False, 0),
     ("export_cosmic_config.py", True, True, 0),
 ], ids=["missing", "empty", "compatibility"])
-def test_cosmic_cli_never_writes_in_preview(checkout, monkeypatch, tmp_path, capsys, script, exists, has_setting, expected):
+def test_cosmic_cli_never_writes_in_preview(checkout, monkeypatch, tmp_path, capsys, case):
+    script, exists, has_setting, expected = case
     config = tmp_path / "cosmic"
     if exists:
         config.mkdir()
