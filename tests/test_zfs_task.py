@@ -145,7 +145,6 @@ def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
 
 
 def test_zfs_manager_rejects_non_data_and_under_sized_vdevs():
-    import pytest
 
     with pytest.raises(ValueError, match="requires a data vdev"):
         zfs_manager.validate({"pools": {"tank": {"create": True, "vdevs": [{"type": "log", "devices": ["/dev/disk/by-id/ata-test"]}]}}})
