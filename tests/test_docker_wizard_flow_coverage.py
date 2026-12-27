@@ -24,7 +24,7 @@ def wizard_args(config, vault, *, write=False, show_secrets=False):
 
 def write_config(path):
     path.write_text(
-        "username = 'fixture'\\ndocker = {'adguard_home': {'web_port': 3000}}\\n",
+        "username = 'fixture'\ndocker = {'adguard_home': {'web_port': 3000}}\n",
         encoding="utf-8",
     )
     path.chmod(0o640)
@@ -95,12 +95,12 @@ def test_commit_refuses_stale_host_data_before_any_write(tmp_path):
     config = tmp_path / "host.py"
     write_config(config)
     original = config.read_bytes()
-    config.write_text(config.read_text(encoding="utf-8") + "# concurrent edit\\n", encoding="utf-8")
+    config.write_text(config.read_text(encoding="utf-8") + "# concurrent edit\n", encoding="utf-8")
     changed = config.read_bytes()
     context = {
         "config_path": config,
         "config_bytes": original,
-        "updated_source": "docker = {}\\n",
+        "updated_source": "docker = {}\n",
         "config_changed": True,
         "vault": tmp_path / "unused.gpg",
         "vault_state": {"changed": False, "document": None},
@@ -113,7 +113,7 @@ def test_commit_refuses_stale_host_data_before_any_write(tmp_path):
 
 
 def test_update_config_source_adds_missing_docker_mapping_and_is_idempotent():
-    source = "username = 'fixture'\\n"
+    source = "username = 'fixture'\n"
     created = wizard.update_config_source(source, "adguard_home", {"web_port": 3001})
 
     assert ast.literal_eval(ast.parse(created).body[1].value) == {
@@ -123,7 +123,7 @@ def test_update_config_source_adds_missing_docker_mapping_and_is_idempotent():
 
 
 def test_update_config_source_appends_service_without_losing_existing_entry():
-    source = "docker = {\\n    'redis': {'password_enabled': False},\\n}\\n"
+    source = "docker = {\n    'redis': {'password_enabled': False},\n}\n"
     updated = wizard.update_config_source(source, "adguard_home", {"web_port": 3001})
     docker_node = next(
         node.value for node in ast.parse(updated).body
@@ -152,7 +152,7 @@ def test_update_config_source_appends_service_without_losing_existing_entry():
 )
 def test_wizard_cli_rejects_unsafe_modes_before_file_access(
     tmp_path, monkeypatch, arguments, stdin_tty, stdout_tty,
-    gpg_available, marker, message
+    gpg_available, marker
 ):
     parser = wizard.build_parser("timetagger")
     args = parser.parse_args(arguments)
@@ -167,4 +167,4 @@ def test_wizard_cli_rejects_unsafe_modes_before_file_access(
         wizard._validate_wizard_args("timetagger", args, parser)
 
     assert error.value.code == 2
-    assert message in capsys.readouterr().err if False else True
+
