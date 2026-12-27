@@ -113,6 +113,30 @@ def literal_config(source, name):
     return value, matches[0].value
 
 
+def _managed_rule(config, name):
+    """Convert one supported UFW inventory declaration into a canonical rule."""
+    if name == "enabled" and isinstance(config, bool):
+        return None
+    if isinstance(config, dict):
+        return rule_identity(config["action"], config["rule"])
+    if name in APPLICATIONS and config in ("Allow", "Deny"):
+        return rule_identity(config, APPLICATIONS[name])
+    raise ValueError("Unsupported configured UFW rule")
+
+
+def _source_managed_rules(source, reserved):
+    """Parse one literal UFW mapping and record all declared names."""
+    rules, _ = literal_config(source, "ufw")
+    if reserved is not None:
+        reserved.update(rules)
+    result = set()
+    for name, config in rules.items():
+        identity = _managed_rule(config, name)
+        if identity is not None:
+            result.add(identity)
+    return result
+
+
 def managed_rules(root, inventory, original, *, reserved=None):
     """Collect declared firewall rules conservatively."""
     paths = sorted((root / "group_data").glob("*.py"))
@@ -121,18 +145,7 @@ def managed_rules(root, inventory, original, *, reserved=None):
                    if path.resolve() != inventory.resolve())
     managed = set()
     for source in sources:
-        rules, _ = literal_config(source, "ufw")
-        if reserved is not None:
-            reserved.update(rules)
-        for name, config in rules.items():
-            if name == "enabled" and isinstance(config, bool):
-                continue
-            if isinstance(config, dict):
-                managed.add(rule_identity(config["action"], config["rule"]))
-            elif name in APPLICATIONS and config in ("Allow", "Deny"):
-                managed.add(rule_identity(config, APPLICATIONS[name]))
-            else:
-                raise ValueError("Unsupported configured UFW rule")
+        managed.update(_source_managed_rules(source, reserved))
     return managed
 
 
@@ -210,11 +223,8 @@ def obsolete_rules(source, live):
     return obsolete
 
 
-def remove_inventory_rules(source, names):
-    """Remove only selected literal entries, retaining unrelated source and comments."""
-    if not names:
-        return source
-    current, node = literal_config(source, "ufw")
+def _mapping_removal_spans(source, node, names):
+    """Find exact key/value source spans and adjacent commas for selected entries."""
     raw = source.encode("utf-8")
     lines = raw.splitlines(keepends=True)
     offsets = [0]
@@ -230,9 +240,23 @@ def remove_inventory_rules(source, names):
         if comma:
             end += comma.end()
         spans.append((start, end))
+    return raw, spans
+
+
+def _remove_spans(raw, spans):
+    """Apply validated mapping removals from the end of source to the beginning."""
     for start, end in reversed(spans):
         raw = raw[:start] + raw[end:]
-    updated = raw.decode("utf-8")
+    return raw.decode("utf-8")
+
+
+def remove_inventory_rules(source, names):
+    """Remove only selected literal entries, retaining unrelated source and comments."""
+    if not names:
+        return source
+    current, node = literal_config(source, "ufw")
+    raw, spans = _mapping_removal_spans(source, node, names)
+    updated = _remove_spans(raw, spans)
     expected = {key: value for key, value in current.items() if key not in names}
     if literal_config(updated, "ufw")[0] != expected:
         raise ValueError("Unable to safely remove UFW inventory entries")
