@@ -1,8 +1,10 @@
 """Regression tests for opt-in ZFS tools and declarative storage management."""
 
+import pytest
+
 from conftest import ROOT
-from helpers.task_selection import selectable_tasks
 from helpers import zfs_manager
+from helpers.task_selection import selectable_tasks
 
 def test_zfs_task_installs_tools_only_when_enabled(pyinfra_task_harness):
     harness = pyinfra_task_harness
@@ -40,12 +42,10 @@ def test_zfs_manager_validates_creation_and_stable_device_paths():
 
 def test_zfs_manager_property_drift_and_existing_state_are_noop(monkeypatch):
     monkeypatch.setattr(zfs_manager, "get_property", lambda kind, name, prop: "zstd")
-    assert zfs_manager.property_changes("dataset", "tank/data", {"compression": "zstd"}) == {}
+    assert not zfs_manager.property_changes("dataset", "tank/data", {"compression": "zstd"})
     assert zfs_manager.property_changes("dataset", "tank/data", {"compression": "lz4"}) == {"compression": "lz4"}
 
 def test_zfs_manager_rejects_unstable_or_missing_pool_devices():
-    import pytest
-
     with pytest.raises(ValueError, match="stable /dev/disk/by-id"):
         zfs_manager.validate({"pools": {"tank": {"create": True, "devices": ["/dev/sda"]}}})
     with pytest.raises(ValueError, match="devices or vdevs is required"):
@@ -59,7 +59,7 @@ def test_zfs_manager_requires_explicit_existing_pool_for_external_datasets():
     zfs_manager.validate({"datasets": {"external/data": {"existing_pool": True}}})
 
 def test_zfs_manager_validates_snapshot_retention_and_scrub_schedules():
-    pools, datasets, snapshots, snapshot_schedules, scrub_schedules = zfs_manager.validate({
+    _, _, _, snapshot_schedules, scrub_schedules = zfs_manager.validate({
         "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
         "datasets": {"tank/data": {"create": True}},
         "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily", "keep": 7, "hour": 2}, "remove": {"dataset": "tank/data", "prefix": "old", "keep": 3, "present": False}},
@@ -97,7 +97,7 @@ def test_zfs_manager_apply_creates_only_declared_missing_objects(monkeypatch):
     def fake_exists(kind, name):
         return (kind, name) in existing
 
-    def fake_run(args, check=False):
+    def fake_run(args, check=False):  # pylint: disable=unused-argument
         commands.append(args)
         if args[:2] == ["zpool", "create"]:
             existing.add(("pool", args[args.index("tank")]))
