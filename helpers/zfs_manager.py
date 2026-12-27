@@ -16,6 +16,53 @@ DATASET_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9_.:-]+)*")
 PROPERTY_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_:.-]*")
 
 
+def _pool_devices(name, pool):
+    """Validate vdev layouts and return unique stable pool device paths."""
+    devices = pool.get("devices", [])
+    vdevs = pool.get("vdevs", [])
+    if not isinstance(devices, list) or not isinstance(vdevs, list):
+        raise ValueError(f"zfs.pools.{name}.devices and vdevs must be lists")
+    if devices and vdevs:
+        raise ValueError(f"zfs.pools.{name} must use devices or vdevs, not both")
+    all_devices = list(devices)
+    if vdevs and not any(
+        isinstance(vdev, dict) and isinstance(vdev.get("type"), str)
+        and vdev.get("type") in {"mirror", "raidz1", "raidz2", "raidz3"}
+        for vdev in vdevs
+    ):
+        raise ValueError(f"ZFS pool {name!r} requires a data vdev")
+    for vdev in vdevs:
+        if not isinstance(vdev, dict) or not isinstance(vdev.get("type"), str) or vdev.get("type") not in {"mirror", "raidz1", "raidz2", "raidz3", "spare", "log", "cache"}:
+            raise ValueError(f"Invalid ZFS vdev layout for pool {name!r}")
+        members = vdev.get("devices")
+        if not isinstance(members, list) or not members:
+            raise ValueError(f"ZFS vdev {name!r} requires a non-empty devices list")
+        minimum = {"mirror": 2, "raidz1": 3, "raidz2": 4, "raidz3": 5}.get(vdev["type"], 1)
+        if len(members) < minimum:
+            raise ValueError(f"ZFS {vdev['type']} vdev in pool {name!r} requires at least {minimum} devices")
+        all_devices.extend(members)
+    if len(set(all_devices)) != len(all_devices):
+        raise ValueError(f"ZFS pool {name!r} repeats a device across vdevs")
+    if any(
+        not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
+        or "\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
+        for device in all_devices
+    ):
+        raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
+    return all_devices
+
+
+def _validate_pool_properties(name, pool):
+    """Validate portable ZFS pool properties."""
+    properties = pool.get("properties", {})
+    if not isinstance(properties, dict) or any(
+        not isinstance(key, str) or not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
+        or isinstance(value, str) and ("\x00" in value or "\n" in value or "\r" in value)
+        for key, value in properties.items()
+    ):
+        raise ValueError(f"Invalid properties for ZFS pool {name!r}")
+
+
 def _validate_pools(pools):
     """Validate pool definitions, layouts, stable devices and properties."""
     for name, pool in pools.items():
@@ -26,46 +73,10 @@ def _validate_pools(pools):
         ashift = pool.get("ashift", 12)
         if isinstance(ashift, bool) or not isinstance(ashift, int) or not 9 <= ashift <= 16:
             raise ValueError(f"zfs.pools.{name}.ashift must be an integer from 9 to 16")
-        devices = pool.get("devices", [])
-        vdevs = pool.get("vdevs", [])
-        if not isinstance(devices, list) or not isinstance(vdevs, list):
-            raise ValueError(f"zfs.pools.{name}.devices and vdevs must be lists")
-        if devices and vdevs:
-            raise ValueError(f"zfs.pools.{name} must use devices or vdevs, not both")
-        all_devices = list(devices)
-        if vdevs and not any(
-            isinstance(vdev, dict) and isinstance(vdev.get("type"), str)
-            and vdev.get("type") in {"mirror", "raidz1", "raidz2", "raidz3"}
-            for vdev in vdevs
-        ):
-            raise ValueError(f"ZFS pool {name!r} requires a data vdev")
-        for vdev in vdevs:
-            if not isinstance(vdev, dict) or not isinstance(vdev.get("type"), str) or vdev.get("type") not in {"mirror", "raidz1", "raidz2", "raidz3", "spare", "log", "cache"}:
-                raise ValueError(f"Invalid ZFS vdev layout for pool {name!r}")
-            members = vdev.get("devices")
-            if not isinstance(members, list) or not members:
-                raise ValueError(f"ZFS vdev {name!r} requires a non-empty devices list")
-            minimum = {"mirror": 2, "raidz1": 3, "raidz2": 4, "raidz3": 5}.get(vdev["type"], 1)
-            if len(members) < minimum:
-                raise ValueError(f"ZFS {vdev['type']} vdev in pool {name!r} requires at least {minimum} devices")
-            all_devices.extend(members)
-        if len(set(all_devices)) != len(all_devices):
-            raise ValueError(f"ZFS pool {name!r} repeats a device across vdevs")
-        if any(
-            not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
-            or "\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
-            for device in all_devices
-        ):
-            raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
-        if pool.get("create", False) and not all_devices:
+        devices = _pool_devices(name, pool)
+        if pool.get("create", False) and not devices:
             raise ValueError(f"zfs.pools.{name}.devices or vdevs is required when create is true")
-        properties = pool.get("properties", {})
-        if not isinstance(properties, dict) or any(
-            not isinstance(key, str) or not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
-            or isinstance(value, str) and ("\x00" in value or "\n" in value or "\r" in value)
-            for key, value in properties.items()
-        ):
-            raise ValueError(f"Invalid properties for ZFS pool {name!r}")
+        _validate_pool_properties(name, pool)
 
 def _validate_datasets(datasets, pools):
     """Validate filesystem and volume datasets against declared pools."""

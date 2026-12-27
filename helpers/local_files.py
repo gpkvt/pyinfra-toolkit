@@ -33,27 +33,32 @@ def private_metadata(path, mode):
             and stat.S_IMODE(info.st_mode) == mode and info.st_size > 0)
 
 
-def local_tree_allowed(path, mountinfo):
-    """Refuse remote, automounted, ambiguous and nested mount trees before traversal."""
-    if not path.is_absolute() or path == Path("/") or ".." in path.parts:
-        return False
+def _local_mounts(path, mountinfo):
+    """Parse mountinfo entries and reject malformed or nested mount boundaries."""
     mounts = []
     for line in mountinfo.splitlines():
         fields = line.split()
         if len(fields) < 10 or "-" not in fields:
-            return False
+            raise ValueError("Malformed mountinfo")
         separator = fields.index("-")
         if separator < 6 or separator + 1 >= len(fields):
-            return False
+            raise ValueError("Malformed mountinfo")
         target = Path(re.sub(r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), fields[4]))
-        if not target.is_absolute():
-            return False
-        if target != path and target.is_relative_to(path):
-            return False
+        if not target.is_absolute() or target != path and target.is_relative_to(path):
+            raise ValueError("Unsafe mount boundary")
         if path.is_relative_to(target):
             mounts.append((len(target.parts), fields[separator + 1]))
-    if not mounts:
+    return mounts
+
+
+def local_tree_allowed(path, mountinfo):
+    """Refuse remote, automounted, ambiguous and nested mount trees before traversal."""
+    if not path.is_absolute() or path == Path("/") or ".." in path.parts:
+        return False
+    try:
+        mounts = _local_mounts(path, mountinfo)
+    except ValueError:
         return False
     # Ancestor automounts or network mounts must not be crossed, even when a
     # deeper local mount is visible in the namespace.
-    return all(kind in LOCAL_FILESYSTEMS for _, kind in mounts)
+    return bool(mounts) and all(kind in LOCAL_FILESYSTEMS for _, kind in mounts)

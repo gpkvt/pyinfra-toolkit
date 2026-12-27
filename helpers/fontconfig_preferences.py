@@ -88,7 +88,9 @@ def render_font_rule(root, rule):
 
 def _font_test(child, edits):
     """Parse one supported Fontconfig condition or reject it."""
-    if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
+    if len(child) != 1:
+        return None
+    if child[0].attrib or len(child[0]) or child[0].text is None:
         return None
     name, raw = child.get("name"), child[0].text
     if child.tag != "test" or edits or set(child.attrib) != {"name", "compare"}:
@@ -104,23 +106,28 @@ def _font_test(child, edits):
     return {"name": name, "compare": child.get("compare"), "value": value}
 
 
-def _font_edit(child, edits):
-    """Parse one supported Fontconfig assignment without duplicate keys."""
+def _font_edit_value(child, schema):
+    """Return a scalar value only for the expected XML element shape."""
     if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
         return None
+    raw = child[0].text
+    if child[0].tag != ("bool" if schema is bool else "const"):
+        return None
+    if schema is bool:
+        return raw == "true" if raw in {"true", "false"} else None
+    return raw
+
+
+def _font_edit(child, edits):
+    """Parse one supported Fontconfig assignment without duplicate keys."""
     if child.tag != "edit" or set(child.attrib) != {"name", "mode"}:
         return None
     if child.get("mode") != "assign":
         return None
-    name, raw = child.get("name"), child[0].text
+    name = child.get("name")
     if name not in FONT_EDITS or name in edits:
         return None
-    schema = SCHEMA[name]
-    if child[0].tag != ("bool" if schema is bool else "const"):
-        return None
-    if schema is bool and raw not in {"true", "false"}:
-        return None
-    return raw == "true" if schema is bool else raw
+    return _font_edit_value(child, SCHEMA[name])
 
 
 def read_font_rule(match):

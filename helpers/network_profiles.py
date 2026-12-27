@@ -26,47 +26,67 @@ def text_value(value):
     return isinstance(value, str) and bool(value) and value == value.strip() and value.isascii() and value.isprintable() and not any(char in value for char in "\\;")
 
 
+def _normalize_boolean(value):
+    if not isinstance(value, bool):
+        raise ValueError("Network profile boolean expected")
+    return "yes" if value else "no"
+
+
+def _normalize_method(key, value):
+    if not isinstance(value, str) or value not in METHODS[key]:
+        raise ValueError("Unsupported network address method")
+    return value
+
+
+def _normalize_priority(value):
+    if not isinstance(value, int) or isinstance(value, bool) or not -999 <= value <= 999:
+        raise ValueError("Invalid connection priority")
+    return str(value)
+
+
+def _normalize_list(key, value, family):
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError("Network profile list expected")
+    normalized = []
+    for item in value:
+        if key.endswith("dns-search"):
+            if not re.fullmatch(r"~?\.|~?[A-Za-z0-9][A-Za-z0-9.-]*", item):
+                raise ValueError("Invalid DNS search domain")
+            normalized.append(item)
+            continue
+        address = ipaddress.ip_interface(item) if key.endswith("addresses") else ipaddress.ip_address(item)
+        if address.version != family:
+            raise ValueError("Incorrect IP address family")
+        normalized.append(str(address))
+    if len(set(normalized)) != len(normalized):
+        raise ValueError("Duplicate network profile entries")
+    return ",".join(normalized)
+
+
+def _normalize_gateway(value, family):
+    if value == "":
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("Network gateway must be an IP address")
+    address = ipaddress.ip_address(value)
+    if address.version != family:
+        raise ValueError("Incorrect gateway address family")
+    return str(address)
+
+
 def normalize_value(key, value):
     """Normalize supported typed properties to the nmcli input representation."""
     if key in BOOLS:
-        if not isinstance(value, bool):
-            raise ValueError("Network profile boolean expected")
-        return "yes" if value else "no"
+        return _normalize_boolean(value)
     if key in METHODS:
-        if not isinstance(value, str) or value not in METHODS[key]:
-            raise ValueError("Unsupported network address method")
-        return value
+        return _normalize_method(key, value)
     if key == "connection.autoconnect-priority":
-        if not isinstance(value, int) or isinstance(value, bool) or not -999 <= value <= 999:
-            raise ValueError("Invalid connection priority")
-        return str(value)
+        return _normalize_priority(value)
     family = int(key[3]) if key.startswith("ipv") else 0
     if key in LISTS:
-        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-            raise ValueError("Network profile list expected")
-        normalized = []
-        for item in value:
-            if key.endswith("dns-search"):
-                if not re.fullmatch(r"~?\.|~?[A-Za-z0-9][A-Za-z0-9.-]*", item):
-                    raise ValueError("Invalid DNS search domain")
-                normalized.append(item)
-                continue
-            address = ipaddress.ip_interface(item) if key.endswith("addresses") else ipaddress.ip_address(item)
-            if address.version != family:
-                raise ValueError("Incorrect IP address family")
-            normalized.append(str(address))
-        if len(set(normalized)) != len(normalized):
-            raise ValueError("Duplicate network profile entries")
-        return ",".join(normalized)
+        return _normalize_list(key, value, family)
     if key in {"ipv4.gateway", "ipv6.gateway"}:
-        if value == "":
-            return ""
-        if not isinstance(value, str):
-            raise ValueError("Network gateway must be an IP address")
-        address = ipaddress.ip_address(value)
-        if address.version != family:
-            raise ValueError("Incorrect gateway address family")
-        return str(address)
+        return _normalize_gateway(value, family)
     raise ValueError("Unsupported NetworkManager property")
 
 
