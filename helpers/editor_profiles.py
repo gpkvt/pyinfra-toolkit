@@ -84,6 +84,31 @@ def extension_ids(values):
     return sorted({value.lower() for value in values})
 
 
+def _validate_snippet_definition(name, definition):
+    """Validate one snippet's name, allowed fields and typed values."""
+    if not isinstance(name, str) or not name or not isinstance(definition, dict):
+        raise ValueError("Invalid VSCodium snippet definition")
+    if set(definition) - {"prefix", "body", "description", "scope", "isFileTemplate"} or "body" not in definition:
+        raise ValueError("Unsupported VSCodium snippet field")
+    for key, value in definition.items():
+        valid_flag = key == "isFileTemplate" and isinstance(value, bool)
+        valid_text = key != "isFileTemplate" and isinstance(value, str)
+        valid_lines = key in {"body", "prefix"} and isinstance(value, list) and all(isinstance(item, str) for item in value)
+        if not (valid_flag or valid_text or valid_lines):
+            raise ValueError("Invalid VSCodium snippet value")
+
+
+def _validate_snippets(snippets):
+    """Validate selected snippet files and definitions."""
+    if not isinstance(snippets, dict):
+        raise ValueError("VSCodium snippets must be a mapping")
+    for filename, definitions in snippets.items():
+        if not isinstance(filename, str) or not SNIPPET_FILE.fullmatch(filename) or not isinstance(definitions, dict):
+            raise ValueError("Invalid VSCodium snippet file")
+        for name, definition in definitions.items():
+            _validate_snippet_definition(name, definition)
+
+
 def normalize_entry(entry, named=False):
     """Validate a reviewed profile's supported configuration families."""
     allowed = {"keybindings", "snippets"} | ({"settings", "extensions"} if named else set())
@@ -96,30 +121,10 @@ def normalize_entry(entry, named=False):
         binding_index(entry["keybindings"])
     if "extensions" in entry:
         extension_ids(entry["extensions"])
-    snippets = entry.get("snippets", {})
-    if not isinstance(snippets, dict):
-        raise ValueError("VSCodium snippets must be a mapping")
-    for filename, definitions in snippets.items():
-        if not isinstance(filename, str) or not SNIPPET_FILE.fullmatch(filename) or not isinstance(definitions, dict):
-            raise ValueError("Invalid VSCodium snippet file")
-        for name, definition in definitions.items():
-            if not isinstance(name, str) or not name or not isinstance(definition, dict):
-                raise ValueError("Invalid VSCodium snippet definition")
-            if set(definition) - {"prefix", "body", "description", "scope", "isFileTemplate"} or "body" not in definition:
-                raise ValueError("Unsupported VSCodium snippet field")
-            for key, value in definition.items():
-                if key == "isFileTemplate":
-                    if not isinstance(value, bool):
-                        raise ValueError("Invalid VSCodium snippet flag")
-                elif not isinstance(value, str) and not (key in {"body", "prefix"} and isinstance(value, list)
-                                                        and all(isinstance(item, str) for item in value)):
-                    raise ValueError("Invalid VSCodium snippet value")
+    _validate_snippets(entry.get("snippets", {}))
     if not isinstance(entry.get("settings", {}), dict):
         raise ValueError("Profile settings must be a mapping")
-    return entry
-
-
-def normalize(settings):
+    return entrydef normalize(settings):
     """Validate default and named profile selections."""
     if not isinstance(settings, dict) or set(settings) - {"keybindings", "snippets", "profiles", "create_profiles"}:
         raise ValueError("Invalid VSCodium profile settings")
@@ -310,10 +315,8 @@ def install_profile_extensions(root, settings):
         raise ValueError("VSCodium profile extension installation could not be verified")
 
 
-def missing_profiles(root, settings):
-    """Distinguish truly absent names from invalid or ambiguous existing state."""
-    if not settings.get("create_profiles") or not settings.get("profiles"):
-        return []
+def _profile_registry(root):
+    """Read and validate the standard user profile registry without launching the editor."""
     if root.name != "User":
         raise ValueError("Profile creation requires a standard User directory")
     safe_info(root, directory=True)
@@ -328,24 +331,38 @@ def missing_profiles(root, settings):
         names.append(record["name"])
     if len({name.casefold() for name in names}) != len(names):
         raise ValueError("Ambiguous VSCodium profile names")
-    if len({name.casefold() for name in settings["profiles"]}) != len(settings["profiles"]):
-        raise ValueError("Ambiguous requested VSCodium profile names")
     if not records:
         profiles = root / "profiles"
         if safe_info(profiles, directory=True) and any(profiles.iterdir()):
             raise ValueError("Unregistered VSCodium profile directories")
-    result = []
-    for name, entry in settings["profiles"].items():
-        if name in names:
-            profile_directory(root, name, entry.keys())
-        elif name.casefold() in {item.casefold() for item in names}:
-            raise ValueError("VSCodium profile name conflicts")
-        else:
-            result.append(name)
-    return result
+    return names
 
 
-def require_closed(root):
+def _validate_requested_profile_names(settings):
+    """Reject case-insensitive duplicate profile names before filesystem access."""
+    names = settings["profiles"]
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError("Ambiguous requested VSCodium profile names")
+
+
+def _existing_profile_directory(root, name, entry, names):
+    """Validate exact or case-insensitive conflicts for one existing profile."""
+    if name in names:
+        profile_directory(root, name, entry.keys())
+        return False
+    if name.casefold() in {item.casefold() for item in names}:
+        raise ValueError("VSCodium profile name conflicts")
+    return True
+
+
+def missing_profiles(root, settings):
+    """Distinguish truly absent names from invalid or ambiguous existing state."""
+    if not settings.get("create_profiles") or not settings.get("profiles"):
+        return []
+    _validate_requested_profile_names(settings)
+    names = _profile_registry(root)
+    return [name for name, entry in settings["profiles"].items()
+            if _existing_profile_directory(root, name, entry, names)]def require_closed(root):
     """Never start or close a window belonging to another running editor."""
     if os.getuid() == 0:
         raise ValueError("VSCodium must run as an unprivileged user")
