@@ -1,7 +1,9 @@
 """Exercise Syncthing planning with an isolated fake API."""
 
 from copy import deepcopy
+import io
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -169,7 +171,7 @@ def test_address_rejects_unsafe_or_invalid_endpoints(value):
 
 
 @pytest.mark.parametrize("value", [
-    "", "relative/path", "/../etc", "/", str(__import__("pathlib").Path.home()),
+    "", "relative/path", "/../etc", "/", str(Path.home()),
     "/tmp/../etc",
 ])
 def test_folder_path_rejects_ambiguous_or_dangerous_paths(value):
@@ -305,7 +307,7 @@ def test_config_path_supports_legacy_command_and_checks_file_owner(tmp_path, mon
         calls.append(args)
         if args == ("syncthing", "paths"):
             return SimpleNamespace(returncode=1, stdout="")
-        return SimpleNamespace(returncode=0, stdout=f"Configuration file:\\n  {config}\\n")
+        return SimpleNamespace(returncode=0, stdout=f"Configuration file:\n  {config}\n")
 
     monkeypatch.setattr(sc.subprocess, "run", run)
     assert sc.config_path() == config
@@ -320,7 +322,7 @@ def test_config_path_rejects_symlink_config(tmp_path, monkeypatch):
     monkeypatch.setattr(
         sc.subprocess, "run",
         lambda *_args, **_kwargs: SimpleNamespace(
-            returncode=0, stdout=f"Configuration file:\\n  {link}\\n"))
+            returncode=0, stdout=f"Configuration file:\n  {link}\n"))
     with pytest.raises(ValueError, match="Unsafe"):
         sc.config_path()
 
@@ -342,19 +344,19 @@ def test_reconcile_fails_if_api_does_not_converge(tmp_path):
 
 def test_main_status_is_read_only_and_emits_only_state(monkeypatch, capsys):
     monkeypatch.setattr(sc.sys, "argv", ["syncthing-config", "status"])
-    monkeypatch.setattr(sc.sys, "stdin", __import__("io").StringIO('{"devices": {}}'))
-    monkeypatch.setattr(sc, "config_path", lambda: __import__("pathlib").Path("/synthetic/config.xml"))
+    monkeypatch.setattr(sc.sys, "stdin", io.StringIO('{"devices": {}}'))
+    monkeypatch.setattr(sc, "config_path", lambda: Path("/synthetic/config.xml"))
     monkeypatch.setattr(sc, "LocalAPI", lambda _path: object())
     calls = []
     monkeypatch.setattr(sc, "reconcile", lambda _api, _settings, apply=False: calls.append(apply) or True)
     assert sc.main() == 0
-    assert capsys.readouterr().out == "needed\\n"
+    assert capsys.readouterr().out == "needed\n"
     assert calls == [False]
 
 
 def test_main_rejects_invalid_mode_without_leaking_settings(monkeypatch, capsys):
     monkeypatch.setattr(sc.sys, "argv", ["syncthing-config", "invalid"])
-    monkeypatch.setattr(sc.sys, "stdin", __import__("io").StringIO('{"devices": {}}'))
+    monkeypatch.setattr(sc.sys, "stdin", io.StringIO('{"devices": {}}'))
     assert sc.main() == 1
     captured = capsys.readouterr()
     assert captured.out == ""
