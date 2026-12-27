@@ -116,7 +116,10 @@ def declarations(paths):
     identity_stores = _identity_store_counts(trees, identity_fields)
     for syntax in trees:
         _scan_inventory_file(syntax, selected, identity_fields, identity_stores, result)
-    return resultdef query(*args):
+    return result
+
+
+def query(*args):
     """Run only read-only argument-vector queries, with no input or printed output."""
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=15,
                           stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}).stdout
