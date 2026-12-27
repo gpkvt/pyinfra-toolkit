@@ -4,7 +4,6 @@ from conftest import ROOT
 from helpers.task_selection import selectable_tasks
 from helpers import zfs_manager
 
-
 def test_zfs_task_installs_tools_only_when_enabled(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
@@ -21,15 +20,12 @@ def test_zfs_task_installs_tools_only_when_enabled(pyinfra_task_harness):
     assert kwargs["_sudo"] is True
     assert not any(namespace in {"server", "systemd", "files"} for namespace, _, _ in harness.calls)
 
-
 def test_zfs_task_is_documented_and_registered_for_partial_deployments():
     deploy = (ROOT / "deploy.py").read_text(encoding="utf-8")
     assert '"tasks/zfs.py"' in deploy
     assert "tasks/zfs.py" in selectable_tasks(ROOT)
     assert "tasks/zfs.py" in (ROOT / "docs/tasks.md").read_text(encoding="utf-8")
     assert "zfs.enabled" in (ROOT / "docs/feature-reference.md").read_text(encoding="utf-8")
-
-
 
 def test_zfs_manager_validates_creation_and_stable_device_paths():
     pools, datasets, snapshots, _, _ = zfs_manager.validate({
@@ -42,12 +38,10 @@ def test_zfs_manager_validates_creation_and_stable_device_paths():
     assert datasets["tank/vol"]["type"] == "volume"
     assert snapshots["baseline"]["dataset"] == "tank/data"
 
-
 def test_zfs_manager_property_drift_and_existing_state_are_noop(monkeypatch):
     monkeypatch.setattr(zfs_manager, "get_property", lambda kind, name, prop: "zstd")
     assert zfs_manager.property_changes("dataset", "tank/data", {"compression": "zstd"}) == {}
     assert zfs_manager.property_changes("dataset", "tank/data", {"compression": "lz4"}) == {"compression": "lz4"}
-
 
 def test_zfs_manager_rejects_unstable_or_missing_pool_devices():
     import pytest
@@ -57,15 +51,12 @@ def test_zfs_manager_rejects_unstable_or_missing_pool_devices():
     with pytest.raises(ValueError, match="devices or vdevs is required"):
         zfs_manager.validate({"pools": {"tank": {"create": True}}})
 
-
 def test_zfs_manager_requires_explicit_existing_pool_for_external_datasets():
     import pytest
 
     with pytest.raises(ValueError, match="requires a pool definition"):
         zfs_manager.validate({"datasets": {"external/data": {"create": True}}})
     zfs_manager.validate({"datasets": {"external/data": {"existing_pool": True}}})
-
-
 
 def test_zfs_manager_validates_snapshot_retention_and_scrub_schedules():
     pools, datasets, snapshots, snapshot_schedules, scrub_schedules = zfs_manager.validate({
@@ -78,7 +69,6 @@ def test_zfs_manager_validates_snapshot_retention_and_scrub_schedules():
     assert snapshot_schedules["remove"]["present"] is False
     assert scrub_schedules["tank"]["day_of_month"] == 1
 
-
 def test_zfs_manager_rejects_unsafe_snapshot_retention_prefix():
     import pytest
 
@@ -87,8 +77,6 @@ def test_zfs_manager_rejects_unsafe_snapshot_retention_prefix():
             "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
             "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily;rm", "keep": 7}},
         })
-
-
 
 def test_zfs_task_schedules_manager_only_for_configured_storage(pyinfra_task_harness):
     harness = pyinfra_task_harness
@@ -101,7 +89,6 @@ def test_zfs_task_schedules_manager_only_for_configured_storage(pyinfra_task_har
     assert any(namespace == "files" for namespace, _, _ in harness.calls)
     assert any(namespace == "server" for namespace, _, _ in harness.calls)
     assert any("zfs_manager.py apply" in str(kwargs.get("commands", [])) for namespace, _, kwargs in harness.calls if namespace == "server")
-
 
 def test_zfs_manager_apply_creates_only_declared_missing_objects(monkeypatch):
     existing = set()
@@ -134,8 +121,6 @@ def test_zfs_manager_apply_creates_only_declared_missing_objects(monkeypatch):
     assert [command[:2] for command in commands] == [["zpool", "create"], ["zfs", "create"], ["zfs", "snapshot"]]
     assert not any(command[:2] == ["zpool", "destroy"] or command[:2] == ["zfs", "destroy"] for command in commands)
 
-
-
 def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.load("zfs.py", {"zfs": {
@@ -149,8 +134,6 @@ def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
     assert {job["cron_name"] for job in jobs} == {"pyinfra-zfs-snapshot-daily", "pyinfra-zfs-scrub-tank"}
     assert all(job["user"] == "root" and job["present"] is True for job in jobs)
     assert any(namespace == "apt" and kwargs.get("packages") == ["cron"] for namespace, _, kwargs in harness.calls)
-
-
 
 def test_zfs_manager_rejects_non_data_and_under_sized_vdevs():
     import pytest
