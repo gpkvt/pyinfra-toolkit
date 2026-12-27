@@ -56,38 +56,34 @@ def signing_keys(definition):
     return definition.get("keys", [definition["key"]] if "key" in definition else [])
 
 
-def source_definition(url, suite, components, architectures, types, key):
+@dataclass(frozen=True)
+class SourceOptions:
+    """APT source suite, architecture, component and signing policy."""
+
+    components: tuple | list
+    architectures: tuple | list
+    types: tuple | list
+    key: str
+
+
+def source_definition(url, suite, options):
     """Represent only options supported without weakening APT verification."""
     if not public_url(url) or not TOKEN.fullmatch(suite):
         return None
-    if not all(TOKEN.fullmatch(value) for value in components + architectures):
+    if not all(TOKEN.fullmatch(value) for value in options.components + options.architectures):
         return None
-    if not types or not set(types) <= {"deb", "deb-src"}:
+    if not options.types or not set(options.types) <= {"deb", "deb-src"}:
         return None
-    signing = signing_definition(key)
+    signing = signing_definition(options.key)
     if signing is None:
         return None
     return {
         **signing,
         "repository": {
             "url": url.rstrip("/"), "distribution": suite,
-            "components": components, "architectures": architectures, "types": types,
+            "components": options.components, "architectures": options.architectures, "types": options.types,
         },
-    }
-
-
-# Map traditional one-line names to their equivalent Deb822 fields.
-OPTION_NAMES = {
-    "arch+": "Architectures-Add", "arch-": "Architectures-Remove",
-    "lang": "Languages", "lang+": "Languages-Add", "lang-": "Languages-Remove",
-    "target": "Targets", "target+": "Targets-Add", "target-": "Targets-Remove",
-}
-CORE_FIELDS = {"types", "uris", "suites", "components", "architectures", "signed-by", "enabled"}
-SAFE_FALSE = {"trusted", "allow-insecure", "allow-weak", "allow-downgrade-to-insecure"}
-SAFE_TRUE = {"check-valid-until", "check-date"}
-
-
-def repository_options(fields):
+    }def repository_options(fields):
     """Preserve syntactically valid fields but reject unsafe authentication overrides."""
     options = {}
     for name, value in fields.items():
@@ -135,11 +131,9 @@ def list_sources(text):
                 break
             options[key] = value
         else:
-            definition = source_definition(
-                url, suite, (components or "").split(),
-                options["arch"].split(",") if options.get("arch") else [],
-                [kind], options.get("signed-by", ""),
-            )
+            definition = source_definition(url, suite, SourceOptions(
+                (components or "").split(), options["arch"].split(",") if options.get("arch") else [],
+                [kind], options.get("signed-by", "")))
             extra = repository_options({key: value.replace(",", " ") if key in OPTION_NAMES else value
                                         for key, value in options.items() if key not in {"arch", "signed-by"}})
             if definition and extra is not None:
@@ -176,11 +170,9 @@ def deb822_sources(text):
             suites = fields.get("suites", "").split()
             for url in urls:
                 for suite in suites:
-                    definition = source_definition(
-                        url, suite, fields.get("components", "").split(),
-                        fields.get("architectures", "").split(),
-                        fields.get("types", "").split(), fields.get("signed-by", "").strip(),
-                    )
+                    definition = source_definition(url, suite, SourceOptions(
+                        fields.get("components", "").split(), fields.get("architectures", "").split(),
+                        fields.get("types", "").split(), fields.get("signed-by", "").strip()))
                     if definition:
                         yield add_source_options(definition, extra, enabled == "yes")
 
@@ -354,19 +346,23 @@ def export_selected_keys(selectors):
     return None
 
 
-def import_signing(definition, urls, cached_keys):
-    """Import all keyrings atomically; never omit one of the signing restrictions."""
-    if "inline_key" in definition:
-        try:
-            data = definition["inline_key"].encode("ascii")
-        except UnicodeError:
-            return None
-        material = validate_public_key(data, ".asc")
-        if not material:
-            return None
-        return {"inline_fingerprints": material["fingerprints"]}
-    if definition.get("global_fingerprint_source"):
-        return export_selected_keys(definition["signed_by_fingerprints"])
+def _import_inline_signing(definition):
+    """Validate and retain only reviewed inline public-key material."""
+    try:
+        data = definition["inline_key"].encode("ascii")
+    except UnicodeError:
+        return None
+    material = validate_public_key(data, ".asc")
+    return {"inline_fingerprints": material["fingerprints"]} if material else None
+
+
+def _import_global_signing(definition):
+    """Export only public keys matching explicit global fingerprint selectors."""
+    return export_selected_keys(definition["signed_by_fingerprints"])
+
+
+def _import_repository_keys(definition, urls, cached_keys):
+    """Validate all selected keyrings and preserve every signing restriction."""
     keys = []
     for key in signing_keys(definition):
         path = key["path"]
@@ -380,7 +376,13 @@ def import_signing(definition, urls, cached_keys):
     return {"key": keys[0]} if "key" in definition else {"keys": keys}
 
 
-def source_plan(source, definitions, *, sync=False, urls=None, distro_indexes=(), verbose=False, diff=False):
+def import_signing(definition, urls, cached_keys):
+    """Import all keyrings atomically; never omit one of the signing restrictions."""
+    if "inline_key" in definition:
+        return _import_inline_signing(definition)
+    if definition.get("global_fingerprint_source"):
+        return _import_global_signing(definition)
+    return _import_repository_keys(definition, urls, cached_keys)def source_plan(source, definitions, *, sync=False, urls=None, distro_indexes=(), verbose=False, diff=False):
     """Preserve existing entries and return additions and reproducible index pairs."""
     existing, _ = assignment(source, "apt_sources")
     existing = existing if existing is not None else {}
