@@ -186,7 +186,10 @@ def local_git_revision(directory, repository):
     if branch is None:
         return None
     revision = _local_branch_revision(git, "refs/heads/" + branch)
-    return (branch, revision) if revision else None"""Opt-in public upstream metadata checks; never pull, fetch or update installations."""
+    return (branch, revision) if revision else None
+
+
+"""Opt-in public upstream metadata checks; never pull, fetch or update installations."""
 
 import configparser
 import hashlib
