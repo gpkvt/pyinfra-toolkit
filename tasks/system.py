@@ -431,44 +431,47 @@ def new_network_profile(identity, entry):
     return profile_path, payload, script, status
 
 
+def _network_profile_plan(identity, entry, existing):
+    """Build one UUID-selected profile create or granular modification plan."""
+    if identity not in existing:
+        if not entry.get("create") or any(name == entry["name"] for _, name in existing.values()):
+            raise ValueError("Network profile missing or name conflicts; explicit reviewed creation required")
+        return identity, "create", new_network_profile(identity, entry)
+    if existing[identity] != (entry["kind"], entry["name"]):
+        raise ValueError("Network profile UUID identity conflicts; review manually")
+    wanted = entry["settings"]
+    if not wanted:
+        return None
+    actual = parse_properties(read_network_profile(profile_query(identity, tuple(sorted(wanted)))), wanted)
+    modifications = [part for key, value in sorted(wanted.items()) if actual[key] != value for part in (key, value)]
+    return (identity, "modify", modifications) if modifications else None
+
+
+def _apply_network_profile_plan(identity, action, details):
+    """Apply one prevalidated profile create or update using existing task helpers."""
+    if action == "modify":
+        server.shell(name=f"Update persistent NetworkManager profile {identity}",
+                     commands=[shlex.join(["nmcli", "connection", "modify", "uuid", identity, *details])], _sudo=True)
+        return
+    profile_path, payload, script, status = details
+    if status == "needed":
+        server.shell(name=f"Create private NetworkManager profile {identity}",
+                     commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply", profile_path])],
+                     _stdin=payload, _sudo=True)
+    server.shell(name=f"Load new NetworkManager profile {identity}",
+                 commands=[shlex.join(["nmcli", "connection", "load", profile_path])], _sudo=True)
+
+
 def configure_network_profiles(settings):
     """Manage persistent profiles by UUID, preserving unrelated settings and live interfaces."""
     desired = normalize_network_profiles(settings)
     if not desired:
         return
     existing = profile_rows(read_network_profile(PROFILES_QUERY))
-    plans = []
-    for identity, entry in sorted(desired.items()):
-        if identity not in existing:
-            if not entry.get("create") or any(name == entry["name"] for _, name in existing.values()):
-                raise ValueError("Network profile missing or name conflicts; explicit reviewed creation required")
-            plans.append((identity, "create", new_network_profile(identity, entry)))
-            continue
-        if existing[identity] != (entry["kind"], entry["name"]):
-            raise ValueError("Network profile UUID identity conflicts; review manually")
-        wanted = entry["settings"]
-        if wanted:
-            actual = parse_properties(read_network_profile(profile_query(identity, tuple(sorted(wanted)))), wanted)
-            modifications = [part for key, value in sorted(wanted.items()) if actual[key] != value for part in (key, value)]
-            if modifications:
-                plans.append((identity, "modify", modifications))
+    plans = [plan for identity, entry in sorted(desired.items())
+             if (plan := _network_profile_plan(identity, entry, existing)) is not None]
     for identity, action, details in plans:
-        if action == "modify":
-            server.shell(name=f"Update persistent NetworkManager profile {identity}",
-                         commands=[shlex.join(["nmcli", "connection", "modify", "uuid", identity, *details])], _sudo=True)
-            continue
-        profile_path, payload, script, status = details
-        if status == "needed":
-            server.shell(name=f"Create private NetworkManager profile {identity}",
-                         commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply", profile_path])],
-                         _stdin=payload, _sudo=True)
-        server.shell(name=f"Load new NetworkManager profile {identity}",
-                     commands=[shlex.join(["nmcli", "connection", "load", profile_path])], _sudo=True)
-
-
-configure_network_profiles(host.data.get("network_profiles", {}))
-
-def preference_plan(family, settings, script):
+        _apply_network_profile_plan(identity, action, details)def preference_plan(family, settings, script):
     """Inspect persistent configuration without exposing unrelated private values."""
     scope, relative, _kind = PREFERENCE_FILES[family]
     privileges = {"_sudo": True}
