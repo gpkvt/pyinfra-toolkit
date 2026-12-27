@@ -12,7 +12,8 @@ SECRET = "synthetic-verification-password-231"
 
 def options(**values):
     """Build an isolated verification options object for command tests."""
-    return backup_verify.VerificationOptions(**values)
+    adapters = {key: values.pop(key) for key in ("run", "program_check", "version_query", "local_check") if key in values}
+    return backup_verify.VerificationOptions(adapters=backup_verify.VerificationAdapters(**adapters), **values)
 
 
 def config(target="local"):
