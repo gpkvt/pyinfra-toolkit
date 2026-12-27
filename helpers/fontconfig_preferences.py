@@ -88,7 +88,9 @@ def render_font_rule(root, rule):
 
 def _font_test(child, edits):
     """Parse one supported Fontconfig condition or reject it."""
-    if len(child) != 1 or child[0].attrib or len(child[0]) or child[0].text is None:
+    if len(child) != 1:
+        return None
+    if child[0].attrib or len(child[0]) or child[0].text is None:
         return None
     name, raw = child.get("name"), child[0].text
     if child.tag != "test" or edits or set(child.attrib) != {"name", "compare"}:
