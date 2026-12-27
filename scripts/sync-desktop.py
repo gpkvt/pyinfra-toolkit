@@ -74,7 +74,7 @@ def collect(root, inventory, source, args):
         raise ValueError("desktop must be a mapping")
     validate(current.get("mime_defaults", {}), current.get("user_dirs", {}))
     updated = _merge_desktop_preferences(current, args)
-    updated = _merge_launcher_family(updated, args, "launchers", "desktop_launcher", ".local/share/applications")
+    updated = _merge_launcher_family(updated, args, "launchers", "launcher", ".local/share/applications")
     updated = _merge_launcher_family(updated, args, "autostart", "desktop_autostart", ".config/autostart")
     return replace_value(source, "desktop", updated) if updated != current else source
 
