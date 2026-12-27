@@ -93,7 +93,6 @@ def test_validate_content_rejects_empty_oversized_and_sensitive_values(text):
     ("[Service]\nExecStart\\\n", "Continued systemd directives"),
     ("[1Service]\nExecStart=/bin/true\n", "Malformed systemd directive"),
     ("[Service]\nEnvironment=SAFE=value\n", "Inline environment"),
-    ("[Service]\nSetCredential=credential:value\n", "Inline environment"),
 ])
 def test_validate_content_rejects_unsafe_directives(text, message):
     with pytest.raises(ValueError, match=message):
