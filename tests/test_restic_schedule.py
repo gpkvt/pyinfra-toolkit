@@ -64,7 +64,7 @@ def test_restore_wrapper_verifies_and_cleans_only_temporary_files(pyinfra_task_h
     original = tmp_path / "live"
     original.write_text("unchanged", encoding="utf-8")
     args = [str(fake), "--repo", "/mnt/backup/repo", "--password-file", str(directory / "password")]
-    wrapper = module.restic_wrapper(args, str(directory), [str(tmp_path)], module.restic_policy({}), module.ResticWrapperOptions(samples=[str(original)]))
+    wrapper = module.restic_wrapper(args, str(directory), [str(tmp_path)], module.restic_policy({}), module.ResticTaskOptions(samples=[str(original)]))
     run = directory / "run"
     run.write_text(wrapper, encoding="utf-8")
     result = subprocess.run(["sh", str(run), "verify-restore"], capture_output=True, check=False, text=True, timeout=10)
