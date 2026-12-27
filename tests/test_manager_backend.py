@@ -612,9 +612,9 @@ def test_failure_advice_only_sends_allowlisted_classifications(monkeypatch, tmp_
     monkeypatch.setattr(manager.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
     calls = []
 
-    def complete(_engine, _model, prompt, tokens):
+    def complete(_engine, _model, prompt, options):
         calls.append(prompt)
-        assert tokens == 180
+        assert options.tokens == 180
         assert "synthetic-private-39124" not in prompt
         return "Check authentication."
 
