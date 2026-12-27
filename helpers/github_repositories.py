@@ -120,7 +120,10 @@ def checkout_state(home, repository, entry):
         return state
     if directory_state(path / ".git") != "current":
         return "conflict"
-    return _checkout_origin_state(path, repository)def clone_checkout(home, repository, entry):
+    return _checkout_origin_state(path, repository)
+
+
+def clone_checkout(home, repository, entry):
     """Create only a missing checkout; preserve existing directories and local work."""
     state = checkout_state(home, repository, entry)
     if state == "current":
