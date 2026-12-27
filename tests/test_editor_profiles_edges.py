@@ -209,7 +209,8 @@ def test_create_profile_uses_private_x_session_and_verifies_registry(tmp_path, m
             return self
         def __exit__(self, *_args):
             return None
-        def wait(self, _timeout):
+        def wait(self, timeout):
+            assert timeout == 160
             (root / "profiles/generated").mkdir(parents=True)
             write(root / "globalStorage/storage.json",
                   json.dumps({"userDataProfiles": [{"name": "Development", "location": "generated"}]}))
