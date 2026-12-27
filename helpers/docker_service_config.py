@@ -79,7 +79,7 @@ def _special_environment(service, options, credentials):
         "homepage": lambda: _homepage_environment(options, credentials),
         "vaultwarden": lambda: {"ADMIN_TOKEN": credentials["admin_token"]}
             if credentials.get("admin_token") else {},
-        "postfix": lambda: {},
+        "postfix": lambda: {} if not credentials else None,
     }
     handler = handlers.get(service)
     return handler() if handler else None
