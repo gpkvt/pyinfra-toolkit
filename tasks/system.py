@@ -312,6 +312,356 @@ def unit_file_update(path, desired, owner, owner_group):
     return None
 
 
+def _user_unit_scope(units):
+    """Validate account/home and inspect user manager availability without changing it."""
+    account, group, home = (host.data.get(key) for key in ("username", "usergroup", "homedir"))
+    valid_account = isinstance(account, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", account)
+    valid_home = isinstance(home, str) and PurePosixPath(home).is_absolute() and ".." not in PurePosixPath(home).parts
+    if not valid_account or not group or not valid_home:
+        raise ValueError("User units require a valid account and absolute home")
+    directory = f"{home.rstrip('/')}/.config/systemd/user"
+    manager = host.get_fact(Command, command=f"systemctl --user --machine={account}@.host show-environment >/dev/null 2>&1 && printf ready || printf unavailable", _sudo=True)
+    available = isinstance(manager, str) and manager.strip() == "ready"
+    if not available and any(set(entry) & {"running", "enabled", "restart_on_change"} for entry in units.values()):
+        raise ValueError("User systemd manager must be running to manage lifecycle")
+    return account, group, directory, available
+
+
+def _unit_file_updates(directory, account, group, units):
+    """Resolve and preflight all selected unit/drop-in paths before writes."""
+    updates = {}
+    for unit, entry in sorted(units.items()):
+        updates[unit] = []
+        for relative, desired in unit_files(unit, entry).items():
+            change = unit_file_update(f"{directory}/{relative}", desired, account, group)
+            if change:
+                updates[unit].append(change)
+    return updates
+
+
+def prepare_unit_scope(scope, units):
+    """Validate paths and state requests before scheduling writes."""
+    user_mode = scope == "user"
+    account, group, directory, available = _user_unit_scope(units) if user_mode else (
+        "root", "root", "/etc/systemd/system", True)
+    updates = _unit_file_updates(directory, account, group, units)
+    manager_options = {"user_mode": user_mode, "_sudo": True}
+    if user_mode:
+        manager_options["user_name"] = account
+    return account, available, manager_options, updates# pylint: disable=E1101
+"""
+Manage basic system configuration.
+
+Configuration:
+    hostname:
+        System hostname.
+
+    timezone:
+        System timezone.
+
+    locale:
+        System-wide default locale (default: en_US.UTF-8).
+
+    editor:
+        Default CLI editor (e.g. mcedit).
+
+    visual_editor:
+        Default visual editor (e.g. cosmic-editor).
+
+    keyboard:
+        System-wide keyboard layout configuration.
+
+        Supported settings:
+            layout: XKB keyboard layout (default: us).
+            model: Keyboard model (default: pc105).
+            variant: Keyboard variant (default: empty).
+            options: Keyboard options (default: empty).
+
+    sysctl:
+        Dictionary of Linux kernel parameters.
+        Parameters are applied immediately and persisted
+        in /etc/sysctl.d/99-local.conf.
+
+    udev:
+        Dictionary of udev rules.
+        Keys are rule filenames, values are rule contents.
+
+    portable_preferences:
+        Selected audio, Bluetooth, security, login-manager and font preferences.
+
+    network_profiles:
+        Selected persistent Ethernet/Wi-Fi profiles and DNS settings via NetworkManager.
+
+    mounts:
+        Persistent non-system data mount records, without mounting or unmounting.
+
+    systemd_units:
+        Reviewed custom system and user unit files, drop-ins and optional lifecycle state.
+
+    systemd_settings:
+        Selected journald, timesyncd, sleep, coredump and logind settings in managed drop-ins.
+
+    supplementary_groups:
+        Add these existing supplementary groups to the configured existing user.
+        Never remove memberships or create accounts. Empty list disables management.
+
+    usbguard:
+        USBGuard configuration for controlling USB device access.
+
+        USBGuard provides a default-deny security policy that allows
+        only explicitly authorized USB devices. Rules can identify
+        devices by vendor/product ID, serial number, device hash,
+        parent hash, physical port and USB interface.
+
+        Configuration is managed through host.data:
+            enabled:
+                Install and enable the USBGuard daemon.
+            implicit_policy:
+                Default action for devices not matching any rule
+                (allow, block or reject). Defaults to block.
+            present_device_policy:
+                Policy applied to devices already connected when
+                USBGuard starts.
+            rules:
+                List of USBGuard policy rules.
+
+        Rules are persisted in /etc/usbguard/rules.conf and
+        daemon settings in /etc/usbguard/usbguard-daemon.conf.
+        Changes trigger a USBGuard service restart.
+
+        Adding new USB devices:
+            1. Connect the new USB device.
+            2. List connected devices:
+                   sudo usbguard list-devices
+            3. Identify the device ID of the blocked device.
+            4. Temporarily authorize the device:
+                   sudo usbguard allow-device <ID>
+               Or permanently authorize it:
+                   sudo usbguard allow-device -p <ID>
+            5. Retrieve the generated policy rules:
+                   sudo usbguard list-rules
+            6. Copy the corresponding allow rule into
+               host.data['usbguard']['rules'] in group_data.
+            7. Deploy the updated configuration using pyinfra.
+
+        Useful commands:
+            List all devices:
+                sudo usbguard list-devices
+
+            List blocked devices:
+                sudo usbguard list-devices -b
+
+            List allowed devices:
+                sudo usbguard list-devices -a
+
+            List active rules:
+                sudo usbguard list-rules
+
+            Temporarily allow a device:
+                sudo usbguard allow-device <ID>
+
+            Permanently allow a device:
+                sudo usbguard allow-device -p <ID>
+
+            Temporarily block a device:
+                sudo usbguard block-device <ID>
+
+            Permanently reject a device:
+                sudo usbguard reject-device -p <ID>
+
+            Generate initial policy from connected devices:
+                sudo usbguard generate-policy
+
+        Important:
+            Permanent authorization modifies the active USBGuard
+            policy, but pyinfra manages rules.conf as the source
+            of truth. Always copy new rules into group_data to
+            preserve them across deployments.
+
+            Review generated rules before accepting them.
+            USBGuard rules may be tied to physical USB ports
+            and parent controllers.
+
+            Ensure keyboards, mice and other essential devices
+            are authorized before enabling a default-deny policy.
+
+Target:
+    Debian / Ubuntu
+"""
+
+import builtins
+import json
+import re
+import shlex
+from io import StringIO
+from pathlib import Path, PurePosixPath
+from pyinfra import host
+from pyinfra.facts.files import File, FileContents
+from pyinfra.facts.server import Command, Locales, Timezone
+from pyinfra.operations import apt, files, server, systemd
+from pyinfra.operations.util import any_changed
+from common import command_output_text
+from helpers.editor_environment import validate as validate_editors
+from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTENT as NOTIFICATION_CONTENT, configuration as notification_configuration
+from helpers.network_profiles import PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows, profile_query, parse_properties, create_keyfile
+from helpers.portable_preferences import FILES as PREFERENCE_FILES, normalize as normalize_preferences, target_source as preference_source
+from helpers.mount_config import changes as mount_changes, normalize as normalize_mounts
+from helpers.crypttab_config import normalize as normalize_crypttab, key_paths as crypttab_keys
+from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
+from helpers.rclone_crypt import normalize as normalize_crypt, credentials as crypt_credentials
+from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
+from helpers.systemd_boot import normalize as normalize_boot
+
+def configure_supplementary_groups(groups):
+    """Add requested memberships to an existing account without removing others."""
+    if not isinstance(groups, list) or not all(
+        isinstance(group, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*\$?", group)
+        for group in groups
+    ):
+        raise ValueError("supplementary_groups must contain valid group names")
+    if not groups:
+        return
+    username = host.data.get("username")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*\$?", username):
+        raise ValueError("A valid existing username is required for supplementary_groups")
+    memberships = host.get_fact(Command, command=f"id -Gn -- {shlex.quote(username)}", _sudo=False)
+    if not isinstance(memberships, str) or not memberships.strip():
+        raise ValueError("Cannot determine existing account group memberships")
+    missing = sorted(set(groups) - set(memberships.split()))
+    if not missing:
+        return
+    existing = host.get_fact(Command, command="getent group " + " ".join(map(shlex.quote, missing)), _sudo=False)
+    if not isinstance(existing, str) or not set(missing) <= {line.split(":", 1)[0] for line in existing.splitlines()}:
+        raise ValueError("Configured supplementary groups must already exist")
+    server.user(
+        name="Add configured supplementary group memberships",
+        user=username,
+        groups=missing,
+        append=True,
+        ensure_home=False,
+        _sudo=True,
+    )
+
+
+configure_supplementary_groups(host.data.get("supplementary_groups", []))
+
+def configure_systemd_settings(settings):
+    """Install isolated drop-ins and restart only already-running affected daemons."""
+    normalized = normalize_systemd_settings(settings)
+    for family, settings_values in sorted(normalized.items()):
+        if not settings_values:
+            continue
+        dropin_result = files.put(
+            name=f"Configure systemd {family} settings",
+            src=StringIO(render_systemd_settings(family, settings_values)),
+            dest=f"/etc/systemd/{family}.conf.d/90-pyinfra-toolkit.conf",
+            user="root", group="root", mode="0644", _sudo=True,
+        )
+        # Never restart logind during deployment; doing so could disrupt active sessions.
+        if family in {"journald", "timesyncd"}:
+            systemd.service(
+                name=f"Apply changed systemd {family} settings to running daemon",
+                service=f"systemd-{family}.service",
+                running=None, restarted=True, _if=dropin_result.did_change, _sudo=True,
+            )
+
+
+configure_systemd_settings(host.data.get("systemd_settings", {}))
+
+
+def configure_boot_policy(settings):
+    """Stage selected existing systemd-boot policy after read-only validation."""
+    desired = normalize_boot(settings)
+    if not any(desired.values()):
+        return
+    if host.data.get("portable_preferences", {}).get("grub"):
+        raise ValueError("Select either systemd-boot or GRUB policy, not both")
+    script = Path("helpers/systemd_boot.py").read_text(encoding="utf-8")
+    payload = json.dumps(desired)
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status"])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply"])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect existing systemd-boot configuration")
+        return status == "needed"
+
+    if needed():
+        server.shell(name="Stage reviewed systemd-boot policy", commands=[apply], _stdin=payload, _if=needed, _sudo=True)
+
+
+configure_boot_policy(host.data.get("systemd_boot", {}))
+
+def configure_mounts(settings):
+    """Preserve unrelated fstab records and never activate or remove mounts."""
+    normalized = normalize_mounts(settings)
+    if not normalized:
+        return
+    metadata = host.get_fact(File, path="/etc/fstab", _sudo=True)
+    if not isinstance(metadata, dict):
+        raise ValueError("Mount management requires an existing regular /etc/fstab")
+    current = host.get_fact(FileContents, path="/etc/fstab", _sudo=True)
+    if not isinstance(current, list):
+        raise ValueError("Cannot read /etc/fstab")
+    updates = mount_changes(current, normalized)
+    for target in sorted(normalized):
+        files.directory(name=f"Ensure data mountpoint {target}", path=target, _sudo=True)
+        if target in updates:
+            files.line(name=f"Manage persistent data mount {target}", path="/etc/fstab",
+                       line=r"^[ \t]*[^# \t]+[ \t]+" + re.escape(target) + r"[ \t]+.*$",
+                       replace=updates[target], extended_regex=True, ensure_newline=True, _sudo=True)
+
+
+def configure_crypttab(settings):
+    """Stage selected existing encrypted data volumes without activation."""
+    desired = normalize_crypttab(settings)
+    if not desired:
+        return
+    secrets = getattr(builtins, "secrets", {}).get("crypttab_secrets", {})
+    crypttab_keys(desired, secrets)
+    payload = json.dumps({"settings": desired, "secrets": {name: secrets[name] for name, entry in desired.items() if entry["keyfile"]}})
+    script = Path("helpers/crypttab_config.py").read_text(encoding="utf-8")
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", "/etc/crypttab"])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", "/etc/crypttab"])
+
+    def needed():
+        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, print_input=False, print_output=False)
+        status = output.stdout.strip() if success else "invalid"
+        if status not in {"needed", "current"}:
+            raise ValueError("Cannot safely inspect selected LUKS data mappings")
+        return status == "needed"
+
+    if needed():
+        server.shell(name="Stage reviewed LUKS data mappings", commands=[apply], _stdin=payload, _if=needed, _sudo=True)
+
+
+configure_crypttab(host.data.get("crypttab", {}))
+configure_mounts(host.data.get("mounts", {}))
+
+def unit_file_update(path, desired, owner, owner_group):
+    """Inspect one regular file and refuse unintended ownership or configuration takeover."""
+    privileges = {"_sudo": True, **({"_sudo_user": owner} if owner != "root" else {})}
+    metadata = host.get_fact(File, path=path, **privileges)
+    if metadata is None:
+        current = None
+        mode = "0644"
+    else:
+        if not isinstance(metadata, dict) or metadata.get("user") != owner:
+            raise ValueError("Managed systemd file must be regular and have the expected owner")
+        contents = host.get_fact(FileContents, path=path, **privileges)
+        if not isinstance(contents, list):
+            raise ValueError("Cannot read existing systemd unit file")
+        current = "\n".join(contents) + "\n"
+        mode = str(metadata["mode"]).zfill(4)
+        owner_group = metadata["group"]
+    updated = reconcile_unit(current, desired)
+    if updated is not None:
+        return path, updated, owner_group, mode
+    return None
+
+
 def prepare_unit_scope(scope, units):
     """Validate paths and state requests before scheduling writes."""
     user_mode = scope == "user"
