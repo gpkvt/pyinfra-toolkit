@@ -3,6 +3,28 @@
 import json
 import re
 
+CORE_NAMES = (
+    "KEYFILE_FAMILIES", "ini_positions", "gpg_entries", "SECTIONS", "normalize_limits",
+    "FILES", "SCHEMAS", "discover_grub", "discover_rclone", "fontconfig_preferences", "valid",
+)
+KEYFILE_FAMILIES = None
+ini_positions = None
+gpg_entries = None
+SECTIONS = None
+normalize_limits = None
+FILES = None
+SCHEMAS = None
+discover_grub = None
+discover_rclone = None
+fontconfig_preferences = None
+valid = None
+
+
+def configure(core):
+    """Bind the already initialized core module without creating an import cycle."""
+    globals().update({name: core[name] for name in CORE_NAMES})
+
+
 
 def typed(raw, rule):
     """Parse reviewed configuration values; unknown or unsupported values are omitted."""
@@ -36,14 +58,14 @@ def typed_gtk(raw, rule):
 
 
 def _selected_ini(lines, family, schema):
-    from helpers.portable_preferences import KEYFILE_FAMILIES, ini_positions
+
     """Read selected options from INI-compatible files."""
     _, entries = ini_positions(lines, schema, preserve_value_whitespace=family in KEYFILE_FAMILIES)
     return {key: value for key, (_, value) in entries.items()}
 
 
 def _selected_gpg(lines, schema):
-    from helpers.portable_preferences import gpg_entries
+
     """Read selected non-secret GnuPG directives."""
     entries = gpg_entries(lines, schema)
     return {key: ("true" if schema[key] is bool and not value else value)
@@ -69,7 +91,7 @@ def _selected_ssh(lines, schema):
 
 
 def _selected_spa(lines, family, schema):
-    from helpers.portable_preferences import SECTIONS
+
     """Read selected PipeWire/SPA values from the managed section."""
     raw, active = {}, False
     for line in lines:
@@ -91,7 +113,7 @@ def _selected_spa(lines, family, schema):
 
 
 def _selected_limits(lines):
-    from helpers.portable_preferences import normalize_limits
+
     """Collect valid explicit PAM resource limits while ignoring other directives."""
     result = {}
     for line in lines:
@@ -112,7 +134,7 @@ def _selected_limits(lines):
 
 
 def _parse_selected_value(family, kind, schema, key, value):
-    from helpers.portable_preferences import KEYFILE_FAMILIES
+
     """Convert one selected textual value to its typed setting."""
     if kind == "spa" and isinstance(schema[key], set) and value.startswith('"'):
         value = json.loads(value)
@@ -120,9 +142,7 @@ def _parse_selected_value(family, kind, schema, key, value):
 
 
 def selected_preferences(family, text):
-    from helpers.portable_preferences import (
-        FILES, SCHEMAS, discover_grub, discover_rclone, fontconfig_preferences, valid,
-    )
+
     """Read selected supported directives, not arbitrary configuration or runtime state."""
     special = {"grub": discover_grub, "rclone": discover_rclone}
     if family in special:
@@ -152,4 +172,3 @@ def selected_preferences(family, text):
         if valid(parsed, schema[key]):
             result[key] = parsed
     return result
-
