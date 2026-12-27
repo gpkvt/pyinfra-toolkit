@@ -292,7 +292,10 @@ def state(config):
     needed.extend(_snapshot_state(snapshots, datasets))
     _snapshot_schedule_state(snapshot_schedules, datasets)
     _scrub_schedule_state(scrub_schedules, pools)
-    return neededdef apply(config):
+    return needed
+
+
+def apply(config):
     """Create missing explicitly requested objects and reconcile selected properties."""
     pools, datasets, snapshots, _snapshot_schedules, _scrub_schedules = validate(config)
     for name, settings in pools.items():
