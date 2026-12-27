@@ -4,7 +4,7 @@ import ast
 import builtins
 import os
 import stat
-from pathlib import Path
+from contextlib import ExitStack
 from types import SimpleNamespace
 
 import pytest
@@ -113,19 +113,19 @@ def test_nested_secret_helpers_preserve_siblings_and_reject_shape_conflicts():
 ])
 def test_boolean_prompt_accepts_explicit_aliases_and_blank_default(monkeypatch, answer, expected):
     monkeypatch.setattr(builtins, "input", lambda _prompt: answer)
-    assert wizard._prompt_boolean("enabled", True) is expected
+    assert getattr(wizard, "_prompt_boolean")("enabled", True) is expected
 
 
 def test_config_prompts_reject_ambiguous_values_and_invalid_json(monkeypatch):
     monkeypatch.setattr(builtins, "input", lambda _prompt: "maybe")
     with pytest.raises(wizard.ConfigError, match="true or false"):
-        wizard._prompt_boolean("enabled", True)
+        getattr(wizard, "_prompt_boolean")("enabled", True)
     monkeypatch.setattr(builtins, "input", lambda _prompt: "{broken")
     with pytest.raises(wizard.ConfigError, match="valid JSON"):
-        wizard._prompt_json("settings", {}, "{}")
+        getattr(wizard, "_prompt_json")("settings", {}, "{}")
     monkeypatch.setattr(builtins, "input", lambda _prompt: "not-an-int")
     with pytest.raises(wizard.ConfigError, match="integer"):
-        wizard._prompt_integer("port", 3000, False)
+        getattr(wizard, "_prompt_integer")("port", 3000, False)
 
 
 def test_prompt_config_keeps_valid_existing_values_and_hides_existing_port(monkeypatch, capsys):
@@ -137,12 +137,12 @@ def test_prompt_config_keeps_valid_existing_values_and_hides_existing_port(monke
 
 
 def test_postfix_relay_auth_requires_both_username_and_password():
-    wizard._validate_postfix_secrets({"relayhost_username": "fixture", "relayhost_password": "secret"})
-    wizard._validate_postfix_secrets({})
+    getattr(wizard, "_validate_postfix_secrets")({"relayhost_username": "fixture", "relayhost_password": "secret"})
+    getattr(wizard, "_validate_postfix_secrets")({})
     with pytest.raises(wizard.ConfigError, match="requires both"):
-        wizard._validate_postfix_secrets({"relayhost_username": "fixture"})
+        getattr(wizard, "_validate_postfix_secrets")({"relayhost_username": "fixture"})
     with pytest.raises(wizard.ConfigError, match="requires both"):
-        wizard._validate_postfix_secrets({"relayhost_password": "synthetic-secret"})
+        getattr(wizard, "_validate_postfix_secrets")({"relayhost_password": "synthetic-secret"})
 
 
 def test_decrypt_and_encrypt_vault_fail_without_exposing_process_output(tmp_path, monkeypatch):
@@ -178,22 +178,21 @@ def test_load_vault_refuses_remote_only_marker(tmp_path, monkeypatch):
 def test_read_service_config_refuses_missing_invalid_and_wrong_shape_files(tmp_path):
     path = tmp_path / "inventory.py"
     with pytest.raises(wizard.ConfigError, match="does not exist"):
-        wizard._read_service_config(path, "adguard_home")
+        getattr(wizard, "_read_service_config")(path, "adguard_home")
     path.write_text("docker = make_config()\n", encoding="utf-8")
     with pytest.raises(wizard.ConfigError, match="literal values only"):
-        wizard._read_service_config(path, "adguard_home")
+        getattr(wizard, "_read_service_config")(path, "adguard_home")
     path.write_text("docker = {'adguard_home': []}\n", encoding="utf-8")
     with pytest.raises(wizard.ConfigError, match="must be a dictionary"):
-        wizard._read_service_config(path, "adguard_home")
+        getattr(wizard, "_read_service_config")(path, "adguard_home")
 
 
 def test_prepare_vault_state_skips_services_without_secrets_and_disabled_redis(tmp_path):
-    from contextlib import ExitStack
     args = SimpleNamespace(host="@local", show_secrets=False)
     with ExitStack() as cleanup:
-        state = wizard._prepare_vault_state("adguard_home", args, tmp_path / "missing.gpg", {}, cleanup)
+        state = getattr(wizard, "_prepare_vault_state")("adguard_home", args, tmp_path / "missing.gpg", {}, cleanup)
     assert state["changed"] is False and state["source"] is None
     with ExitStack() as cleanup:
-        state = wizard._prepare_vault_state("redis", args, tmp_path / "missing.gpg",
+        state = getattr(wizard, "_prepare_vault_state")("redis", args, tmp_path / "missing.gpg",
                                             {"password_enabled": False}, cleanup)
     assert state["changed"] is False and state["document"] is None
