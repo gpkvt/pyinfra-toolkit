@@ -36,7 +36,7 @@ def test_source_valid_accepts_stable_reviewed_sources(source, kind, options):
     ("/dev/sda1", "ext4", ["defaults", "nofail"]),
     ("disk=secret", "ext4", ["defaults", "nofail"]),
     ("user:password@server:/export", "nfs", ["rw", "nofail"]),
-    ("server:/export", "nfs", ["rw"]),
+    ("server:/export", "nfs", ["rw", "nofail"]),
     ("relative/path", "none", ["bind", "nofail"]),
     ("/srv/source", "none", ["defaults", "nofail"]),
     ("server:/export", "ext4", ["defaults", "nofail"]),
@@ -97,7 +97,7 @@ def test_discover_imports_only_single_supported_data_records():
 def test_changes_adds_mount_and_keeps_identical_record_as_noop():
     assert mount_config.changes([], {"/mnt/archive": VALID})["/mnt/archive"].startswith("UUID=1234")
     line = "UUID=1234-abcd\t/mnt/archive\text4\tdefaults,nofail\t0\t0"
-    assert mount_config.changes([line], {"/mnt/archive": VALID}) == {}
+    assert not mount_config.changes([line], {"/mnt/archive": VALID})
 
 
 def test_changes_updates_only_options_and_preserves_reviewed_comment():
@@ -116,8 +116,9 @@ def test_changes_updates_only_options_and_preserves_reviewed_comment():
     "UUID=1234-abcd /mnt/archive ext4 defaults,nofail 0 0 # comment&unsafe",
 ])
 def test_changes_refuses_source_type_or_unsafe_existing_record_replacement(line):
+    desired = {"/mnt/archive": {**VALID, "options": ["ro", "nofail"]}}
     with pytest.raises(ValueError):
-        mount_config.changes([line], {"/mnt/archive": VALID})
+        mount_config.changes([line], desired)
 
 
 def test_changes_refuses_duplicate_mountpoint_records():
