@@ -59,7 +59,7 @@ def test_main_reports_only_generic_status_and_handles_unavailable_repository(mon
     assert capsys.readouterr().out == "Restic freshness check passed.\n"
     monkeypatch.setattr(restic, "fresh", lambda *_: False)
     assert restic.main() == 1
-    assert capsys.readouterr().err == "Restic backup is stale.\n"
+    assert capsys.readouterr().err == "Restic freshness check failed: no recent matching snapshot.\n"
     monkeypatch.setattr(restic.subprocess, "run", lambda *args, **kwargs:
         (_ for _ in ()).throw(subprocess.TimeoutExpired("restic", 600)))
     assert restic.main() == 2
