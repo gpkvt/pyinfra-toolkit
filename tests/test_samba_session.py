@@ -526,7 +526,7 @@ def test_active_uuid_rejects_ambiguous_device_mapping(tmp_path):
 
     def command(*args, **_kwargs):
         calls.append(args)
-        return SimpleNamespace(stdout=f"{LAN_UUID}:eth0\\n{UNRELATED_UUID}:eth0\\n")
+        return SimpleNamespace(stdout=f"{LAN_UUID}:eth0\n{UNRELATED_UUID}:eth0\n")
 
     session = network.Session(tmp_path, command)
     with pytest.raises(network.SessionError, match="Ambiguous active network"):
@@ -540,7 +540,7 @@ def test_stop_tolerates_ufw_reload_that_removed_owned_chain(tmp_path):
     def command(*args, **_kwargs):
         calls.append(args)
         if args == ("iptables", "-w", "-S"):
-            return SimpleNamespace(stdout="-N unrelated\\n", returncode=0)
+            return SimpleNamespace(stdout="-N unrelated\n", returncode=0)
         if args == ("nft", "-j", "list", "tables"):
             return SimpleNamespace(stdout=json.dumps({"nftables": []}), returncode=0)
         raise AssertionError(f"Unexpected cleanup command: {args}")
@@ -620,7 +620,7 @@ def test_cli_dispatches_root_only_actions_under_private_runtime(tmp_path, monkey
     assert session.calls == expected
     assert (session.runtime / "lock").stat().st_mode & 0o777 == 0o600
     if action == "counter":
-        assert capsys.readouterr().out == "42 60\\n"
+        assert capsys.readouterr().out == "42 60\n"
 
 
 def test_cli_show_password_is_only_forwarded_when_explicit(tmp_path, monkeypatch):
