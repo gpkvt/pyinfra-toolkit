@@ -1,5 +1,6 @@
 """Exercise backup helper entrypoints, private paths and concurrent changes."""
 
+from dataclasses import dataclass
 import grp
 import io
 import os
@@ -17,46 +18,56 @@ PASSWORD = b"synthetic-private-password-83\n"
 REMOTE = b"[custom]\ntype = protondrive\npassword = synthetic-private-token-32\n"
 
 
-def invoke(monkeypatch, capsys, module, path, mode, payload=b"", group=GROUP):
+@dataclass(frozen=True)
+class PrivateCliRequest:
+    """One private backup helper CLI invocation for isolated test execution."""
+
+    module: object
+    path: Path
+    mode: str
+    payload: bytes = b""
+    group: str = GROUP
+
+
+def invoke(monkeypatch, capsys, request):
     """Run the real script entrypoint in-process so coverage sees the CLI branches."""
-    args = [module.__file__, mode, str(path)]
-    if module is rclone_config:
+    args = [request.module.__file__, request.mode, str(request.path)]
+    if request.module is rclone_config:
         args.append("custom")
     with monkeypatch.context() as patch:
-        patch.setattr(sys, "argv", [*args, group])
-        patch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(payload), encoding="utf-8"))
+        patch.setattr(sys, "argv", [*args, request.group])
+        patch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(request.payload), encoding="utf-8"))
         with pytest.raises(SystemExit) as exit_info:
-            runpy.run_path(module.__file__, run_name="__main__")
+            runpy.run_path(request.module.__file__, run_name="__main__")
     output = capsys.readouterr()
     assert PASSWORD.decode().strip() not in output.out + output.err
     assert "synthetic-private-token-32" not in output.out + output.err
     return exit_info.value.code, output.out.strip(), output.err
 
-
 @pytest.mark.parametrize("module,payload", [(rclone_config, REMOTE), (restic_password, PASSWORD)], ids=["rclone", "restic"])
 def test_private_cli_lifecycle(monkeypatch, capsys, tmp_path, module, payload):
     path = tmp_path / "private" / "config"
-    assert invoke(monkeypatch, capsys, module, path, "status", payload)[:2] == (0, "needed")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "status", payload))[:2] == (0, "needed")
     assert not path.parent.exists()
-    assert invoke(monkeypatch, capsys, module, path, "apply", payload) == (0, "", "")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "apply", payload)) == (0, "", "")
     assert path.read_bytes() == payload
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
     original = path.stat()
-    assert invoke(monkeypatch, capsys, module, path, "status", payload)[:2] == (0, "current")
-    assert invoke(monkeypatch, capsys, module, path, "apply", payload) == (0, "", "")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "status", payload))[:2] == (0, "current")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "apply", payload)) == (0, "", "")
     assert path.stat().st_mtime_ns == original.st_mtime_ns
     assert path.stat().st_ino == original.st_ino
     path.chmod(0o644)
     path.parent.chmod(0o755)
-    assert invoke(monkeypatch, capsys, module, path, "status", payload)[:2] == (0, "needed")
-    assert invoke(monkeypatch, capsys, module, path, "apply", payload) == (0, "", "")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "status", payload))[:2] == (0, "needed")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "apply", payload)) == (0, "", "")
     assert path.read_bytes() == payload
     assert path.stat().st_mtime_ns == original.st_mtime_ns
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
-    assert invoke(monkeypatch, capsys, module, path, "unknown", payload)[0] == 1
-    assert invoke(monkeypatch, capsys, module, path, "status", payload, group="invalid-group-coverage")[:2] == (0, "invalid")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "unknown", payload))[0] == 1
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "status", payload, group="invalid-group-coverage"))[:2] == (0, "invalid")
 
 
 @pytest.mark.parametrize("module", [rclone_config, restic_password], ids=["rclone", "restic"])
@@ -82,8 +93,8 @@ def test_reject_unsafe_paths(monkeypatch, capsys, tmp_path, module, kind):
         destination.mkdir()
         path.parent.parent.symlink_to(destination, target_is_directory=True)
     payload = REMOTE if module is rclone_config else PASSWORD
-    assert invoke(monkeypatch, capsys, module, path, "status", payload)[:2] == (0, "invalid")
-    assert invoke(monkeypatch, capsys, module, path, "apply", payload)[0] == 1
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "status", payload))[:2] == (0, "invalid")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(module, path, "apply", payload))[0] == 1
     assert target.read_bytes() == b"keep"
     if kind == "ancestor":
         assert not (destination / "private").exists()
@@ -99,8 +110,8 @@ def test_rclone_rejects_invalid_existing_config(monkeypatch, capsys, tmp_path, o
     path = tmp_path / "rclone" / "config"
     path.parent.mkdir()
     path.write_bytes(original)
-    assert invoke(monkeypatch, capsys, rclone_config, path, "status")[:2] == (0, "invalid")
-    assert invoke(monkeypatch, capsys, rclone_config, path, "apply", REMOTE)[0] == 1
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(rclone_config, path, "status"))[:2] == (0, "invalid")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(rclone_config, path, "apply", REMOTE))[0] == 1
     assert path.read_bytes() == original
 
 
@@ -144,23 +155,23 @@ def test_rclone_refuses_concurrent_changes(monkeypatch, tmp_path, change):
                          ids=["empty", "blank", "whitespace", "newline", "multiline", "cr", "nul"])
 def test_restic_refuses_invalid_payload(monkeypatch, capsys, tmp_path, payload):
     path = tmp_path / "restic" / "password"
-    assert invoke(monkeypatch, capsys, restic_password, path, "status", payload)[:2] == (0, "invalid")
-    assert invoke(monkeypatch, capsys, restic_password, path, "apply", payload)[0] == 1
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "status", payload))[:2] == (0, "invalid")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "apply", payload))[0] == 1
     assert not path.parent.exists()
 
 
 def test_restic_manual_and_conflicting_password(monkeypatch, capsys, tmp_path):
     path = tmp_path / "restic" / "password"
-    assert invoke(monkeypatch, capsys, restic_password, path, "manual-status")[:2] == (0, "missing")
-    assert invoke(monkeypatch, capsys, restic_password, path, "manual-apply")[0] == 1
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "manual-status"))[:2] == (0, "missing")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "manual-apply"))[0] == 1
     path.parent.mkdir()
     path.write_bytes(b"\n")
-    assert invoke(monkeypatch, capsys, restic_password, path, "manual-status")[:2] == (0, "missing")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "manual-status"))[:2] == (0, "missing")
     path.write_bytes(PASSWORD)
-    assert invoke(monkeypatch, capsys, restic_password, path, "status", b"different\n")[:2] == (0, "mismatch")
-    assert invoke(monkeypatch, capsys, restic_password, path, "apply", b"different\n")[0] == 1
-    assert invoke(monkeypatch, capsys, restic_password, path, "manual-apply") == (0, "", "")
-    assert invoke(monkeypatch, capsys, restic_password, path, "manual-status")[:2] == (0, "current")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "status", b"different\n"))[:2] == (0, "mismatch")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "apply", b"different\n"))[0] == 1
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "manual-apply")) == (0, "", "")
+    assert invoke(monkeypatch, capsys, PrivateCliRequest(restic_password, path, "manual-status"))[:2] == (0, "current")
     assert path.read_bytes() == PASSWORD
 
 
