@@ -303,7 +303,7 @@ def test_config_path_supports_legacy_command_and_checks_file_owner(tmp_path, mon
     config.write_text("<configuration/>", encoding="utf-8")
     calls = []
 
-    def run(args, **kwargs):
+    def run(args, **_kwargs):
         calls.append(args)
         if args == ("syncthing", "paths"):
             return SimpleNamespace(returncode=1, stdout="")
@@ -327,7 +327,7 @@ def test_config_path_rejects_symlink_config(tmp_path, monkeypatch):
         sc.config_path()
 
 
-def test_reconcile_fails_if_api_does_not_converge(tmp_path):
+def test_reconcile_fails_if_api_does_not_converge():
     class NonConverging(FakeAPI):
         def request(self, method, endpoint, data=None):
             if method == "GET":
