@@ -202,7 +202,7 @@ def test_validate_group_requires_enabled_output_and_valid_mirror_target():
 def test_validate_group_accepts_optional_vrr_and_mirroring_modes():
     first = {"connector": "DP-1", "make": "Example", "model": "Panel"}
     second = {"connector": "DP-2", "make": "Example", "model": "Panel"}
-    configs = valid_settings() * 2
+    configs = [valid_settings()[0].copy(), valid_settings()[0].copy()]
     configs[0].update(vrr=("enum", "force"), max_bpc=("Some", 10), xwayland_primary=True)
     configs[1]["enabled"] = ("mirroring", "DP-1")
     assert len(outputs.validate_group([first, second], configs)) == 2
