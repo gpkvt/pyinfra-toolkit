@@ -35,4 +35,6 @@ def parse(output):
         if field in result:
             raise ValueError("Duplicate APT periodic configuration")
         result[field] = interval(raw if raw == "always" else int(raw))
+    if set(result) != {field for field, _ in INTERVALS.values()}:
+        raise ValueError("Incomplete APT periodic configuration")
     return result
