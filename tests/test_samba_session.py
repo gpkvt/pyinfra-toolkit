@@ -522,7 +522,7 @@ def test_safe_directory_creates_private_directory_and_write_new_is_exclusive(tmp
 
 def test_start_refuses_ambiguous_active_connection_without_mutation(tmp_path):
     session, host = make_session(tmp_path, lan=True)
-    original = host.nmcli
+    original = getattr(host, "_nmcli_connection_query")
 
     def ambiguous(args):
         result = original(args)
@@ -530,7 +530,7 @@ def test_start_refuses_ambiguous_active_connection_without_mutation(tmp_path):
             return host.response(result.stdout + f"\\n{UNRELATED_UUID}:eth0\\n")
         return result
 
-    host.nmcli = ambiguous
+    setattr(host, "_nmcli_connection_query", ambiguous)
     with pytest.raises(network.SessionError, match="Ambiguous active network"):
         session.start(policy())
     assert not session.journal.exists()
