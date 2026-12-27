@@ -9,7 +9,7 @@ import pytest
 
 from helpers import network_profile_seed as seed_module
 
-PAYLOAD = b"[connection]\\nid=synthetic\\n"
+PAYLOAD = b"[connection]\nid=synthetic\n"
 
 
 def private_directory(path):
@@ -100,7 +100,7 @@ def run_main(monkeypatch, capsys, tmp_path, mode, payload=PAYLOAD):
 
 def test_main_status_is_read_only_and_apply_is_idempotent(tmp_path, monkeypatch, capsys):
     result, output, path = run_main(monkeypatch, capsys, tmp_path, "status")
-    assert result == 0 and output.out == "needed\\n" and not path.exists()
+    assert result == 0 and output.out == "needed\n" and not path.exists()
     result, output, path = run_main(monkeypatch, capsys, tmp_path, "apply")
     assert result == 0 and output.out == "" and path.read_bytes() == PAYLOAD
     before = path.stat().st_mtime_ns
@@ -108,16 +108,16 @@ def test_main_status_is_read_only_and_apply_is_idempotent(tmp_path, monkeypatch,
     assert result == 0 and output.out == "" and path.stat().st_mtime_ns == before
 
 
-@pytest.mark.parametrize("mode,payload", [("status", b""), ("status", b"bad\\0payload")])
+@pytest.mark.parametrize("mode,payload", [("status", b""), ("status", b"bad\0payload")])
 def test_main_status_reports_invalid_payload_without_leaking_it(tmp_path, monkeypatch, capsys, mode, payload):
     result, output, path = run_main(monkeypatch, capsys, tmp_path, mode, payload)
-    assert result == 0 and output.out == "invalid\\n" and output.err == ""
+    assert result == 0 and output.out == "invalid\n" and output.err == ""
     assert not path.exists()
 
 
 def test_main_apply_failure_uses_generic_error_and_preserves_no_secret(tmp_path, monkeypatch, capsys):
     result, output, path = run_main(monkeypatch, capsys, tmp_path, "invalid", b"SYNTHETIC_SECRET")
     assert result == 1 and output.out == ""
-    assert output.err == "Cannot safely create NetworkManager profile; inspect privately.\\n"
+    assert output.err == "Cannot safely create NetworkManager profile; inspect privately.\n"
     assert "SYNTHETIC_SECRET" not in output.err
     assert not path.exists()
