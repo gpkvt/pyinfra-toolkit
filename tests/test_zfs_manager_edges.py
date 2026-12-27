@@ -20,11 +20,11 @@ def pool(**values):
     ({"pools": {"tank": {"ashift": True}}}, "ashift must be an integer"),
     ({"pools": {"tank": {"ashift": 17}}}, "ashift must be an integer"),
     ({"pools": {"tank": {"create": "yes"}}}, "create must be a boolean"),
-    ({"pools": {"tank": {"devices": ["/dev/disk/by-id/a"], "vdevs": []}}}, "devices or vdevs"),
+    ({"pools": {"tank": {"devices": ["/dev/disk/by-id/a"], "vdevs": [{"type": "mirror", "devices": ["/dev/disk/by-id/b", "/dev/disk/by-id/c"]}]}}}, "devices or vdevs"),
     ({"pools": {"tank": {"devices": ["/dev/disk/by-id/a", "/dev/disk/by-id/a"]}}}, "repeats a device"),
     ({"pools": {"tank": {"devices": ["/dev/disk/by-id/../sda"]}}}, "stable /dev/disk/by-id"),
     ({"pools": {"tank": {"properties": {"bad prop": "on"}}}}, "Invalid properties"),
-    ({"datasets": {"tank/data": {"existing_pool": True, "type": "volume", "volsize": True}}}, "requires volsize"),
+    ({"datasets": {"tank/data": {"type": "volume", "volsize": True}}}, "requires a pool definition"),
     ({"datasets": {"tank/data": {"existing_pool": True, "type": "volume", "volsize": True}}}, "requires volsize"),
     ({"datasets": {"tank/data": {"existing_pool": True, "properties": {"compression": "zstd\nmalicious"}}}}, "Invalid properties"),
     ({"snapshots": {"baseline": {"dataset": "tank/data"}}}, "requires a pool definition"),
@@ -104,7 +104,7 @@ def test_state_reports_only_explicitly_requested_missing_objects(monkeypatch):
         "datasets": {"tank/data": {"create": True}},
         "snapshots": {"baseline": {"dataset": "tank/data", "create": True}},
         "snapshot_schedules": {"disabled": {"dataset": "external/data", "keep": 3, "present": False, "existing_pool": True}},
-        "scrub_schedules": {"external": {"present": False}},
+        "scrub_schedules": {"external": {"present": False, "existing_pool": True}},
     }
     monkeypatch.setattr(zfs, "exists", lambda kind, name: False)
     monkeypatch.setattr(zfs, "property_changes", lambda *_args: {})
