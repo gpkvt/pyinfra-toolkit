@@ -114,6 +114,7 @@ nav:
       - Server: server-examples.md
       - Fail2ban: fail2ban.md
       - Dropbear: dropbear.md
+      - ZFS storage: zfs.md
       - System and network: configuration/system.md
       - Services: configuration/services.md
       - Portable preferences: configuration/preferences.md
