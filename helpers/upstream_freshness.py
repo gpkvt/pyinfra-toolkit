@@ -290,7 +290,7 @@ def _project_image_rows(identities, query):
                 "--format", docker_discovery.IMAGE_FORMAT, "--", *sorted(identities))
     result, seen = {}, set()
     for line in raw.splitlines():
-        identity, reference, image_id = (json.loads(value) for value in line.split("\\t"))
+        identity, reference, image_id = (json.loads(value) for value in line.split("\t"))
         if identity not in identities or identity in seen or not isinstance(image_id, str) or not re.fullmatch(DIGEST, image_id):
             raise ValueError("Unexpected local image evidence")
         seen.add(identity)
