@@ -144,8 +144,20 @@ class DescriptionOptions:
     group_enabled: bool = False
 
 
-def _description_source(row, index, kind, contexts, options, state):
+@dataclass
+class DescriptionRowContext:
+    """Shared inputs/state for preparing and describing one settings row."""
+
+    kind: str
+    contexts: dict
+    options: object
+    state: dict
+
+
+def _description_source(row, index, context):
     """Resolve source/evidence for a row without executing project configuration."""
+    options, state = context.options, context.state
+    kind, contexts = context.kind, context.contexts
     if options.target is not None and row.get("id") != options.target:
         return None, None
     if row["description"] and not row.get("readonly_reason"):
@@ -173,8 +185,9 @@ def _description_source(row, index, kind, contexts, options, state):
     return source, "configuration setting"
 
 
-def _describe_row(index, source, subject, contexts, state, options):
+def _describe_row(index, source, subject, context):
     """Read or generate a row description, using eligible prepared groups."""
+    contexts, state, options = context.contexts, context.state, context.options
     if index in state["groups"] and not state["stopped"]:
         members = state["groups"][index]
         state["results"].update(zip(members, generate_group([contexts[key] for key in members],
@@ -228,14 +241,15 @@ def populate_descriptions(rows, kind, contexts, options):
     """Enrich presentation fields only; preserve existing documentation and edit snapshots."""
     state = {"counts": {"generated": 0, "cached": 0, "failed": 0, "skipped": 0},
              "first_error": {}, "stopped": False, "results": {}, "groups": {}}
+    row_context = DescriptionRowContext(kind, contexts, options, state)
     if options.group_enabled and not options.cache_only and options.target is None:
         state["results"], state["groups"] = prepare_groups(contexts, options.describe)
     for index, row in enumerate(rows):
-        source, subject = _description_source(row, index, kind, contexts, options, state)
+        source, subject = _description_source(row, index, row_context)
         if source is None:
             continue
         try:
-            result = _describe_row(index, source, subject, contexts, state, options)
+            result = _describe_row(index, source, subject, row_context)
         except (SyntaxError, RecursionError):
             row["description_status"] = "no-evidence"
             state["counts"]["skipped"] += 1
