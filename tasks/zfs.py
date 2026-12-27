@@ -8,8 +8,11 @@ import json
 from pyinfra import host
 from pyinfra.operations import apt, files, server
 
+from helpers.zfs_manager import validate
+
 config = host.data.get("zfs", {})
 if config.get("enabled", False):
+    validate({key: config.get(key, {}) for key in ("pools", "datasets", "snapshots")})
     apt.packages(
         name="Install ZFS administration utilities and event daemon",
         packages=["zfsutils-linux", "zfs-zed"],
@@ -18,6 +21,14 @@ if config.get("enabled", False):
     )
 
     if any(config.get(key) for key in ("pools", "datasets", "snapshots")):
+        files.directory(
+            name="Create ZFS configuration manager directory",
+            path="/usr/local/lib/pyinfra-zfs",
+            user="root",
+            group="root",
+            mode="0755",
+            _sudo=True,
+        )
         files.put(
             name="Install ZFS configuration manager",
             src="helpers/zfs_manager.py",
