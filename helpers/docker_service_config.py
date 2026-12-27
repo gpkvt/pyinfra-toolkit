@@ -73,6 +73,108 @@ def _mapped_environment(service, credentials, version):
     return result
 
 
+def _special_environment(service, options, credentials):
+    """Handle services whose credential layout is not a simple ENV_KEYS mapping."""
+    handlers = {
+        "homepage": lambda: _homepage_environment(options, credentials),
+        "vaultwarden": lambda: {"ADMIN_TOKEN": credentials["admin_token"]}
+            if credentials.get("admin_token") else {},
+        "postfix": lambda: {},
+    }
+    handler = handlers.get(service)
+    return handler() if handler else None
+
+
+def private_environment(service, options, credentials, version=None):
+    """Select the same vault-backed variables as deployment; never interpolate or log values."""
+    if credentials is None:
+        return None
+    if not isinstance(credentials, dict):
+        raise ValueError("Invalid Docker credential mapping")
+    special = _special_environment(service, options, credentials)
+    if special is not None:
+        return special
+    if service not in ENV_KEYS or (service == "redis" and not options.get("password_enabled", True)):
+        return {}
+    keys = ENV_KEYS[service]
+    if any(not isinstance(credentials.get(key), str) or not credentials[key] for key in keys.values()):
+        raise ValueError("Missing or invalid Docker vault credential")
+    _validate_private_credentials(service, credentials)
+    return _mapped_environment(service, credentials, version)"""Pure Compose template inputs and private environment rendering shared with deployment."""
+
+import ipaddress
+import json
+import re
+
+ENV_KEYS = {
+    "firefly-iii": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password",
+                   "APP_KEY": "app_key", "STATIC_CRON_TOKEN": "cron_token"},
+    "huginn": {"HUGINN_POSTGRES_PASSWORD": "postgres_password", "HUGINN_APP_SECRET_TOKEN": "app_secret_token",
+               "HUGINN_SEED_PASSWORD": "seed_password", "HUGINN_INVITATION_CODE": "invitation_code"},
+    "linkwarden": {"POSTGRES_PASSWORD": "postgres_password", "NEXTAUTH_SECRET": "nextauth_secret",
+                   "MEILI_MASTER_KEY": "meili_master_key"},
+    "mdmesh": {"DB_PASSWORD": "database_password", "HASH_SECRET": "hash_secret", "ADMIN_PASSWORD": "admin_password"},
+    "nextcloud": {"POSTGRES_PASSWORD": "postgres_password", "NEXTCLOUD_ADMIN_USER": "admin_user",
+                  "NEXTCLOUD_ADMIN_PASSWORD": "admin_password", "ONLYOFFICE_JWT_SECRET": "onlyoffice_jwt_secret"},
+    "miniflux": {"POSTGRES_PASSWORD": "postgres_password", "ADMIN_PASSWORD": "admin_password"},
+    "minio": {"MINIO_ROOT_USER": "root_user", "MINIO_ROOT_PASSWORD": "root_password"},
+    "grafana": {"GF_SECURITY_ADMIN_PASSWORD": "admin_password"},
+    "redis": {"REDIS_PASSWORD": "password"},
+    "rabbitmq": {"RABBITMQ_DEFAULT_USER": "username", "RABBITMQ_DEFAULT_PASS": "password"},
+    "icinga": {"ICINGAWEB_ADMIN_PASSWORD": "web_admin_password", "ICINGAWEB_DB_PASSWORD": "database_password", "MARIADB_ROOT_PASSWORD": "database_root_password"},
+    "postfix": {"RELAYHOST_USERNAME": "relayhost_username", "RELAYHOST_PASSWORD": "relayhost_password"},
+    "mosquitto": {"MQTT_USERNAME": "username", "MQTT_PASSWORD": "password"},
+    "paperless": {"POSTGRES_PASSWORD": "postgres_password", "PAPERLESS_SECRET_KEY": "secret_key"},
+    "snipe-it": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password", "APP_KEY": "app_key"},
+    "timetagger": {"TIMETAGGER_CREDENTIALS": "credentials"},
+}
+
+
+def _homepage_environment(options, credentials):
+    """Merge public Homepage environment defaults with encrypted overrides."""
+    public = options.get("environment", {})
+    private = credentials.get("environment", {})
+    if not isinstance(public, dict) or not isinstance(private, dict):
+        raise ValueError("Invalid Homepage environment")
+    return {**public, **private}
+
+
+def _validate_private_credentials(service, credentials):
+    """Apply service-specific credential length and character policy."""
+    if service == "grafana" and len(credentials["admin_password"]) < 16:
+        raise ValueError("Grafana admin password must be at least 16 characters")
+    if service == "icinga" and any(len(value) < 16 for value in credentials.values()):
+        raise ValueError("Icinga passwords must be at least 16 characters")
+    if service == "redis":
+        password = credentials["password"]
+        if len(password) < 16:
+            raise ValueError("Redis password must be at least 16 characters")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", password):
+            raise ValueError("Redis password must be URL-safe (letters, digits, underscore or hyphen)")
+    if service == "mosquitto":
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", credentials["username"]):
+            raise ValueError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
+        password = credentials["password"]
+        if len(password) < 20 or any(char in password for char in ("\n", "\r", "\x00")):
+            raise ValueError("Mosquitto password must be at least 20 characters without control characters")
+    if service == "rabbitmq":
+        if not credentials["username"].isalnum():
+            raise ValueError("RabbitMQ username must be alphanumeric (letters and digits only)")
+        if len(credentials["password"]) < 16:
+            raise ValueError("RabbitMQ password must be at least 16 characters")
+
+
+def _mapped_environment(service, credentials, version):
+    """Map validated encrypted credentials to the service's Compose variable names."""
+    result = {name: credentials[key] for name, key in ENV_KEYS[service].items()}
+    if service == "mdmesh":
+        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            return None
+        result.update({name: version for name in
+                      ("SERVER_VERSION", "WEB_VERSION", "SUPERVISOR_VERSION", "CURRENT_VERSION")})
+    return result
+
+
 def private_environment(service, options, credentials, version=None):
     """Select the same vault-backed variables as deployment; never interpolate or log values."""
     if credentials is None:
