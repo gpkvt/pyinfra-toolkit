@@ -296,6 +296,7 @@ def project_dependencies(root, seeds):
         _record_dependency_observations(DependencyObservation(relative, direct, inferred, children, dynamic, unresolved), state)
     return _dependency_report(state)
 
+
 def assignment_targets(statement):
     """Find module-scope assignment targets without descending into new scopes."""
     if isinstance(statement, ast.Assign):
