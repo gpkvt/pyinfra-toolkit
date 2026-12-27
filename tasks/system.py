@@ -311,24 +311,23 @@ def unit_file_update(path, desired, owner, owner_group):
     return None
 
 
-def prepare_unit_scope(scope, units):
-    """Validate paths and state requests before scheduling writes."""
-    user_mode = scope == "user"
-    if user_mode:
-        account = host.data.get("username")
-        group = host.data.get("usergroup")
-        home = host.data.get("homedir")
-        valid_account = isinstance(account, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", account)
-        valid_home = isinstance(home, str) and PurePosixPath(home).is_absolute() and ".." not in PurePosixPath(home).parts
-        if not valid_account or not group or not valid_home:
-            raise ValueError("User units require a valid account and absolute home")
-        directory = f"{home.rstrip('/')}/.config/systemd/user"
-        manager = host.get_fact(Command, command=f"systemctl --user --machine={account}@.host show-environment >/dev/null 2>&1 && printf ready || printf unavailable", _sudo=True)
-        available = isinstance(manager, str) and manager.strip() == "ready"
-        if not available and any(set(entry) & {"running", "enabled", "restart_on_change"} for entry in units.values()):
-            raise ValueError("User systemd manager must be running to manage lifecycle")
-    else:
-        account, group, directory, available = "root", "root", "/etc/systemd/system", True
+def _user_unit_scope(units):
+    """Validate account/home and inspect user manager availability without changing it."""
+    account, group, home = (host.data.get(key) for key in ("username", "usergroup", "homedir"))
+    valid_account = isinstance(account, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", account)
+    valid_home = isinstance(home, str) and PurePosixPath(home).is_absolute() and ".." not in PurePosixPath(home).parts
+    if not valid_account or not group or not valid_home:
+        raise ValueError("User units require a valid account and absolute home")
+    directory = f"{home.rstrip('/')}/.config/systemd/user"
+    manager = host.get_fact(Command, command=f"systemctl --user --machine={account}@.host show-environment >/dev/null 2>&1 && printf ready || printf unavailable", _sudo=True)
+    available = isinstance(manager, str) and manager.strip() == "ready"
+    if not available and any(set(entry) & {"running", "enabled", "restart_on_change"} for entry in units.values()):
+        raise ValueError("User systemd manager must be running to manage lifecycle")
+    return account, group, directory, available
+
+
+def _unit_file_updates(directory, account, group, units):
+    """Resolve and preflight all selected unit/drop-in paths before writes."""
     updates = {}
     for unit, entry in sorted(units.items()):
         updates[unit] = []
@@ -336,10 +335,20 @@ def prepare_unit_scope(scope, units):
             change = unit_file_update(f"{directory}/{relative}", desired, account, group)
             if change:
                 updates[unit].append(change)
+    return updates
+
+
+def prepare_unit_scope(scope, units):
+    """Validate paths and state requests before scheduling writes."""
+    user_mode = scope == "user"
+    account, group, directory, available = _user_unit_scope(units) if user_mode else (
+        "root", "root", "/etc/systemd/system", True)
+    updates = _unit_file_updates(directory, account, group, units)
     manager_options = {"user_mode": user_mode, "_sudo": True}
     if user_mode:
         manager_options["user_name"] = account
     return account, available, manager_options, updates
+
 
 
 def _deploy_systemd_unit_files(scope, account, updates):
