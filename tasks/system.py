@@ -474,6 +474,9 @@ def configure_network_profiles(settings):
         _apply_network_profile_plan(identity, action, details)
 
 
+
+configure_network_profiles(host.data.get("network_profiles", {}))
+
 def preference_plan(family, settings, script):
     """Inspect persistent configuration without exposing unrelated private values."""
     scope, relative, _kind = PREFERENCE_FILES[family]
