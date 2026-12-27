@@ -882,7 +882,10 @@ def discover_literal_settings(source, scope, tree=None):
         except ValueError:
             continue
         _visit_literal_setting(source, scope, name, node, lines, result)
-    return resultdef settings_source(path, scope):
+    return result
+
+
+def settings_source(path, scope):
     """Read one file without evaluation, returning a safe diagnostic on failure."""
     message = ""
     try:
