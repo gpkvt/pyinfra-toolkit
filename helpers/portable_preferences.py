@@ -214,48 +214,6 @@ def _valid_rclone_endpoint(value):
         return False
 
 
-def normalize_rclone(settings):
-    """Validate selected backend definitions; never allow auth or token keys."""
-    if not isinstance(settings, dict):
-        raise ValueError("Rclone remotes must be a mapping")
-    for remote, entry in settings.items():
-        _validate_rclone_remote(remote, entry)
-    return settings
-
-
-def _validate_rclone_remote(remote, entry):
-    """Validate one remote's name, backend and permitted non-secret options."""
-    if not isinstance(remote, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,80}", remote):
-        raise ValueError("Invalid rclone remote name")
-    if remote == "DEFAULT" or not isinstance(entry, dict):
-        raise ValueError("Invalid rclone remote definition")
-    kind = entry.get("type")
-    if not isinstance(kind, str) or kind not in RCLONE_FIELDS:
-        raise ValueError("Unsupported rclone backend")
-    allowed = RCLONE_FIELDS[kind] | {"type"}
-    if set(entry) - allowed:
-        raise ValueError("Unsupported or credential-bearing rclone option")
-    if not all(rclone_option(key, value) for key, value in entry.items() if key != "type"):
-        raise ValueError("Invalid rclone option")
-
-
-def normalize_limits(values):
-    """Validate explicit resource limits, not PAM authentication directives."""
-    if not isinstance(values, dict):
-        raise ValueError("PAM limits must be a mapping")
-    for domain, items in values.items():
-        if not isinstance(domain, str) or not re.fullmatch(r"\*|@?[A-Za-z_][A-Za-z0-9_.-]*", domain) or not isinstance(items, dict):
-            raise ValueError("Invalid PAM limits domain")
-        for item, bounds in items.items():
-            if item not in {"nofile", "nproc", "memlock", "core", "fsize", "stack", "as"} or not isinstance(bounds, dict):
-                raise ValueError("Unsupported PAM limit")
-            if not bounds or set(bounds) - {"soft", "hard"} or not all(integer(value, 0, 2**31 - 1) for value in bounds.values()):
-                raise ValueError("Invalid PAM limit bound")
-            if "soft" in bounds and "hard" in bounds and bounds["soft"] > bounds["hard"]:
-                raise ValueError("PAM soft limit exceeds hard limit")
-    return values
-
-
 
 # Credential-bearing backends must already exist and match their declared
 # endpoints: changing them could send stored credentials to another server.
@@ -267,26 +225,6 @@ RCLONE_FIELDS = {
     "drive": {"scope"}, "crypt": {"remote"},
 }
 
-
-def rclone_option(key, value):
-    """Allow only non-secret, single-line options without credential-bearing URLs."""
-    if not isinstance(value, str) or not value or not value.isprintable() or len(value) > 1024:
-        return False
-    if re.search(r"(?i)(?:password|passwd|passphrase|secret|token|credential|api[_-]?key)\s*=|"
-                 r"-----BEGIN |(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}", value):
-        return False
-    if key in {"url", "endpoint"}:
-        try:
-            parsed = urlsplit(value)
-            return (parsed.scheme == "https" and bool(parsed.hostname) and not any(
-                (parsed.username, parsed.password, parsed.query, parsed.fragment)))
-        except ValueError:
-            return False
-    if key == "remote":
-        return not any(char in value for char in "\\\r\n") and "://" not in value and "?" not in value and "@" not in value
-    if key == "port":
-        return value.isascii() and value.isdigit() and 1 <= int(value) <= 65535
-    return bool(re.fullmatch(r"[A-Za-z0-9_.:@-]+", value))
 
 
 def normalize_rclone(settings):
@@ -312,6 +250,7 @@ def normalize_rclone(settings):
         if not all(rclone_option(key, value) for key, value in entry.items() if key not in {"type", "create"}):
             raise ValueError("Invalid rclone option")
     return settings
+
 
 
 def rclone_sections(text):
