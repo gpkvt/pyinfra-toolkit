@@ -69,33 +69,43 @@ class Reader:
         self.take(")")
         return result
 
-    def value(self, depth=0):
-        """Read a scalar, enum, named struct, tuple or list."""
-        if depth > 30:
-            raise ValueError("COSMIC output layout nesting exceeds limit")
-        token = self.take()
+    def _compound_value(self, token, depth):
+        """Parse one tuple/list/struct delimiter with bounded recursion."""
         if token == "[":
             return self.sequence("]", depth)
         if token == "(":
             if self.position + 1 < len(self.tokens) and self.tokens[self.position + 1][0] == ":":
                 return self.fields(depth)
             return self.sequence(")", depth)
+        raise ValueError("Unsupported COSMIC compound value")
+
+    def _scalar_value(self, token, depth):
+        """Parse one scalar, enum or wrapped RON value."""
         if token.startswith('"'):
-            return json.loads(token)
-        if token in {"true", "false"}:
-            return token == "true"
-        if re.fullmatch(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", token):
-            return json.loads(token)
-        if token == "None":
-            return None
-        if token in {"Some", "mirroring", "Mirroring"}:
+            value = json.loads(token)
+        elif token in {"true", "false"}:
+            value = token == "true"
+        elif re.fullmatch(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", token):
+            value = json.loads(token)
+        elif token == "None":
+            value = None
+        elif token in {"Some", "mirroring", "Mirroring"}:
             self.take("(")
-            value = self.value(depth + 1)
+            nested = self.value(depth + 1)
             self.take(")")
-            return (token, value)
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", token):
-            return ("enum", token)
-        raise ValueError("Unsupported COSMIC output value")
+            value = (token, nested)
+        elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", token):
+            value = ("enum", token)
+        else:
+            raise ValueError("Unsupported COSMIC output value")
+        return value
+
+    def value(self, depth=0):
+        """Read a scalar, enum, named struct, tuple or list."""
+        if depth > 30:
+            raise ValueError("COSMIC output layout nesting exceeds limit")
+        token = self.take()
+        return self._compound_value(token, depth) if token in {"[", "("} else self._scalar_value(token, depth)
 
     def span(self):
         """Return parsed value, original text and replacement offsets."""
