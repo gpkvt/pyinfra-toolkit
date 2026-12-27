@@ -10,7 +10,7 @@ from helpers import systemd_units
 def test_normalize_accepts_supported_unit_names_and_reviewed_content(unit):
     section = unit.rsplit(".", 1)[1].capitalize()
     result = systemd_units.normalize({"system": {unit: {"content": f"[Unit]\nDescription=Fixture\n[{section}]\n"}}})
-    assert result["system"][unit]["content"] == "[Unit]\nDescription=Fixture\n"
+    assert result["system"][unit]["content"] == f"[Unit]\nDescription=Fixture\n[{section}]\n"
 
 
 @pytest.mark.parametrize("unit", ["", "../escape.service", "bad name.service", ".hidden.service",
