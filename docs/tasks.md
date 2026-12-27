@@ -109,7 +109,7 @@ The modules below are included by `deploy.py` only when the matching top-level f
 | `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `power.enabled`, `power.manager` |
 | `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `hardware.enabled`, `hardware.cpu_vendor` (`intel`, `amd` or unset) |
 | `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; optionally manages selected whole-disk SMART/NVMe health checks and systemd failure handlers. | `storage.enabled`, `storage.health_checks` |
-| `tasks/zfs.py` | Installs ZFS tools; optionally creates explicitly configured pools, datasets and named snapshots and reconciles selected properties. Never destroys or replaces existing storage or prunes snapshots. | `zfs.enabled` |
+| `tasks/zfs.py` | Installs ZFS tools; optionally creates explicitly configured pools, datasets and named snapshots and reconciles selected properties; supports scheduled snapshots with explicit prefix retention and scrub cron jobs. Never destroys/replaces pool or dataset storage. | `zfs.enabled` |
 | `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `peripherals.enabled`, `printing`, `scanning` |
 | `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `desktop.enabled`, optional `packages` list |
 | `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `maintenance.enabled` |
