@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from sync_common import report_discovery
-from sync_inventory import assignment, configured_packages, merge_additions, read_command, run_sync
+from sync_inventory import assignment, configured, merge_additions, read_command, run_sync
 from apt_sources_sync import discover_sources, key_urls, source_plan, local_distribution_indexes
 
 PACKAGE = re.compile(r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?")
@@ -42,12 +42,12 @@ def task_packages(root):
     return names
 
 
-def configured_packages_task_packages(root, inventory, source):
+def configured_task_packages(root, inventory, source):
     """Collect configurable package lists consumed by other deployment tasks."""
     names = set()
-    if configured_packages(root, inventory, source, "workstation"):
+    if configured(root, inventory, source, "workstation"):
         raise ValueError("Migrate the workstation dictionary before synchronizing APT packages")
-    for desktop in configured_packages(root, inventory, source, "desktop"):
+    for desktop in configured(root, inventory, source, "desktop"):
         packages = desktop.get("packages", [])
         if not isinstance(packages, list) or not all(
             isinstance(package, str) and PACKAGE.fullmatch(package) for package in packages
@@ -58,9 +58,9 @@ def configured_packages_task_packages(root, inventory, source):
 
 
 def excluded_packages(root, inventory, source, baseline):
-    """Collect configured_packages, task-managed and system baseline package names."""
-    managed = task_packages(root) | configured_packages_task_packages(root, inventory, source)
-    managed.update(item for values in configured_packages(root, inventory, source, "apt_packages")
+    """Collect configured, task-managed and system baseline package names."""
+    managed = task_packages(root) | configured_task_packages(root, inventory, source)
+    managed.update(item for values in configured(root, inventory, source, "apt_packages")
                    for item in values)
     for path in baseline:
         managed.update(path.read_text(encoding="utf-8").split())
@@ -205,15 +205,15 @@ def _report_package_candidates(args, state):
             ("Skip release-specific", state["versioned"]),
             ("Skip excluded", state["custom"]), ("Skip unavailable", state["unavailable"]),
             ("Skip repository portability unverified", state["skipped_unverified"]),
-            ("Already configured_packages, release-specific (preserved)", filter(release_specific, state["configured_packages"])),
-            ("Already configured_packages, excluded (preserved)",
-             (item for item in state["configured_packages"] if explicitly_excluded(item, state["patterns"]))),
+            ("Already configured, release-specific (preserved)", filter(release_specific, state["configured"])),
+            ("Already configured, excluded (preserved)",
+             (item for item in state["configured"] if explicitly_excluded(item, state["patterns"]))),
         ))
-        print("APT availability uses local indexes; task exclusions include known literal and configured_packages packages.")
+        print("APT availability uses local indexes; task exclusions include known literal and configured packages.")
     report_selection((
         ("Warning: repository portability unverified", set(state["additions"]) & state["unverified"]),
-        ("Already configured_packages, repository portability unverified (preserved)", state["configured_packages"] & state["unverified"]),
-        ("Already configured_packages, unavailable (preserved)", state["configured_packages"] - state["actual"]),
+        ("Already configured, repository portability unverified (preserved)", state["configured"] & state["unverified"]),
+        ("Already configured, unavailable (preserved)", state["configured"] - state["actual"]),
     ))
 
 
@@ -224,7 +224,7 @@ def collect(root, inventory, source, args):
     additions_sources, usable = _repository_state(source, args)
     state = _classify_package_candidates(candidates, configured_packages, usable, getattr(args, "exclude_unverified", False))
     state.update({"installed": installed, "candidates": candidates, "versioned": versioned,
-                  "custom": custom, "configured_packages": configured_packages, "patterns": patterns})
+                  "custom": custom, "configured": configured_packages, "patterns": patterns})
     _report_package_candidates(args, state)
     source = merge_additions(source, "apt_sources", additions_sources)
     return merge_additions(source, "apt_packages", state["additions"])
