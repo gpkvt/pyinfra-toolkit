@@ -69,7 +69,7 @@ def test_discover_skips_unsupported_and_sensitive_entries_but_keeps_valid_record
              "server:/export /mnt/nfs nfs rw 0 0",
              "UUID=fixture-123 /mnt/secret ext4 credentials=/root/secret,nofail 0 0",
              "UUID=fixture-123 /boot ext4 defaults,nofail 0 0",
-             "UUID=fixture-123 /mnt/archive ext4 defaults,nofail 0 0"]
+             "UUID=fixture-123 /boot ext4 defaults,nofail 0 0"]
     result = mount_config.discover(lines)
     assert set(result) == {"/mnt/archive"}
 
