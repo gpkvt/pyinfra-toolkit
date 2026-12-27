@@ -76,10 +76,10 @@ def test_import_selected_unit_without_lifecycle(tmp_path):
     "",
     "   ",
     "x" * 65537,
-    "[Service]\\nPassword=SYNTHETIC_PRIVATE_VALUE\\n",
-    "[Service]\\nEnvironment=TOKEN=SYNTHETIC_TOKEN_VALUE\\n",
-    "[Service]\\nSetCredential=api-key:SYNTHETIC\\n",
-    "[Service]\\nSetCredentialEncrypted=secret:SYNTHETIC\\n",
+    "[Service]\nPassword=SYNTHETIC_PRIVATE_VALUE\n",
+    "[Service]\nEnvironment=TOKEN=SYNTHETIC_TOKEN_VALUE\n",
+    "[Service]\nSetCredential=api-key:SYNTHETIC\n",
+    "[Service]\nSetCredentialEncrypted=secret:SYNTHETIC\n",
 ])
 def test_validate_content_rejects_empty_oversized_and_sensitive_values(text):
     from helpers.systemd_units import validate_content
@@ -89,13 +89,13 @@ def test_validate_content_rejects_empty_oversized_and_sensitive_values(text):
 
 
 @pytest.mark.parametrize(("text", "message"), [
-    ("[Service]\\nExecStart=/bin/true\\x00\\n", "control character"),
-    ("ExecStart=/bin/true\\n", "Malformed systemd directive"),
-    ("[Service]\\nExecStart\\n", "Malformed systemd directive"),
-    ("[Service]\\nExecStart\\\\\\n", "Continued systemd directives"),
-    ("[1Service]\\nExecStart=/bin/true\\n", "Malformed systemd directive"),
-    ("[Service]\\nEnvironment=SAFE=value\\n", "Inline environment"),
-    ("[Service]\\nSetCredential=credential:value\\n", "Inline environment"),
+    ("[Service]\nExecStart=/bin/true\x00\n", "control character"),
+    ("ExecStart=/bin/true\n", "Malformed systemd directive"),
+    ("[Service]\nExecStart\n", "Malformed systemd directive"),
+    ("[Service]\nExecStart\\\n", "Continued systemd directives"),
+    ("[1Service]\nExecStart=/bin/true\n", "Malformed systemd directive"),
+    ("[Service]\nEnvironment=SAFE=value\n", "Inline environment"),
+    ("[Service]\nSetCredential=credential:value\n", "Inline environment"),
 ])
 def test_validate_content_rejects_unsafe_directives(text, message):
     from helpers.systemd_units import validate_content
@@ -107,9 +107,9 @@ def test_validate_content_rejects_unsafe_directives(text, message):
 def test_validate_content_accepts_comments_tabs_and_normalizes_managed_marker():
     from helpers.systemd_units import validate_content
 
-    source = MARKER + "\\n# reviewed\\n[Service]\\n\\tType=oneshot\\n"
-    assert validate_content(source, "example.service") == "# reviewed\\n[Service]\\n\\tType=oneshot\\n"
-    assert validate_content("; comment only\\n[Service]\\nExecStart=/bin/true\\n")
+    source = MARKER + "\n# reviewed\n[Service]\n\tType=oneshot\n"
+    assert validate_content(source, "example.service") == "# reviewed\n[Service]\n\tType=oneshot\n"
+    assert validate_content("; comment only\n[Service]\nExecStart=/bin/true\n")
 
 
 @pytest.mark.parametrize("unit,entry", [
@@ -120,7 +120,7 @@ def test_validate_content_accepts_comments_tabs_and_normalizes_managed_marker():
     ("example@.service", {"content": BODY, "running": True}),
     ("example.service", {"content": BODY, "running": False, "restart_on_change": True}),
     ("example.service", {"content": BODY, "dropins": []}),
-    ("example.service", {"content": BODY, "dropins": {"../override.conf": "[Service]\\nNice=5\\n"}}),
+    ("example.service", {"content": BODY, "dropins": {"../override.conf": "[Service]\nNice=5\n"}}),
     ("example.service", {}),
 ])
 def test_normalize_rejects_invalid_unit_definitions(unit, entry):
@@ -141,16 +141,16 @@ def test_normalize_rejects_invalid_scopes(settings):
 
 def test_normalize_template_units_and_dropins_without_lifecycle():
     value = normalize({"user": {
-        "worker@.service": {"dropins": {"10-local.conf": "[Service]\\nNice=5\\n"}},
+        "worker@.service": {"dropins": {"10-local.conf": "[Service]\nNice=5\n"}},
     }})
-    assert value["user"]["worker@.service"]["dropins"] == {"10-local.conf": "[Service]\\nNice=5\\n"}
+    assert value["user"]["worker@.service"]["dropins"] == {"10-local.conf": "[Service]\nNice=5\n"}
     assert desired_files("worker@.service", value["user"]["worker@.service"]) == {
-        "worker@.service.d/10-local.conf": MARKER + "\\n[Service]\\nNice=5\\n"
+        "worker@.service.d/10-local.conf": MARKER + "\n[Service]\nNice=5\n"
     }
 
 
 def test_reconcile_requires_valid_managed_content_and_preserves_unmanaged_identical():
-    desired = MARKER + "\\n" + BODY
+    desired = MARKER + "\n" + BODY
     assert reconcile(BODY, desired) == desired
     with pytest.raises(ValueError, match="Malformed systemd directive"):
-        reconcile(MARKER + "\\nnot a directive\\n", desired)
+        reconcile(MARKER + "\nnot a directive\n", desired)
