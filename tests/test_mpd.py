@@ -41,15 +41,14 @@ def test_mpd_client_only_installs_clients(pyinfra_task_harness):
     assert not pyinfra_task_harness.fact_requests
 
 
-@pytest.mark.parametrize("settings, address, socket, path, device", [
+@pytest.mark.parametrize("case", [
     ({}, "127.0.0.1", "127.0.0.1:6600", "/var/lib/mpd/music", "default"),
     ({"bind_address": "fd00::42", "port": 6601, "music_directory": "/srv/My Music",
       "alsa_device": "hw:1,0"}, "fd00::42", "[fd00::42]:6601", "/srv/My Music", "hw:1,0"),
 ])
-def test_mpd_server_templates_agree(pyinfra_task_harness, settings, address, socket, path, device):
-    pyinfra_task_harness.enable_strict_facts()
-    pyinfra_task_harness.load("mpd.py", {"mpd": {"server": {"enabled": True, **settings}}})
-    harness = pyinfra_task_harness
+def _assert_mpd_server_templates(harness, case):
+    """Check all generated MPD socket, environment, service and config templates."""
+    settings, address, socket, path, device = case
     templates = operations(harness, "files", "template")
     listener, config, environment, service_override = templates
     assert listener["dest"] == "/etc/systemd/system/mpd.socket.d/99-pyinfra.conf"
@@ -68,7 +67,6 @@ def test_mpd_server_templates_agree(pyinfra_task_harness, settings, address, soc
     assert 'playlist_directory "/var/lib/mpd/playlists"' in rendered
     assert 'state_file "/var/lib/mpd/state"' in rendered
     assert [item["packages"] for item in operations(harness, "apt", "packages")] == [["mpd", "mpc"]]
-    # The listener restriction must be installed before APT can start MPD.
     assert harness.calls.index(("files", "template", listener)) < next(
         index for index, (module, _, _) in enumerate(harness.calls) if module == "apt"
     )
@@ -79,6 +77,11 @@ def test_mpd_server_templates_agree(pyinfra_task_harness, settings, address, soc
     assert not harness.fact_requests
 
 
+def test_mpd_server_templates_agree(pyinfra_task_harness, case):
+    """Exercise exact MPD socket/config/service templates for default and custom settings."""
+    pyinfra_task_harness.enable_strict_facts()
+    pyinfra_task_harness.load("mpd.py", {"mpd": {"server": {"enabled": True, **case[0]}}})
+    _assert_mpd_server_templates(pyinfra_task_harness, case)
 @pytest.mark.parametrize("changed, drift, expected", [
     (set(), "", (False, False, False, False)),
     ({"/etc/pyinfra-mpd.conf"}, "", (False, False, False, True)),
