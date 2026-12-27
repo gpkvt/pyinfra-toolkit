@@ -146,7 +146,10 @@ def managed_rules(root, inventory, original, *, reserved=None):
     managed = set()
     for source in sources:
         managed.update(_source_managed_rules(source, reserved))
-    return manageddef profile_names(root):
+    return managed
+
+
+def profile_names(root):
     """Discover repository-managed application profile names."""
     names = set()
     for path in (root / "files/ufw").iterdir():
