@@ -180,11 +180,16 @@ CONFIG = {
 CONFIG.update(EXTRA_CONFIG)
 
 
-def secret(path, kind="hex", size=32, required=True, prompt=None, default=None):
+def secret(path, *legacy, **options):
     """Describe one encrypted value, including safe generation behavior."""
-    return {"path": path.split("."), "kind": kind, "size": size, "required": required,
-            "prompt": prompt or path, "default": default}
-
+    values = {"kind": "hex", "size": 32, "required": True, "prompt": None, "default": None}
+    if len(legacy) > len(values):
+        raise ConfigError("Invalid secret schema options")
+    values.update(dict(zip(values, legacy)))
+    values.update(options)
+    return {"path": path.split("."), "kind": values["kind"], "size": values["size"],
+            "required": values["required"], "prompt": values["prompt"] or path,
+            "default": values["default"]}
 
 SECRETS = {
     "appflowy": [
