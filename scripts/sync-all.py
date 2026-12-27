@@ -17,39 +17,46 @@ COLLECTORS = (
 )
 
 
-def parser_for_sync():
-    """Expose the shared options and explicit selection of reviewed inputs."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    add_sync_arguments(parser, default=None)
-    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS, scanners, power and storage use workstation data "
-                     "and other collectors use local data.")
+def _add_selection_options(parser):
+    """Add mutually exclusive reviewed collector filters."""
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", action="append", choices=COLLECTORS,
                            help="Run only this collector (repeatable)")
     selection.add_argument("--skip", action="append", choices=COLLECTORS,
                            default=[], help="Skip this collector (repeatable)")
-    parser.add_argument("--sync-sources", action="store_true",
-                        help="Also import supported APT repository definitions")
+
+
+def _add_apt_options(parser):
+    """Add APT source and portability review switches."""
+    parser.add_argument("--sync-sources", action="store_true", help="Also import supported APT repository definitions")
     parser.add_argument("--exclude-unverified", action="store_true",
                         help="Exclude APT packages with unverified repository portability")
-    parser.add_argument("--rule-file", action="append", default=[], metavar="PATH",
-                        help="Select a reviewed udev rule file (repeatable)")
-    parser.add_argument("--include-command", action="append", default=[], metavar="PATH",
-                        help="Select an approved cron executable (repeatable)")
+
+
+def _add_system_options(parser):
+    """Add reviewed native system and systemd file selectors."""
+    parser.add_argument("--rule-file", action="append", default=[], metavar="PATH", help="Select a reviewed udev rule file (repeatable)")
+    parser.add_argument("--include-command", action="append", default=[], metavar="PATH", help="Select an approved cron executable (repeatable)")
     parser.add_argument("--sync-apt-periodic", action="store_true", help="Import explicit APT refresh and upgrade intervals")
-    parser.add_argument("--sysctl-file", action="append", default=[], metavar="PATH",
-                        help="Select a persistent sysctl file (repeatable)")
-    parser.add_argument("--systemd-config-file", action="append", default=[], metavar="PATH",
-                        help="Select a reviewed systemd daemon configuration file (repeatable)")
+    parser.add_argument("--sysctl-file", action="append", default=[], metavar="PATH", help="Select a persistent sysctl file (repeatable)")
+    parser.add_argument("--systemd-config-file", action="append", default=[], metavar="PATH", help="Select a reviewed systemd daemon configuration file (repeatable)")
     parser.add_argument("--boot-loader-file", metavar="PATH", help="Select reviewed systemd-boot loader.conf")
     parser.add_argument("--system-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed system unit or drop-in")
     parser.add_argument("--user-unit-file", action="append", default=[], metavar="PATH", help="Select a reviewed user unit or drop-in")
-    parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
-    parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
+
+
+def _add_storage_network_options(parser):
+    """Add selected network, LUKS and storage controls."""
     parser.add_argument("--crypttab-file", metavar="PATH", help="Select reviewed crypttab file")
     parser.add_argument("--crypttab-name", action="append", default=[], help="Select reviewed LUKS data mapping")
     parser.add_argument("--network-profile", action="append", default=[], metavar="UUID", help="Select a reviewed NetworkManager profile")
     parser.add_argument("--bluetooth-device", nargs=2, action="append", default=[], metavar=("ADAPTER", "DEVICE"), help="Select a paired BlueZ device")
+    parser.add_argument("--storage-check", action="append", default=[], metavar="NAME", help="Select generated SMART policy")
+    parser.add_argument("--storage-unit-dir", metavar="DIR", help="Directory containing selected SMART service/timer pairs")
+
+
+def _add_preferences_options(parser):
+    """Add explicitly selected desktop, printer, scanner and app preferences."""
     add_discovery_options(parser)
     parser.add_argument("--preference-file", nargs=2, action="append", default=[], metavar=("FAMILY", "PATH"), help="Select a reviewed portable preference file")
     parser.add_argument("--printer-queue", action="append", default=[], help="Select a reviewed IPP Everywhere queue")
@@ -65,8 +72,6 @@ def parser_for_sync():
     parser.add_argument("--tmux-file", action="append", default=[], metavar="PATH", help="Select a reviewed tmux option-only fragment")
     parser.add_argument("--tlp-file", action="append", default=[], metavar="PATH", help="Select a reviewed TLP policy file")
     parser.add_argument("--mpd-config", metavar="PATH", help="Select reviewed managed MPD configuration")
-    parser.add_argument("--storage-check", action="append", default=[], metavar="NAME", help="Select generated SMART policy")
-    parser.add_argument("--storage-unit-dir", metavar="DIR", help="Directory containing selected SMART service/timer pairs")
     parser.add_argument("--cosmic-display-file", metavar="PATH", help="Explicit saved COSMIC output layouts; use --target local or --inventory")
     parser.add_argument("--editor-keybindings", action="store_true", help="Import reviewed default VSCodium keybindings")
     parser.add_argument("--editor-snippet", action="append", default=[], metavar="FILE")
@@ -75,10 +80,27 @@ def parser_for_sync():
     parser.add_argument("--browser-profile", metavar="PATH", help="Explicit closed Mullvad Browser profile")
     parser.add_argument("--bookmark-folder", action="append", default=[], metavar="TITLE_OR_GUID")
     parser.add_argument("--search-engine", action="append", default=[], metavar="NAME")
-    return parser
 
 
-def _append_flatpak_options(command, args):
+def _add_flatpak_options(parser):
+    """Add explicit Flatpak override and signed remote key selection."""
+    parser.add_argument("--sync-overrides", action="store_true", help="Import supported Flatpak overrides")
+    parser.add_argument("--remote-key", nargs=2, action="append", default=[], metavar=("NAME", "PUBLIC_KEY"), help="Import selected signed Flatpak remote")
+
+
+def parser_for_sync():
+    """Expose shared options and explicit selection of reviewed inputs."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_sync_arguments(parser, default=None)
+    parser.epilog = ("Without --target or --inventory, COSMIC, desktop preferences, CUPS, scanners, power and storage use workstation data "
+                     "and other collectors use local data.")
+    _add_selection_options(parser)
+    _add_apt_options(parser)
+    _add_system_options(parser)
+    _add_storage_network_options(parser)
+    _add_preferences_options(parser)
+    _add_flatpak_options(parser)
+    return parserdef _append_flatpak_options(command, args):
     """Append explicit Flatpak override and remote key selections."""
     if args.sync_overrides:
         command.append("--sync-overrides")
