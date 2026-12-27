@@ -4,7 +4,6 @@ import ast
 import builtins
 import os
 import stat
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -89,7 +88,7 @@ def test_update_config_source_rejects_invalid_syntax_non_mapping_and_duplicate_k
 
 
 def test_update_config_source_rejects_non_literal_service_entry():
-    with pytest.raises(wizard.ConfigError, match="literal dictionary"):
+    with pytest.raises(wizard.ConfigError, match="literal values only"):
         wizard.update_config_source("docker = {'adguard_home': make_config()}\n",
                                     "adguard_home", {"web_port": 3001})
 
