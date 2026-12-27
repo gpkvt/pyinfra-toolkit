@@ -8,18 +8,22 @@ CORE_NAMES = (
     "KEYFILE_FAMILIES", "ini_positions", "gpg_entries", "SECTIONS", "normalize_limits",
     "FILES", "SCHEMAS", "discover_grub", "discover_rclone", "fontconfig_preferences", "valid",
 )
-KEYFILE_FAMILIES: Any
-ini_positions: Callable
+def _unconfigured(*_args, **_kwargs):
+    """Fail closed if selection is attempted before core initialization."""
+    raise RuntimeError("Portable preference selection core is not initialized")
 
-gpg_entries: Callable
-SECTIONS: Any
-normalize_limits: Callable
-FILES: Any
-SCHEMAS: Any
-discover_grub: Callable
-discover_rclone: Callable
-fontconfig_preferences: Any
-valid: Callable
+
+KEYFILE_FAMILIES: set = set()
+ini_positions: Callable = _unconfigured
+gpg_entries: Callable = _unconfigured
+SECTIONS: dict = {}
+normalize_limits: Callable = _unconfigured
+FILES: dict = {}
+SCHEMAS: dict = {}
+discover_grub: Callable = _unconfigured
+discover_rclone: Callable = _unconfigured
+fontconfig_preferences: Any = type("FontconfigAdapter", (), {"normalize": staticmethod(_unconfigured)})()
+valid: Callable = _unconfigured
 
 
 def configure(core):
