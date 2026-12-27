@@ -216,30 +216,37 @@ def collector_command(name, args, inventory):
     _append_special_options(command, name, args)
     _append_repeated_options(command, name, args)
     return command
-def main(argv=None):
-    """Preview all selected collectors; stop writes on the first failure."""
-    parser = parser_for_sync()
-    args = parser.parse_args(argv)
+def _selected_collectors(args):
+    """Select known collectors in canonical order, honoring only filters."""
+    return [name for name in COLLECTORS
+            if (args.only is None or name in args.only) and name not in args.skip]
+
+
+def _validate_selection(args, parser, selected):
+    """Reject root execution, empty selection and unsupported COSMIC targeting."""
     if os.getuid() == 0:
         parser.exit(1, "Run sync-all as the desktop user, not root.\n")
-    selected = [name for name in COLLECTORS
-                if (args.only is None or name in args.only) and name not in args.skip]
     if not selected:
         parser.error("No collectors selected")
     if args.cosmic_display_file and "cosmic" in selected and not (args.target == "local" or args.inventory):
         parser.error("COSMIC display layouts require --target local or explicit --inventory")
-    # Resolve every selected destination before starting any write.
-    try:
-        root = repository_root()
-        destinations = {}
-        for name in selected:
-            target = args.target or ("workstation" if name in {"cosmic", "desktop", "cups", "scanners", "power", "storage"} and not args.inventory else "local")
-            options = argparse.Namespace(**{**vars(args), "target": target})
-            destinations[name] = (options, destination(options, root).absolute())
-    except (OSError, ValueError):
-        parser.exit(1, "Sync-all requires existing regular inventory files.\n")
-    failed = []
-    completed = []
+
+
+def _resolve_destinations(selected, args, root):
+    """Resolve all destination inventory files before any collector runs."""
+    destinations = {}
+    for name in selected:
+        target = args.target or (
+            "workstation" if name in {"cosmic", "desktop", "cups", "scanners", "power", "storage"}
+            and not args.inventory else "local")
+        options = argparse.Namespace(**{**vars(args), "target": target})
+        destinations[name] = (options, destination(options, root).absolute())
+    return destinations
+
+
+def _run_collectors(selected, destinations, args):
+    """Run collectors sequentially and stop writes on first failure."""
+    failed, completed = [], []
     for name in selected:
         print(f"\n=== {name} ===", flush=True)
         try:
@@ -255,9 +262,14 @@ def main(argv=None):
                 break
         else:
             completed.append(name)
+    return completed, failed
+
+
+def _report_collector_results(selected, completed, failed, args):
+    """Report completed, failed and skipped collectors and the write safety caveat."""
     remaining = [name for name in selected if name not in completed and name not in failed]
-    print(f"\nSync-all {'write' if args.write else 'preview'}: "
-          f"{len(completed)} succeeded, {len(failed)} failed, {len(remaining)} not run.")
+    mode = "write" if args.write else "preview"
+    print(f"\nSync-all {mode}: {len(completed)} succeeded, {len(failed)} failed, {len(remaining)} not run.")
     if failed:
         print("Failed: " + ", ".join(failed))
     if remaining:
@@ -265,6 +277,21 @@ def main(argv=None):
     if args.write and failed:
         print("Earlier successful collectors may already have updated inventory; review before retrying.")
     return int(bool(failed))
+
+
+def main(argv=None):
+    """Preview all selected collectors; stop writes on the first failure."""
+    parser = parser_for_sync()
+    args = parser.parse_args(argv)
+    selected = _selected_collectors(args)
+    _validate_selection(args, parser, selected)
+    try:
+        root = repository_root()
+        destinations = _resolve_destinations(selected, args, root)
+    except (OSError, ValueError):
+        parser.exit(1, "Sync-all requires existing regular inventory files.\n")
+    completed, failed = _run_collectors(selected, destinations, args)
+    return _report_collector_results(selected, completed, failed, args)
 
 
 if __name__ == "__main__":
