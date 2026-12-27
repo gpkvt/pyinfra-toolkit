@@ -965,10 +965,8 @@ def build_parser(service):
     return parser
 
 
-def main(service, argv=None):
-    """Run one service wizard with preview-by-default and explicit write confirmation."""
-    parser = build_parser(service)
-    args = parser.parse_args(argv)
+def _validate_wizard_args(service, args, parser):
+    """Reject unsafe or unsupported wizard execution modes before reading files."""
     if not HOST_PATTERN.fullmatch(args.host):
         parser.error("--host must be @local or a simple inventory hostname")
     if args.write and args.dry_run:
@@ -985,100 +983,142 @@ def main(service, argv=None):
     if SECRETS.get(service) and not shutil.which("gpg"):
         parser.error("GPG is required to manage this service's encrypted secrets")
 
+
+def _read_service_config(config_path, service):
+    """Read and validate the existing host-data docker mapping without executing it."""
+    config_bytes = safe_read(config_path)
+    if config_bytes is None:
+        raise ConfigError(f"Host data file does not exist: {config_path}")
+    config_source = config_bytes.decode("utf-8")
+    assignments = _docker_assignments(ast.parse(config_source))
+    if len(assignments) > 1:
+        raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
+    try:
+        current_docker = ast.literal_eval(assignments[0][1]) if assignments else {}
+    except (ValueError, TypeError, SyntaxError) as error:
+        raise ConfigError("The host data docker assignment must contain literal values only") from error
+    if not isinstance(current_docker, dict):
+        raise ConfigError("The host data docker assignment must be a dictionary")
+    current_service = current_docker.get(service, {})
+    if not isinstance(current_service, dict):
+        raise ConfigError(f"docker.{service} must be a dictionary")
+    return config_bytes, config_source, current_service
+
+
+def _prepare_vault_state(service, args, vault, updated_config, cleanup):
+    """Load locked encrypted secrets and stage the requested changes privately."""
+    state = {"changed": False, "document": None, "source": None, "plaintext": None,
+             "temporary": None, "count": 0, "revealed": {}}
+    manage_secrets = bool(SECRETS.get(service)) and not (
+        service == "redis" and not updated_config.get("password_enabled", True))
+    if not manage_secrets:
+        return state
+    if not vault.parent.is_dir():
+        raise ConfigError(f"Vault directory does not exist: {vault.parent}")
+    lock_fd = lock_vault_directory(vault)
+    cleanup.callback(os.close, lock_fd)
+    temporary = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="pyinfra-docker-wizard-")))
+    os.chmod(temporary, 0o700)
+    document, source, plaintext = load_vault(vault, temporary)
+    docker_scope = secret_scope(document, args.host)
+    updated_service, count = prompt_secrets(
+        service, docker_scope, state["revealed"] if args.show_secrets else None, updated_config)
+    if updated_service != docker_scope.get(service, {}):
+        docker_scope[service] = updated_service
+    state.update({
+        "changed": count > 0 or source == "plaintext",
+        "document": document,
+        "source": source,
+        "plaintext": plaintext,
+        "temporary": temporary,
+        "count": count,
+    })
+    return state
+
+
+def _show_wizard_preview(service, config_changed, vault_state):
+    """Summarize pending changes without exposing any secret contents."""
+    print(f"Service: {service}")
+    print(f"Host data: {'will be updated' if config_changed else 'unchanged'}")
+    if vault_state["source"] == "plaintext":
+        status = "plaintext vault conversion required"
+    elif vault_state["count"]:
+        status = f"{vault_state['count']} value(s) prepared"
+    else:
+        status = "unchanged"
+    print(f"Encrypted secrets: {status}")
+
+
+def _confirm_wizard_write(service):
+    """Require the service name as explicit confirmation before writes."""
+    confirmation = input(f"Type {service!r} to write the configuration and encrypted secrets: ")
+    if confirmation == service:
+        return True
+    print("Cancelled; no files were changed.")
+    return False
+
+
+def _commit_wizard_changes(context):
+    """Recheck stale inputs, then commit encrypted vault before host configuration."""
+    if safe_read(context["config_path"]) != context["config_bytes"]:
+        raise ConfigError("Host data changed while the wizard was open; rerun and review the current file")
+    vault_state = context["vault_state"]
+    if vault_state["changed"] and vault_state["document"] is not None:
+        save_vault(vault_state["document"], context["vault"], vault_state["source"],
+                   vault_state["plaintext"], vault_state["temporary"])
+    if context["config_changed"]:
+        mode = stat.S_IMODE(context["config_path"].stat().st_mode)
+        atomic_write(context["config_path"], context["updated_source"].encode("utf-8"), mode)
+
+
+def _show_secret_reveal(revealed):
+    """Display newly created values only after the user explicitly opted in."""
+    if revealed:
+        print("New or replaced secret values (store securely; terminal output may be logged):")
+        for label, value in revealed.items():
+            print(f"  {label}: {value}")
+    else:
+        print("No new or replaced secret values to display.")
+
+
+def _run_wizard(service, args):
+    """Collect, preview and safely commit one service's config and secret changes."""
     config_path = Path(os.path.abspath(args.config or ROOT / "group_data" / f"{args.host}.py"))
     vault = Path(os.path.abspath(args.vault))
-    try:
-        with ExitStack() as cleanup:
-            config_bytes = safe_read(config_path)
-            if config_bytes is None:
-                raise ConfigError(f"Host data file does not exist: {config_path}")
-            config_source = config_bytes.decode("utf-8")
-            tree = ast.parse(config_source)
-            docker_nodes = [
-                node.value for node in tree.body
-                if (isinstance(node, ast.Assign) and any(
-                    isinstance(target, ast.Name) and target.id == "docker" for target in node.targets
-                )) or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
-                       and node.target.id == "docker")
-            ]
-            if len(docker_nodes) > 1:
-                raise ConfigError("Multiple top-level docker assignments found; resolve them manually")
-            try:
-                current_docker = ast.literal_eval(docker_nodes[0]) if docker_nodes else {}
-            except (ValueError, TypeError, SyntaxError) as error:
-                raise ConfigError("The host data docker assignment must contain literal values only") from error
-            if not isinstance(current_docker, dict):
-                raise ConfigError("The host data docker assignment must be a dictionary")
-            current_service = current_docker.get(service, {})
-            if not isinstance(current_service, dict):
-                raise ConfigError(f"docker.{service} must be a dictionary")
-            updated_config = prompt_config(service, current_service)
-            updated_source = update_config_source(config_source, service, updated_config)
-            config_changed = updated_source != config_source
-
-            secret_changed = 0
-            revealed_secrets = {}
-            updated_secrets = None
-            vault_source = None
-            plaintext = None
-            temporary = None
-            manage_secrets = bool(SECRETS.get(service)) and not (service == "redis" and not updated_config.get("password_enabled", True))
-            if manage_secrets:
-                if not vault.parent.is_dir():
-                    raise ConfigError(f"Vault directory does not exist: {vault.parent}")
-                lock_fd = lock_vault_directory(vault)
-                cleanup.callback(os.close, lock_fd)
-                temporary = Path(cleanup.enter_context(
-                    tempfile.TemporaryDirectory(prefix="pyinfra-docker-wizard-")
-                ))
-                os.chmod(temporary, 0o700)
-                document, vault_source, plaintext = load_vault(vault, temporary)
-                docker_scope = secret_scope(document, args.host)
-                updated_service, secret_changed = prompt_secrets(
-                    service, docker_scope, revealed_secrets if args.show_secrets else None, updated_config
-                )
-                if updated_service != docker_scope.get(service, {}):
-                    docker_scope[service] = updated_service
-                updated_secrets = document
-
-            vault_changed = secret_changed > 0 or vault_source == "plaintext"
-            print(f"Service: {service}")
-            print(f"Host data: {'will be updated' if config_changed else 'unchanged'}")
-            vault_status = "plaintext vault conversion required" if vault_source == "plaintext" else (
-                f"{secret_changed} value(s) prepared" if secret_changed else "unchanged"
-            )
-            print(f"Encrypted secrets: {vault_status}")
-            if not args.write:
-                print("Preview only; no files were changed. Re-run with --write to apply.")
-                return 0
-            if not config_changed and not vault_changed:
-                print("No changes required.")
-                return 0
-            confirmation = input(f"Type {service!r} to write the configuration and encrypted secrets: ")
-            if confirmation != service:
-                print("Cancelled; no files were changed.")
-                return 1
-
-            # Detect edits made while the wizard was collecting values. Do this
-            # before replacing either file so a stale preview cannot clobber work.
-            if safe_read(config_path) != config_bytes:
-                raise ConfigError("Host data changed while the wizard was open; rerun and review the current file")
-            if vault_changed and updated_secrets is not None:
-                # Vault changes are committed first. A later host-data write failure
-                # leaves unused credentials in the vault, never a config without secrets.
-                save_vault(updated_secrets, vault, vault_source, plaintext, temporary)
-            if config_changed:
-                mode = stat.S_IMODE(config_path.stat().st_mode)
-                atomic_write(config_path, updated_source.encode("utf-8"), mode)
-            print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
-            if args.show_secrets:
-                if revealed_secrets:
-                    print("New or replaced secret values (store securely; terminal output may be logged):")
-                    for label, value in revealed_secrets.items():
-                        print(f"  {label}: {value}")
-                else:
-                    print("No new or replaced secret values to display.")
+    with ExitStack() as cleanup:
+        config_bytes, config_source, current_service = _read_service_config(config_path, service)
+        updated_config = prompt_config(service, current_service)
+        updated_source = update_config_source(config_source, service, updated_config)
+        config_changed = updated_source != config_source
+        vault_state = _prepare_vault_state(service, args, vault, updated_config, cleanup)
+        _show_wizard_preview(service, config_changed, vault_state)
+        if not args.write:
+            print("Preview only; no files were changed. Re-run with --write to apply.")
             return 0
+        if not config_changed and not vault_state["changed"]:
+            print("No changes required.")
+            return 0
+        if not _confirm_wizard_write(service):
+            return 1
+        context = {
+            "config_path": config_path, "config_bytes": config_bytes,
+            "updated_source": updated_source, "config_changed": config_changed,
+            "vault": vault, "vault_state": vault_state,
+        }
+        _commit_wizard_changes(context)
+        print("Configuration updated. Review the diff and run a pyinfra dry-run before deployment.")
+        if args.show_secrets:
+            _show_secret_reveal(vault_state["revealed"])
+        return 0
+
+
+def main(service, argv=None):
+    """Run one service wizard with preview-by-default and explicit write confirmation."""
+    parser = build_parser(service)
+    args = parser.parse_args(argv)
+    _validate_wizard_args(service, args, parser)
+    try:
+        return _run_wizard(service, args)
     except (ConfigError, OSError, UnicodeError, SyntaxError, ValueError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
