@@ -335,7 +335,11 @@ def apply(config):
 
 def scheduled_snapshot(dataset, prefix, keep):
     """Create timestamped snapshots and prune only exact managed-prefix timestamps."""
-    if not isinstance(dataset, str) or not DATASET_NAME.fullmatch(dataset):
+    if (
+        not isinstance(dataset, str)
+        or not DATASET_NAME.fullmatch(dataset)
+        or any(part in {".", ".."} for part in dataset.split("/"))
+    ):
         raise ValueError("Invalid scheduled snapshot dataset")
     if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", prefix):
         raise ValueError("Invalid scheduled snapshot prefix")
