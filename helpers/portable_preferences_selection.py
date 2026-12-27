@@ -2,22 +2,24 @@
 
 import json
 import re
+from typing import Any, Callable
 
 CORE_NAMES = (
     "KEYFILE_FAMILIES", "ini_positions", "gpg_entries", "SECTIONS", "normalize_limits",
     "FILES", "SCHEMAS", "discover_grub", "discover_rclone", "fontconfig_preferences", "valid",
 )
-KEYFILE_FAMILIES = None
-ini_positions = None
-gpg_entries = None
-SECTIONS = None
-normalize_limits = None
-FILES = None
-SCHEMAS = None
-discover_grub = None
-discover_rclone = None
-fontconfig_preferences = None
-valid = None
+KEYFILE_FAMILIES: Any
+ini_positions: Callable
+
+gpg_entries: Callable
+SECTIONS: Any
+normalize_limits: Callable
+FILES: Any
+SCHEMAS: Any
+discover_grub: Callable
+discover_rclone: Callable
+fontconfig_preferences: Any
+valid: Callable
 
 
 def configure(core):
