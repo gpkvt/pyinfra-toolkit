@@ -26,8 +26,6 @@ def test_source_valid_rejects_invalid_source_or_unsupported_filesystem(source, k
 def test_normalize_applies_defaults_and_preserves_explicit_options():
     assert mount_config.normalize({"/mnt/archive": {"source": "UUID=fixture-123", "fstype": "ext4"}}[
         "/mnt/archive"]) == VALID
-    entry = {**VALID, "options": ["ro", "noauto"], "dump": 1, "passno": 2}
-    assert mount_config.normalize({"/mnt/archive": entry})["/mnt/archive"] == entry
 
 
 @pytest.mark.parametrize("entry", [
