@@ -16,18 +16,8 @@ DATASET_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9_.:-]+)*")
 PROPERTY_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_:.-]*")
 
 
-def validate(config):
-    """Validate all desired state before any ZFS mutation."""
-    if not isinstance(config, dict):
-        raise ValueError("zfs configuration must be a mapping")
-    pools = config.get("pools", {})
-    datasets = config.get("datasets", {})
-    snapshots = config.get("snapshots", {})
-    snapshot_schedules = config.get("snapshot_schedules", {})
-    scrub_schedules = config.get("scrub_schedules", {})
-    for label, entries in (("pools", pools), ("datasets", datasets), ("snapshots", snapshots), ("snapshot_schedules", snapshot_schedules), ("scrub_schedules", scrub_schedules)):
-        if not isinstance(entries, dict):
-            raise ValueError(f"zfs.{label} must be a mapping")
+def _validate_pools(pools):
+    """Validate pool definitions, layouts, stable devices and properties."""
     for name, pool in pools.items():
         if not isinstance(name, str) or not POOL_NAME.fullmatch(name) or name in {".", ".."} or not isinstance(pool, dict):
             raise ValueError(f"Invalid ZFS pool definition: {name!r}")
@@ -76,6 +66,9 @@ def validate(config):
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS pool {name!r}")
+
+def _validate_datasets(datasets, pools):
+    """Validate filesystem and volume datasets against declared pools."""
     for name, dataset in datasets.items():
         if not isinstance(name, str) or not DATASET_NAME.fullmatch(name) or not isinstance(dataset, dict):
             raise ValueError(f"Invalid ZFS dataset definition: {name!r}")
@@ -105,6 +98,9 @@ def validate(config):
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS dataset {name!r}")
+
+def _validate_snapshots(snapshots, pools):
+    """Validate explicitly named snapshots and their datasets."""
     for name, snapshot in snapshots.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]+", name) or not isinstance(snapshot, dict):
             raise ValueError(f"Invalid ZFS snapshot definition: {name!r}")
@@ -119,6 +115,9 @@ def validate(config):
             raise ValueError(f"Invalid ZFS snapshot dataset: {dataset!r}")
         if dataset.split("/", 1)[0] not in pools and not snapshot.get("existing_pool", False):
             raise ValueError(f"Snapshot {name!r} requires a pool definition or existing_pool: true")
+
+def _validate_snapshot_schedules(snapshot_schedules, pools):
+    """Validate timestamped snapshot schedules and retention boundaries."""
     for name, schedule in snapshot_schedules.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS snapshot schedule: {name!r}")
@@ -139,6 +138,9 @@ def validate(config):
             raise ValueError(f"Snapshot schedule {name!r} prefix must be alphanumeric/dot/dash/underscore")
         if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
             raise ValueError(f"Snapshot schedule {name!r} keep must be a positive integer")
+
+def _validate_scrub_schedules(scrub_schedules, pools):
+    """Validate pool scrub schedules and lifecycle settings."""
     for name, schedule in scrub_schedules.items():
         if not isinstance(name, str) or not POOL_NAME.fullmatch(name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS scrub schedule: {name!r}")
@@ -148,7 +150,33 @@ def validate(config):
             raise ValueError(f"zfs.scrub_schedules.{name}.present must be a boolean")
         if name not in pools and not schedule.get("existing_pool", False):
             raise ValueError(f"Scrub schedule for {name!r} requires a pool definition or existing_pool: true")
+
+def validate(config):
+    """Validate all desired state before any ZFS mutation."""
+    if not isinstance(config, dict):
+        raise ValueError("zfs configuration must be a mapping")
+    sections = {
+        "pools": config.get("pools", {}),
+        "datasets": config.get("datasets", {}),
+        "snapshots": config.get("snapshots", {}),
+        "snapshot_schedules": config.get("snapshot_schedules", {}),
+        "scrub_schedules": config.get("scrub_schedules", {}),
+    }
+    for label, entries in sections.items():
+        if not isinstance(entries, dict):
+            raise ValueError(f"zfs.{label} must be a mapping")
+    pools, datasets = sections["pools"], sections["datasets"]
+    snapshots = sections["snapshots"]
+    snapshot_schedules, scrub_schedules = sections["snapshot_schedules"], sections["scrub_schedules"]
+    _validate_pools(pools)
+    _validate_datasets(datasets, pools)
+    _validate_snapshots(snapshots, pools)
+    _validate_snapshot_schedules(snapshot_schedules, pools)
+    _validate_scrub_schedules(scrub_schedules, pools)
     return pools, datasets, snapshots, snapshot_schedules, scrub_schedules
+
+
+
 
 
 def run(args, check=False):
@@ -189,28 +217,39 @@ def property_changes(kind, name, properties):
     return changes
 
 
-def state(config):
-    """Read live ZFS state and return needed/current; unexpected errors fail closed."""
-    pools, datasets, snapshots, _snapshot_schedules, _scrub_schedules = validate(config)
+def _pool_state(pools):
+    """Check declared pools and stage only creation or changed property work."""
     needed = []
     for name, settings in pools.items():
         pool_exists = exists("pool", name)
-        if not pool_exists:
-            if settings.get("create", False):
-                needed.append(("pool-create", name))
-            else:
-                raise RuntimeError(f"Configured ZFS pool {name!r} does not exist (set create: true to create it)")
-        if pool_exists:
-            needed.extend(("pool-property", name, prop) for prop in property_changes("pool", name, settings.get("properties", {})))
+        if not pool_exists and settings.get("create", False):
+            needed.append(("pool-create", name))
+        elif not pool_exists:
+            raise RuntimeError(f"Configured ZFS pool {name!r} does not exist (set create: true to create it)")
+        else:
+            needed.extend(("pool-property", name, prop)
+                         for prop in property_changes("pool", name, settings.get("properties", {})))
+    return needed
+
+
+def _dataset_state(datasets):
+    """Check declared datasets and stage only creation or changed property work."""
+    needed = []
     for name, settings in datasets.items():
         dataset_exists = exists("dataset", name)
-        if not dataset_exists:
-            if settings.get("create", False):
-                needed.append(("dataset-create", name))
-            else:
-                raise RuntimeError(f"Configured ZFS dataset {name!r} does not exist (set create: true to create it)")
-        if dataset_exists:
-            needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
+        if not dataset_exists and settings.get("create", False):
+            needed.append(("dataset-create", name))
+        elif not dataset_exists:
+            raise RuntimeError(f"Configured ZFS dataset {name!r} does not exist (set create: true to create it)")
+        else:
+            needed.extend(("dataset-property", name, prop)
+                         for prop in property_changes("dataset", name, settings.get("properties", {})))
+    return needed
+
+
+def _snapshot_state(snapshots, datasets):
+    """Check explicit snapshots and stage creation only when requested."""
+    needed = []
     for name, settings in snapshots.items():
         dataset = settings["dataset"]
         if dataset not in datasets and not exists("dataset", dataset):
@@ -221,17 +260,38 @@ def state(config):
                 needed.append(("snapshot-create", full_name))
             else:
                 raise RuntimeError(f"Configured ZFS snapshot {full_name!r} does not exist (set create: true to create it)")
-    for name, settings in _snapshot_schedules.items():
+    return needed
+
+
+def _snapshot_schedule_state(schedules, datasets):
+    """Ensure every enabled snapshot schedule has a usable dataset."""
+    for name, settings in schedules.items():
         if not settings.get("present", True):
             continue
         dataset = settings["dataset"]
-        if not (dataset in datasets and datasets[dataset].get("create", False)) and not exists("dataset", dataset):
+        managed = dataset in datasets and datasets[dataset].get("create", False)
+        if not managed and not exists("dataset", dataset):
             raise RuntimeError(f"Snapshot schedule {name!r} requires existing dataset {dataset!r} or a managed dataset with create: true")
-    for name, settings in _scrub_schedules.items():
+
+
+def _scrub_schedule_state(schedules, pools):
+    """Ensure every enabled scrub schedule has a usable pool."""
+    for name, settings in schedules.items():
         if not settings.get("present", True):
             continue
-        if not (name in pools and pools[name].get("create", False)) and not exists("pool", name):
+        managed = name in pools and pools[name].get("create", False)
+        if not managed and not exists("pool", name):
             raise RuntimeError(f"Scrub schedule requires existing pool {name!r} or a managed pool with create: true")
+
+
+def state(config):
+    """Read live ZFS state and return needed/current; unexpected errors fail closed."""
+    pools, datasets, snapshots, snapshot_schedules, scrub_schedules = validate(config)
+    needed = _pool_state(pools)
+    needed.extend(_dataset_state(datasets))
+    needed.extend(_snapshot_state(snapshots, datasets))
+    _snapshot_schedule_state(snapshot_schedules, datasets)
+    _scrub_schedule_state(scrub_schedules, pools)
     return needed
 
 
