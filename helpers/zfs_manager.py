@@ -190,7 +190,10 @@ def state(config):
         if dataset_exists:
             needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
     for name, settings in snapshots.items():
-        full_name = f"{settings['dataset']}@{name}"
+        dataset = settings["dataset"]
+        if dataset not in datasets and not exists("dataset", dataset):
+            raise RuntimeError(f"Snapshot {name!r} requires existing dataset {dataset!r} or a managed dataset")
+        full_name = f"{dataset}@{name}"
         if not exists("snapshot", full_name):
             if settings.get("create", False):
                 needed.append(("snapshot-create", full_name))
