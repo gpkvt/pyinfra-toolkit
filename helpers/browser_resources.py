@@ -348,7 +348,10 @@ def discover_search(source, names):
         engine = _selected_search_engine(document, name)
         url = _search_html_url(engine)
         result[name] = _search_engine_entry(engine, url, _search_parameters(url))
-    return search_entries(result)def main():
+    return search_entries(result)
+
+
+def main():
     """Private policy deployment status/apply protocol."""
     try:
         mode, filename = sys.argv[1:]
