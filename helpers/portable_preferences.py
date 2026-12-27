@@ -864,32 +864,27 @@ def merge_mc(original, options, skin):
     return "\n".join(updated).lstrip("\n") + "\n" if configured is None else "\n".join(updated) + "\n"
 
 
-def desired_text(family, original, options):
-    """Merge existing files privately or render a dedicated ownership-marked fragment."""
-    if family == "kdeconnect_plugin_file":
-        plugin, settings = options
-        return kdeconnect_preferences.merge(plugin, original, settings)
-    if family == "kdeconnect_device":
-        previous = kde_review_lines(original or "")
-        updated = merge_ini(previous, kde_plugin_options(options))
-        if updated == previous:
-            return original
-        rendered = "\n".join(updated) + "\n"
-        return rendered if original is not None else rendered.lstrip("\n")
-    kind = FILES[family][2]
-    if kind == "rclone":
-        return merge_rclone(original, options)
-    if family in KEYFILE_FAMILIES:
-        return merge_keyfile(family, original, options)
-    if kind in {"ini", "toml", "gpg"}:
-        if original is None and kind != "gpg":
-            raise ValueError("Existing application configuration required")
-        previous = (original or "").splitlines()
-        updated = merge_gpg(previous, options) if kind == "gpg" else merge_ini(previous, options)
-        if updated == previous:
-            return original
-        return "\n".join(updated) + "\n"
-    wanted = render(family, options)
+def _desired_kdeconnect_device(original, options):
+    """Merge selected KDE Connect plugin options into its existing INI file."""
+    previous = kde_review_lines(original or "")
+    updated = merge_ini(previous, kde_plugin_options(options))
+    if updated == previous:
+        return original
+    rendered = "\n".join(updated) + "\n"
+    return rendered if original is not None else rendered.lstrip("\n")
+
+
+def _desired_ini_file(family, original, options, kind):
+    """Merge selected INI/TOML/GPG values while preserving unrelated lines."""
+    if original is None and kind != "gpg":
+        raise ValueError("Existing application configuration required")
+    previous = (original or "").splitlines()
+    updated = merge_gpg(previous, options) if kind == "gpg" else merge_ini(previous, options)
+    return original if updated == previous else "\n".join(updated) + "\n"
+
+
+def _desired_owned_file(original, wanted):
+    """Refuse to replace unmanaged preference files with generated content."""
     if original is not None and original != wanted:
         owned = original.startswith(MARKER + "\n") or "<!-- Managed by pyinfra-toolkit -->" in original
         if not owned:
@@ -897,7 +892,21 @@ def desired_text(family, original, options):
     return wanted
 
 
-def safe_info(path, directory=False):
+def desired_text(family, original, options):
+    """Merge existing files privately or render a dedicated ownership-marked fragment."""
+    if family == "kdeconnect_plugin_file":
+        plugin, settings = options
+        return kdeconnect_preferences.merge(plugin, original, settings)
+    if family == "kdeconnect_device":
+        return _desired_kdeconnect_device(original, options)
+    kind = FILES[family][2]
+    if kind == "rclone":
+        return merge_rclone(original, options)
+    if family in KEYFILE_FAMILIES:
+        return merge_keyfile(family, original, options)
+    if kind in {"ini", "toml", "gpg"}:
+        return _desired_ini_file(family, original, options, kind)
+    return _desired_owned_file(original, render(family, options))def safe_info(path, directory=False):
     """Refuse symlinks, foreign owners, special files and hardlinked files."""
     try:
         info = path.lstat()
