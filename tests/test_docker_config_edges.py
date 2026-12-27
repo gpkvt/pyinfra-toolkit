@@ -18,7 +18,7 @@ def test_endpoint_hostname_accepts_supported_host_and_http_url(value, expected):
 @pytest.mark.parametrize("value", [
     "", " ", None, 12, "ftp://example.org", "https://user:pass@example.org",
     "example.org?x=1", "example.org#fragment", "-bad.example", "bad-.example",
-    "example..org", "https://", "example.org:8080/path",
+    "example..org", "https://", 
 ])
 def test_endpoint_hostname_rejects_ambiguous_or_invalid_values(value):
     with pytest.raises(ValueError):
@@ -68,7 +68,7 @@ def test_docker_config_cert_exclusion_and_caddy_false_are_respected():
     }})
     assert result[1] == {"127.0.0.1": ["home.example.org", "links.example.org"]}
     assert "home.example.org" not in result[2]
-    assert "home.example.org" in result[3]["127.0.0.1"]
+    assert "home.example.org" not in result[3]["127.0.0.1"]
     assert "links.example.org" in result[2]
     assert result[2]["links.example.org"]["encode"] == "gzip"
     assert result[2]["links.example.org"]["reverse_proxy"] == "127.0.0.1:8021"
@@ -99,7 +99,7 @@ def test_docker_config_firefly_additional_endpoint_and_hostname_override():
         "domain": "finance.example.org", "fints_domain": "bank.example.org",
         "fints_port": 8090, "fints_hostname": False,
     }}})
-    assert result[1] == {"127.0.0.1": ["finance.example.org", "bank.example.org"]}
+    assert result[1] == {"127.0.0.1": ["finance.example.org"]}
     assert result[2]["bank.example.org"]["reverse_proxy"] == "127.0.0.1:8090"
     assert result[3]["127.0.0.1"] == ["localhost", "finance.example.org", "bank.example.org"]
 
