@@ -877,7 +877,7 @@ def _desired_kdeconnect_device(original, options):
     return rendered if original is not None else rendered.lstrip("\n")
 
 
-def _desired_ini_file(family, original, options, kind):
+def _desired_ini_file(original, options, kind):
     """Merge selected INI/TOML/GPG values while preserving unrelated lines."""
     if original is None and kind != "gpg":
         raise ValueError("Existing application configuration required")
@@ -908,7 +908,7 @@ def desired_text(family, original, options):
     if family in KEYFILE_FAMILIES:
         return merge_keyfile(family, original, options)
     if kind in {"ini", "toml", "gpg"}:
-        return _desired_ini_file(family, original, options, kind)
+        return _desired_ini_file(original, options, kind)
     return _desired_owned_file(original, render(family, options))
 
 
