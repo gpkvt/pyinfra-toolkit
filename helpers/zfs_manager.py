@@ -76,7 +76,7 @@ def run(args, check=False):
 
 def exists(kind, name):
     command = ["zpool", "list", "-H", "-o", "name", name] if kind == "pool" else [
-        "zfs", "list", "-H", "-o", "name", name
+        "zfs", "list", "-H", "-t", "snapshot" if kind == "snapshot" else "filesystem,volume", "-o", "name", name
     ]
     return run(command, check=True) == name
 
@@ -111,14 +111,16 @@ def state(config):
                 needed.append(("pool-create", name))
             else:
                 raise RuntimeError(f"Configured ZFS pool {name!r} does not exist (set create: true to create it)")
-        needed.extend(("pool-property", name, prop) for prop in property_changes("pool", name, settings.get("properties", {})))
+        if exists("pool", name):
+            needed.extend(("pool-property", name, prop) for prop in property_changes("pool", name, settings.get("properties", {})))
     for name, settings in datasets.items():
         if not exists("dataset", name):
             if settings.get("create", False):
                 needed.append(("dataset-create", name))
             else:
                 raise RuntimeError(f"Configured ZFS dataset {name!r} does not exist (set create: true to create it)")
-        needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
+        if exists("dataset", name):
+            needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
     for name, settings in snapshots.items():
         full_name = f"{settings['dataset']}@{name}"
         if not exists("dataset", full_name):
