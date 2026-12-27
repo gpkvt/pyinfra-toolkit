@@ -2,6 +2,7 @@
 
 import json
 import os
+import runpy
 import sys
 from io import StringIO
 
@@ -136,3 +137,30 @@ def test_private_cli_suppresses_sensitive_reconciliation_errors(monkeypatch, cap
     output = capsys.readouterr().out
     assert output == "invalid\n"
     assert "synthetic-private-key-path" not in output
+
+def test_normalize_rejects_non_mapping_reserved_names_and_unknown_fields():
+    with pytest.raises(ValueError, match="crypttab must be a mapping"):
+        crypt.normalize(None)
+    with pytest.raises(ValueError, match="Unsupported LUKS mapping name"):
+        crypt.normalize({"cryptroot": {"uuid": UUID}})
+    with pytest.raises(ValueError, match="Unsupported crypttab field"):
+        crypt.normalize({"archive": {"uuid": UUID, "password": "not-supported"}})
+
+
+def test_discover_without_probe_and_safe_info_missing_without_permission(tmp_path):
+    assert crypt.discover(LINE, ["archive"]) == crypt.normalize(SETTINGS)
+    with pytest.raises(FileNotFoundError):
+        crypt.safe_info(tmp_path / "missing")
+
+
+def test_module_entrypoint_dispatches_status_without_touching_storage(monkeypatch, capsys, tmp_path):
+    payload = {"settings": {}, "secrets": {}}
+    monkeypatch.setattr(sys, "argv", [crypt.__file__, "status", str(tmp_path / "crypttab")])
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(payload)))
+
+    with pytest.raises(SystemExit) as exit_info:
+        runpy.run_path(crypt.__file__, run_name="__main__")
+
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == "current\\n"
+    assert not (tmp_path / "crypttab").exists()
