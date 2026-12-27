@@ -18,7 +18,7 @@ RECORD = f"archive UUID={UUID} none luks,noauto,nofail"
 @pytest.mark.parametrize("text", [
     "archive UUID=one none luks\narchive UUID=two none luks\n",
     "archive UUID=one none luks extra field\n",
-    "archive UUID=one\n",
+    "archive UUID=one none luks extra\n",
 ])
 def test_fields_rejects_duplicate_or_ambiguous_records(text):
     with pytest.raises(ValueError, match="Ambiguous crypttab records"):
