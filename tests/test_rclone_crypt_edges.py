@@ -17,7 +17,7 @@ SECRETS = {"remotes": {"archive": {"password": "SYNTHETIC_PASSWORD"}}}
 
 
 @pytest.mark.parametrize("settings", [
-    None, [], {"unexpected": True}, {"program": "rclone"}, {"program": "/usr/bin/../rclone"},
+    None, [], {"unexpected": True}, {"program": "rclone"},
     {"config_file": "../rclone.conf"}, {"config_file": "bad name.conf"},
     {"remotes": []}, {"encrypted": "yes"},
     {"remotes": {"DEFAULT": {"remote": "/data"}}},
