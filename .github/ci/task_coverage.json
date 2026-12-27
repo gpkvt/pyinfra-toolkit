@@ -235,5 +235,7 @@
   "tasks/workstation/power.py": "deployment",
   "tasks/workstation/storage.py": "deployment",
   "tasks/zsh.py": "deployment",
-  "tests/fixtures/ci-smoke.py": "deployment"
+  "tests/fixtures/ci-smoke.py": "deployment",
+  "tasks/zfs.py": "deployment",
+  "helpers/zfs_manager.py": "helper"
 }
