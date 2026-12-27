@@ -171,4 +171,3 @@ def test_wizard_cli_rejects_unsafe_modes_before_file_access(tmp_path, monkeypatc
         getattr(wizard, "_validate_wizard_args")("timetagger", args, parser)
 
     assert error.value.code == 2
-
