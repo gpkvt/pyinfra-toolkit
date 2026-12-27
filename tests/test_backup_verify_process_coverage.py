@@ -28,7 +28,7 @@ def test_execute_returns_process_exit_status(monkeypatch):
             return 0
 
     process = Process()
-    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(backup_verify.subprocess, "Popen", lambda *_args, **_kwargs: process)
 
     assert backup_verify.execute(["/usr/bin/restic", "check"], {"PATH": "/usr/bin"}, 17) == 0
     assert calls == [17]
