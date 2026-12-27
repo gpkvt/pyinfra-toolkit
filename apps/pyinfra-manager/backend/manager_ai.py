@@ -1,5 +1,6 @@
 """Private, reusable llama.cpp server sessions and bounded JSON inference."""
 import atexit
+from dataclasses import dataclass
 from contextlib import ExitStack, closing
 import ctypes
 import http.client
@@ -150,22 +151,22 @@ class LocalServer:
             time.sleep(0.1)
         raise ServerError("timeout", "The local model did not become ready within 90 seconds.")
 
-    def complete(self, executable, model, prompt, tokens, identity, response_schema=None):
+    def complete(self, executable, model, prompt, options):
         """Return assistant content only, with one bounded startup/inference deadline."""
         deadline = time.monotonic() + 90
         try:
-            if self.identity != identity or self.process is None or self.process.poll() is not None:
-                self.start(executable, model, identity)
+            if self.identity != options.identity or self.process is None or self.process.poll() is not None:
+                self.start(executable, model, options.identity)
                 self.ready(deadline)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ServerError("timeout", "Local model startup exceeded the inference deadline.")
             payload = {"messages": [{"role": "user", "content": prompt}],
-                       "max_tokens": tokens, "stream": False, "temperature": 0.2}
-            if response_schema is not None:
-                payload["response_format"] = {"type": "json_schema", "schema": response_schema}
+                       "max_tokens": options.tokens, "stream": False, "temperature": 0.2}
+            if options.response_schema is not None:
+                payload["response_format"] = {"type": "json_schema", "schema": options.response_schema}
             status, value = self.request("POST", "/v1/chat/completions", payload, remaining)
-            if status == 400 and response_schema is not None:
+            if status == 400 and options.response_schema is not None:
                 raise ServerError("invalid-output", "Server rejected structured description format.")
             if status != 200:
                 raise ServerError("engine-error", f"Local inference returned HTTP {status}. "
@@ -204,9 +205,18 @@ SERVER = LocalServer()
 atexit.register(SERVER.close)
 
 
-def request_completion(executable, model, prompt, tokens, identity, response_schema=None):
+@dataclass(frozen=True)
+class CompletionOptions:
+    """Token budget, server identity and optional constrained response schema."""
+
+    tokens: int
+    identity: tuple
+    response_schema: dict | None = None
+
+
+def request_completion(executable, model, prompt, options):
     """Reuse the operation-owned or desktop-worker-owned local server."""
-    return SERVER.complete(executable, model, prompt, tokens, identity, response_schema)
+    return SERVER.complete(executable, model, prompt, options)
 
 
 def stop_server(unless_model=None):
