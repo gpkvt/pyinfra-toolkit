@@ -43,7 +43,7 @@ def test_preview_is_read_only_even_when_configuration_would_change(tmp_path, mon
     assert result == 0
     assert config.read_bytes() == original
     assert "will be updated" in capsys.readouterr().out
-    assert not (tmp_path / "unused").exists()
+    assert not (tmp_path / "unused.gpg").exists()
 
 
 def test_write_with_no_changes_does_not_request_confirmation(tmp_path, monkeypatch, capsys):
