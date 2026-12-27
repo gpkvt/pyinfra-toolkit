@@ -117,27 +117,36 @@ def integer(value, low, high):
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
+def _valid_gtk_label(value):
+    """Reject malformed labels and credential-shaped strings."""
+    pattern = r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}"
+    credential = r"(?i)\\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
+    return (isinstance(value, str) and value == value.strip()
+            and bool(re.fullmatch(pattern, value)) and not re.search(credential, value))
+
+
+def _valid_device_addresses(value):
+    """Validate comma-separated device addresses without accepting empty entries."""
+    address = r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}"
+    return isinstance(value, str) and all(re.fullmatch(address, item) for item in value.split(", "))
+
+
 def _valid_named_value(value, rule):
     """Validate constrained portable string formats."""
-    if rule == "fingerprint":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
-    if rule == "name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+    patterns = {
+        "fingerprint": r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}",
+        "name": r"[A-Za-z0-9_.-]+",
+        "device-name": r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}",
+    }
+    if rule in patterns:
+        return isinstance(value, str) and bool(re.fullmatch(patterns[rule], value))
     if rule == "gtk-label":
-        pattern = r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}"
-        credential = r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
-        return (isinstance(value, str) and value == value.strip()
-                and bool(re.fullmatch(pattern, value)) and not re.search(credential, value))
-    if rule == "device-name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
+        return _valid_gtk_label(value)
     if rule == "device-addresses":
-        address = r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}"
-        return isinstance(value, str) and all(re.fullmatch(address, item) for item in value.split(", "))
+        return _valid_device_addresses(value)
     if rule == "volume":
         return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
-    if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
-        return fontconfig_preferences.valid(value, rule)
-    return False
+    return rule in {"font-name", "fonts", "font-aliases", "font-rules"} and fontconfig_preferences.valid(value, rule)
 
 
 def valid(value, rule):
