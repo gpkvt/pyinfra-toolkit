@@ -4,6 +4,7 @@ import configparser
 import ipaddress
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -586,10 +587,9 @@ class StubCliSession:
 
 
 def run_cli(monkeypatch, tmp_path, action, session, extra=()):
-    import sys
-
     monkeypatch.setattr(network.os, "geteuid", lambda: 0)
     monkeypatch.setattr(network.os, "umask", lambda _mask: 0)
+    assert session.runtime.is_relative_to(tmp_path)
     monkeypatch.setattr(network, "Session", lambda: session)
     monkeypatch.setattr(network, "safe_directory",
                         lambda path, mode: (path.mkdir(parents=True, exist_ok=True),
@@ -600,8 +600,6 @@ def run_cli(monkeypatch, tmp_path, action, session, extra=()):
 
 
 def test_cli_requires_root_before_opening_runtime(tmp_path, monkeypatch, capsys):
-    import sys
-
     monkeypatch.setattr(network.os, "geteuid", lambda: 1000)
     monkeypatch.setattr(sys, "argv", ["samba-session", "stop"])
     with pytest.raises(SystemExit) as error:
@@ -632,8 +630,6 @@ def test_cli_show_password_is_only_forwarded_when_explicit(tmp_path, monkeypatch
 
 
 def test_cli_start_refuses_fixed_mode_policy_before_start(tmp_path, monkeypatch, capsys):
-    from pathlib import Path
-
     session = StubCliSession(tmp_path / "run" / "pyinfra-samba")
     original = Path.read_text
 
