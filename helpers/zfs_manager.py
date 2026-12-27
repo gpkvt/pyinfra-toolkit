@@ -170,7 +170,7 @@ def property_changes(kind, name, properties):
     """Return only property values that differ from current target state."""
     changes = {}
     for prop, value in properties.items():
-        desired = str(value).lower() if isinstance(value, bool) else str(value)
+        desired = ("on" if value else "off") if isinstance(value, bool) else str(value)
         current = get_property(kind, name, prop)
         if current is None:
             raise RuntimeError(f"Cannot read ZFS {kind} property {prop!r} on {name!r}")
