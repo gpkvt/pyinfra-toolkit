@@ -23,13 +23,8 @@ def validate(desired):
             raise ValueError(f"Invalid {name}")
 
 
-def merge(text, desired):
-    """Keep unrelated lines verbatim and collapse selected assignments to one."""
-    validate(desired)
-    if re.search(r"\r(?!\n)|\x00", text):
-        raise ValueError("Unsupported environment line endings or NUL")
-    parts = text.split("\n")
-    lines = [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+def _assignment_positions(lines, desired):
+    """Index selected assignments and reject malformed selected names."""
     positions = {name: [] for name in desired}
     for index, line in enumerate(lines):
         match = ASSIGNMENT.match(line)
@@ -39,8 +34,12 @@ def merge(text, desired):
             prefix = SELECTED_PREFIX.match(line.rstrip("\r\n"))
             if prefix and prefix[1] in desired:
                 raise ValueError("Malformed selected editor assignment")
-    updates = {}
-    additions = []
+    return positions
+
+
+def _stage_assignment_updates(lines, desired, positions):
+    """Stage selected assignment replacements and duplicate removal."""
+    updates, additions = {}, []
     for name, value in desired.items():
         indexes = positions[name]
         if not indexes:
@@ -57,6 +56,11 @@ def merge(text, desired):
             updates[index] = ""
         ending = "\r\n" if lines[last].endswith("\r\n") else "\n" if lines[last].endswith("\n") else ""
         updates[last] = f"{name}={value}{ending}"
+    return updates, additions
+
+
+def _render_environment(lines, updates, additions):
+    """Render staged edits while preserving all unrelated original lines."""
     result = "".join(updates.get(index, line) for index, line in enumerate(lines))
     if additions:
         if result and not result.endswith("\n"):
@@ -65,7 +69,16 @@ def merge(text, desired):
     return result
 
 
-def safe_info(path, directory=False, missing=False):
+def merge(text, desired):
+    """Keep unrelated lines verbatim and collapse selected assignments to one."""
+    validate(desired)
+    if re.search(r"\r(?!\n)|\x00", text):
+        raise ValueError("Unsupported environment line endings or NUL")
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+    positions = _assignment_positions(lines, desired)
+    updates, additions = _stage_assignment_updates(lines, desired, positions)
+    return _render_environment(lines, updates, additions)def safe_info(path, directory=False, missing=False):
     """Refuse symlinks, special files, hardlinks and untrusted writable paths."""
     if any(parent.is_symlink() for parent in path.parents):
         raise ValueError("Unsafe environment ancestor")
