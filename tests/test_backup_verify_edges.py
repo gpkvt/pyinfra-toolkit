@@ -111,7 +111,7 @@ def test_borg_command_rejects_unrecognized_version_and_nonlocal_repository():
                 version_query=lambda *_args: "borg unknown")))
     assert backup_verify.borg_command(request) is None
     request = backup_verify.VerificationRequest(
-        selected, Path("/root"), SECRET, "data", None,
+        selected, Path("/root"), SECRET, "data", {},
         backup_verify.VerificationOptions(
             uid=0, username="root", home=Path("/root"),
             adapters=backup_verify.VerificationAdapters(
@@ -119,7 +119,7 @@ def test_borg_command_rejects_unrecognized_version_and_nonlocal_repository():
                 version_query=lambda *_args: "borg 3.0.0")))
     assert backup_verify.borg_command(request) is None
     request = backup_verify.VerificationRequest(
-        selected, Path("/root"), SECRET, "data", None,
+        selected, Path("/root"), SECRET, "data", {},
         backup_verify.VerificationOptions(
             uid=0, username="root", home=Path("/root"),
             adapters=backup_verify.VerificationAdapters(
