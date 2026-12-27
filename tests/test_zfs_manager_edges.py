@@ -134,10 +134,10 @@ def test_apply_reconciles_properties_and_creates_sparse_volume_without_destroy(m
     def fake_exists(kind, name):
         return (kind, name) in existing
 
-    def fake_property_changes(kind, name, properties):
+    def fake_property_changes(kind, _name, _properties):
         return {"autotrim": "on"} if kind == "pool" else {"compression": "zstd"}
 
-    def fake_run(args, check=False):
+    def fake_run(args, _check=False):
         commands.append(args)
         if args[:2] == ["zfs", "create"]:
             existing.add(("dataset", args[-1]))
@@ -169,7 +169,7 @@ def test_apply_is_noop_for_existing_state_and_matching_properties(monkeypatch):
     zfs.apply({"pools": {"tank": {"properties": {"autotrim": True}}},
                "datasets": {"tank/data": {"properties": {"compression": "zstd"}}},
                "snapshots": {"baseline": {"dataset": "tank/data"}}})
-    assert commands == []
+    assert not commands
 
 
 def test_scrub_validates_name_and_skips_scrub_or_resilver_in_progress(monkeypatch):
