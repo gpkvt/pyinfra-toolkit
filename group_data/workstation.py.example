@@ -25,7 +25,7 @@ storage = {  # Storage inspection utilities.
 
 zfs = {  # Native ZFS storage configuration and administration.
     "enabled": False,  # Installs ZFS utilities and enables the declarative management below.
-    "pools": {},  # Named pool mappings: create, stable devices and selected pool properties.
+    "pools": {},  # Named pool mappings: create, stable devices/vdev layouts, ashift (9-16) and pool properties.
     "datasets": {},  # Dataset mappings: create and selected ZFS properties (mountpoint, quota, compression, etc.).
     "snapshots": {},  # Named one-time snapshots: dataset plus create=True; snapshots are never auto-pruned.
     "snapshot_schedules": {},  # Named cron schedules: dataset, prefix, keep and standard cron fields.
