@@ -84,11 +84,35 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
 
 ??? example "ZFS administration"
 
-    Installs Debian's `zfsutils-linux` and `zfs-zed` packages for ZFS pool and dataset administration. The task does not create, destroy, import, export, mount, snapshot or scrub pools. Pool setup and lifecycle remain administrator-managed. ZFS kernel-module availability depends on the target kernel and configured package sources.
+    Installs Debian's `zfsutils-linux` and `zfs-zed` packages. Define only storage objects you want managed: missing pools/datasets/snapshots are created only when their explicit `create` flag is true; selected pool and dataset properties are reconciled on every run only when they differ. Pool creation requires stable `/dev/disk/by-id/` device paths and is never forced. Existing pool topology is not modified. No pools, datasets or snapshots are destroyed, no devices replaced, and snapshots are never automatically pruned. Pool imports/exports, scrub schedules and destructive lifecycle actions remain administrator-managed. ZFS kernel-module availability depends on the target kernel and package sources.
 
     ```python
-    zfs = {"enabled": True}  # Install ZFS administration utilities; no pool changes.
+    zfs = {
+        "enabled": True,  # Install ZFS tools and manage the explicitly declared objects below.
+        "pools": {
+            "tank": {
+                "create": True,  # Create only if absent; existing pool layout is never changed.
+                "devices": ["/dev/disk/by-id/ata-EXAMPLE_DISK_A", "/dev/disk/by-id/ata-EXAMPLE_DISK_B"],  # Stable device IDs; review before first pool creation.
+                "properties": {"autotrim": "on"},  # Selected pool properties; only differing values are set.
+            },
+        },
+        "datasets": {
+            "tank/data": {
+                "create": True,  # Create dataset only if absent.
+                "properties": {"compression": "zstd", "mountpoint": "/srv/data", "atime": "off"},  # Selected dataset properties.
+            },
+            "tank/backups": {
+                "create": True,  # Create dataset only if absent.
+                "properties": {"compression": "lz4", "quota": "2T"},  # Example capacity limit and compression.
+            },
+        },
+        "snapshots": {
+            "baseline": {"dataset": "tank/data", "create": True},  # Create tank/data@baseline once; no automatic deletion.
+        },
+    }
     ```
+
+    Existing pools or datasets can be referenced without creation using `create: False` (the default). For datasets or snapshots on a pool not declared in `pools`, set `existing_pool: True` to acknowledge it is administrator-managed. Property values are passed to ZFS CLI; verify property names and semantics for your installed OpenZFS version. The task compares live state before changes, fails closed if state cannot be read, and is dry-run safe through pyinfra.
 
 
 ??? example "Printers and scanners"
