@@ -168,7 +168,7 @@ def test_read_config_rejects_unsafe_existing_config(tmp_path, kind):
     folder.mkdir(mode=0o700)
     path = folder / "rclone.conf"
     source = folder / "source"
-    source.write_text("[remote]\\ntype = local\\n", encoding="utf-8")
+    source.write_text("[remote]\ntype = local\n", encoding="utf-8")
     source.chmod(0o600)
     if kind == "symlink":
         path.symlink_to(source)
@@ -199,7 +199,7 @@ def test_read_config_rejects_writable_parent_and_symlink_ancestor(tmp_path):
 
 def test_atomic_refuses_concurrent_replacement_and_cleans_temporary_file(tmp_path, monkeypatch):
     path = tmp_path / "rclone.conf"
-    path.write_bytes(b"[storage]\\ntype = local\\n")
+    path.write_bytes(b"[storage]\ntype = local\n")
     path.chmod(0o600)
     original = path.read_bytes()
     monkeypatch.setattr(crypt, "read_config", lambda _path: b"concurrent-change")
@@ -211,18 +211,18 @@ def test_atomic_refuses_concurrent_replacement_and_cleans_temporary_file(tmp_pat
 
 def test_atomic_new_file_uses_exclusive_link_and_private_mode(tmp_path):
     path = tmp_path / "new/rclone.conf"
-    crypt.atomic(path, None, b"[archive]\\ntype = crypt\\n")
+    crypt.atomic(path, None, b"[archive]\ntype = crypt\n")
     assert path.read_bytes().startswith(b"[archive]")
     assert path.stat().st_mode & 0o777 == 0o600
     assert not list(path.parent.glob("tmp*"))
 
 
 def test_append_retains_existing_bytes_and_adds_only_missing_section():
-    raw = b"# keep exact formatting\\n[storage]\\ntype = local\\n"
+    raw = b"# keep exact formatting\n[storage]\ntype = local\n"
     updated = crypt.append(raw, [("archive", {"type": "crypt", "remote": "storage:archive"})])
     assert updated.startswith(raw)
     assert updated.count(b"[storage]") == 1
-    assert b"[archive]\\ntype = crypt\\nremote = storage:archive\\n" in updated
+    assert b"[archive]\ntype = crypt\nremote = storage:archive\n" in updated
 
 
 def test_reconcile_rejects_encryption_mode_mismatch_without_writes(tmp_path):
@@ -239,5 +239,5 @@ def test_main_invalid_input_reports_only_generic_status(monkeypatch, capsys, tmp
     monkeypatch.setattr(crypt.sys, "stdin", io.StringIO('{"settings": {"remotes": {}}, "secrets": {}}'))
     assert crypt.main() == 1
     captured = capsys.readouterr()
-    assert captured.out == "invalid\\n"
+    assert captured.out == "invalid\n"
     assert "SYNTHETIC" not in captured.out + captured.err
