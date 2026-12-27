@@ -1,5 +1,6 @@
 """Opt-in public upstream metadata checks; never pull, fetch or update installations."""
 
+from dataclasses import dataclass
 import configparser
 import hashlib
 import json
