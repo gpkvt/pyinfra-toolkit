@@ -109,7 +109,10 @@ def recorded_health(configured, root, query):
     """Inspect selected scheduled job outcomes without executing jobs."""
     rows = _restic_health(configured, root, query)
     rows.append({"setting": "smart", "status": _storage_health(configured, root, query)})
-    return rowsdef recorded_health(configured, root, query):
+    return rows
+
+
+def recorded_health(configured, root, query):
     """Inspect selected scheduled job outcomes without executing jobs."""
     rows = []
     backup = configured.get("backup")
