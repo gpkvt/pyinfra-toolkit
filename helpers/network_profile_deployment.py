@@ -9,6 +9,8 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import server
 
 from common import command_output_text
+PROFILE_MARKER = " && printf '\\nPYINFRA_NM_OK\\n'"
+
 from helpers.network_profiles import (
     PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows,
     profile_query, parse_properties, create_keyfile,
@@ -17,7 +19,7 @@ from helpers.network_profiles import (
 
 def read_network_profile(command):
     """Require successful non-secret nmcli output, including an explicit empty listing."""
-    output = command_output_text(host.get_fact(Command, command=command + " && printf '\\nPYINFRA_NM_OK\\n'", _sudo=True))
+    output = command_output_text(host.get_fact(Command, command=command + PROFILE_MARKER, _sudo=True))
     if not output.rstrip().endswith("PYINFRA_NM_OK"):
         raise ValueError("Cannot read NetworkManager profiles")
     return output.rstrip().removesuffix("PYINFRA_NM_OK").rstrip("\n")
