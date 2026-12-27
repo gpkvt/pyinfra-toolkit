@@ -261,50 +261,62 @@ class HelperIndex:
         return None
 
 
+def _wanted_index(wanted):
+    """Index safe requested setting paths by root and path depth."""
+    result = {}
+    for key in wanted:
+        if not sensitive_setting(key):
+            parts = tuple(key.split("."))
+            result.setdefault((parts[0], len(parts)), []).append((key, parts))
+    return result
+
+
+def _index_scanner_definitions(tree):
+    """Index unique local functions and explicit imports, excluding rebound names."""
+    imports, functions = {}, {}
+    for statement in tree.body:
+        if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module:
+            for alias in statement.names:
+                if alias.name != "*":
+                    name = alias.asname or alias.name
+                    imports[name] = (statement.module, alias.name) if name not in imports else None
+        if isinstance(statement, ast.FunctionDef) and not statement.decorator_list:
+            functions[statement.name] = statement if statement.name not in functions else None
+    _remove_rebound_definitions(tree, functions, imports)
+    return imports, functions
+
+
+def _remove_rebound_definitions(tree, functions, imports):
+    """Conservatively remove helpers/imports rebound in any module or function scope."""
+    for statement in tree.body:
+        if isinstance(statement, ast.FunctionDef):
+            names = {node.arg for node in ast.walk(statement.args) if isinstance(node, ast.arg)}
+            for child in statement.body:
+                names.update(changed_names(child))
+        elif isinstance(statement, ast.ImportFrom) and statement.level == 0:
+            names = set()
+            for alias in statement.names:
+                functions.pop(alias.asname or alias.name, None)
+        else:
+            names = changed_names(statement)
+        for name in names:
+            functions.pop(name, None)
+            imports.pop(name, None)
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            imports.pop(statement.name, None)
+
+
 class EvidenceScanner:
     """Bounded static traversal; never imports or executes project source."""
 
     def __init__(self, tree, wanted, source="", helpers=None):
+        """Index safe local references, helpers and imports for bounded AST traversal."""
         self.origin = (source, task_docstring(tree))
         self.helpers = helpers
-        self.imports = {}
-        self.wanted = {}
-        for key in wanted:
-            if not sensitive_setting(key):
-                parts = tuple(key.split("."))
-                self.wanted.setdefault((parts[0], len(parts)), []).append((key, parts))
+        self.imports, self.functions = _index_scanner_definitions(tree)
+        self.wanted = _wanted_index(wanted)
         self.evidence = {key: [] for key in wanted}
-        self.functions = {}
-        for statement in tree.body:
-            if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module:
-                for alias in statement.names:
-                    if alias.name != "*":
-                        name = alias.asname or alias.name
-                        self.imports[name] = (statement.module, alias.name) if name not in self.imports else None
-            if isinstance(statement, ast.FunctionDef) and not statement.decorator_list:
-                if statement.name not in self.functions:
-                    self.functions[statement.name] = statement
-                else:
-                    self.functions[statement.name] = None
-        # Conservatively exclude helpers whose names are rebound in any scope.
-        for statement in tree.body:
-            if isinstance(statement, ast.FunctionDef):
-                names = {node.arg for node in ast.walk(statement.args) if isinstance(node, ast.arg)}
-                for child in statement.body:
-                    names.update(changed_names(child))
-            elif isinstance(statement, ast.ImportFrom) and statement.level == 0:
-                names = set()
-                for alias in statement.names:
-                    self.functions.pop(alias.asname or alias.name, None)
-            else:
-                names = changed_names(statement)
-            for name in names:
-                self.functions.pop(name, None)
-                self.imports.pop(name, None)
-            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                self.imports.pop(statement.name, None)
         self.calls_left = 256
-
     def record(self, expression, statement, aliases):
         """Associate exact or single-entry-pattern reads with sanitized operations."""
         for pattern in sorted(references(expression, aliases)):
@@ -376,30 +388,64 @@ class EvidenceScanner:
         finally:
             self.origin = previous
 
+    def _scan_if(self, statement, aliases, stack, singleton_lists):
+        """Scan both branches with isolated alias state."""
+        self.record(statement.test, statement, aliases)
+        self.follow_calls(statement.test, aliases, stack)
+        self.scan(statement.body, dict(aliases), stack, singleton_lists)
+        self.scan(statement.orelse, dict(aliases), stack, singleton_lists)
+
+
+    def _scan_loop(self, statement, aliases, stack, singleton_lists):
+        """Scan loop iterators, body aliases and conservative singleton fallback."""
+        self.record(statement.iter, statement, aliases)
+        self.follow_calls(statement.iter, aliases, stack)
+        targets = changed_names(statement.target)
+        local_lists = {name: path for name, path in singleton_lists.items() if name not in targets}
+        local = loop_aliases(statement, aliases)
+        self.scan(statement.body, local, stack, local_lists)
+        if isinstance(statement.iter, ast.Name) and isinstance(statement.target, ast.Name):
+            fallback = singleton_lists.get(statement.iter.id)
+            if fallback is not None and self.calls_left > 0 and statement.target.id != "host":
+                self.calls_left -= 1
+                alternative = dict(local)
+                alternative[statement.target.id] = fallback
+                self.scan(statement.body, alternative, stack, local_lists)
+        self.scan(statement.orelse, {}, stack)
+
+
+    def _update_bindings(self, statement, aliases, singleton_lists):
+        """Track simple assignments and invalidate aliases after reassignment."""
+        binding = None
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            if isinstance(statement.targets[0], ast.Name):
+                binding = (statement.targets[0].id, configuration_reference(statement.value, aliases))
+        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            binding = (statement.target.id, configuration_reference(statement.value, aliases))
+        fallback = singleton_fallback(statement.value, aliases) if binding else None
+        for name in changed_names(statement):
+            singleton_lists.pop(name, None)
+            previous = aliases.pop(name, None)
+            if previous is not None:
+                aliases = {key: value for key, value in aliases.items()
+                           if value[:len(previous)] != previous}
+                singleton_lists = {key: value for key, value in singleton_lists.items()
+                                   if value[:len(previous)] != previous}
+        if binding and binding[1] is not None and binding[0] != "host":
+            aliases[binding[0]] = binding[1]
+            if fallback is not None:
+                singleton_lists[binding[0]] = fallback
+        return aliases, singleton_lists
+
+
     def scan(self, statements, aliases, stack=(), singleton_lists=None):
         """Track straight-line bindings, explicit loops and isolated branches."""
         singleton_lists = dict(singleton_lists or {})
         for statement in statements:
             if isinstance(statement, ast.If):
-                self.record(statement.test, statement, aliases)
-                self.follow_calls(statement.test, aliases, stack)
-                self.scan(statement.body, dict(aliases), stack, singleton_lists)
-                self.scan(statement.orelse, dict(aliases), stack, singleton_lists)
+                self._scan_if(statement, aliases, stack, singleton_lists)
             elif isinstance(statement, (ast.For, ast.AsyncFor)):
-                self.record(statement.iter, statement, aliases)
-                self.follow_calls(statement.iter, aliases, stack)
-                targets = changed_names(statement.target)
-                local_lists = {name: path for name, path in singleton_lists.items() if name not in targets}
-                local = loop_aliases(statement, aliases)
-                self.scan(statement.body, local, stack, local_lists)
-                if isinstance(statement.iter, ast.Name) and isinstance(statement.target, ast.Name):
-                    fallback = singleton_lists.get(statement.iter.id)
-                    if fallback is not None and self.calls_left > 0 and statement.target.id != "host":
-                        self.calls_left -= 1
-                        alternative = dict(local)
-                        alternative[statement.target.id] = fallback
-                        self.scan(statement.body, alternative, stack, local_lists)
-                self.scan(statement.orelse, {}, stack)
+                self._scan_loop(statement, aliases, stack, singleton_lists)
             elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 self.scan_function(statement, {}, stack)
             elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr, ast.Return, ast.Assert)):
@@ -407,25 +453,8 @@ class EvidenceScanner:
                 self.follow_calls(statement, aliases, stack)
             else:
                 self.record(statement, statement, {})
-            binding = None
-            if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
-                if isinstance(statement.targets[0], ast.Name):
-                    binding = (statement.targets[0].id, configuration_reference(statement.value, aliases))
-            elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
-                binding = (statement.target.id, configuration_reference(statement.value, aliases))
-            fallback = singleton_fallback(statement.value, aliases) if binding else None
-            for name in changed_names(statement):
-                singleton_lists.pop(name, None)
-                previous = aliases.pop(name, None)
-                if previous is not None:
-                    aliases = {key: value for key, value in aliases.items()
-                               if value[:len(previous)] != previous}
-                    singleton_lists = {key: value for key, value in singleton_lists.items()
-                                       if value[:len(previous)] != previous}
-            if binding and binding[1] is not None and binding[0] != "host":
-                aliases[binding[0]] = binding[1]
-                if fallback is not None:
-                    singleton_lists[binding[0]] = fallback
+            aliases, singleton_lists = self._update_bindings(statement, aliases, singleton_lists)
+
 
 
 def _scan_task_evidence(root, relative, wanted, helpers):
