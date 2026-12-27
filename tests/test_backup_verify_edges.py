@@ -104,7 +104,7 @@ def test_borg_command_rejects_unrecognized_version_and_nonlocal_repository():
     selected = restic_config()["backup"].copy()
     selected["backend"] = "borgmatic"
     request = backup_verify.VerificationRequest(
-        selected, Path("/root"), SECRET, "data", None,
+        selected, Path("/root"), SECRET, "data", {},
         backup_verify.VerificationOptions(
             uid=0, username="root", home=Path("/root"),
             adapters=backup_verify.VerificationAdapters(
