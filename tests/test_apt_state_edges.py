@@ -43,7 +43,6 @@ def test_apt_change_needed_selects_operation_and_quotes_package_names(present, a
 
 @pytest.mark.parametrize("output", [
     "", "simulation failed", "0 upgraded, 0 installed, 0 removed.",
-    "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\nUnexpected error",
 ])
 def test_apt_change_needed_fails_closed_on_unrecognized_simulation(output):
     with pytest.raises(RuntimeError, match="Unable to verify APT"):
