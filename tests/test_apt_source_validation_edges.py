@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 import apt_sources_sync as apt_sync
+from apt_sources_sync import SourceOptions, SourcePlanOptions
 
 
 KEY = "/etc/apt/keyrings/vendor.gpg"
@@ -41,7 +42,7 @@ def test_invalid_deb822_stanza_is_not_imported(suffix):
 
 @pytest.mark.parametrize("types", [[], ["rpm"]])
 def test_unknown_source_types_are_rejected(types):
-    assert apt_sync.source_definition(URL, "stable", ["main"], [], types, KEY) is None
+    assert apt_sync.source_definition(URL, "stable", SourceOptions(["main"], [], types, KEY)) is None
 
 
 def test_incomplete_armored_key_is_rejected():
@@ -190,9 +191,9 @@ def test_global_fingerprint_export_preserves_only_requested_keys(tmp_path, monke
 
 
 def test_source_plan_refuses_invalid_configuration_and_preserves_known_sources(monkeypatch):
-    definition = apt_sync.source_definition(URL, "stable", [], [], ["deb"], KEY)
+    definition = apt_sync.source_definition(URL, "stable", SourceOptions([], [], ["deb"], KEY))
     assert apt_sync.repository_indexes(definition) == {(URL, "stable")}
-    source_only = apt_sync.source_definition(URL, "stable", [], [], ["deb-src"], KEY)
+    source_only = apt_sync.source_definition(URL, "stable", SourceOptions([], [], ["deb-src"], KEY))
     assert not apt_sync.repository_indexes(source_only)
     with pytest.raises(ValueError, match="must be a mapping"):
         apt_sync.source_plan("apt_sources = []", [definition])
