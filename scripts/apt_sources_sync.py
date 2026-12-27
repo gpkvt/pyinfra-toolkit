@@ -83,7 +83,10 @@ def source_definition(url, suite, options):
             "url": url.rstrip("/"), "distribution": suite,
             "components": options.components, "architectures": options.architectures, "types": options.types,
         },
-    }def repository_options(fields):
+    }
+
+
+def repository_options(fields):
     """Preserve syntactically valid fields but reject unsafe authentication overrides."""
     options = {}
     for name, value in fields.items():
