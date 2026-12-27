@@ -63,7 +63,7 @@ def recorded_health(configured, root, query):
                     statuses[action] = "not-managed"
                     continue
                 unit = f"pyinfra-restic-{owner}-{action}.service"
-                definition = backup_config.schedule_units(owner, directory, action, calendar, persistent, failure)[unit]
+                definition = backup_config.schedule_units(owner, directory, action, backup_config.ScheduleOptions(calendar, persistent, failure))[unit]
                 try:
                     statuses[action] = last_job_result(root, unit, definition, query)
                 except (OSError, ValueError, subprocess.SubprocessError):

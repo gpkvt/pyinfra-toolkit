@@ -15,8 +15,8 @@ from pyinfra.operations.util import any_changed
 
 from common import command_output_text
 from helpers import borgmatic_config
-from helpers.backup_config import (freshness_policy, restic_policy, restic_settings,
-                                   restic_wrapper as render_restic_wrapper,
+from helpers.backup_config import (ResticWrapperOptions, ScheduleOptions, freshness_policy,
+                                   restic_policy, restic_settings, restic_wrapper as render_restic_wrapper,
                                    schedule_units, scheduled_policy)
 
 
@@ -46,7 +46,7 @@ def prepare_schedule(owner, directory, schedule, persistent, failure_unit=None):
             if existing_schedule_file("/etc/systemd/system/" + timer):
                 plans[timer] = None
             continue
-        units = schedule_units(owner, directory, action, calendar, persistent, failure_unit)
+        units = schedule_units(owner, directory, action, ScheduleOptions(calendar, persistent, failure_unit))
         for unit in units:
             existing_schedule_file("/etc/systemd/system/" + unit)
         plans[timer] = units
@@ -76,10 +76,12 @@ def deploy_schedule(plans):
                             _if=results[timer][-1].did_change, _sudo=True)
 
 
-def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None):
+def restic_wrapper(args, directory, sources, policy, options=None):
     """Render the shared wrapper using the deployed freshness helper source."""
-    source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if freshness_hours is not None else None
-    return render_restic_wrapper(args, directory, sources, policy, samples, freshness_hours, source)
+    options = ResticWrapperOptions() if options is None else options
+    source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if options.freshness_hours is not None else None
+    wrapper_options = ResticWrapperOptions(options.samples, options.freshness_hours, source)
+    return render_restic_wrapper(args, directory, sources, policy, wrapper_options)
 
 
 PROTON_FIELDS = (
@@ -223,51 +225,76 @@ def deploy_restic_password(payload, path, owner, group):
         )
 
 
-def deploy_restic(config):
-    """Deploy configuration and optional vault credentials; leave repositories alone."""
+def _restic_deployment_context(config):
+    """Resolve validated Restic settings, ownership and generated schedule state."""
     home = host.data.get("homedir")
     target, repository, sources, exclude, program, install_rclone, version = restic_settings(config, home)
     policy = restic_policy(config)
     password_payload = restic_password()
     remote_config = protondrive_config(config, target, repository)
-    owner = host.data.get("username")
-    group = host.data.get("usergroup")
+    owner, group = host.data.get("username"), host.data.get("usergroup")
     if not owner or not group:
         raise ValueError("Restic requires username and usergroup")
     directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
     schedule, persistent, samples = scheduled_policy(config, sources, directory)
     freshness_hours, failure_unit = freshness_policy(config, schedule)
     plans = prepare_schedule(owner, directory, schedule, persistent, failure_unit)
-    password = f"{directory}/password"
-    exclusion_file = f"{directory}/exclude.txt"
-    deploy_restic_password(password_payload, password, owner, group)
+    return {
+        "home": home, "target": target, "repository": repository, "sources": sources,
+        "exclude": exclude, "program": program, "install_rclone": install_rclone,
+        "version": version, "policy": policy, "password_payload": password_payload,
+        "remote_config": remote_config, "owner": owner, "group": group, "directory": directory,
+        "schedule": schedule, "persistent": persistent, "samples": samples,
+        "freshness_hours": freshness_hours, "failure_unit": failure_unit, "plans": plans,
+    }
+
+
+def _deploy_restic_tools(state):
+    """Install the selected backup and optional remote transport packages."""
     packages = ["restic"]
-    if target != "local" and install_rclone:
+    if state["target"] != "local" and state["install_rclone"]:
         packages.extend(["curl", "unzip", "ca-certificates"])
     apt.packages(name="Install Restic backup tools", packages=packages, _sudo=True)
-    if target != "local" and install_rclone:
-        install_upstream_rclone(version)
+    if state["target"] != "local" and state["install_rclone"]:
+        install_upstream_rclone(state["version"])
+
+
+def _deploy_restic_files(state):
+    """Create private Restic state and update the exact managed exclusion list."""
+    directory, home, owner, group = state["directory"], state["home"], state["owner"], state["group"]
     files.directory(name="Create Restic configuration directory", path=directory,
                     user=owner, group=group, mode="0700", _sudo=True)
-    # Use exact literal patterns; no shell expansion or extra implicit exclusions
-    # except the local credential/config directory and rclone's standard config.
-    patterns = [*exclude, directory, f"{home.rstrip('/')}/.config/rclone"]
+    patterns = [*state["exclude"], directory, f"{home.rstrip('/')}/.config/rclone"]
     files.put(name="Configure Restic exclusions", src=StringIO("\n".join(patterns) + "\n"),
-              dest=exclusion_file, user=owner, group=group, mode="0600", _sudo=True,
+              dest=f"{directory}/exclude.txt", user=owner, group=group, mode="0600", _sudo=True,
               create_remote_dir=False)
-    args = ["/usr/bin/restic", "--repo", repository, "--password-file", password]
-    if target != "local":
-        args.extend(["-o", f"rclone.program={program}"])
-    script = restic_wrapper(args, directory, sources, policy, samples, freshness_hours)
-    if remote_config:
-        config_path = deploy_protondrive(remote_config, home, owner, group)
+
+
+def _deploy_restic_command(state):
+    """Render and install the guarded manual Restic command and optional Rclone config."""
+    args = ["/usr/bin/restic", "--repo", state["repository"], "--password-file",
+            f"{state['directory']}/password"]
+    if state["target"] != "local":
+        args.extend(["-o", f"rclone.program={state['program']}"])
+    options = ResticWrapperOptions(state["samples"], state["freshness_hours"])
+    script = restic_wrapper(args, state["directory"], state["sources"], state["policy"], options)
+    if state["remote_config"]:
+        config_path = deploy_protondrive(state["remote_config"], state["home"], state["owner"], state["group"])
         script = script.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(config_path)}\n", 1)
     files.put(name="Configure Restic backup command", src=StringIO(script),
-              dest=f"{directory}/run", user=owner, group=group, mode="0700", _sudo=True,
-              create_remote_dir=False)
-    deploy_schedule(plans)
+              dest=f"{state['directory']}/run", user=state["owner"], group=state["group"], mode="0700",
+              _sudo=True, create_remote_dir=False)
 
 
+def deploy_restic(config):
+    """Deploy configuration and optional vault credentials; leave repositories alone."""
+    state = _restic_deployment_context(config)
+    deploy_restic_password(state["password_payload"], f"{state['directory']}/password",
+                           state["owner"], state["group"])
+    _deploy_restic_tools(state)
+    _deploy_restic_files(state)
+    _deploy_restic_command(state)
+    deploy_schedule(state["plans"])
 
 def deploy_borgmatic(config):
     """Render privately and refuse replacing a different existing repository password."""
