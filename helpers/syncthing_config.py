@@ -135,61 +135,90 @@ def patch(entry, actual, fields):
             if local in entry and entry[local] != actual.get(remote)}
 
 
+@dataclass
+class PlanContext:
+    """Live and desired Syncthing records used for a single all-before-write plan."""
+
+    own: str
+    wanted_devices: dict
+    actual_devices: dict
+    actual_folders: dict
+    occupied: dict
+    changes: list
+
+
+def _plan_device(context, identity, entry):
+    """Plan a remote device create or a granular changed-property patch."""
+    current = context.actual_devices.get(identity)
+    if current is None:
+        context.changes.append(("POST", "config/devices", {
+            "deviceID": identity, "introducer": False, "autoAcceptFolders": False,
+            "untrusted": False, **patch(entry, {}, DEVICE_FIELDS)}))
+        return
+    desired = patch(entry, current, DEVICE_FIELDS)
+    if desired:
+        context.changes.append(("PATCH", "config/devices/" + quote(identity, safe=""), desired))
+
+
+def _plan_folder(context, identity, entry):
+    """Plan one folder and its peer additions, rejecting unsafe overlap/sharing."""
+    current = context.actual_folders.get(identity)
+    path, peers = folder_path(entry["path"]), entry.get("devices", [])
+    if context.own in peers or not set(peers) <= (context.actual_devices.keys() | context.wanted_devices.keys()):
+        raise ValueError("Folder references an unknown or local device")
+    desired = patch(entry, current or {}, FOLDER_FIELDS)
+    if current is None:
+        resolved = path.resolve()
+        if resolved in {Path("/"), Path.home().resolve()} or not path.is_dir() or any(
+            resolved.is_relative_to(other) or other.is_relative_to(resolved)
+            for other in context.occupied.values()
+        ):
+            raise ValueError("New Syncthing folder requires an existing nonoverlapping directory")
+        context.occupied[identity] = resolved
+        existing = []
+        desired.update({"id": identity, "path": str(path), "type": entry.get("type", "sendreceive"),
+                       "paused": entry.get("paused", True)})
+    else:
+        if (folder_path(current["path"]) != path or current.get("type") not in FOLDER_TYPES
+                or entry.get("type", current["type"]) != current["type"]):
+            raise ValueError("Existing Syncthing folder path/type differs; migrate manually")
+        existing = current["devices"]
+    members = index(existing, "deviceID")
+    additions = [peer for peer in peers if peer not in members]
+    if additions and (any(item.get("encryptionPassword") for item in existing)
+                      or any(context.actual_devices.get(peer, {}).get("untrusted") for peer in additions)):
+        raise ValueError("Encrypted or untrusted sharing requires manual review")
+    if current is None or additions:
+        desired["devices"] = existing + [{"deviceID": peer} for peer in additions]
+        if context.own not in members:
+            desired["devices"].append({"deviceID": context.own})
+    if desired:
+        context.changes.append(("POST" if current is None else "PATCH",
+                                "config/folders" if current is None else "config/folders/" + quote(identity, safe=""),
+                                desired))
+
+
+def _plan_folders(context, folders):
+    """Plan selected folders in stable identity order."""
+    for identity, entry in sorted(folders.items()):
+        _plan_folder(context, identity, entry)
+
+
 def plan(settings, own, devices, folders):
     """Plan all changes before any write, preserving unselected devices and shares."""
     wanted_devices, wanted_folders = normalize(settings)
     device_id(own)
-    actual_devices = index(devices, "deviceID")
-    actual_folders = index(folders, "id")
+    actual_devices, actual_folders = index(devices, "deviceID"), index(folders, "id")
     if own not in actual_devices or own in wanted_devices:
         raise ValueError("Local Syncthing identity cannot be managed as a remote device")
-    changes = []
+    context = PlanContext(
+        own, wanted_devices, actual_devices, actual_folders,
+        {identity: Path(record["path"]).expanduser().resolve()
+         for identity, record in actual_folders.items()}, [])
     for identity, entry in sorted(wanted_devices.items()):
-        current = actual_devices.get(identity)
-        if current is None:
-            changes.append(("POST", "config/devices", {"deviceID": identity, "introducer": False,
-                            "autoAcceptFolders": False, "untrusted": False, **patch(entry, {}, DEVICE_FIELDS)}))
-        else:
-            desired = patch(entry, current, DEVICE_FIELDS)
-            if desired:
-                changes.append(("PATCH", "config/devices/" + quote(identity, safe=""), desired))
-    occupied = {identity: Path(record["path"]).expanduser().resolve() for identity, record in actual_folders.items()}
-    for identity, entry in sorted(wanted_folders.items()):
-        current = actual_folders.get(identity)
-        path = folder_path(entry["path"])
-        peers = entry.get("devices", [])
-        if own in peers or not set(peers) <= (actual_devices.keys() | wanted_devices.keys()):
-            raise ValueError("Folder references an unknown or local device")
-        desired = patch(entry, current or {}, FOLDER_FIELDS)
-        if current is None:
-            resolved = path.resolve()
-            if resolved in {Path("/"), Path.home().resolve()} or not path.is_dir() or any(
-                resolved.is_relative_to(other) or other.is_relative_to(resolved) for other in occupied.values()
-            ):
-                raise ValueError("New Syncthing folder requires an existing nonoverlapping directory")
-            occupied[identity] = resolved
-            existing = []
-            desired.update({"id": identity, "path": str(path), "type": entry.get("type", "sendreceive"),
-                            "paused": entry.get("paused", True)})
-        else:
-            if folder_path(current["path"]) != path or current.get("type") not in FOLDER_TYPES or entry.get("type", current["type"]) != current["type"]:
-                raise ValueError("Existing Syncthing folder path/type differs; migrate manually")
-            existing = current["devices"]
-        members = index(existing, "deviceID")
-        additions = [peer for peer in peers if peer not in members]
-        if additions and (any(item.get("encryptionPassword") for item in existing) or
-                          any(actual_devices.get(peer, {}).get("untrusted") for peer in additions)):
-            raise ValueError("Encrypted or untrusted sharing requires manual review")
-        if current is None or additions:
-            desired["devices"] = existing + [{"deviceID": peer} for peer in additions]
-            if own not in members:
-                desired["devices"].append({"deviceID": own})
-        if desired:
-            changes.append(("POST" if current is None else "PATCH",
-                            "config/folders" if current is None else "config/folders/" + quote(identity, safe=""), desired))
-    return changes
-
-
+        _plan_device(context, identity, entry)
+    _plan_folders(context, wanted_folders)
+    return context.changes
 class LocalAPI:
     """Use only the owner's local GUI; never expose keys in CLI arguments or output."""
 
