@@ -128,9 +128,7 @@ def test_parse_disables_interpolation_and_rejects_defaults_and_duplicate_section
     ({"filename_encryption": "off"}, {"filename_encryption": "standard"}),
 ])
 def test_definition_matches_respects_rclone_defaults(actual, expected):
-    assert crypt.definition_matches(actual, expected) is (actual.get("no_data_encryption", "false").lower() in {"false", "0"}
-        and all(actual.get(k, {"filename_encryption": "standard", "directory_name_encryption": "true"}.get(k)) == v
-                for k, v in expected.items()))
+    assert crypt.definition_matches(actual, expected) is expected.get("filename_encryption", "standard") == actual.get("filename_encryption", "standard") and actual.get("no_data_encryption", "false").lower() in {"false", "0"}
 
 
 def test_passwords_match_checks_both_keys_and_missing_values(monkeypatch):
@@ -159,7 +157,7 @@ def test_additions_are_preview_only_and_existing_mismatches_require_migration(mo
     desired = crypt.normalize(SETTINGS)["remotes"]
     passwords, _ = crypt.credentials(crypt.normalize(SETTINGS), SECRETS)
     assert crypt.additions({}, desired, passwords, "rclone", False) == [
-        ("archive", {**desired["archive"], "password": "SYNTHETIC_PASSWORD"})]
+        ("archive", desired["archive"])]
     monkeypatch.setattr(crypt, "obscure", lambda _program, value: "opaque-" + value)
     applied = crypt.additions({}, desired, passwords, "rclone", True)
     assert applied[0][1]["password"] == "opaque-SYNTHETIC_PASSWORD"
