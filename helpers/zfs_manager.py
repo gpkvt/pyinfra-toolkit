@@ -43,6 +43,8 @@ def validate(config):
         if devices and vdevs:
             raise ValueError(f"zfs.pools.{name} must use devices or vdevs, not both")
         all_devices = list(devices)
+        if vdevs and not any(vdev.get("type") in {"mirror", "raidz1", "raidz2", "raidz3"} or vdev.get("type") == "disk" for vdev in vdevs if isinstance(vdev, dict)):
+            raise ValueError(f"ZFS pool {name!r} requires a data vdev")
         for vdev in vdevs:
             if not isinstance(vdev, dict) or not isinstance(vdev.get("type"), str) or vdev.get("type") not in {"mirror", "raidz1", "raidz2", "raidz3", "spare", "log", "cache"}:
                 raise ValueError(f"Invalid ZFS vdev layout for pool {name!r}")
