@@ -11,6 +11,64 @@ MAX_EVIDENCE = 5
 MAX_SNIPPET = 320
 
 
+def _optional_comment_candidates(node, lines):
+    """Find unoccupied comment lines aligned with a literal mapping."""
+    occupied = set()
+    for key, value in zip(node.keys, node.values):
+        if key is not None:
+            occupied.update(range(key.lineno, value.end_lineno + 1))
+    candidates = [number for number in range(node.lineno + 1, node.end_lineno)
+                  if number not in occupied and lines[number - 1].lstrip().startswith("#")]
+    indentation = {key.col_offset for key in node.keys if key is not None}
+    if not indentation and candidates:
+        indentation = {min(len(lines[n - 1]) - len(lines[n - 1].lstrip()) for n in candidates)}
+    return candidates, indentation
+
+
+def _parse_optional_comment(line):
+    """Parse one documented example entry and its explanatory comment."""
+    match = re.fullmatch(r"\s*# ?(['\"].*?:.*?)\s+#\s*(\S.*)", line)
+    if not match:
+        return None
+    try:
+        entry = ast.literal_eval("{" + match[1] + "}")
+    except (SyntaxError, ValueError, TypeError):
+        return None
+    if len(entry) != 1:
+        return None
+    key, value = next(iter(entry.items()))
+    if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_@-]+", key):
+        return None
+    return key, value, match[2].strip()
+
+
+def _record_optional_comment(prefix, entry, result):
+    """Record only safe typed example documentation and mark duplicates ambiguous."""
+    key, value, comment = entry
+    name = f"{prefix}.{key}"
+    kind = literal_kind(value)
+    if kind is None or sensitive_setting(name):
+        return
+    result[name] = None if name in result else (kind, comment)
+
+
+def _visit_optional_comments(prefix, node, lines, result):
+    """Recursively collect aligned documented entries from literal mappings."""
+    if not isinstance(node, ast.Dict):
+        return
+    for key, value in zip(node.keys, node.values):
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            _visit_optional_comments(f"{prefix}.{key.value}", value, lines, result)
+    candidates, indentation = _optional_comment_candidates(node, lines)
+    for number in candidates:
+        line = lines[number - 1]
+        if len(line) - len(line.lstrip()) not in indentation:
+            continue
+        entry = _parse_optional_comment(line)
+        if entry is not None:
+            _record_optional_comment(prefix, entry, result)
+
+
 def optional_example_comments(path, tree):
     """Recognize optional single-line dictionary entries in example comments only.
 
@@ -23,80 +81,12 @@ def optional_example_comments(path, tree):
     except (OSError, UnicodeError):
         return {}
     result = {}
-
-    def visit(prefix, node):
-        if not isinstance(node, ast.Dict):
-            return
-        occupied = set()
-        for key, value in zip(node.keys, node.values):
-            if key is None:
-                continue
-            occupied.update(range(key.lineno, value.end_lineno + 1))
-            if isinstance(key, ast.Constant) and isinstance(key.value, str):
-                visit(f"{prefix}.{key.value}", value)
-        indentation = {key.col_offset for key in node.keys if key is not None}
-        candidates = [number for number in range(node.lineno + 1, node.end_lineno)
-                      if number not in occupied and lines[number - 1].lstrip().startswith("#")]
-        if not indentation and candidates:
-            indentation = {min(len(lines[n - 1]) - len(lines[n - 1].lstrip()) for n in candidates)}
-        for number in candidates:
-            line = lines[number - 1]
-            if len(line) - len(line.lstrip()) not in indentation:
-                continue
-            # Extra indentation after the comment marker belongs to a disabled
-            # nested block, not to this active dictionary.
-            match = re.fullmatch(r"\s*# ?(['\"].*?:.*?)\s+#\s*(\S.*)", line)
-            if not match:
-                continue
-            try:
-                entry = ast.literal_eval("{" + match[1] + "}")
-            except (SyntaxError, ValueError, TypeError):
-                continue
-            if len(entry) != 1:
-                continue
-            key, value = next(iter(entry.items()))
-            if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_@-]+", key):
-                continue
-            name = f"{prefix}.{key}"
-            kind = literal_kind(value)
-            if kind is not None and not sensitive_setting(name):
-                if name in result:
-                    result[name] = None  # ambiguous documentation
-                else:
-                    result[name] = (kind, match[2].strip())
-
     for statement in tree.body:
         if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
             target = statement.targets[0]
             if isinstance(target, ast.Name):
-                visit(target.id, statement.value)
-    return {key: value for key, value in result.items() if value is not None}
-
-
-class Redact(ast.NodeTransformer):
-    """Preserve structural identifiers, never literal strings or values."""
-
-    def visit_Constant(self, node):  # pylint: disable=invalid-name
-        return ast.copy_location(ast.Name(id="REDACTED", ctx=ast.Load()), node)
-
-    def visit_JoinedStr(self, node):  # pylint: disable=invalid-name
-        # Retain expressions interpolated into strings, never their literal text.
-        expressions = [self.visit(part.value) for part in node.values
-                       if isinstance(part, ast.FormattedValue)]
-        return ast.copy_location(ast.Tuple(elts=expressions, ctx=ast.Load()), node)
-
-    def visit_Name(self, node):  # pylint: disable=invalid-name
-        if sensitive_setting(node.id):
-            node.id = "REDACTED"
-        return node
-
-    def visit_Attribute(self, node):  # pylint: disable=invalid-name
-        if sensitive_setting(node.attr):
-            node.attr = "REDACTED"
-        return self.generic_visit(node)
-
-
-def snippet(node):
+                _visit_optional_comments(target.id, statement.value, lines, result)
+    return {key: value for key, value in result.items() if value is not None}def snippet(node):
     """Provide compact, sanitized source structure, not an executable program."""
     if isinstance(node, ast.If):
         parts = [f"if {snippet(node.test)}:"]
