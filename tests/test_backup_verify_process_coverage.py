@@ -141,13 +141,13 @@ def test_version_uses_bounded_noninteractive_subprocess(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("file_mode", "directory_mode", "file_type", "expected"),
+    ("file_mode", "directory_mode", "expected"),
     [
-        (stat.S_IFREG | 0o755, stat.S_IFDIR | 0o755, True, True),
-        (stat.S_IFREG | 0o775, stat.S_IFDIR | 0o755, True, False),
-        (stat.S_IFREG | 0o644, stat.S_IFDIR | 0o755, True, False),
-        (stat.S_IFREG | 0o755, stat.S_IFDIR | 0o777, True, False),
-        (stat.S_IFLNK | 0o777, stat.S_IFDIR | 0o755, True, False),
+        (stat.S_IFREG | 0o755, stat.S_IFDIR | 0o755, True),
+        (stat.S_IFREG | 0o775, stat.S_IFDIR | 0o755, False),
+        (stat.S_IFREG | 0o644, stat.S_IFDIR | 0o755, False),
+        (stat.S_IFREG | 0o755, stat.S_IFDIR | 0o777, False),
+        (stat.S_IFLNK | 0o777, stat.S_IFDIR | 0o755, False),
     ],
 )
 def test_trusted_program_requires_root_owned_private_executable_ancestors(
