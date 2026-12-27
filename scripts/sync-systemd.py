@@ -121,7 +121,10 @@ def collect_units(root, inventory, source, args):
     _merge_selected_units(updated, additions)
     normalize_units(updated)
     report_discovery(args, "Selected systemd unit files imported additively; lifecycle state not inferred.")
-    return replace_value(source, "systemd_units", updated)def collect_boot(root, inventory, source, args):
+    return replace_value(source, "systemd_units", updated)
+
+
+def collect_boot(root, inventory, source, args):
     """Import explicitly selected loader presentation policy, never boot IDs."""
     path = getattr(args, "boot_loader_file", None)
     if path is None:
