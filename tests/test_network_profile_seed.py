@@ -3,7 +3,6 @@
 import io
 import os
 from pathlib import Path
-import stat
 from types import SimpleNamespace
 
 import pytest
@@ -14,7 +13,7 @@ PAYLOAD = b"[connection]\\nid=synthetic\\n"
 
 
 def private_directory(path):
-    path.mkdir(mode=0o700)
+    path.mkdir(mode=0o700, exist_ok=True)
     path.chmod(0o700)
     return path
 
