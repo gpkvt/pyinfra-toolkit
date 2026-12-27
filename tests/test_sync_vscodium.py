@@ -108,7 +108,7 @@ def _assert_vscodium_write_modes(context):
         context.sync["main"]([*context.args, "--write"])
         assert context.inventory.read_text() == updated
         before = context.inventory.stat().st_mtime_ns
-        sync["main"]([*args, "--write"])
+        context.sync["main"]([*context.args, "--write"])
         assert context.inventory.stat().st_mtime_ns == before
     else:
         context.sync["atomic_write"](context.inventory, context.original.encode(), updated.encode())
@@ -117,8 +117,8 @@ def _assert_vscodium_write_modes(context):
     mapping = ast.literal_eval(ast.parse(updated).body[1].value)
     assert mapping == {"custom": True, "extensions": ["vendor.tool"],
                        "settings": {"editor.fontSize": 14}}
-    assert sync["update_inventory"](updated, ["vendor.tool"], {"editor.fontSize": 14}) == updated
-    assert sync["installed_extensions"]() == ["gpkvt.pyinfra-gpg-vault", "vendor.tool"]
+    assert context.sync["update_inventory"](updated, ["vendor.tool"], {"editor.fontSize": 14}) == updated
+    assert context.sync["installed_extensions"]() == ["gpkvt.pyinfra-gpg-vault", "vendor.tool"]
     with pytest.raises(ValueError):
         context.sync["atomic_write"](context.inventory, b"stale", b"new")
     with pytest.raises(ValueError):
