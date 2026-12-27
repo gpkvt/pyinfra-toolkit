@@ -7,9 +7,8 @@ import pytest
 
 from conftest import load_module
 from sync_inventory import assignment
-from helpers.network_profiles import PROFILES_QUERY, FIELDS, normalize, profile_query, parse_properties, create_keyfile
+from helpers.network_profiles import PROFILE_MARKER, PROFILES_QUERY, FIELDS, normalize, profile_query, parse_properties, create_keyfile
 from helpers.network_profile_seed import inspect, seed
-from helpers.network_profile_deployment import PROFILE_MARKER
 
 UUID = "12345678-1234-4234-8234-123456789abc"
 ENTRY = {"name": "Example wired", "kind": "ethernet", "settings": {"ipv4.dns": ["192.0.2.53"], "ipv4.ignore-auto-dns": True}}
