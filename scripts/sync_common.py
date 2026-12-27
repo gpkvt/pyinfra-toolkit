@@ -253,6 +253,54 @@ def sequence_changes(before, after, path):
             yield from changed_entries(MISSING, after[index], (*path, f"[{index + 1}]"))
 
 
+def _ufw_entry_changes(before, after, path):
+    """Report one canonical UFW rule identity change."""
+    action = "Add" if before is MISSING else "Remove" if after is MISSING else "Update"
+    yield (action, ".".join(path),
+           "" if before is MISSING else display_value(path, before),
+           "" if after is MISSING else display_value(path, after))
+
+
+def _mapping_changes(before, after, path):
+    """Recursively report selected dictionary entry changes."""
+    for key in before.keys() | after.keys():
+        yield from changed_entries(before.get(key, MISSING), after.get(key, MISSING),
+                                   (*path, safe_label(key)))
+
+
+def _sequence_changes(before, after, path):
+    """Report package/extension set changes or ordered sequence edits."""
+    if path in {("apt_packages",), ("flatpak_packages",), ("vscodium", "extensions")} and all(
+        isinstance(item, str) for item in before + after
+    ):
+        for item in sorted(set(before) - set(after)):
+            yield "Remove", ".".join(path), display_value(path, item), ""
+        for item in sorted(set(after) - set(before)):
+            yield "Add", ".".join(path), "", display_value(path, item)
+    else:
+        yield from sequence_changes(before, after, path)
+
+
+def _empty_container_changes(before, after, path):
+    """Expand container creation/removal into meaningful leaf changes."""
+    if before is MISSING:
+        yield from changed_entries(type(after)(), after, path)
+        if not after:
+            yield "Add", ".".join(path), "", "[empty]"
+    else:
+        yield from changed_entries(before, type(before)(), path)
+        if not before:
+            yield "Remove", ".".join(path), "[empty]", ""
+
+
+def _scalar_change(before, after, path):
+    """Render one scalar addition, removal or update with safe value formatting."""
+    action = "Add" if before is MISSING else "Remove" if after is MISSING else "Update"
+    yield (action, ".".join(path),
+           "" if before is MISSING else display_value(path, before),
+           "" if after is MISSING else display_value(path, after))
+
+
 def changed_entries(before, after, path):
     """Yield semantic changes, including ordered sequence edits and redacted values."""
     if type(before) is type(after) and before == after:
@@ -260,43 +308,17 @@ def changed_entries(before, after, path):
     if path[0] == "ufw" and len(path) == 2 and (
         isinstance(before, dict) or isinstance(after, dict)
     ):
-        action = "Add" if before is MISSING else "Remove" if after is MISSING else "Update"
-        yield (action, ".".join(path),
-               "" if before is MISSING else display_value(path, before),
-               "" if after is MISSING else display_value(path, after))
-        return
-    if isinstance(before, dict) and isinstance(after, dict):
-        for key in before.keys() | after.keys():
-            yield from changed_entries(before.get(key, MISSING), after.get(key, MISSING),
-                                       (*path, safe_label(key)))
-        return
-    if isinstance(before, list) and isinstance(after, list):
-        if path in {("apt_packages",), ("flatpak_packages",), ("vscodium", "extensions")} and all(
-            isinstance(item, str) for item in before + after
-        ):
-            for item in sorted(set(before) - set(after)):
-                yield "Remove", ".".join(path), display_value(path, item), ""
-            for item in sorted(set(after) - set(before)):
-                yield "Add", ".".join(path), "", display_value(path, item)
-            return
-        yield from sequence_changes(before, after, path)
-        return
-    if before is MISSING and isinstance(after, (dict, list)):
-        yield from changed_entries(type(after)(), after, path)
-        if not after:
-            yield "Add", ".".join(path), "", "[empty]"
-        return
-    if after is MISSING and isinstance(before, (dict, list)):
-        yield from changed_entries(before, type(before)(), path)
-        if not before:
-            yield "Remove", ".".join(path), "[empty]", ""
-        return
-    action = "Add" if before is MISSING else "Remove" if after is MISSING else "Update"
-    yield (action, ".".join(path),
-           "" if before is MISSING else display_value(path, before),
-           "" if after is MISSING else display_value(path, after))
-
-
+        yield from _ufw_entry_changes(before, after, path)
+    elif isinstance(before, dict) and isinstance(after, dict):
+        yield from _mapping_changes(before, after, path)
+    elif isinstance(before, list) and isinstance(after, list):
+        yield from _sequence_changes(before, after, path)
+    elif before is MISSING and isinstance(after, (dict, list)):
+        yield from _empty_container_changes(before, after, path)
+    elif after is MISSING and isinstance(before, (dict, list)):
+        yield from _empty_container_changes(before, after, path)
+    else:
+        yield from _scalar_change(before, after, path)
 MISSING = object()
 
 
