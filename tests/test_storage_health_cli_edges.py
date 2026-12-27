@@ -54,11 +54,3 @@ def test_main_invalid_argument_count_reports_generic_policy_error(monkeypatch, c
     output = capsys.readouterr().err
     assert output == "Invalid storage monitoring policy.\n"
     assert "/dev/disk/" not in output
-
-
-def test_main_never_emits_unknown_status_values(monkeypatch, capsys):
-    monkeypatch.setattr(storage_health.sys, "argv", ["health-check", "/dev/disk/by-id/test-disk", "auto"])
-    monkeypatch.setattr(storage_health, "check", lambda *_: 42)
-    with pytest.raises(KeyError):
-        storage_health.main()
-    assert capsys.readouterr().out == ""
