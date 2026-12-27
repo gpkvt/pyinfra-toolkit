@@ -200,7 +200,7 @@ def test_source_plan_refuses_invalid_configuration_and_preserves_known_sources(m
     monkeypatch.setattr(apt_sync, "public_key_material", lambda _path: pytest.fail("Unexpected key read"))
     assert apt_sync.source_plan("", [definition], SourcePlanOptions(sync=True, distro_indexes={(URL, "stable")})) == ({}, {(URL, "stable")})
     disabled = {**definition, "enabled": False}
-    assert apt_sync.source_plan(f"apt_sources = {{'vendor': {disabled!r}}}", [definition], sync=True) == ({}, set())
+    assert apt_sync.source_plan(f"apt_sources = {{'vendor': {disabled!r}}}", [definition], SourcePlanOptions(sync=True)) == ({}, set())
     assert apt_sync.import_signing({"keys": []}, {}, {}) is None
     assert apt_sync.import_signing({"inline_key": "é"}, {}, {}) is None
     monkeypatch.setattr(apt_sync, "validate_public_key", lambda *_args: None)
