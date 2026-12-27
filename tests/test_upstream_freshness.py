@@ -109,14 +109,17 @@ def test_fixed_release_sources_and_unselected_public_names(tmp_path):
             {"draft": False, "prerelease": False, "tag_name": "v1.2.3"}),
         "https://proton.me/download/drive/cli/index.html": "/drive/cli/1.2.4/linux-x64/proton-drive",
     }
-    rows = upstream.freshness(config, home, "fixture", tmp_path, [], ["example/unselected"],
-                              lambda *_: pytest.fail("Unexpected daemon query"), replies.__getitem__, root)
+    options = upstream.FreshnessOptions(
+        "fixture", tmp_path, [], ["example/unselected"],
+        lambda *_: pytest.fail("Unexpected daemon query"), replies.__getitem__, root)
+    rows = upstream.freshness(config, home, options)
     assert rows == [{"setting": "limusic", "status": "current"}, {"setting": "proton-drive", "status": "different"},
                     {"setting": "plugin:example/unselected", "status": "unknown"}]
     assert "private" not in repr(rows)
     with pytest.raises(ValueError):
-        upstream.freshness(config, home, "other-account", tmp_path, [], [], lambda *_: pytest.fail("No daemon"),
-                           lambda *_: pytest.fail("No network"), root)
+        upstream.freshness(config, home, upstream.FreshnessOptions(
+            "other-account", tmp_path, [], [], lambda *_: pytest.fail("No daemon"),
+            lambda *_: pytest.fail("No network"), root))
 
 
 def test_public_release_unavailable_is_unknown(tmp_path):
