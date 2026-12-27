@@ -138,9 +138,9 @@ def test_write_change_creates_private_file_and_preserves_mode(tmp_path):
     path = tmp_path / "User/settings.json"
     editor.write_change(path, None, None, b'{"editor.fontSize": 12}\n')
     assert path.stat().st_mode & 0o777 == 0o600
-    info = editor.safe_info(path)
     original = path.read_bytes()
     path.chmod(0o640)
+    info = editor.safe_info(path)
     editor.write_change(path, info, original, b'{"editor.fontSize": 14}\n')
     assert path.read_bytes() == b'{"editor.fontSize": 14}\n'
     assert path.stat().st_mode & 0o777 == 0o640
