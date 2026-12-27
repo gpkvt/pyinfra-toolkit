@@ -155,5 +155,3 @@ def test_reconcile_masked_access_and_default_acls(isolated_library_parent):
     context = SimpleNamespace(uid=uid, other=other, group=group, library=library, song=song, entries=entries, paths=paths, before=before)
     _assert_masked_acl_paths(context)
     _assert_new_file_inherits_acl(context)
-
-
