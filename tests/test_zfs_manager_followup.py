@@ -29,7 +29,7 @@ def test_validate_accepts_supported_vdev_roles_with_stable_device_ids(kind, coun
     ({"datasets": {"tank/data": {"type": "volume", "existing_pool": True, "volsize": "1.5G"}}}, "requires volsize"),
     ({"datasets": {"tank/data": {"type": "volume", "existing_pool": True, "volsize": "20G", "sparse": "yes"}}}, "sparse must be a boolean"),
     ({"snapshots": {"bad/name": {"dataset": "tank/data", "existing_pool": True}}}, "Invalid ZFS snapshot definition"),
-    ({"snapshots": {"baseline": {"dataset": "tank/../data", "existing_pool": True}}}, "requires a valid dataset"),
+    ({"snapshots": {"baseline": {"dataset": "tank/../data", "existing_pool": True}}}, "Invalid ZFS snapshot dataset"),
     ({"snapshots": {"baseline": {"dataset": "tank/data", "create": "yes", "existing_pool": True}}}, "create must be a boolean"),
     ({"snapshot_schedules": {"daily": {"dataset": "tank/data", "existing_pool": True, "prefix": "bad prefix", "keep": 3}}}, "prefix must be"),
     ({"snapshot_schedules": {"daily": {"dataset": "tank/data", "existing_pool": True, "present": 1, "keep": 3}}}, "present must be a boolean"),
