@@ -234,7 +234,10 @@ def plan(text, settings, keys, hooks=None):
         _validate_unique_source(records, name, uuid, hooks.identity)
         if record is None:
             additions.append(f'{name}\tUUID={uuid}\t{key}\t{",".join(entry["options"])}\n')
-    return text + ("\n" if additions and text and not text.endswith("\n") else "") + "".join(additions)def reconcile(path, settings, secrets, apply=False, hooks=None):
+    return text + ("\n" if additions and text and not text.endswith("\n") else "") + "".join(additions)
+
+
+def reconcile(path, settings, secrets, apply=False, hooks=None):
     """Read-only plan or guarded atomic update of crypttab; never open/close devices."""
     settings = normalize(settings)
     if not settings:
