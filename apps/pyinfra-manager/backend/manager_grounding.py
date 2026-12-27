@@ -428,47 +428,51 @@ class EvidenceScanner:
                     singleton_lists[binding[0]] = fallback
 
 
+def _scan_task_evidence(root, relative, wanted, helpers):
+    """Scan one validated repository task and return its evidence or no result."""
+    path = root / relative
+    try:
+        if path.suffix != ".py" or not path.is_relative_to(root) or path.is_symlink():
+            return None
+        if path.resolve() != path or not path.is_file() or path.stat().st_size > 1024 * 1024:
+            return None
+        if any(part in {"group_data", "host_data"} for part in Path(relative).parts):
+            return None
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        scanner = EvidenceScanner(tree, wanted, relative, helpers)
+        scanner.scan(tree.body, {})
+        return path, scanner.evidence
+    except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def _append_task_evidence(result, relative, path, found):
+    """Append bounded, ordered evidence records with safe source references."""
+    for key, uses in found.items():
+        ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
+        for reference, use, facts, source, purpose, line in ordered:
+            if len(result[key]) >= MAX_EVIDENCE:
+                break
+            item = {"task": path.stem, "task_source": relative, "source": source, "line": line,
+                    "reference": reference, "use": use}
+            if facts:
+                item["facts"] = list(facts)
+            if purpose:
+                item["task_purpose"] = purpose
+            result[key].append(item)
+
+
 def setting_evidence(root, sources, wanted):
     """Read each reachable task once; do not evaluate or read inventory/vault data."""
     result = {key: [] for key in wanted}
-    if not wanted:
-        return result
-    helpers = HelperIndex(root)
-    for relative in sorted(set(sources)):
-        path = root / relative
-        try:
-            if path.suffix != ".py" or not path.is_relative_to(root) or path.is_symlink():
-                continue
-            if path.resolve() != path or not path.is_file():
-                continue
-            if path.stat().st_size > 1024 * 1024:
-                continue
-            if any(part in {"group_data", "host_data"} for part in Path(relative).parts):
-                continue
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            scanner = EvidenceScanner(tree, wanted, relative, helpers)
-            scanner.scan(tree.body, {})
-            found = scanner.evidence
-        except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
-            continue
-        for key, uses in found.items():
-            # Guarded operations are more useful than isolated reads when
-            # the evidence budget is exhausted.
-            ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
-            for reference, use, facts, source, purpose, line in ordered:
-                if len(result[key]) >= MAX_EVIDENCE:
-                    break
-                item = {"task": path.stem, "task_source": relative, "source": source, "line": line,
-                        "reference": reference, "use": use}
-                if facts:
-                    item["facts"] = list(facts)
-                if purpose:
-                    item["task_purpose"] = purpose
-                result[key].append(item)
-    return result
-
-
-def setting_context(row, evidence, documentation=None):
+    if wanted:
+        helpers = HelperIndex(root)
+        for relative in sorted(set(sources)):
+            task = _scan_task_evidence(root, relative, wanted, helpers)
+            if task is not None:
+                path, found = task
+                _append_task_evidence(result, relative, path, found)
+    return resultdef setting_context(row, evidence, documentation=None):
     """Return type, task evidence and relevant project documentation, never inventory values."""
     context = {"path": row["path"], "kind": row["kind"], "uses": evidence}
     if documentation is not None:
