@@ -28,6 +28,8 @@ zfs = {  # Native ZFS storage configuration and administration.
     "pools": {},  # Named pool mappings: create, stable devices and selected pool properties.
     "datasets": {},  # Dataset mappings: create and selected ZFS properties (mountpoint, quota, compression, etc.).
     "snapshots": {},  # Named one-time snapshots: dataset plus create=True; snapshots are never auto-pruned.
+    "snapshot_schedules": {},  # Named cron schedules: dataset, prefix, keep and standard cron fields.
+    "scrub_schedules": {},  # Pool names mapped to standard cron fields for non-overlapping scrub runs.
 }
 
 peripherals = {  # Printer and scanner support.
