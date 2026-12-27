@@ -21,6 +21,37 @@ def read_snapshot():
         raise ValueError("Cannot read local Syncthing configuration") from None
 
 
+def _export_folder(identity, record, own, peers):
+    """Build one selected folder and verify its sharing peers are trusted."""
+    members = sc.index(record["devices"], "deviceID")
+    remote = sorted(set(members) - {own})
+    if any(member.get("encryptionPassword") for member in members.values()) or any(
+        peers.get(peer, {}).get("untrusted") for peer in remote
+    ):
+        raise ValueError("Encrypted or untrusted folder sharing must be configured manually")
+    path = sc.folder_path(record["path"])
+    portable = "~/" + str(path.relative_to(Path.home())) if path.is_relative_to(Path.home()) else str(path)
+    definition = {"path": portable, "type": record["type"], "devices": remote}
+    for key, field in sc.FOLDER_FIELDS.items():
+        if key != "paused" and field in record:
+            definition[key] = record[field]
+    return definition, remote
+
+
+def _export_device(identity, peers, own):
+    """Build one selected trusted peer without copying credentials or transient state."""
+    if identity == own or identity not in peers or peers[identity].get("untrusted"):
+        raise ValueError("Select an existing trusted remote Syncthing device")
+    record = peers[identity]
+    definition = {}
+    if "name" in record:
+        definition["name"] = record["name"]
+    values = record.get("addresses")
+    if isinstance(values, list) and values and all(sc.address(value) for value in values):
+        definition["addresses"] = values
+    return definition
+
+
 def export_selected(own, devices, folders, selected_devices, selected_folders):
     """Export only reviewed definitions; include referenced trusted peers."""
     peers = sc.index(devices, "deviceID")
@@ -30,39 +61,15 @@ def export_selected(own, devices, folders, selected_devices, selected_folders):
     for identity in selected_folders:
         if identity not in records:
             raise ValueError("Selected Syncthing folder does not exist")
-        record = records[identity]
-        members = sc.index(record["devices"], "deviceID")
-        remote = sorted(set(members) - {own})
-        if any(member.get("encryptionPassword") for member in members.values()) or any(
-            peers.get(peer, {}).get("untrusted") for peer in remote
-        ):
-            raise ValueError("Encrypted or untrusted folder sharing must be configured manually")
-        path = sc.folder_path(record["path"])
-        portable = "~/" + str(path.relative_to(Path.home())) if path.is_relative_to(Path.home()) else str(path)
-        definition = {"path": portable, "type": record["type"], "devices": remote}
-        for key, field in sc.FOLDER_FIELDS.items():
-            if key != "paused" and field in record:
-                definition[key] = record[field]
+        definition, remote = _export_folder(identity, records[identity], own, peers)
         result["folders"][identity] = definition
         wanted.update(remote)
     for identity in sorted(wanted):
-        if identity == own or identity not in peers or peers[identity].get("untrusted"):
-            raise ValueError("Select an existing trusted remote Syncthing device")
-        record = peers[identity]
-        definition = {}
-        if "name" in record:
-            definition["name"] = record["name"]
-        values = record.get("addresses")
-        if isinstance(values, list) and values and all(sc.address(value) for value in values):
-            definition["addresses"] = values
-        result["devices"][identity] = definition
+        result["devices"][identity] = _export_device(identity, peers, own)
     sc.normalize(result)
     if contains_secret(result):
         raise ValueError("Selected Syncthing configuration contains suspicious values; review privately")
-    return result
-
-
-def collect(root, inventory, source, args):
+    return resultdef collect(root, inventory, source, args):
     """Import selected sharing settings additively without enabling deployment."""
     if not args.device and not args.folder:
         report_discovery(args, "Syncthing: select reviewed device IDs or folder IDs with --device / --folder.")
