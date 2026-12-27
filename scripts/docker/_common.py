@@ -852,7 +852,10 @@ def _append_docker_service(source, assignment, docker_node, context):
     rendered = render_service_entry(context.service, context.config, context.descriptions, "    ")
     offset = ast_offset(assignment, line_offsets(source), end=True)
     source = source[:offset] + "\n" + rendered + source[offset:]
-    return sourcedef update_config_source(source, service, config):
+    return source
+
+
+def update_config_source(source, service, config):
     """Update only the selected service AST node, preserving unrelated source/comments."""
     try:
         tree = ast.parse(source)
