@@ -351,22 +351,29 @@ class EvidenceScanner:
             if self.calls_left <= 0:
                 break
 
-    def follow_import(self, name, call, aliases, stack):
-        """Follow one explicit imported function using its own lexical module."""
+    def _imported_function(self, name):
+        """Resolve one explicit imported helper and its isolated source scanner."""
         imported = self.imports[name]
         if imported is None:
-            return
+            return None
         module, function_name = imported
         resolved = self.helpers.resolve(module)
         if resolved is None:
-            return
+            return None
         source, tree = resolved
-        if source == self.origin[0] or source in stack:
-            return
+        if source == self.origin[0]:
+            return None
         child = EvidenceScanner(tree, self.evidence, source, self.helpers)
         function = child.functions.get(function_name)
-        if function is None:
+        return (child, function) if function is not None else None
+
+
+    def follow_import(self, name, call, aliases, stack):
+        """Follow one explicit imported function using its own lexical module."""
+        resolved = self._imported_function(name)
+        if resolved is None:
             return
+        child, function = resolved
         bindings = helper_aliases(function, call, aliases)
         if not bindings:
             return
@@ -376,7 +383,6 @@ class EvidenceScanner:
         self.calls_left = child.calls_left
         for key, uses in child.evidence.items():
             self.evidence[key].extend(uses)
-
     def scan_function(self, function, aliases, stack):
         """Supplement the module purpose with the actual called function's docstring."""
         previous = self.origin
