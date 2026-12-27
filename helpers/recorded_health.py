@@ -109,6 +109,3 @@ def recorded_health(configured, root, query):
     rows = _restic_health(configured, root, query)
     rows.append({"setting": "smart", "status": _storage_health(configured, root, query)})
     return rows
-
-
-
