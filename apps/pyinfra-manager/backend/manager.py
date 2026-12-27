@@ -25,7 +25,7 @@ from manager_edit import (
     ManagerError, setting_node, setting_value, requested_setting_value, same_setting_value, replace_mapping, insert_at, replace_node,
 )
 from manager_ai import ai_worker
-from manager_description import populate_descriptions, quality_report
+from manager_description import DescriptionOptions, populate_descriptions, quality_report
 from manager_grounding import optional_example_comments, setting_context, setting_evidence
 from manager_knowledge import DocumentationIndex
 from manager_support import (
@@ -773,8 +773,10 @@ def description_catalog(kind, cache_only=True, report_status=False, target=None)
     contexts = {index: setting_context(row, evidence[row["path"]], documentation)
                 for index, row in enumerate(rows)
                 if evidence.get(row["path"]) and (not row["description"] or row.get("readonly_reason"))}
-    return populate_descriptions(rows, kind, ROOT, contexts, local_description, cache_only, report_status,
-                                 target, group_enabled=not cache_only and model_status()["status"] == "ready")
+    options = DescriptionOptions(
+        root=ROOT, describe=local_description, cache_only=cache_only, report_status=report_status,
+        target=target, group_enabled=not cache_only and model_status()["status"] == "ready")
+    return populate_descriptions(rows, kind, contexts, options)
 
 
 def main(argv=None) -> int:
