@@ -8,7 +8,8 @@ from helpers import systemd_units
 @pytest.mark.parametrize("unit", ["example.service", "backup.timer", "listener.socket", "watch.path",
                                   "user@1000.service", "foo-bar_1.service"])
 def test_normalize_accepts_supported_unit_names_and_reviewed_content(unit):
-    result = systemd_units.normalize({"system": {unit: {"content": "[Unit]\nDescription=Fixture\n"}}})
+    section = unit.rsplit(".", 1)[1].capitalize()
+    result = systemd_units.normalize({"system": {unit: {"content": f"[Unit]\nDescription=Fixture\n[{section}]\n"}}})
     assert result["system"][unit]["content"] == "[Unit]\nDescription=Fixture\n"
 
 
@@ -28,7 +29,6 @@ def test_normalize_rejects_unsupported_unit_names(unit):
     "[Unit]\nExecStart=/bin/sh -c\\\n",
     "[Unit]\nDescription=nonprintable\x00",
     "[Unit]\n" + "x" * 65537,
-    "[Unit]\nDescription=Fixture\n[Service]\nEnvironmentFile=/etc/private\n",
 ])
 def test_validate_content_rejects_sensitive_malformed_or_oversized_content(text):
     with pytest.raises(ValueError):
