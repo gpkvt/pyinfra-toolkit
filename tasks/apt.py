@@ -119,80 +119,67 @@ def deb822_repository(name, repo, signed_by=None):
     )
 
 
-def deploy_apt():
-    """Schedule repository, key and package operations in dependency order."""
-    apt_sources = host.data.get("apt_sources", {})
+def _validate_apt_repositories(apt_sources):
+    """Validate all repository names and mappings before any APT operation."""
     if not isinstance(apt_sources, dict):
         raise ValueError("apt_sources must be a mapping")
-
-    # Repository names become filenames under /etc/apt/sources.list.d. Reject
-    # path separators and traversal components before scheduling any operations.
     for name, repo in apt_sources.items():
-        if (
-            not isinstance(name, str)
-            or not re.fullmatch(r"[A-Za-z0-9_.-]+", name)
-            or name in {".", ".."}
-        ):
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in {".", ".."}:
             raise ValueError(f"Invalid APT repository name: {name!r}")
         if not isinstance(repo, dict):
             raise ValueError(f"APT repository {name!r} configuration must be a mapping")
 
-    files.directory(
-        name="Ensure APT keyrings directory exists",
-        path="/etc/apt/keyrings",
-        mode="0755",
-    )
 
-    apt_repository_operations = []
-    installed_keys = {}
-
+def _configure_apt_repositories(apt_sources):
+    """Create keyrings and schedule enabled inline, signed and Deb822 sources."""
+    files.directory(name="Ensure APT keyrings directory exists", path="/etc/apt/keyrings", mode="0755")
+    operations, installed_keys = [], {}
     for name, repo in apt_sources.items():
         if repo.get("enabled", True) is False:
             continue
-
         repository = repo.get("repository")
         if not isinstance(repository, dict):
             raise ValueError(f"APT repository {name!r} requires key and repository mappings")
         if "inline_key" in repo:
             if "key" in repo or "keys" in repo or repo.get("signed_by_fingerprints"):
                 raise ValueError("Inline signing key cannot be combined with external keyrings")
-            apt_repository_operations.append(deb822_repository(name, repo))
+            operations.append(deb822_repository(name, repo))
             continue
-        options = signing_options(name, repo, apt_repository_operations, installed_keys)
+        options = signing_options(name, repo, operations, installed_keys)
         if repository.get("options"):
-            apt_repository_operations.append(deb822_repository(name, repo, options[0].partition("=")[2]))
+            operations.append(deb822_repository(name, repo, options[0].partition("=")[2]))
             continue
-        source_lines = list_lines(repository, options)
-
         repository_operation = files.template(
-            name=f"Configure {name} APT repository",
-            src="templates/apt_repository.list.j2",
-            dest=f"/etc/apt/sources.list.d/{name}.list",
-            mode="0644",
-            repo_lines=source_lines,
-        )
-        apt_repository_operations.append(repository_operation)
+            name=f"Configure {name} APT repository", src="templates/apt_repository.list.j2",
+            dest=f"/etc/apt/sources.list.d/{name}.list", mode="0644",
+            repo_lines=list_lines(repository, options))
+        operations.append(repository_operation)
+    return operations
 
-    apt_packages = list(host.data.get("apt_packages", []))
+
+def _desired_apt_packages():
+    """Combine configured and feature-dependent packages without duplicates."""
+    packages = list(host.data.get("apt_packages", []))
     if host.data.get("zsh"):
-        apt_packages.extend(["zsh", "playerctl", "zplug"])
+        packages.extend(["zsh", "playerctl", "zplug"])
     if host.data.get("local_network_cidr") and host.data.get("wireguard_interface") and host.data.get("vpn_enabled", True):
-        apt_packages.append("wireguard-tools")
+        packages.append("wireguard-tools")
     if host.data.get("mullvad_extensions") and host.data.get("mullvad_browser_enabled", True):
-        # Native files.download requires a downloader on the target.
-        apt_packages.append("curl")
+        packages.append("curl")
     if host.data.get("powerline_fonts"):
-        apt_packages.extend(["curl", "unzip"])
-    apt_packages = list(dict.fromkeys(apt_packages))
-    apt_update = update_apt_sources(apt_repository_operations)
+        packages.extend(["curl", "unzip"])
+    return list(dict.fromkeys(packages))
+
+
+def deploy_apt():
+    """Schedule repository, key and package operations in dependency order."""
+    sources = host.data.get("apt_sources", {})
+    _validate_apt_repositories(sources)
+    repository_operations = _configure_apt_repositories(sources)
+    packages = _desired_apt_packages()
+    apt_update = update_apt_sources(repository_operations)
     upgrade_apt_packages(apt_update)
-
-    if apt_packages:
-        apt.packages(
-            name="Install APT packages",
-            packages=apt_packages,
-            _if=lambda: apt_change_needed(host, apt_packages),
-        )
-
-
+    if packages:
+        apt.packages(name="Install APT packages", packages=packages,
+                     _if=lambda: apt_change_needed(host, packages))
 deploy_apt()
