@@ -816,62 +816,70 @@ def single_assignment_value(statements):
     raise ValueError("Unsupported setting assignment")
 
 
+def _literal_mapping_children(path, node):
+    """Return unique safe child paths for a literal mapping or no children."""
+    if not isinstance(node, ast.Dict) or path in DYNAMIC_MAPPINGS or not all(
+        isinstance(key, ast.Constant) and isinstance(key.value, str)
+        and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys
+    ):
+        return None
+    keys = [key.value for key in node.keys]
+    if len(keys) != len(set(keys)):
+        return None
+    return [(f"{path}.{key}", child) for key, child in zip(keys, node.values)]
+
+
+def _literal_description(source, node, lines):
+    """Extract only the same-line trailing source comment for a literal value."""
+    description = lines[node.end_lineno - 1].encode("utf-8")[node.end_col_offset:].decode("utf-8").strip()
+    return description.lstrip("# ").strip() if description.startswith("#") else ""
+
+
+def _literal_setting_entry(scope, path, node, value, kind, description):
+    """Build a bounded setting descriptor from one safe literal."""
+    entry = {
+        "id": f"{scope}:{path}", "scope": scope, "path": path,
+        "label": path.replace("_", " "), "group": scope + " / " + path.split(".")[0],
+        "kind": kind, "default": value, "choices": [], "description": description,
+    }
+    if kind == "integer":
+        entry["signed"] = True
+    return entry
+
+
+def _visit_literal_setting(source, scope, path, node, lines, result):
+    """Recursively discover one safe literal setting and its unique mapping leaves."""
+    if sensitive_setting(path):
+        return
+    try:
+        value = ast.literal_eval(node)
+    except (ValueError, TypeError):
+        value = None
+    kind = structured_kind(path, node, value)
+    if isinstance(node, ast.Dict) and kind is None:
+        children = _literal_mapping_children(path, node)
+        if children:
+            for child_path, child in children:
+                _visit_literal_setting(source, scope, child_path, child, lines, result)
+        return
+    kind = kind or literal_kind(value)
+    if kind is None or (isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node))):
+        return
+    result[path] = _literal_setting_entry(
+        scope, path, node, value, kind, _literal_description(source, node, lines))
+
+
 def discover_literal_settings(source, scope, tree=None):
     """Walk unique literal assignments and dictionaries, preserving source paths."""
-    if tree is None:
-        tree = ast.parse(source)
-    result = {}
-    lines = source.split("\n")
-
-    def visit(path, node):
-        if sensitive_setting(path):
-            return
-        try:
-            value = ast.literal_eval(node)
-        except (ValueError, TypeError):
-            value = None
-        kind = structured_kind(path, node, value)
-        if isinstance(node, ast.Dict) and kind is None:
-            if path in DYNAMIC_MAPPINGS or not all(
-                isinstance(key, ast.Constant) and isinstance(key.value, str)
-                and re.fullmatch(r"[a-zA-Z0-9_@-]+", key.value) for key in node.keys
-            ):
-                return
-            keys = [key.value for key in node.keys]
-            if len(keys) != len(set(keys)):
-                return
-            for key, child in zip(keys, node.values):
-                visit(f"{path}.{key}", child)
-            return
-        kind = kind or literal_kind(value)
-        if kind is None:
-            return
-        if isinstance(node, ast.List) and has_source_comments(ast.get_source_segment(source, node)):
-            return
-        # AST columns count UTF-8 bytes, not Unicode characters. Python's
-        # line numbers count physical newlines, not Unicode line separators.
-        description = lines[node.end_lineno - 1].encode("utf-8")[node.end_col_offset:].decode("utf-8").strip()
-        if not description.startswith("#"):
-            description = ""
-        result[path] = {
-            "id": f"{scope}:{path}", "scope": scope, "path": path,
-            "label": path.replace("_", " "), "group": scope + " / " + path.split(".")[0],
-            "kind": kind, "default": value, "choices": [],
-            "description": description.lstrip("# ").strip(),
-        }
-        if kind == "integer":
-            result[path]["signed"] = True
-
+    tree = ast.parse(source) if tree is None else tree
+    result, lines = {}, source.split("\n")
     for name, statements in assignment_index(tree).items():
         try:
             node = single_assignment_value(statements)
         except ValueError:
             continue
-        visit(name, node)
-    return result
-
-
-def settings_source(path, scope):
+        _visit_literal_setting(source, scope, name, node, lines, result)
+    return resultdef settings_source(path, scope):
     """Read one file without evaluation, returning a safe diagnostic on failure."""
     message = ""
     try:
