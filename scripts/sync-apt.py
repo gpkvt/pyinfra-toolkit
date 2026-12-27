@@ -156,56 +156,79 @@ def report_selection(groups):
             print(f"  {action}: {item}")
 
 
-def collect(root, inventory, source, args):
-    """Import manual packages only when current APT indexes provide a candidate."""
+def _package_candidates(root, inventory, source, args):
+    """Classify installed manual packages against inventory exclusions and release rules."""
     managed = excluded_packages(root, inventory, source, args.baseline)
     installed = set(read_command("apt-mark", "showmanual").split())
     candidates = {item for item in installed if PACKAGE.fullmatch(item)
                   and item.split(":")[0] not in managed}
     existing, _ = assignment(source, "apt_packages")
-    configured_names = {
-        item for item in (existing or [])
-        if isinstance(item, str) and PACKAGE.fullmatch(item)
-    }
+    configured_packages = {item for item in (existing or [])
+                 if isinstance(item, str) and PACKAGE.fullmatch(item)}
     patterns = exclusion_patterns(root, args)
     custom = {item for item in candidates if explicitly_excluded(item, patterns)}
     candidates -= custom
     versioned = {item for item in candidates if release_specific(item)}
     candidates -= versioned
-    distro_indexes = local_distribution_indexes()
+    return installed, candidates, configured_packages, patterns, custom, versioned
+
+
+def _repository_state(source, args):
+    """Collect only locally discoverable APT indexes and reviewed source additions."""
     options = SourcePlanOptions(
-        sync=getattr(args, 'sync_sources', False),
-        urls=key_urls(getattr(args, 'key_url', [])), distro_indexes=distro_indexes,
-        verbose=getattr(args, 'verbose', False), diff=getattr(args, 'diff', False))
-    additions_sources, usable = source_plan(source, discover_sources(), options)
+        sync=getattr(args, "sync_sources", False),
+        urls=key_urls(getattr(args, "key_url", [])), distro_indexes=local_distribution_indexes(),
+        verbose=getattr(args, "verbose", False), diff=getattr(args, "diff", False))
+    return source_plan(source, discover_sources(), options)
+
+
+def _classify_package_candidates(candidates, configured_packages, usable, strict):
+    """Separate locally available packages from reproducibly verified candidates."""
     actual = set()
-    reproducible = repository_candidates(candidates | configured_names, usable, actual_candidates=actual)
-    strict = getattr(args, 'exclude_unverified', False)
+    reproducible = repository_candidates(candidates | configured_packages, usable, actual_candidates=actual)
     additions = sorted(candidates & (reproducible if strict else actual))
     unavailable = candidates - actual
     unverified = actual - reproducible
     skipped_unverified = candidates & unverified if strict else set()
-    report_discovery(args, f"APT: {len(additions)} to import, {len(installed) - len(candidates) - len(versioned) - len(custom)} excluded "
-          f"(managed/baseline), {len(versioned)} release-specific excluded, "
-          f"{len(custom)} explicitly excluded, {len(skipped_unverified)} portability excluded, "
-          f"{len(unavailable)} unavailable.")
+    return {"actual": actual, "unverified": unverified, "additions": additions,
+            "unavailable": unavailable, "skipped_unverified": skipped_unverified}
+
+
+def _report_package_candidates(args, state):
+    """Report package portability, exclusion and preservation categories."""
+    report_discovery(args, f"APT: {len(state['additions'])} to import, "
+          f"{len(state['installed']) - len(state['candidates']) - len(state['versioned']) - len(state['custom'])} excluded "
+          f"(managed/baseline), {len(state['versioned'])} release-specific excluded, "
+          f"{len(state['custom'])} explicitly excluded, {len(state['skipped_unverified'])} portability excluded, "
+          f"{len(state['unavailable'])} unavailable.")
     if getattr(args, "verbose", False):
         report_selection((
-            ("Skip release-specific", versioned),
-            ("Skip excluded", custom), ("Skip unavailable", unavailable),
-            ("Skip repository portability unverified", skipped_unverified),
-            ("Already configured, release-specific (preserved)", filter(release_specific, configured_names)),
+            ("Skip release-specific", state["versioned"]),
+            ("Skip excluded", state["custom"]), ("Skip unavailable", state["unavailable"]),
+            ("Skip repository portability unverified", state["skipped_unverified"]),
+            ("Already configured, release-specific (preserved)", filter(release_specific, state["configured"])),
             ("Already configured, excluded (preserved)",
-             (item for item in configured_names if explicitly_excluded(item, patterns))),
+             (item for item in state["configured"] if explicitly_excluded(item, state["patterns"]))),
         ))
         print("APT availability uses local indexes; task exclusions include known literal and configured packages.")
     report_selection((
-        ("Warning: repository portability unverified", set(additions) & unverified),
-        ("Already configured, repository portability unverified (preserved)", configured_names & unverified),
-        ("Already configured, unavailable (preserved)", configured_names - actual),
+        ("Warning: repository portability unverified", set(state["additions"]) & state["unverified"]),
+        ("Already configured, repository portability unverified (preserved)", state["configured"] & state["unverified"]),
+        ("Already configured, unavailable (preserved)", state["configured"] - state["actual"]),
     ))
+
+
+def collect(root, inventory, source, args):
+    """Import manual packages only when current APT indexes provide a candidate."""
+    installed, candidates, configured_packages, patterns, custom, versioned = _package_candidates(
+        root, inventory, source, args)
+    additions_sources, usable = _repository_state(source, args)
+    state = _classify_package_candidates(candidates, configured_packages, usable, getattr(args, "exclude_unverified", False))
+    state.update({"installed": installed, "candidates": candidates, "versioned": versioned,
+                  "custom": custom, "configured": configured_packages, "patterns": patterns})
+    _report_package_candidates(args, state)
     source = merge_additions(source, "apt_sources", additions_sources)
-    return merge_additions(source, "apt_packages", additions)
+    return merge_additions(source, "apt_packages", state["additions"])
 
 
 def options(parser):
