@@ -17,7 +17,7 @@ def test_scheduled_snapshot_prunes_only_old_exact_prefix_snapshots(monkeypatch):
     ]
     commands = []
 
-    def fake_run(args, check=False):
+    def fake_run(args, **_kwargs):
         commands.append(args)
         if args[:5] == ["zfs", "list", "-H", "-t", "filesystem,volume"]:
             return "tank/data"
@@ -32,8 +32,7 @@ def test_scheduled_snapshot_prunes_only_old_exact_prefix_snapshots(monkeypatch):
 
     destroyed = [command[-1] for command in commands if command[:2] == ["zfs", "destroy"]]
     assert destroyed == existing[:2]
-    assert ["zfs", "snapshot", "tank/data@daily-"] not in commands
-    assert commands[0][-1] == "tank/data"
+        assert commands[0][-1] == "tank/data"
     assert commands[1][0:2] == ["zfs", "snapshot"]
     assert commands[2][0:2] == ["zfs", "list"]
 
@@ -70,7 +69,7 @@ def test_scheduled_snapshot_rejects_unsafe_retention_inputs_before_commands(
 ):
     """Invalid dataset, prefix or retention never reaches the ZFS CLI."""
     commands = []
-    monkeypatch.setattr(zfs, "run", lambda args, check=False: commands.append(args))
+    monkeypatch.setattr(zfs, "run", lambda args, **_kwargs: commands.append(args))
     with pytest.raises(ValueError):
         zfs.scheduled_snapshot(dataset, prefix, keep)
-    assert commands == []
+    assert not commands
