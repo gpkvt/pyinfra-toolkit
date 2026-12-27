@@ -132,7 +132,10 @@ def borg_command(config, home, context, password, options):
     else:
         args = ["/usr/bin/borg", "--repo", repository, *(["repo-list"] if options.mode == "access" else action)]
     environment["BORG_PASSPHRASE"] = borgmatic_config.single_line(password)
-    return args, environmentdef verify(configured, secrets, mode, allow_remote=False, timeout=300, *,
+    return args, environment
+
+
+def verify(configured, secrets, mode, allow_remote=False, timeout=300, *,
            username=None, home=None, uid=None, run=execute, program_check=trusted_program, version_query=version,
            local_check=local_repository_allowed):
     """Return fixed status labels; a failed check is not automatically proof of corruption."""
