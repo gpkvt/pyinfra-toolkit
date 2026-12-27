@@ -43,26 +43,50 @@ def last_job_result(root, unit, definition, query, smart=False):
     return _classify_job_result(properties, smart) if _valid_job_properties(unit, properties) else "unknown"
 
 
-def _restic_action_statuses(backup, owner, home, root, query, actions):
-    """Read retained results for the configured Restic action schedules."""
+@dataclass(frozen=True)
+class ResticActionContext:
+    """Inputs required to inspect configured Restic schedule units."""
+
+    backup: dict
+    owner: str
+    home: str
+    root: Path
+    query: object
+    actions: tuple
+
+
+def _restic_schedule(backup, home):
+    """Resolve the schedule directory, calendars and failure policy."""
     _, _, sources, _, _, _, _ = backup_config.restic_settings(backup, home)
     directory = str(Path(home) / ".config/pyinfra-restic")
     schedule, persistent, _ = backup_config.scheduled_policy(backup, sources, directory)
     _, failure = backup_config.freshness_policy(backup, schedule)
+    return directory, schedule, persistent, failure
+
+
+def _restic_action_results(context, schedule_state):
+    """Read each scheduled action's retained result from its exact unit definition."""
+    directory, schedule, persistent, failure = schedule_state
     statuses = {}
-    for action in actions:
+    for action in context.actions:
         calendar = schedule.get(action)
         if not calendar:
             statuses[action] = "not-managed"
             continue
-        unit = f"pyinfra-restic-{owner}-{action}.service"
+        unit = f"pyinfra-restic-{context.owner}-{action}.service"
         options = backup_config.ScheduleOptions(calendar, persistent, failure)
-        definition = backup_config.schedule_units(owner, directory, action, options)[unit]
+        definition = backup_config.schedule_units(context.owner, directory, action, options)[unit]
         try:
-            statuses[action] = last_job_result(root, unit, definition, query)
+            statuses[action] = last_job_result(context.root, unit, definition, context.query)
         except (OSError, ValueError, subprocess.SubprocessError):
             statuses[action] = "unknown"
     return statuses
+
+
+def _restic_action_statuses(context):
+    """Read retained results for the configured Restic action schedules."""
+    schedule_state = _restic_schedule(context.backup, context.home)
+    return _restic_action_results(context, schedule_state)
 
 
 def _restic_health(configured, root, query):
@@ -77,7 +101,7 @@ def _restic_health(configured, root, query):
             owner, home = configured.get("username"), configured.get("homedir")
             if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", owner):
                 raise ValueError("Invalid owner")
-            statuses = _restic_action_statuses(backup, owner, home, root, query, actions)
+            statuses = _restic_action_statuses(ResticActionContext(backup, owner, home, root, query, actions))
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return [{"setting": "restic-" + action, "status": statuses[action]} for action in actions]
