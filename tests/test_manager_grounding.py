@@ -89,8 +89,8 @@ def test_no_name_only_suggestions_and_no_private_values_in_prompt(monkeypatch, p
     monkeypatch.setattr(support, "model_status", lambda: {"status": "ready"})
     prompts = []
 
-    def advice(prompt, cache_only=False, **_kwargs):
-        assert cache_only
+    def advice(prompt, options=None, **_kwargs):
+        assert options.cache_only
         prompts.append(prompt)
         return {"status": "cached", "description": "Configure the feature."}
 
@@ -116,7 +116,8 @@ def test_task_change_invalidates_evidence_and_unreferenced_setting_is_skipped(mo
     monkeypatch.setattr(support, "model_status", lambda: {"status": "ready"})
     cache = {}
 
-    def advice(prompt, cache_only=False, **_kwargs):
+    def advice(prompt, options=None, **_kwargs):
+        cache_only = options.cache_only
         if prompt in cache:
             return {"status": "cached", "description": cache[prompt]}
         if cache_only:

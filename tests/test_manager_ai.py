@@ -62,9 +62,9 @@ def test_local_description_caches_without_resending_literals(monkeypatch, tmp_pa
     monkeypatch.setattr(support.shutil, "which", lambda name: str(executable) if name == "llama-server" else None)
     calls = []
 
-    def complete(_engine, _model, prompt, tokens, _identity):
+    def complete(_engine, _model, prompt, options):
         calls.append(prompt)
-        assert tokens == 96
+        assert options.tokens == 96
         assert "synthetic-secret-76432" not in prompt
         return "Configure a service."
 
@@ -269,20 +269,20 @@ def test_real_unix_server_reused_and_only_answer_cached(local_engine):
 
 def test_server_failure_restarts_and_diagnostics_do_not_leak(local_engine):
     model, _events, session = local_engine
-    assert support.local_advice("malformed", model_name=str(model))["status"] == "invalid-output"
+    assert support.local_advice("malformed", support.AdviceOptions(model_name=str(model)))["status"] == "invalid-output"
     first = session.process.pid
-    overlong = support.local_advice("long", model_name=str(model))
+    overlong = support.local_advice("long", support.AdviceOptions(model_name=str(model)))
     assert overlong["status"] == "invalid-output" and "501" in overlong["detail"]
     assert session.process.pid == first
-    failure = support.local_advice("http-error", model_name=str(model))
+    failure = support.local_advice("http-error", support.AdviceOptions(model_name=str(model)))
     assert failure["status"] == "engine-error" and "HTTP 500" in failure["detail"]
     assert "synthetic-private-server-error" not in repr(failure)
     assert session.process is None
-    assert support.local_advice("retry", model_name=str(model))["status"] == "generated"
+    assert support.local_advice("retry", support.AdviceOptions(model_name=str(model)))["status"] == "generated"
     assert session.process.pid != first
     second = session.process
     model.write_bytes(b"modified")
-    assert support.local_advice("retry", model_name=str(model))["status"] == "generated"
+    assert support.local_advice("retry", support.AdviceOptions(model_name=str(model)))["status"] == "generated"
     assert second.poll() is not None
     assert session.process.pid != second.pid
 
@@ -302,7 +302,7 @@ def test_structured_response_rejects_nonassistant_content(value):
 def test_description_limits_remain_strict(monkeypatch, local_engine, answer):
     model, events, _session = local_engine
     monkeypatch.setattr(support, "request_completion", lambda *_args: answer)
-    result = support.local_advice("Describe a task.", model_name=str(model))
+    result = support.local_advice("Describe a task.", support.AdviceOptions(model_name=str(model)))
     assert result["status"] == "invalid-output"
     assert not events.exists()
     assert not list((model.parent / "cache").rglob("*.json"))
