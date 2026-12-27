@@ -10,7 +10,7 @@ import subprocess
 
 from sync_common import repository_root
 from helpers.inspection_inventory import declarations, query
-from helpers.upstream_freshness import freshness
+from helpers.upstream_freshness import FreshnessOptions, freshness
 
 
 def metadata_query(*args):
@@ -35,8 +35,9 @@ def main(argv=None):
     try:
         if not paths:
             raise ValueError("No inventory selected")
-        rows = freshness(declarations(paths), Path.home(), pwd.getpwuid(os.getuid()).pw_name, repository,
-                         args.public_image, args.public_plugin, metadata_query)
+        options = FreshnessOptions(pwd.getpwuid(os.getuid()).pw_name, repository,
+                                      args.public_image, args.public_plugin, metadata_query)
+            rows = freshness(declarations(paths), Path.home(), options)
     except (OSError, ValueError, SyntaxError):
         parser.exit(1, "Freshness audit failed: select readable local inventory and reviewed public references.\n")
     if args.json:
