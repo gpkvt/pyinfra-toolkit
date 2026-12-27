@@ -12,7 +12,7 @@ from pyinfra.api.exceptions import PyinfraError
 from conftest import Data, load_module
 
 
-def run_deploy(monkeypatch, features, cron_jobs=None, docker=None, *, inventory=None, events=None):
+def run_deploy(monkeypatch, features, **options):
     included = []
     data = Data(
         ssh_config=False,
