@@ -2,6 +2,7 @@
 import base64
 import configparser
 import hmac
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -205,31 +206,42 @@ def append(raw, missing):
                           for n, e in missing)
 
 
-def encrypted_update(path, before, current, missing, program, master):
+@dataclass(frozen=True)
+class EncryptedUpdateContext:
+    """Selected encrypted config path, current contents and desired additions."""
+
+    path: Path
+    before: bytes | None
+    current: dict
+    missing: dict
+    program: str
+    master: str
+
+
+def encrypted_update(context):
     """Stage only in private memory-backed storage and verify the encrypted result."""
     if run(["findmnt", "-n", "-o", "FSTYPE", "--target", "/dev/shm"]).strip() != b"tmpfs":
         raise ValueError("Encrypted staging requires tmpfs")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
         stage = Path(directory) / "rclone.conf"
         stage.touch(mode=0o600)
-        raw = before or b""
+        raw = context.before or b""
         stage.write_bytes(raw)
         if raw:
-            config_command(program, stage, master, "encryption", "remove")
+            config_command(context.program, stage, context.master, "encryption", "remove")
         clear = stage.read_bytes()
-        if parse(clear) != current:
+        if parse(clear) != context.current:
             raise ValueError("Cannot verify decrypted staging configuration")
-        updated = append(clear, missing)
+        updated = append(clear, context.missing)
         expected = parse(updated)
         stage.write_bytes(updated)
-        config_command(program, stage, master, "encryption", "set")
+        config_command(context.program, stage, context.master, "encryption", "set")
         encrypted = stage.read_bytes()
-        if HEADER not in encrypted.splitlines() or json.loads(config_command(program, stage, master, "dump")) != expected:
+        if HEADER not in encrypted.splitlines() or json.loads(
+            config_command(context.program, stage, context.master, "dump")
+        ) != expected:
             raise ValueError("Cannot verify encrypted staging configuration")
-        atomic(path, before, encrypted)
-
-
-def reconcile(path, settings, secrets, apply=False):
+        atomic(context.path, context.before, encrypted)def reconcile(path, settings, secrets, apply=False):
     """Read-only plan or guarded atomic update."""
     desired = normalize(settings)
     passwords, master = credentials(desired, secrets)
@@ -243,7 +255,7 @@ def reconcile(path, settings, secrets, apply=False):
     missing = additions(current, desired["remotes"], passwords, program, apply)
     if missing and apply:
         if desired["encrypted"]:
-            encrypted_update(path, before, current, missing, program, master)
+            encrypted_update(EncryptedUpdateContext(path, before, current, missing, program, master))
         else:
             atomic(path, before, append(raw, missing))
     return bool(missing)
