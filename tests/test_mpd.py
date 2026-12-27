@@ -82,16 +82,6 @@ def test_mpd_server_templates_agree(pyinfra_task_harness, case):
     pyinfra_task_harness.enable_strict_facts()
     pyinfra_task_harness.load("mpd.py", {"mpd": {"server": {"enabled": True, **case[0]}}})
     _assert_mpd_server_templates(pyinfra_task_harness, case)
-@pytest.mark.parametrize("changed, drift, expected", [
-    (set(), "", (False, False, False, False)),
-    ({"/etc/pyinfra-mpd.conf"}, "", (False, False, False, True)),
-    ({"/etc/default/pyinfra-mpd"}, "", (False, False, False, True)),
-    ({"/etc/systemd/system/mpd.service.d/99-pyinfra.conf"}, "", (True, False, False, True)),
-    ({"/etc/systemd/system/mpd.socket.d/99-pyinfra.conf"}, None, (True, True, True, False)),
-    ({"/etc/systemd/system/mpd.socket.d/99-pyinfra.conf", "/etc/pyinfra-mpd.conf"},
-     None, (True, True, True, False)),
-    (set(), "yes", (False, False, True, False)),
-])
 def _mpd_restart_operations(harness):
     """Collect the exact operations used by the MPD restart regression."""
     reload_operation = next(item for item in operations(harness, "server", "shell")
@@ -105,6 +95,16 @@ def _mpd_restart_operations(harness):
     return reload_operation, services, socket_stop, service_stop, restart, packages
 
 
+@pytest.mark.parametrize("changed, drift, expected", [
+    (set(), "", (False, False, False, False)),
+    ({"/etc/pyinfra-mpd.conf"}, "", (False, False, False, True)),
+    ({"/etc/default/pyinfra-mpd"}, "", (False, False, False, True)),
+    ({"/etc/systemd/system/mpd.service.d/99-pyinfra.conf"}, "", (True, False, False, True)),
+    ({"/etc/systemd/system/mpd.socket.d/99-pyinfra.conf"}, None, (True, True, True, False)),
+    ({"/etc/systemd/system/mpd.socket.d/99-pyinfra.conf", "/etc/pyinfra-mpd.conf"},
+     None, (True, True, True, False)),
+    (set(), "yes", (False, False, True, False)),
+])
 def test_mpd_restart_only_for_changes_or_listener_drift(pyinfra_task_harness, changed, drift, expected):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
