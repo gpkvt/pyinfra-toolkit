@@ -423,6 +423,3 @@ def setting_warning(scope, role, message):
         "kind": "readonly", "default": None, "choices": [], "value": None,
         "present": True, "editable": False, "description": message,
     }
-
-
-
