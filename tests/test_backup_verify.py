@@ -74,7 +74,10 @@ def test_missing_credentials_and_timeout():
                              local_check=lambda path, remote: path == "/srv/backup" and not remote)}
     assert backup_verify.verify(selected, {}, "access", **kwargs)["status"] == "unknown"
     vault = {"backup_secrets": {"restic_password": SECRET}}
-    assert backup_verify.verify(selected, vault, "access", options=options(**{**kwargs["options"].__dict__, "run": lambda *_: None}))["status"] == "timed-out"
+    assert backup_verify.verify(selected, vault, "access", options=options(
+        username="fixture", home=Path("/home/fixture"), uid=1000, run=lambda *_: None,
+        program_check=lambda _: True, local_check=lambda path, remote: path == "/srv/backup" and not remote,
+    ))["status"] == "timed-out"
 
 
 def test_remote_verification_requires_owned_config_and_trusted_program(tmp_path):
@@ -93,7 +96,10 @@ def test_remote_verification_requires_owned_config_and_trusted_program(tmp_path)
     rclone.chmod(0o644)
     assert backup_verify.verify(selected, vault, "access", **kwargs)["status"] == "unknown"
     rclone.chmod(0o600)
-    assert backup_verify.verify(selected, vault, "access", options=options(**{**kwargs["options"].__dict__, "allow_remote": True}))["status"] == "verified"
+    assert backup_verify.verify(selected, vault, "access", options=options(
+        username="fixture", home=tmp_path, uid=1000, allow_remote=True,
+        run=run, program_check=lambda _: True,
+    ))["status"] == "verified"
     selected["backup"]["install_rclone"] = False
     selected["backup"]["rclone_program"] = "/home/fixture/custom-rclone"
     assert backup_verify.verify(selected, vault, "access", True, **kwargs)["status"] == "unknown"
