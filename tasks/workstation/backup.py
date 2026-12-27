@@ -93,6 +93,111 @@ def restic_wrapper(args, directory, sources, policy, options=None):
     return render_restic_wrapper(args, directory, sources, policy, options.samples, options.freshness_hours, source)
 
 
+def protondrive_config(config, target, repository):
+    """Render the eight vault-backed fields without accepting INI injection."""
+    enabled = config.get("configure_rclone", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("backup.configure_rclone must be a bool")
+    if not enabled:
+        return None
+    if target != "protondrive":
+        raise ValueError("backup.configure_rclone requires target protondrive")
+    remote = repository.split(":", 2)[1]
+    if remote == "DEFAULT":
+        raise ValueError("Unsupported Proton Drive remote name")
+    backup_secrets = getattr(builtins, "secrets", {}).get("backup_secrets", {})
+    values = backup_secrets.get("protondrive", {}) if isinstance(backup_secrets, dict) else {}
+    for key in PROTON_FIELDS:
+        value = values.get(key) if isinstance(values, dict) else None
+        if (not isinstance(value, str) or value != value.strip()
+                or any(ord(char) < 32 or ord(char) == 127 for char in value)
+                or (key in ("username", "password") and not value)):
+            raise ValueError(f"Missing or invalid secrets.backup_secrets.protondrive.{key}")
+    template = Path("templates/workstation/rclone.conf.j2").read_text(encoding="utf-8")
+    return remote, Template(template, undefined=StrictUndefined, keep_trailing_newline=True).render(
+        remote_name=remote, protondrive=values,
+    )
+
+
+def deploy_protondrive(remote_config, home, owner, group):
+    """Inspect only status, then send the template over stdin with no content diff."""
+    remote, payload = remote_config
+    path = f"{home.rstrip('/')}/.config/rclone/rclone.conf"
+    script = Path("helpers/rclone_config.py").read_text(encoding="utf-8")
+
+    def command(mode):
+        return shlex.join(["/usr/bin/python3", "-c", script, mode, path, remote, group])
+
+    def needs_config():
+        result = command_output_text(host.get_fact(
+            Command, command("status"), _sudo=True, _sudo_user=owner,
+        )).strip()
+        if result not in ("needed", "current"):
+            raise ValueError("Cannot safely inspect rclone configuration; inspect it privately")
+        return result == "needed"
+
+    if needs_config():
+        server.shell(
+            name="Seed private Proton Drive configuration",
+            commands=[command("apply")], _stdin=payload, _sudo=True, _sudo_user=owner,
+            _if=needs_config,
+        )
+    return path
+
+
+def install_upstream_rclone(version):
+    """Resolve the stable release read-only, then install only on version drift."""
+    if version == "latest":
+        version = command_output_text(host.get_fact(
+            Command, "curl -fsSL --max-time 20 https://downloads.rclone.org/version.txt",
+        )).strip().removeprefix("rclone ")
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", version):
+        raise ValueError("Unable to resolve stable upstream rclone version")
+    installed = " /usr/local/bin/rclone version 2>/dev/null | head -n 1"
+    if command_output_text(host.get_fact(Command, installed)).strip() == f"rclone {version}":
+        return
+    install = r'''
+set -eu
+case "$(uname -m)" in
+    x86_64) arch=amd64 ;;
+    aarch64) arch=arm64 ;;
+    armv7l) arch=arm-v7 ;;
+    i?86) arch=386 ;;
+    *) echo "Unsupported rclone architecture" >&2; exit 1 ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+asset="rclone-$version-linux-$arch.zip"
+base="https://downloads.rclone.org/$version"
+curl -fsSL --max-time 180 "$base/$asset" -o "$asset"
+curl -fsSL --max-time 30 "$base/SHA256SUMS" -o SHA256SUMS
+grep -E "^[a-fA-F0-9]{64} [ *]$asset$" SHA256SUMS > selected
+sha256sum -c selected
+unzip -q "$asset" "rclone-$version-linux-$arch/rclone"
+install -m 0755 "rclone-$version-linux-$arch/rclone" /usr/local/bin/rclone
+'''
+    server.shell(name=f"Install upstream rclone {version}",
+                 commands=[f"version={shlex.quote(version)}\n" + install],
+                 _sudo=True,
+                 _if=lambda: command_output_text(host.get_fact(Command, installed)).strip() != f"rclone {version}")
+
+
+def restic_password():
+    """Read optional repository credentials exclusively from the vault."""
+    values = getattr(builtins, "secrets", {}).get("backup_secrets", {})
+    if not isinstance(values, dict):
+        raise ValueError("secrets.backup_secrets must be a mapping")
+    if "restic_password" not in values:
+        return None
+    value = values["restic_password"]
+    if (not isinstance(value, str) or not value.strip() or value != value.strip()
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        raise ValueError("Invalid secrets.backup_secrets.restic_password: expected a nonempty single-line string")
+    return value + "\n"
+
+
+
 def _restic_deployment_context(config):
     """Resolve validated Restic settings, ownership and generated schedule state."""
     home = host.data.get("homedir")
