@@ -383,7 +383,10 @@ def configure_systemd_units(settings):
         unit_results = _deploy_systemd_unit_files(scope, account, updates, manager_options)
         _reload_systemd_manager(scope, available, unit_results, manager_options)
         if available:
-            _apply_systemd_unit_lifecycle(scope, normalized[scope], unit_results, manager_options)def configure_failure_notifications(settings, custom_units):
+            _apply_systemd_unit_lifecycle(scope, normalized[scope], unit_results, manager_options)
+
+
+def configure_failure_notifications(settings, custom_units):
     """Provision private destinations before making the notification unit available."""
     if not isinstance(settings, dict):
         raise ValueError("failure_notifications must be a mapping")
