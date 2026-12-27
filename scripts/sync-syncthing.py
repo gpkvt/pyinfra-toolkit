@@ -69,7 +69,10 @@ def export_selected(own, devices, folders, selected_devices, selected_folders):
     sc.normalize(result)
     if contains_secret(result):
         raise ValueError("Selected Syncthing configuration contains suspicious values; review privately")
-    return resultdef collect(root, inventory, source, args):
+    return result
+
+
+def collect(root, inventory, source, args):
     """Import selected sharing settings additively without enabling deployment."""
     if not args.device and not args.folder:
         report_discovery(args, "Syncthing: select reviewed device IDs or folder IDs with --device / --folder.")
