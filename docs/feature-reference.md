@@ -6,7 +6,7 @@ This page indexes every deployment feature and Python task module. It explains w
 - **Configuration:** Host and role settings
 - **Task modules:** Implementation reference
 
-Use this page to discover capabilities; use [Host configuration](configuration.md), [Task reference](tasks.md), [Docker services](docker.md), [System configuration](system.md), [Samba](samba.md), [server role samples](server-examples.md), and [Secrets management](secrets.md) for detailed settings and safety notes. The current implementation in deploy.py, each task module and its template remains authoritative.
+Use this page to discover capabilities; use [Host configuration](configuration.md), [ZFS storage management](zfs.md), [Task reference](tasks.md), [Docker services](docker.md), [System configuration](system.md), [Samba](samba.md), [server role samples](server-examples.md), and [Secrets management](secrets.md) for detailed settings and safety notes. The current implementation in deploy.py, each task module and its template remains authoritative.
 
 ## Repository and deployment model
 
