@@ -167,6 +167,7 @@ class FakeHost:
         if self.failure and args[:len(self.failure)] == self.failure:
             raise network.SessionError("Synthetic command failure")
         exe, rest = args[0], args[1:]
+        result = None
         if exe == "nmcli":
             result = self.nmcli(rest)
         if exe == "systemctl":
@@ -197,7 +198,7 @@ class FakeHost:
         if args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
             address = "0.0.0.0" if self.state["wrong_listener"] else "192.168.4.10" if self.lan else "10.77.0.1"
             result = self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
-        if "result" not in locals():
+        if result is None:
             raise AssertionError(f"Unexpected command: {args}")
         return result
 
