@@ -37,7 +37,8 @@ def test_inspect_rejects_group_or_other_writable_profile_directory(tmp_path, mod
 
 def test_inspect_rejects_directory_owned_by_another_uid(tmp_path, monkeypatch):
     parent = private_directory(tmp_path / "profiles")
-    monkeypatch.setattr(seed_module.os, "getuid", lambda: os.getuid() + 1)
+    real_getuid = os.getuid
+    monkeypatch.setattr(seed_module.os, "getuid", lambda: real_getuid() + 1)
     with pytest.raises(ValueError, match="directory"):
         seed_module.inspect(parent / "profile.nmconnection", PAYLOAD)
 
