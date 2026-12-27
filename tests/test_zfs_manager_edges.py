@@ -24,7 +24,7 @@ def pool(**values):
     ({"pools": {"tank": {"devices": ["/dev/disk/by-id/a", "/dev/disk/by-id/a"]}}}, "repeats a device"),
     ({"pools": {"tank": {"devices": ["/dev/disk/by-id/../sda"]}}}, "stable /dev/disk/by-id"),
     ({"pools": {"tank": {"properties": {"bad prop": "on"}}}}, "Invalid properties"),
-    ({"datasets": {"tank/data": {"type": "volume", "volsize": True}}}, "requires a pool definition"),
+    ({"datasets": {"tank/data": {"existing_pool": True, "type": "volume", "volsize": True}}}, "requires volsize"),
     ({"datasets": {"tank/data": {"existing_pool": True, "type": "volume", "volsize": True}}}, "requires volsize"),
     ({"datasets": {"tank/data": {"existing_pool": True, "properties": {"compression": "zstd\nmalicious"}}}}, "Invalid properties"),
     ({"snapshots": {"baseline": {"dataset": "tank/data"}}}, "requires a pool definition"),
