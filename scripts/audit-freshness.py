@@ -37,7 +37,7 @@ def main(argv=None):
             raise ValueError("No inventory selected")
         options = FreshnessOptions(pwd.getpwuid(os.getuid()).pw_name, repository,
                                       args.public_image, args.public_plugin, metadata_query)
-            rows = freshness(declarations(paths), Path.home(), options)
+        rows = freshness(declarations(paths), Path.home(), options)
     except (OSError, ValueError, SyntaxError):
         parser.exit(1, "Freshness audit failed: select readable local inventory and reviewed public references.\n")
     if args.json:
