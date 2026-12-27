@@ -815,6 +815,44 @@ def prompt_timetagger(existing, revealed=None):
     return value
 
 
+def _prompt_secret_value(service, spec, current, revealed):
+    """Prompt/generate one secret and indicate when an existing value is retained."""
+    path = spec["path"]
+    label = ".".join(path)
+    kind = spec["kind"]
+    if kind == "timetagger":
+        return prompt_timetagger(current, revealed), False
+    if kind == "text":
+        default = current if current is not None else spec.get("default", "")
+        answer = input(f"{label} [{default}] (Enter keeps): ").strip()
+        return answer or default, False
+    if kind == "external":
+        if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+            validate_secret(service, path, current)
+            return current, True
+        value = getpass.getpass(f"{label} (hidden; blank skips): ")
+        if not value:
+            if spec["required"]:
+                raise ConfigError(f"A value is required for {label}")
+            return None, True
+        return value, False
+    if current is not None:
+        if input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
+            validate_secret(service, path, current)
+            return current, True
+        if input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
+            return getpass.getpass(f"{label} (hidden): "), False
+    return generate_value(spec), False
+
+
+def _validate_postfix_secrets(updated):
+    """Require both credentials whenever Postfix SMTP relay auth is configured."""
+    has_user = bool(updated.get("relayhost_username"))
+    has_password = bool(updated.get("relayhost_password"))
+    if has_user != has_password:
+        raise ConfigError("Postfix upstream SMTP authentication requires both relayhost_username and relayhost_password")
+
+
 def prompt_secrets(service, docker_scope, revealed=None, config=None):
     """Collect credentials; optionally retain changed values for an explicit post-write reveal."""
     specs = SECRETS.get(service, [])
@@ -823,8 +861,7 @@ def prompt_secrets(service, docker_scope, revealed=None, config=None):
     existing = docker_scope.get(service, {})
     if not isinstance(existing, dict):
         raise ConfigError(f"Existing secrets.docker.{service} must be an object")
-    updated = dict(existing)
-    changed_paths = set()
+    updated, changed_paths = dict(existing), set()
     for spec in specs:
         path = spec["path"]
         if service == "redis" and config is not None and not config.get("password_enabled", True):
@@ -834,46 +871,18 @@ def prompt_secrets(service, docker_scope, revealed=None, config=None):
             nested_delete(updated, path)
             changed_paths.add(tuple(path))
             current = None
-        label = ".".join(path)
-        if spec["kind"] == "timetagger":
-            value = prompt_timetagger(current, revealed)
-        elif spec["kind"] == "text":
-            default = current if current is not None else spec.get("default", "")
-            answer = input(f"{label} [{default}] (Enter keeps): ").strip()
-            value = answer or default
-        elif spec["kind"] == "external":
-            if current is not None and input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-                validate_secret(service, path, current)
-                continue
-            value = getpass.getpass(f"{label} (hidden; blank skips): ")
-            if not value:
-                if spec["required"]:
-                    raise ConfigError(f"A value is required for {label}")
-                continue
-        else:
-            if current is not None:
-                if input(f"Keep existing {label}? [Y/n] ").strip().lower() not in ("n", "no"):
-                    validate_secret(service, path, current)
-                    continue
-                if input(f"Generate a new {label}? [Y/n] ").strip().lower() in ("n", "no"):
-                    value = getpass.getpass(f"{label} (hidden): ")
-                else:
-                    value = generate_value(spec)
-            else:
-                value = generate_value(spec)
+        value, retained = _prompt_secret_value(service, spec, current, revealed)
+        if retained:
+            continue
         validate_secret(service, path, value)
         if current != value:
             nested_set(updated, path, value)
             changed_paths.add(tuple(path))
             if revealed is not None and spec["kind"] != "timetagger":
-                revealed[label] = value
+                revealed[".".join(path)] = value
     if service == "postfix":
-        has_user = bool(updated.get("relayhost_username"))
-        has_password = bool(updated.get("relayhost_password"))
-        if has_user != has_password:
-            raise ConfigError("Postfix upstream SMTP authentication requires both relayhost_username and relayhost_password")
+        _validate_postfix_secrets(updated)
     return updated, len(changed_paths)
-
 
 def decrypt_vault(vault, plaintext_path):
     """Decrypt to a private temporary path; never capture plaintext in process output."""
