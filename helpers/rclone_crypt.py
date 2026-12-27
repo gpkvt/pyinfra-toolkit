@@ -2,6 +2,7 @@
 import base64
 import configparser
 import hmac
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -205,28 +206,40 @@ def append(raw, missing):
                           for n, e in missing)
 
 
-def encrypted_update(path, before, current, missing, program, master):
+@dataclass(frozen=True)
+class EncryptionUpdate:
+    """All validated inputs for one encrypted Rclone config update."""
+
+    path: Path
+    before: bytes | None
+    current: dict
+    missing: dict
+    program: str
+    master: str
+
+
+def encrypted_update(options):
     """Stage only in private memory-backed storage and verify the encrypted result."""
     if run(["findmnt", "-n", "-o", "FSTYPE", "--target", "/dev/shm"]).strip() != b"tmpfs":
         raise ValueError("Encrypted staging requires tmpfs")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
         stage = Path(directory) / "rclone.conf"
         stage.touch(mode=0o600)
-        raw = before or b""
+        raw = options.before or b""
         stage.write_bytes(raw)
         if raw:
-            config_command(program, stage, master, "encryption", "remove")
+            config_command(options.program, stage, options.master, "encryption", "remove")
         clear = stage.read_bytes()
-        if parse(clear) != current:
+        if parse(clear) != options.current:
             raise ValueError("Cannot verify decrypted staging configuration")
-        updated = append(clear, missing)
+        updated = append(clear, options.missing)
         expected = parse(updated)
         stage.write_bytes(updated)
-        config_command(program, stage, master, "encryption", "set")
+        config_command(options.program, stage, options.master, "encryption", "set")
         encrypted = stage.read_bytes()
-        if HEADER not in encrypted.splitlines() or json.loads(config_command(program, stage, master, "dump")) != expected:
+        if HEADER not in encrypted.splitlines() or json.loads(config_command(options.program, stage, options.master, "dump")) != expected:
             raise ValueError("Cannot verify encrypted staging configuration")
-        atomic(path, before, encrypted)
+        atomic(options.path, options.before, encrypted)
 
 
 def reconcile(path, settings, secrets, apply=False):
@@ -243,7 +256,7 @@ def reconcile(path, settings, secrets, apply=False):
     missing = additions(current, desired["remotes"], passwords, program, apply)
     if missing and apply:
         if desired["encrypted"]:
-            encrypted_update(path, before, current, missing, program, master)
+            encrypted_update(EncryptionUpdate(path, before, current, missing, program, master))
         else:
             atomic(path, before, append(raw, missing))
     return bool(missing)
