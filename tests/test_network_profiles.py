@@ -9,6 +9,7 @@ from conftest import load_module
 from sync_inventory import assignment
 from helpers.network_profiles import PROFILES_QUERY, FIELDS, normalize, profile_query, parse_properties, create_keyfile
 from helpers.network_profile_seed import inspect, seed
+from helpers.network_profile_deployment import PROFILE_MARKER
 
 UUID = "12345678-1234-4234-8234-123456789abc"
 ENTRY = {"name": "Example wired", "kind": "ethernet", "settings": {"ipv4.dns": ["192.0.2.53"], "ipv4.ignore-auto-dns": True}}
@@ -32,7 +33,7 @@ def test_incomplete_nmcli_response_rejected():
 def test_existing_profile_changes_only_persistent_drift(pyinfra_task_harness, current, changed):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
-    suffix = " && printf '\\nPYINFRA_NM_OK\\n'"
+    suffix = PROFILE_MARKER
     harness.explicit_facts.update({
         ("Command", PROFILES_QUERY + suffix): UUID + ":ethernet:Example wired\nPYINFRA_NM_OK",
         ("Command", profile_query(UUID, tuple(sorted(ENTRY["settings"]))) + suffix): current + "\nPYINFRA_NM_OK",
@@ -89,7 +90,7 @@ def test_wifi_creation_uses_private_stdin(pyinfra_task_harness, monkeypatch):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
     monkeypatch.setattr("builtins.secrets", {"network_secrets": {UUID: {"psk": "SYNTHETIC_ABC123"}}})
-    suffix = " && printf '\\nPYINFRA_NM_OK\\n'"
+    suffix = PROFILE_MARKER
     harness.explicit_facts[("Command", PROFILES_QUERY + suffix)] = "PYINFRA_NM_OK"
     def private_status(command, **kwargs):
         assert "SYNTHETIC_ABC123" not in command
