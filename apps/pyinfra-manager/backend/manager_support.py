@@ -615,12 +615,9 @@ def configuration_reference(node, aliases=None):
     return None
 
 
-def observed_configuration(tree):
-    """Separate direct observations from simple, conservative alias inference."""
-    direct = set()
-    inferred = set()
-    aliases = {}
-    unresolved = False
+def _direct_configuration_observations(tree):
+    """Collect explicit configuration references and dynamic-key uncertainty."""
+    direct, unresolved = set(), False
     for node in ast.walk(tree):
         path = configuration_reference(node)
         if path:
@@ -630,28 +627,26 @@ def observed_configuration(tree):
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
             unresolved |= (configuration_reference(node.func.value) is not None
                            and (not node.args or not isinstance(node.args[0], ast.Constant)))
-    # Infer only straight-line module-level assignments and expressions. Do not
-    # carry alias state across branches, imports, function calls or reassignment.
+    return direct, unresolved
+
+
+def _module_alias_observations(tree):
+    """Infer aliases only across straight-line module assignments."""
+    inferred, aliases = set(), {}
     for statement in tree.body:
         if isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr)):
             value = statement.value
-            if value is not None and not any(isinstance(node, (ast.Lambda, ast.comprehension))
-                                             for node in ast.walk(value)):
+            safe_expression = value is not None and not any(
+                isinstance(node, (ast.Lambda, ast.comprehension)) for node in ast.walk(value))
+            path = configuration_reference(value, aliases) if safe_expression else None
+            if safe_expression:
                 for node in ast.walk(value):
-                    path = configuration_reference(node, aliases)
-                    if path and configuration_reference(node) is None:
-                        inferred.add(".".join(path))
-                path = configuration_reference(value, aliases)
-            else:
-                path = None
+                    reference = configuration_reference(node, aliases)
+                    if reference and configuration_reference(node) is None:
+                        inferred.add(".".join(reference))
             previous = dict(aliases)
             aliases.clear()
-            if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
-                target = statement.targets[0]
-            elif isinstance(statement, ast.AnnAssign):
-                target = statement.target
-            else:
-                target = None
+            target = assignment_targets(statement)
             if isinstance(target, ast.Name) and target.id != "host":
                 if value is not None and not any(isinstance(node, ast.Call) for node in ast.walk(value)):
                     aliases.update(previous)
@@ -660,8 +655,14 @@ def observed_configuration(tree):
                     aliases[target.id] = path
         else:
             aliases.clear()
-    return direct, inferred - direct, unresolved
+    return inferred
 
+
+def observed_configuration(tree):
+    """Separate direct observations from simple, conservative alias inference."""
+    direct, unresolved = _direct_configuration_observations(tree)
+    inferred = _module_alias_observations(tree)
+    return direct, inferred - direct, unresolved
 
 def literal_dependencies(root, relative, tree):
     """Resolve supported include calls inside the project; never inspect external files."""
@@ -697,57 +698,71 @@ def literal_dependencies(root, relative, tree):
     return dependencies, unresolved
 
 
-def project_dependencies(root, seeds):
-    """Analyze the entrypoint and recursively reachable literal Python includes."""
-    pending = set(seeds)
-    visited = set()
-    references = {}
-    inferred = {}
-    includes = {}
-    warnings = {}
-    while pending:
-        relative = min(pending)
-        pending.remove(relative)
-        if Path(relative).is_absolute() or Path(relative).suffix != ".py":
-            continue
-        try:
-            source = (root / relative).resolve()
-        except (OSError, RuntimeError):
-            continue
-        if not source.is_relative_to(root) or not source.is_file():
-            continue
-        relative = source.relative_to(root).as_posix()
-        if relative in visited:
-            continue
-        visited.add(relative)
-        try:
-            tree = ast.parse(source.read_text(encoding="utf-8"), filename=relative)
-        except (OSError, UnicodeError, SyntaxError):
-            warnings[relative] = ["Source could not be parsed"]
-            continue
-        direct, aliases, dynamic = observed_configuration(tree)
-        children, unresolved = literal_dependencies(root, relative, tree)
-        includes[relative] = sorted(children)
-        pending.update(children - visited)
-        for key in direct:
-            references.setdefault(key, set()).add(relative)
-        for key in aliases:
-            inferred.setdefault(key, set()).add(relative)
-        notes = []
-        if dynamic:
-            notes.append("Computed configuration key")
-        if unresolved:
-            notes.append("Dynamic, missing or external include")
-        if notes:
-            warnings[relative] = notes
+def _dependency_source(root, relative, state):
+    """Resolve and parse one safe repository-local Python source file."""
+    if Path(relative).is_absolute() or Path(relative).suffix != ".py":
+        return None
+    try:
+        source = (root / relative).resolve()
+    except (OSError, RuntimeError):
+        return None
+    if not source.is_relative_to(root) or not source.is_file():
+        return None
+    relative = source.relative_to(root).as_posix()
+    if relative in state["visited"]:
+        return None
+    state["visited"].add(relative)
+    try:
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=relative)
+    except (OSError, UnicodeError, SyntaxError):
+        state["warnings"][relative] = ["Source could not be parsed"]
+        return None
+    return relative, tree
+
+
+def _record_dependency_observations(relative, direct, inferred, children, dynamic, unresolved, state):
+    """Merge references, includes and conservative static-analysis warnings."""
+    state["includes"][relative] = sorted(children)
+    state["pending"].update(children - state["visited"])
+    for key in direct:
+        state["references"].setdefault(key, set()).add(relative)
+    for key in inferred:
+        state["inferred"].setdefault(key, set()).add(relative)
+    notes = []
+    if dynamic:
+        notes.append("Computed configuration key")
+    if unresolved:
+        notes.append("Dynamic, missing or external include")
+    if notes:
+        state["warnings"][relative] = notes
+
+
+def _dependency_report(state):
+    """Render stable, sorted references and the static-analysis limitation note."""
     return {
-        "references": {key: sorted(paths) for key, paths in sorted(references.items())},
-        "inferred_references": {key: sorted(paths) for key, paths in sorted(inferred.items())},
-        "includes": includes,
-        "warnings": warnings,
+        "references": {key: sorted(paths) for key, paths in sorted(state["references"].items())},
+        "inferred_references": {key: sorted(paths) for key, paths in sorted(state["inferred"].items())},
+        "includes": state["includes"],
+        "warnings": state["warnings"],
         "limitations": "Static syntax only; aliases are inferred, and runtime dependencies may be missed.",
     }
 
+
+def project_dependencies(root, seeds):
+    """Analyze the entrypoint and recursively reachable literal Python includes."""
+    state = {"pending": set(seeds), "visited": set(), "references": {},
+             "inferred": {}, "includes": {}, "warnings": {}}
+    while state["pending"]:
+        relative = min(state["pending"])
+        state["pending"].remove(relative)
+        source = _dependency_source(root, relative, state)
+        if source is None:
+            continue
+        relative, tree = source
+        direct, inferred, dynamic = observed_configuration(tree)
+        children, unresolved = literal_dependencies(root, relative, tree)
+        _record_dependency_observations(relative, direct, inferred, children, dynamic, unresolved, state)
+    return _dependency_report(state)
 
 def assignment_targets(statement):
     """Find module-scope assignment targets without descending into new scopes."""
