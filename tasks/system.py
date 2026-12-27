@@ -544,6 +544,27 @@ def configure_portable_preferences(settings):
     for family, plan in plans:
         apply_preference_plan(family, plan)
 
+def _rclone_crypt_payload(settings, desired, secrets, home):
+    """Build the exact selected encrypted remote payload and private config paths."""
+    selected, master = crypt_credentials(desired, secrets)
+    path = f"{home.rstrip('/')}/.config/rclone/{desired['config_file']}"
+    script = Path("helpers/rclone_crypt.py").read_text(encoding="utf-8")
+    payload = json.dumps({"settings": settings, "secrets": {"remotes": selected, "config_password": master}})
+    check = shlex.join(["/usr/bin/python3", "-c", script, "status", path])
+    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", path])
+    return path, payload, check, apply
+
+
+def _rclone_crypt_needed(account, check, payload):
+    """Check selected encrypted remotes privately and fail closed on unknown status."""
+    success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, _sudo_user=account,
+                                             print_input=False, print_output=False)
+    status = output.stdout.strip() if success else "invalid"
+    if status not in {"needed", "current"}:
+        raise ValueError("Cannot safely inspect rclone crypt configuration")
+    return status == "needed"
+
+
 def configure_rclone_crypt(settings):
     """Reconcile selected vault-backed crypt definitions after other preferences."""
     desired = normalize_crypt(settings)
@@ -552,29 +573,15 @@ def configure_rclone_crypt(settings):
     account, home = host.data.get("username"), host.data.get("homedir")
     if not isinstance(account, str) or not account or not isinstance(home, str) or not PurePosixPath(home).is_absolute() or ".." in PurePosixPath(home).parts:
         raise ValueError("Rclone crypt requires explicit account and home")
-    if desired["encrypted"] and desired["config_file"] == "rclone.conf":
-        if host.data.get("portable_preferences", {}).get("rclone") or host.data.get("backup", {}).get("configure_rclone"):
-            raise ValueError("Encrypted crypt configuration requires a separate config_file when using plaintext provisioning")
+    if desired["encrypted"] and desired["config_file"] == "rclone.conf" and (
+        host.data.get("portable_preferences", {}).get("rclone")
+        or host.data.get("backup", {}).get("configure_rclone")
+    ):
+        raise ValueError("Encrypted crypt configuration requires a separate config_file when using plaintext provisioning")
     secrets = getattr(builtins, "secrets", {}).get("rclone_crypt_secrets", {})
-    selected, master = crypt_credentials(desired, secrets)
-    path = f"{home.rstrip('/')}/.config/rclone/{desired['config_file']}"
-    script = Path("helpers/rclone_crypt.py").read_text(encoding="utf-8")
-    payload = json.dumps({"settings": settings, "secrets": {"remotes": selected, "config_password": master}})
-    check = shlex.join(["/usr/bin/python3", "-c", script, "status", path])
-    apply = shlex.join(["/usr/bin/python3", "-c", script, "apply", path])
-
-    def needed():
-        success, output = host.run_shell_command(check, _stdin=payload, _sudo=True, _sudo_user=account,
-                                                 print_input=False, print_output=False)
-        status = output.stdout.strip() if success else "invalid"
-        if status not in {"needed", "current"}:
-            raise ValueError("Cannot safely inspect rclone crypt configuration")
-        return status == "needed"
-
+    _, payload, check, apply = _rclone_crypt_payload(settings, desired, secrets, home)
     server.shell(name="Configure private rclone crypt remotes", commands=[apply], _stdin=payload,
-                 _if=needed, _sudo=True, _sudo_user=account)
-
-
+                 _if=lambda: _rclone_crypt_needed(account, check, payload), _sudo=True, _sudo_user=account)
 configure_portable_preferences(host.data.get("portable_preferences", {}))
 configure_rclone_crypt(host.data.get("rclone_crypt", {}))
 
