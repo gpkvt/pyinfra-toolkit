@@ -553,3 +553,125 @@ def test_stop_tolerates_ufw_reload_that_removed_owned_chain(tmp_path):
     session.stop()
     assert not session.journal.exists()
     assert calls == [("iptables", "-w", "-S"), ("nft", "-j", "list", "tables")]
+
+
+class StubCliSession:
+    """Isolate the root-only CLI dispatch from the host runtime."""
+
+    def __init__(self, runtime):
+        self.runtime = runtime
+        self.calls = []
+        self.counter_result = (42, 60)
+        self.failure = None
+
+    def start(self, policy):
+        self.calls.append(("start", policy))
+        if self.failure:
+            raise self.failure
+
+    def stop(self):
+        self.calls.append(("stop",))
+        if self.failure:
+            raise self.failure
+
+    def recover(self):
+        self.calls.append(("recover",))
+
+    def show(self, reveal=False):
+        self.calls.append(("show", reveal))
+
+    def counter(self):
+        self.calls.append(("counter",))
+        return self.counter_result
+
+
+def run_cli(monkeypatch, tmp_path, action, session, extra=()):
+    import sys
+
+    monkeypatch.setattr(network.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(network.os, "umask", lambda _mask: 0)
+    monkeypatch.setattr(network, "Session", lambda: session)
+    monkeypatch.setattr(network, "safe_directory",
+                        lambda path, mode: (path.mkdir(parents=True, exist_ok=True),
+                                            path.chmod(mode)))
+    monkeypatch.setattr(network.fcntl, "flock", lambda *_args: None)
+    monkeypatch.setattr(sys, "argv", ["samba-session", action, *extra])
+    network.main()
+
+
+def test_cli_requires_root_before_opening_runtime(tmp_path, monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(network.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(sys, "argv", ["samba-session", "stop"])
+    with pytest.raises(SystemExit) as error:
+        network.main()
+    assert error.value.code == 1
+    assert "requires root" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("action", "expected"), [
+    ("stop", [("stop",)]),
+    ("recover", [("recover",)]),
+    ("show", [("show", False)]),
+    ("counter", [("counter",)]),
+])
+def test_cli_dispatches_root_only_actions_under_private_runtime(tmp_path, monkeypatch, action, expected, capsys):
+    session = StubCliSession(tmp_path / "run" / "pyinfra-samba")
+    run_cli(monkeypatch, tmp_path, action, session)
+    assert session.calls == expected
+    assert (session.runtime / "lock").stat().st_mode & 0o777 == 0o600
+    if action == "counter":
+        assert capsys.readouterr().out == "42 60\\n"
+
+
+def test_cli_show_password_is_only_forwarded_when_explicit(tmp_path, monkeypatch):
+    session = StubCliSession(tmp_path / "run" / "pyinfra-samba")
+    run_cli(monkeypatch, tmp_path, "show", session, ("--show-password",))
+    assert session.calls == [("show", True)]
+
+
+def test_cli_start_refuses_fixed_mode_policy_before_start(tmp_path, monkeypatch, capsys):
+    from pathlib import Path
+
+    session = StubCliSession(tmp_path / "run" / "pyinfra-samba")
+    original = Path.read_text
+
+    def read_policy(path, *args, **kwargs):
+        if path == Path("/etc/samba/pyinfra-network.json"):
+            return json.dumps({"network_mode": "fixed"})
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_policy)
+    with pytest.raises(SystemExit) as error:
+        run_cli(monkeypatch, tmp_path, "start", session)
+    assert error.value.code == 1
+    assert "not configured" in capsys.readouterr().err
+    assert session.calls == []
+
+
+def test_cli_start_passes_auto_policy_to_session(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    session = StubCliSession(tmp_path / "run" / "pyinfra-samba")
+    original = Path.read_text
+
+    def read_policy(path, *args, **kwargs):
+        if path == Path("/etc/samba/pyinfra-network.json"):
+            return json.dumps({"network_mode": "auto", "ap_ssid": "Fixture"})
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_policy)
+    run_cli(monkeypatch, tmp_path, "start", session)
+    assert session.calls == [("start", {"network_mode": "auto", "ap_ssid": "Fixture"})]
+
+
+def test_cli_hides_unexpected_exception_details(tmp_path, monkeypatch, capsys):
+    session = StubCliSession(tmp_path / "run" / "pyinfra-samba")
+    session.failure = ValueError("SYNTHETIC_PRIVATE_DETAIL")
+    with pytest.raises(SystemExit) as error:
+        run_cli(monkeypatch, tmp_path, "stop", session)
+    output = capsys.readouterr().err
+    assert error.value.code == 1
+    assert "Cannot safely complete" in output
+    assert "SYNTHETIC_PRIVATE_DETAIL" not in output
