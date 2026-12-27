@@ -92,6 +92,7 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
         "pools": {
             "tank": {
                 "create": True,  # Create only if absent; existing pool layout is never changed.
+                "ashift": 12,  # Pool sector alignment value (9-16); set for target disk sector sizes.
                 "vdevs": [{"type": "mirror", "devices": ["/dev/disk/by-id/ata-EXAMPLE_DISK_A", "/dev/disk/by-id/ata-EXAMPLE_DISK_B"]}],  # Explicit mirror layout; stable device IDs, review before creation.
                 "properties": {"autotrim": "on"},  # Selected pool properties; only differing values are set.
             },
@@ -104,6 +105,13 @@ Add shared settings to `group_data/workstation.py` for the workstation inventory
             "tank/backups": {
                 "create": True,  # Create dataset only if absent.
                 "properties": {"compression": "lz4", "quota": "2T"},  # Example capacity limit and compression.
+            },
+            "tank/iscsi": {
+                "create": True,  # Create a zvol only if absent.
+                "type": "volume",  # Use a ZFS block volume instead of a mounted filesystem.
+                "volsize": "100G",  # Required logical volume size.
+                "sparse": True,  # Allow thin provisioning; monitor pool capacity.
+                "properties": {"volblocksize": "16K"},  # Block size must be selected before creation for best results.
             },
         },
         "snapshots": {
