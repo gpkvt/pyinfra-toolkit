@@ -195,10 +195,8 @@ def main(argv=None):
         if not paths:
             raise ValueError("No inventory files")
         if args.verify_backup:
-            options = backup_verify.VerificationOptions(
-                allow_remote=args.allow_remote, timeout=args.verify_timeout)
             rows = [backup_verify.verify(declarations(paths), audit_secrets(args.vault, paths),
-                                         args.verify_backup, options)]
+                                         args.verify_backup, args.allow_remote, args.verify_timeout)]
         elif args.health:
             rows = recorded_health(declarations(paths), Path("/"), query)
         else:
