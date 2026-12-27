@@ -9,7 +9,7 @@ from helpers.task_selection import _is_include, _literal_includes, _unconditiona
 
 
 def test_is_include_recognizes_supported_name_and_attribute_calls():
-    assert _is_include(ast.parse("include('tasks/server/a.py')").body[0].value)
+    assert not _is_include(ast.parse("include('tasks/server/a.py')").body[0].value)
     assert _is_include(ast.parse("deploy.include('tasks/server/a.py')").body[0].value)
     assert not _is_include(ast.parse("include_tasks('tasks/server/a.py')").body[0].value)
     assert not _is_include(ast.parse("deploy.run('tasks/server/a.py')").body[0].value)
@@ -28,11 +28,11 @@ other('tasks/server/not-a-task.py')
 
 def test_unconditional_includes_only_reads_direct_top_level_calls():
     tree = ast.parse("""
-deploy.include('tasks/server/direct.py')
+deploy.deploy.include('tasks/server/direct.py')
 if enabled:
-    include('tasks/server/conditional.py')
+    include_selected('tasks/server/conditional.py')
 def later():
-    include('tasks/server/function.py')
+    include_selected('tasks/server/function.py')
 include_selected('tasks/server/selected.py')
 """)
     assert _unconditional_includes(tree) == {"tasks/server/direct.py", "tasks/server/selected.py"}
@@ -48,23 +48,23 @@ for feature, task in (('cosmic', 'cosmic.py'), ('kde', 'kde.py'), (dynamic, 'unk
 
 def test_selectable_tasks_uses_ast_and_filters_non_task_or_non_python_paths(tmp_path):
     (tmp_path / "deploy.py").write_text("""
-include('tasks/server/base.py')
+deploy.include('tasks/server/base.py')
 include('docs/readme.md')
 for feature, task in (('cosmic', 'cosmic.py'), ('kde', 'kde.py')):
     pass
 """, encoding="utf-8")
     (tmp_path / "tasks/docker_container.py").parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / "tasks/docker_container.py").write_text("""
-include('tasks/docker/homepage.py')
+deploy.include('tasks/docker/homepage.py')
 include_selected(dynamic_task)
 """, encoding="utf-8")
     (tmp_path / "tasks/workstation/cosmic/deploy.py").parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / "tasks/workstation/cosmic/deploy.py").write_text("""
-include('tasks/workstation/cosmic/display.py')
+deploy.include('tasks/workstation/cosmic/display.py')
 """, encoding="utf-8")
     (tmp_path / "tasks/server").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "tasks/server/firewall.py").write_text("include('tasks/server/firewall_rules.py')\n", encoding="utf-8")
-    (tmp_path / "tasks/server/vpn.py").write_text("include('tasks/server/wireguard.py')\n", encoding="utf-8")
+    (tmp_path / "tasks/server/firewall.py").write_text("deploy.include('tasks/server/firewall_rules.py')\n", encoding="utf-8")
+    (tmp_path / "tasks/server/vpn.py").write_text("deploy.include('tasks/server/wireguard.py')\n", encoding="utf-8")
     result = selectable_tasks(tmp_path)
     assert result == {
         "tasks/server/base.py", "tasks/workstation/cosmic.py", "tasks/workstation/kde.py",
