@@ -133,7 +133,7 @@ def test_automatic_public_key_source_import(monkeypatch):
     assert usable == {("https://vendor.example/deb", "stable/main")}
     assert next(iter(additions.values()))["key"]["public_data"] == "abcdef"
     updated = merge_additions("", "apt_sources", additions)
-    assert source_plan(updated, definitions, sync=True) == ({}, usable)
+    assert source_plan(updated, definitions, SourcePlanOptions(sync=True)) == ({}, usable)
 
 
 def test_public_key_rejects_non_key(tmp_path):
@@ -154,7 +154,7 @@ def test_multiple_keyrings_and_selectors(monkeypatch):
                         lambda path: {"public_data": "abcdef"} if path.endswith(".gpg") else None)
     assert not source_plan("", definitions, sync=True)[0]
     urls = key_urls(["/usr/share/keyrings/two.asc=https://vendor.example/key.asc"])
-    added, usable = source_plan("", definitions, sync=True, urls=urls)
+    added, usable = source_plan("", definitions, SourcePlanOptions(sync=True, urls=urls))
     entry = next(iter(added.values()))
     assert len(entry["keys"]) == 2
     assert entry["signed_by_fingerprints"] == [fingerprint]
