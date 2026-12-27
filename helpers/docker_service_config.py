@@ -28,54 +28,79 @@ ENV_KEYS = {
 }
 
 
-def private_environment(service, options, credentials, version=None):
-    """Select the same vault-backed variables as deployment; never interpolate or log values."""
-    if credentials is None:
-        return None
-    if not isinstance(credentials, dict):
-        raise ValueError("Invalid Docker credential mapping")
-    if service == "homepage":
-        public = options.get("environment", {})
-        private = credentials.get("environment", {})
-        if not isinstance(public, dict) or not isinstance(private, dict):
-            raise ValueError("Invalid Homepage environment")
-        return {**public, **private}
-    if service == "vaultwarden":
-        return {"ADMIN_TOKEN": credentials["admin_token"]} if credentials.get("admin_token") else {}
-    if service == "postfix" and not credentials:
-        return {}
-    if service not in ENV_KEYS:
-        return None
-    if service == "redis" and not options.get("password_enabled", True):
-        return {}
-    keys = ENV_KEYS[service]
-    if any(not isinstance(credentials.get(key), str) or not credentials[key] for key in keys.values()):
-        raise ValueError("Missing or invalid Docker vault credential")
+def _homepage_environment(options, credentials):
+    """Merge public Homepage environment defaults with encrypted overrides."""
+    public = options.get("environment", {})
+    private = credentials.get("environment", {})
+    if not isinstance(public, dict) or not isinstance(private, dict):
+        raise ValueError("Invalid Homepage environment")
+    return {**public, **private}
+
+
+def _validate_private_credentials(service, credentials):
+    """Apply service-specific credential length and character policy."""
     if service == "grafana" and len(credentials["admin_password"]) < 16:
         raise ValueError("Grafana admin password must be at least 16 characters")
     if service == "icinga" and any(len(value) < 16 for value in credentials.values()):
         raise ValueError("Icinga passwords must be at least 16 characters")
     if service == "redis":
-        if len(credentials["password"]) < 16:
+        password = credentials["password"]
+        if len(password) < 16:
             raise ValueError("Redis password must be at least 16 characters")
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", credentials["password"]):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", password):
             raise ValueError("Redis password must be URL-safe (letters, digits, underscore or hyphen)")
     if service == "mosquitto":
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", credentials["username"]):
             raise ValueError("Mosquitto username must be 1-64 letters, digits, underscore or hyphen")
-        if len(credentials["password"]) < 20 or any(char in credentials["password"] for char in ("\n", "\r", "\x00")):
+        password = credentials["password"]
+        if len(password) < 20 or any(char in password for char in ("\n", "\r", "\x00")):
             raise ValueError("Mosquitto password must be at least 20 characters without control characters")
     if service == "rabbitmq":
         if not credentials["username"].isalnum():
             raise ValueError("RabbitMQ username must be alphanumeric (letters and digits only)")
         if len(credentials["password"]) < 16:
             raise ValueError("RabbitMQ password must be at least 16 characters")
-    result = {name: credentials[key] for name, key in keys.items()}
+
+
+def _mapped_environment(service, credentials, version):
+    """Map validated encrypted credentials to the service's Compose variable names."""
+    result = {name: credentials[key] for name, key in ENV_KEYS[service].items()}
     if service == "mdmesh":
         if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
             return None
-        result.update({name: version for name in ("SERVER_VERSION", "WEB_VERSION", "SUPERVISOR_VERSION", "CURRENT_VERSION")})
+        result.update({name: version for name in
+                      ("SERVER_VERSION", "WEB_VERSION", "SUPERVISOR_VERSION", "CURRENT_VERSION")})
     return result
+
+
+def _special_environment(service, options, credentials):
+    """Handle services whose credential layout is not a simple ENV_KEYS mapping."""
+    handlers = {
+        "homepage": lambda: _homepage_environment(options, credentials),
+        "vaultwarden": lambda: {"ADMIN_TOKEN": credentials["admin_token"]}
+            if credentials.get("admin_token") else {},
+        "postfix": lambda: {} if not credentials else None,
+    }
+    handler = handlers.get(service)
+    return handler() if handler else None
+
+
+def private_environment(service, options, credentials, version=None):
+    """Select the same vault-backed variables as deployment; never interpolate or log values."""
+    if credentials is None:
+        return None
+    if not isinstance(credentials, dict):
+        raise ValueError("Invalid Docker credential mapping")
+    special = _special_environment(service, options, credentials)
+    if special is not None:
+        return special
+    if service not in ENV_KEYS or (service == "redis" and not options.get("password_enabled", True)):
+        return {}
+    keys = ENV_KEYS[service]
+    if any(not isinstance(credentials.get(key), str) or not credentials[key] for key in keys.values()):
+        raise ValueError("Missing or invalid Docker vault credential")
+    _validate_private_credentials(service, credentials)
+    return _mapped_environment(service, credentials, version)
 
 
 def env_text(service, values):
@@ -90,7 +115,6 @@ def env_text(service, values):
             raise ValueError(f"Private environment value for {key} must be a single-line string without quotes or backslashes")
         lines.append(f"{key}='{value}'")
     return "\n".join(lines) + "\n" if lines else ""
-
 
 def checked_options(result):
     """Reject unresolved template values before rendering."""

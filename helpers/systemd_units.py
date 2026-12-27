@@ -12,27 +12,32 @@ SENSITIVE = re.compile(
 )
 
 
+def _validate_systemd_line(line, sections):
+    """Validate one directive and update the section index."""
+    if any(not char.isprintable() and char != "\t" for char in line):
+        raise ValueError("Unexpected control character in systemd file")
+    stripped = line.strip()
+    if not stripped or stripped.startswith(("#", ";")):
+        return
+    if stripped.endswith("\\"):
+        raise ValueError("Continued systemd directives require manual review")
+    if re.fullmatch(r"\[[A-Za-z][A-Za-z0-9]*\]", stripped):
+        sections.add(stripped[1:-1])
+        return
+    key, separator, _ = stripped.partition("=")
+    if not sections or not separator or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", key.strip()):
+        raise ValueError("Malformed systemd directive")
+    if key.strip() in {"Environment", "SetCredential", "SetCredentialEncrypted"}:
+        raise ValueError("Inline environment and credential directives are not imported or deployed")
+
+
 def validate_content(text, unit=None):
     """Check structure and refuse inline secrets; semantic review remains mandatory."""
     if not isinstance(text, str) or not text.strip() or len(text) > 65536 or SENSITIVE.search(text):
         raise ValueError("Invalid or potentially sensitive systemd content")
     sections = set()
     for line in text.splitlines():
-        if any(not char.isprintable() and char != "\t" for char in line):
-            raise ValueError("Unexpected control character in systemd file")
-        stripped = line.strip()
-        if not stripped or stripped.startswith(("#", ";")):
-            continue
-        if stripped.endswith("\\"):
-            raise ValueError("Continued systemd directives require manual review")
-        if re.fullmatch(r"\[[A-Za-z][A-Za-z0-9]*\]", stripped):
-            sections.add(stripped[1:-1])
-            continue
-        key, separator, _ = stripped.partition("=")
-        if not sections or not separator or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", key.strip()):
-            raise ValueError("Malformed systemd directive")
-        if key.strip() in {"Environment", "SetCredential", "SetCredentialEncrypted"}:
-            raise ValueError("Inline environment and credential directives are not imported or deployed")
+        _validate_systemd_line(line, sections)
     if not sections or (unit and unit.rsplit(".", 1)[1].capitalize() not in sections):
         raise ValueError("Systemd file lacks the expected unit section")
     return text.removeprefix(MARKER + "\n").rstrip("\n") + "\n"
