@@ -7,6 +7,8 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
+from pathlib import PurePosixPath
 
 
 POOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
@@ -21,7 +23,9 @@ def validate(config):
     pools = config.get("pools", {})
     datasets = config.get("datasets", {})
     snapshots = config.get("snapshots", {})
-    for label, entries in (("pools", pools), ("datasets", datasets), ("snapshots", snapshots)):
+    snapshot_schedules = config.get("snapshot_schedules", {})
+    scrub_schedules = config.get("scrub_schedules", {})
+    for label, entries in (("pools", pools), ("datasets", datasets), ("snapshots", snapshots), ("snapshot_schedules", snapshot_schedules), ("scrub_schedules", scrub_schedules)):
         if not isinstance(entries, dict):
             raise ValueError(f"zfs.{label} must be a mapping")
     for name, pool in pools.items():
@@ -81,7 +85,26 @@ def validate(config):
             raise ValueError(f"Snapshot {name!r} requires a valid dataset")
         if dataset.split("/", 1)[0] not in pools and not snapshot.get("existing_pool", False):
             raise ValueError(f"Snapshot {name!r} requires a pool definition or existing_pool: true")
-    return pools, datasets, snapshots
+    for name, schedule in snapshot_schedules.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or not isinstance(schedule, dict):
+            raise ValueError(f"Invalid ZFS snapshot schedule: {name!r}")
+        dataset = schedule.get("dataset")
+        prefix = schedule.get("prefix", "pyinfra")
+        keep = schedule.get("keep")
+        if not isinstance(dataset, str) or not DATASET_NAME.fullmatch(dataset):
+            raise ValueError(f"Snapshot schedule {name!r} requires a valid dataset")
+        if dataset.split("/", 1)[0] not in pools and not schedule.get("existing_pool", False):
+            raise ValueError(f"Snapshot schedule {name!r} requires a pool definition or existing_pool: true")
+        if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", prefix):
+            raise ValueError(f"Snapshot schedule {name!r} prefix must be alphanumeric/dot/dash/underscore")
+        if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
+            raise ValueError(f"Snapshot schedule {name!r} keep must be a positive integer")
+    for name, schedule in scrub_schedules.items():
+        if not isinstance(name, str) or not POOL_NAME.fullmatch(name) or not isinstance(schedule, dict):
+            raise ValueError(f"Invalid ZFS scrub schedule: {name!r}")
+        if name not in pools and not schedule.get("existing_pool", False):
+            raise ValueError(f"Scrub schedule for {name!r} requires a pool definition or existing_pool: true")
+    return pools, datasets, snapshots, snapshot_schedules, scrub_schedules
 
 
 def run(args, check=False):
@@ -124,7 +147,7 @@ def property_changes(kind, name, properties):
 
 def state(config):
     """Read live ZFS state and return needed/current; unexpected errors fail closed."""
-    pools, datasets, snapshots = validate(config)
+    pools, datasets, snapshots, _snapshot_schedules, _scrub_schedules = validate(config)
     needed = []
     for name, settings in pools.items():
         if not exists("pool", name):
@@ -154,7 +177,7 @@ def state(config):
 
 def apply(config):
     """Create missing explicitly requested objects and reconcile selected properties."""
-    pools, datasets, snapshots = validate(config)
+    pools, datasets, snapshots, snapshot_schedules, scrub_schedules = validate(config)
     for name, settings in pools.items():
         if not exists("pool", name) and settings.get("create", False):
             vdev_args = list(settings.get("devices", []))
@@ -180,6 +203,12 @@ def apply(config):
 
 
 def main():
+    if sys.argv[1:] and sys.argv[1] == "snapshot" and len(sys.argv) == 5:
+        scheduled_snapshot(sys.argv[2], sys.argv[3], int(sys.argv[4]))
+        return
+    if sys.argv[1:] and sys.argv[1] == "scrub" and len(sys.argv) == 3:
+        scrub(sys.argv[2])
+        return
     config = json.load(sys.stdin)
     pending = state(config)
     if sys.argv[1:] == ["status"]:
@@ -188,7 +217,7 @@ def main():
         apply(config)
         print("applied" if pending else "current")
     else:
-        raise ValueError("Usage: zfs_manager.py status|apply")
+        raise ValueError("Usage: zfs_manager.py status|apply|snapshot|scrub")
 
 
 if __name__ == "__main__":
