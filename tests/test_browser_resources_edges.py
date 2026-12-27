@@ -1,6 +1,5 @@
 """Browser resource validation, parser and atomic reconciliation edge cases."""
 
-import io
 import json
 from pathlib import Path
 import sqlite3
