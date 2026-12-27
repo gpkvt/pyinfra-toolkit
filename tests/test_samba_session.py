@@ -403,7 +403,7 @@ def test_ap_address_collision_checks_existing_link_even_without_carrier():
 
 @pytest.mark.parametrize(("config", "interface"), [
     ({"network_mode": "automatic"}, "eth0"),
-    ({"ap_ssid": "unsafe\\nname"}, "eth0"),
+    ({"ap_ssid": "unsafe\nname"}, "eth0"),
     ({"ap_ssid": "trailing "}, "eth0"),
     ({"ap_interface": "lo"}, "eth0"),
     ({"ap_interface": "bad;name"}, "eth0"),
@@ -441,14 +441,14 @@ def test_execute_rejects_unexpected_exit_code_and_allows_explicit_codes(monkeypa
     assert network.execute("systemctl", "is-active", "missing.service", allowed=(0, 3)).returncode == 3
 
 
-@pytest.mark.parametrize("response", ["malformed", "bad/name:wifi:disconnected", "wlan0:wifi:down\\nwlan0:wifi:up"])
+@pytest.mark.parametrize("response", ["malformed", "bad/name:wifi:disconnected", "wlan0:wifi:down\nwlan0:wifi:up"])
 def test_parse_devices_rejects_malformed_or_ambiguous_physical_devices(response):
     with pytest.raises(network.SessionError):
         network.parse_devices(response)
 
 
 def test_parse_devices_ignores_virtual_interfaces_and_accepts_empty_state():
-    assert network.parse_devices("wg0:wireguard:connected\\nbr0:bridge:connected\\n") == {}
+    assert network.parse_devices("wg0:wireguard:connected\nbr0:bridge:connected\n") == {}
     assert network.parse_devices("") == {}
 
 
@@ -466,7 +466,7 @@ def test_local_addresses_filters_unusable_or_unrelated_links():
     ]
     assert network.local_addresses(links, "eth0") == [ipaddress.ip_interface("192.168.4.13/24")]
     assert network.local_addresses(links, "eth0", require_carrier=False) == [
-        ipaddress.ip_interface("192.168.4.13/24")]
+        ipaddress.ip_interface("192.168.4.10/24"), ipaddress.ip_interface("192.168.4.13/24")]
 
 
 def test_trusted_bindings_intersects_allowed_networks_and_address_families():
@@ -522,7 +522,7 @@ def test_safe_directory_creates_private_directory_and_write_new_is_exclusive(tmp
 
 def test_session_active_uuid_rejects_ambiguous_device_mapping(tmp_path):
     session = network.Session(tmp_path, lambda *_args, **_kwargs: SimpleNamespace(
-        stdout=f"{LAN_UUID}:wlan0\\n{UNRELATED_UUID}:wlan0\\n"))
+        stdout=f"{LAN_UUID}:wlan0\n{UNRELATED_UUID}:wlan0\n"))
     with pytest.raises(network.SessionError, match="Ambiguous active network"):
         session._active_uuid("wlan0")
 
@@ -531,7 +531,7 @@ def test_session_remove_firewall_tolerates_missing_ufw_chain(tmp_path):
     calls = []
     def command(*args, **_kwargs):
         calls.append(args)
-        return SimpleNamespace(stdout="-N unrelated\\n", returncode=0)
+        return SimpleNamespace(stdout="-N unrelated\n", returncode=0)
     session = network.Session(tmp_path, command)
     state = {"mode": "lan", "interface": "eth0", "bindings": [("192.168.4.10", "192.168.4.0/24")],
              "token": "a" * 32}
