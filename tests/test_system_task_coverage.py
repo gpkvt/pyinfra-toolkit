@@ -14,6 +14,29 @@ UNIT_CONTENT = "[Service]\nType=oneshot\nExecStart=/usr/bin/true\n"
 USER_UNITS = {"user": {"example.service": {"content": UNIT_CONTENT, "running": True}}}
 
 
+
+
+def system_config(**overrides):
+    """Disable unrelated host features so each task fixture is explicit."""
+    data = {
+        "hostname": None, "timezone": None, "locale": None,
+        "username": "tester", "usergroup": "users", "homedir": "/home/tester",
+        "supplementary_groups": [], "portable_preferences": {}, "rclone_crypt": {},
+        "systemd_settings": {}, "systemd_boot": {}, "systemd_units": {},
+        "failure_notifications": {}, "network_profiles": {}, "mounts": {}, "crypttab": {},
+        "editor": None, "visual_editor": None, "keyboard": {},
+        "sysctl": {}, "udev": {}, "usbguard": {"enabled": False, "rules": []},
+        "apparmor_profiles": [], "apt_packages": [], "apt_sources": {},
+        "flatpak_packages": [], "flatpak_overrides": {}, "flatpak_remotes": {},
+        "flatpak_package_remotes": {},
+    }
+    data.update(overrides)
+    return data
+
+
+def load_system(harness, data):
+    return load_system(harness, system_config(**data))
+
 def shell_status(harness, status, success=True):
     harness.host.run_shell_command = lambda *_args, **_kwargs: (
         success, SimpleNamespace(stdout=status, stderr="synthetic diagnostic"))
