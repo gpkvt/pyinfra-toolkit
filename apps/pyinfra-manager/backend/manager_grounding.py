@@ -500,7 +500,10 @@ def setting_evidence(root, sources, wanted):
             if task is not None:
                 path, found = task
                 _append_task_evidence(result, relative, path, found)
-    return resultdef setting_context(row, evidence, documentation=None):
+    return result
+
+
+def setting_context(row, evidence, documentation=None):
     """Return type, task evidence and relevant project documentation, never inventory values."""
     context = {"path": row["path"], "kind": row["kind"], "uses": evidence}
     if documentation is not None:
