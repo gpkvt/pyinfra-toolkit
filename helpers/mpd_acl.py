@@ -2,6 +2,7 @@
 
 import argparse
 import errno
+from dataclasses import dataclass
 import os
 import pwd
 import stat
@@ -78,7 +79,16 @@ def grant(entries, uid, needed):
     return updated
 
 
-def reconcile_entry(fd, uid, groups, needed, inherit, apply):
+@dataclass(frozen=True)
+class AclOptions:
+    """Requested access, inheritance and write mode for one pinned inode."""
+
+    needed: int
+    inherit: bool
+    apply: bool
+
+
+def reconcile_entry(fd, uid, groups, options):
     """Inspect an opened inode and modify only necessary access/default ACLs."""
     info = os.fstat(fd)
     # O_PATH descriptors pin the inode without opening device nodes or following symlinks.
@@ -88,14 +98,14 @@ def reconcile_entry(fd, uid, groups, needed, inherit, apply):
     access = read_acl(path, ACCESS) or base_acl(info.st_mode)
     changes = {}
     effective = effective_access(access, info, uid, groups)
-    if effective & needed != needed:
+    if effective & options.needed != options.needed:
         if info.st_uid == uid:
             updated = access.copy()
-            updated[OWNER, UNDEFINED] |= needed
+            updated[OWNER, UNDEFINED] |= options.needed
         else:
-            updated = grant(access, uid, needed | effective)
+            updated = grant(access, uid, options.needed | effective)
         changes[ACCESS] = updated
-    if inherit:
+    if options.inherit:
         entries = read_acl(path, DEFAULT)
         if entries is None:
             entries = base_acl(info.st_mode)
@@ -107,7 +117,7 @@ def reconcile_entry(fd, uid, groups, needed, inherit, apply):
             changes[DEFAULT] = grant(entries, uid, 5)
     if changes and stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
         raise ValueError("Refusing to change an ACL on a multiply linked file")
-    if apply:
+    if options.apply:
         for attribute, entries in changes.items():
             os.setxattr(path, attribute, encode_acl(entries))
     return bool(changes)
