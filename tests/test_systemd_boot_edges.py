@@ -2,7 +2,6 @@
 
 import io
 import os
-from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 
@@ -54,7 +53,7 @@ def test_selected_lines_ignores_comments_and_rejects_duplicate_or_ambiguous_valu
 def test_discover_loader_imports_only_valid_supported_values():
     assert boot.discover_loader("timeout 5\nconsole-mode max\neditor off\ndefault linux.conf\n") == {
         "timeout": 5, "console-mode": "max", "editor": False}
-    assert boot.discover_loader("timeout 0\nconsole-mode invalid\neditor yes\n") == {}
+    assert not boot.discover_loader("timeout 0\nconsole-mode invalid\neditor yes\n")
 
 
 def test_merge_preserves_unselected_lines_and_line_endings():
@@ -139,7 +138,7 @@ def test_write_change_preserves_mode_and_refuses_concurrent_replacement(tmp_path
     assert not list(tmp_path.glob(".pyinfra-boot-*"))
 
 
-def test_reconcile_rechecks_boot_partition_before_any_write(tmp_path):
+def test_reconcile_rechecks_boot_partition_before_any_write():
     esp, xboot, loader, _entry = make_layout(tmp_path)
     other = tmp_path / "other"
     other.mkdir()
