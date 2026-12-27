@@ -777,7 +777,8 @@ def description_catalog(kind, cache_only=True, report_status=False, target=None)
                                  target, group_enabled=not cache_only and model_status()["status"] == "ready")
 
 
-def main(argv=None) -> int:
+def _build_parser():
+    """Create the manager CLI parser and all supported command arguments."""
     parser = argparse.ArgumentParser(description="Pyinfra Manager local backend")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("catalog")
@@ -790,11 +791,11 @@ def main(argv=None) -> int:
     sub.add_parser("description-quality")
     describe = sub.add_parser("describe-task")
     describe.add_argument("path")
-    sub.add_parser("overview")
-    sub.add_parser("project-analysis")
-    sub.add_parser("model-status")
-    sub.add_parser("ai-setup-status")
-    sub.add_parser("ai-setup-download")
+    for action in ("overview", "project-analysis", "model-status", "ai-setup-status",
+                   "ai-setup-download", "hosts", "targets", "vault-status",
+                   "vault-capabilities", "vault-edit", "vault-create", "settings-catalog",
+                   "config-files", "validate-all-config"):
+        sub.add_parser(action)
     for action in ("ai-setup-test", "ai-setup-save"):
         setup = sub.add_parser(action)
         setup.add_argument("model")
@@ -803,15 +804,6 @@ def main(argv=None) -> int:
     explain = sub.add_parser("explain-deployment")
     explain.add_argument("analysis")
     explain.add_argument("--refresh", action="store_true")
-    sub.add_parser("hosts")
-    sub.add_parser("targets")
-    sub.add_parser("vault-status")
-    sub.add_parser("vault-capabilities")
-    sub.add_parser("vault-edit")
-    sub.add_parser("vault-create")
-    sub.add_parser("settings-catalog")
-    sub.add_parser("config-files")
-    sub.add_parser("validate-all-config")
     batch = sub.add_parser("save-settings")
     batch.add_argument("changes")
     initialize = sub.add_parser("init-config")
@@ -827,74 +819,80 @@ def main(argv=None) -> int:
     run.add_argument("host", nargs="+", help="Enabled inventory host(s)")
     run.add_argument("--task", action="append", dest="tasks")
     run.add_argument("--apply", action="store_true", help="Apply changes; default is dry-run")
-    args = parser.parse_args(argv)
+    return parser
 
+
+def _validate_all_config():
+    """Validate every existing manager config file without modifying it."""
+    for key in config_files():
+        path = _safe_config_path(key)
+        if path.is_file():
+            validate_config(read_config(key), key)
+    return {"valid": True}
+
+
+def _vault_capabilities():
+    """Return vault edit support and the current secret-reference discovery."""
+    analysis = project_analysis()
+    supported = bool(shutil.which("cosmic-term") and shutil.which("gpg"))
+    return dict(vault_status(), supported=supported,
+                discovery=secret_references(ROOT, analysis["includes"]))
+
+
+def _dispatch_action(args):
+    """Run the selected CLI action and return its structured result."""
+    handlers = {
+        "catalog": lambda: description_catalog("tasks"),
+        "description-catalog": lambda: description_catalog(args.kind, cache_only=not args.generate),
+        "generate-description": lambda: description_catalog(
+            args.kind, cache_only=False, report_status=True, target=args.setting),
+        "description-quality": lambda: quality_report(description_catalog("settings")),
+        "describe-task": lambda: describe_task(args.path),
+        "project-analysis": project_analysis,
+        "model-status": model_status,
+        "ai-setup-status": ai_setup_status,
+        "ai-setup-download": download_model,
+        "ai-setup-test": lambda: ai_setup_test(args.model),
+        "ai-setup-save": lambda: save_ai_preferences(args.model),
+        "project-advice": lambda: project_advice(ROOT, project_analysis(), refresh=args.refresh),
+        "explain-deployment": lambda: failure_advice(json.loads(args.analysis), refresh=args.refresh),
+        "overview": overview,
+        "config-files": config_files,
+        "validate-all-config": _validate_all_config,
+        "settings-catalog": lambda: description_catalog("settings"),
+        "save-settings": lambda: {"changed": save_settings(json.loads(args.changes))},
+        "vault-status": vault_status,
+        "vault-capabilities": _vault_capabilities,
+        "vault-edit": lambda: edit_vault(),
+        "vault-create": lambda: edit_vault(create=True),
+        "targets": inventory_targets,
+        "hosts": configured_hosts,
+        "init-config": lambda: ensure_config_files(args.key),
+        "read-config": lambda: read_config(args.key),
+        "backup-config": lambda: {"backup": backup_config(args.key)},
+        "validate-config": lambda: _validate_config_file(args.key, args.file),
+    }
+    handler = handlers.get(args.action)
+    return handler() if handler else run_deployment(args.host, args.apply, args.tasks)
+
+
+def _validate_config_file(key, path):
+    """Validate a supplied config file and return the CLI success payload."""
+    validate_config(path.read_text(encoding="utf-8"), key)
+    return {"valid": True}
+
+
+def _print_result(result):
+    """Print action results consistently and return the CLI exit status."""
+    print(result if isinstance(result, str) else json.dumps(result, indent=2))
+    return 0 if not isinstance(result, dict) or result.get("returncode", 0) == 0 else 1
+
+
+def main(argv=None) -> int:
+    """Parse manager CLI arguments, dispatch the action, and report errors."""
+    args = _build_parser().parse_args(argv)
     try:
-        if args.action == "catalog":
-            result = description_catalog("tasks")
-        elif args.action == "description-catalog":
-            result = description_catalog(args.kind, cache_only=not args.generate)
-        elif args.action == "generate-description":
-            result = description_catalog(args.kind, cache_only=False, report_status=True, target=args.setting)
-        elif args.action == "description-quality":
-            result = quality_report(description_catalog("settings"))
-        elif args.action == "describe-task":
-            result = describe_task(args.path)
-        elif args.action == "project-analysis":
-            result = project_analysis()
-        elif args.action == "model-status":
-            result = model_status()
-        elif args.action == "ai-setup-status":
-            result = ai_setup_status()
-        elif args.action == "ai-setup-download":
-            result = download_model()
-        elif args.action == "ai-setup-test":
-            result = ai_setup_test(args.model)
-        elif args.action == "ai-setup-save":
-            result = save_ai_preferences(args.model)
-        elif args.action == "project-advice":
-            result = project_advice(ROOT, project_analysis(), refresh=args.refresh)
-        elif args.action == "explain-deployment":
-            result = failure_advice(json.loads(args.analysis), refresh=args.refresh)
-        elif args.action == "overview":
-            result = overview()
-        elif args.action == "config-files":
-            result = config_files()
-        elif args.action == "validate-all-config":
-            for key in config_files():
-                path = _safe_config_path(key)
-                if path.is_file():
-                    validate_config(read_config(key), key)
-            result = {"valid": True}
-        elif args.action == "settings-catalog":
-            result = description_catalog("settings")
-        elif args.action == "save-settings":
-            result = {"changed": save_settings(json.loads(args.changes))}
-        elif args.action == "vault-status":
-            result = vault_status()
-        elif args.action == "vault-capabilities":
-            analysis = project_analysis()
-            result = dict(vault_status(), supported=bool(shutil.which("cosmic-term") and shutil.which("gpg")),
-                          discovery=secret_references(ROOT, analysis["includes"]))
-        elif args.action in ("vault-edit", "vault-create"):
-            result = edit_vault(create=args.action == "vault-create")
-        elif args.action == "targets":
-            result = inventory_targets()
-        elif args.action == "hosts":
-            result = configured_hosts()
-        elif args.action == "init-config":
-            result = ensure_config_files(args.key)
-        elif args.action == "read-config":
-            result = read_config(args.key)
-        elif args.action == "backup-config":
-            result = {"backup": backup_config(args.key)}
-        elif args.action == "validate-config":
-            validate_config(args.file.read_text(encoding="utf-8"), args.key)
-            result = {"valid": True}
-        else:
-            result = run_deployment(args.host, args.apply, args.tasks)
-        print(result if isinstance(result, str) else json.dumps(result, indent=2))
-        return 0 if not isinstance(result, dict) or result.get("returncode", 0) == 0 else 1
+        return _print_result(_dispatch_action(args))
     except (ManagerError, OSError, ValueError, SyntaxError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
