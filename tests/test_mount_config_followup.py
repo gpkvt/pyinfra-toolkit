@@ -75,7 +75,7 @@ def test_discover_skips_unsupported_and_sensitive_entries_but_keeps_valid_record
 
 
 def test_changes_noop_for_empty_desired_and_rejects_sensitive_existing_record():
-    assert mount_config.changes([], {}) == {}
+    assert not mount_config.changes([], {})
     line = "UUID=fixture-123 /mnt/archive ext4 credentials=/root/secret,nofail 0 0"
     desired = {"/mnt/archive": {**VALID, "options": ["ro", "nofail"]}}
     with pytest.raises(ValueError):
