@@ -88,10 +88,11 @@ def run(args, check=False):
 
 
 def exists(kind, name):
-    command = ["zpool", "list", "-H", "-o", "name", name] if kind == "pool" else [
-        "zfs", "list", "-H", "-t", "snapshot" if kind == "snapshot" else "filesystem,volume", "-o", "name", name
+    """Distinguish a missing object from a broken/unavailable ZFS command."""
+    command = ["zpool", "list", "-H", "-o", "name"] if kind == "pool" else [
+        "zfs", "list", "-H", "-t", "snapshot" if kind == "snapshot" else "filesystem,volume", "-o", "name"
     ]
-    return run(command, check=True) == name
+    return name in run(command).splitlines()
 
 
 def get_property(kind, name, prop):
@@ -136,7 +137,7 @@ def state(config):
             needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
     for name, settings in snapshots.items():
         full_name = f"{settings['dataset']}@{name}"
-        if not exists("dataset", full_name):
+        if not exists("snapshot", full_name):
             if settings.get("create", False):
                 needed.append(("snapshot-create", full_name))
             else:
