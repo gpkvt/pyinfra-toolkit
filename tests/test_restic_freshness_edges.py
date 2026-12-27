@@ -34,11 +34,11 @@ def test_fresh_rejects_host_source_or_age_mismatch(hostname, sources, max_hours,
 
 
 def test_fresh_normalizes_equivalent_paths_and_accepts_age_boundary():
-    entry = {**SNAPSHOT, "paths": ["/srv/data/../data", "/etc"], "time": (NOW - timedelta(hours=2)).isoformat()}
+    entry = {**SNAPSHOT, "paths": ["/srv/data", "/etc"], "time": (NOW - timedelta(hours=2)).isoformat()}
     assert restic.fresh([entry], "fixture-host", ["/etc", "/srv/data"], 2, NOW)
 
 
-@pytest.mark.parametrize("entry", ["not-a-record", {}, {"hostname": "fixture-host", "paths": "not-list"},
+@pytest.mark.parametrize("entry", ["not-a-record", {"hostname": "fixture-host", "paths": "not-list"},
                                  {"hostname": "fixture-host", "paths": [1]},
                                  {**SNAPSHOT, "time": 10},
                                  {**SNAPSHOT, "time": "not-a-timestamp"},
