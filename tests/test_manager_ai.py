@@ -356,6 +356,50 @@ def test_worker_reuses_model_then_unloads_after_idle_and_eof(monkeypatch, local_
                 worker.wait(timeout=6)
 
 
+def _wait_for_slow_ai_request(events):
+    """Wait for the local AI worker to record the slow request before cancellation."""
+    deadline = time.monotonic() + 10
+    recorded = []
+    while time.monotonic() < deadline:
+        if events.exists():
+            recorded = read_events(events)
+            if any("slow_feature" in item.get("request", "") for item in recorded):
+                break
+        time.sleep(0.05)
+    assert any("slow_feature" in item.get("request", "") for item in recorded)
+    return Path(next(item["socket"] for item in recorded if "start" in item))
+
+
+def _cancel_local_ai_batch(root, events):
+    """Run a local AI worker batch, cancel its live HTTP request and reap its server."""
+    backend = Path(support.__file__).with_name("manager.py")
+    with subprocess.Popen(
+        [sys.executable, str(backend), "--ai-worker", str(os.getpid())],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    ) as worker:
+        try:
+            request = {"root": str(root), "entries": ["", ""], "args": ["generate-description", "settings"]}
+            worker.stdin.write(json.dumps(request) + "\n")
+            worker.stdin.flush()
+            socket_path = _wait_for_slow_ai_request(events)
+            worker.terminate()
+            assert worker.wait(timeout=6) == 0
+            assert not socket_path.exists()
+        finally:
+            if worker.poll() is None:
+                worker.terminate()
+                worker.wait(timeout=6)
+
+
+def _assert_cancelled_ai_cache(evidence, target, source):
+    """Check completed cache survives, interrupted request is uncached and inventory untouched."""
+    for name, status in (("fast_feature", "cached"), ("slow_feature", "not-cached")):
+        context = setting_context({"path": name, "kind": "boolean"}, evidence[name])
+        assert support.local_description(context, subject="configuration setting",
+                                         cache_only=True)["status"] == status
+    assert target.read_text(encoding="utf-8") == source
+
+
 def test_cancel_worker_during_batch_keeps_completed_cache_and_reaps_server(local_engine):
     """Cancel a real in-flight HTTP request, preserving earlier descriptions."""
     model, events, _session = local_engine
@@ -367,37 +411,8 @@ def test_cancel_worker_during_batch_keeps_completed_cache_and_reaps_server(local
     target.write_text(source, encoding="utf-8")
     (root / "deploy.py").write_text("host.data.fast_feature\nhost.data.slow_feature\n", encoding="utf-8")
     evidence = setting_evidence(root, ["deploy.py"], {"fast_feature", "slow_feature"})
-    backend = Path(support.__file__).with_name("manager.py")
-    with subprocess.Popen(
-        [sys.executable, str(backend), "--ai-worker", str(os.getpid())],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-    ) as worker:
-        try:
-            request = {"root": str(root), "entries": ["", ""], "args": ["generate-description", "settings"]}
-            worker.stdin.write(json.dumps(request) + "\n")
-            worker.stdin.flush()
-            deadline = time.monotonic() + 10
-            recorded = []
-            while time.monotonic() < deadline:
-                if events.exists():
-                    recorded = read_events(events)
-                    if any("slow_feature" in item.get("request", "") for item in recorded):
-                        break
-                time.sleep(0.05)
-            assert any("slow_feature" in item.get("request", "") for item in recorded)
-            socket_path = Path(next(item["socket"] for item in recorded if "start" in item))
-            worker.terminate()
-            assert worker.wait(timeout=6) == 0
-            assert not socket_path.exists()
-            for name, status in (("fast_feature", "cached"), ("slow_feature", "not-cached")):
-                context = setting_context({"path": name, "kind": "boolean"}, evidence[name])
-                assert support.local_description(context, subject="configuration setting",
-                                                 cache_only=True)["status"] == status
-            assert target.read_text(encoding="utf-8") == source
-        finally:
-            if worker.poll() is None:
-                worker.terminate()
-                worker.wait(timeout=6)
+    _cancel_local_ai_batch(root, events)
+    _assert_cancelled_ai_cache(evidence, target, source)
 
 
 def test_setting_validation_and_failed_regeneration_preserve_cached_answer(monkeypatch, local_engine):
