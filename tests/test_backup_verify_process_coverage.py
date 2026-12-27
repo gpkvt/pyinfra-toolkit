@@ -328,7 +328,7 @@ def test_existing_options_accept_explicit_timeout_override():
 def test_restic_remote_command_requires_private_rclone_config(monkeypatch, tmp_path):
     selected = sample_config("rclone")
     request = backup_verify.VerificationRequest(
-        selected, tmp_path, "synthetic-password", "access", None,
+        selected["backup"], tmp_path, "synthetic-password", "access", None,
         backup_verify.VerificationOptions(
             allow_remote=True, home=tmp_path,
             adapters=backup_verify.VerificationAdapters(
