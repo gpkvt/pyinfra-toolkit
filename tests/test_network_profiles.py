@@ -103,3 +103,117 @@ def test_wifi_creation_uses_private_stdin(pyinfra_task_harness, monkeypatch):
     assert "psk=SYNTHETIC_ABC123" in create["_stdin"]
     assert all("SYNTHETIC_ABC123" not in str(kw.get("commands")) for _, _, kw in harness.calls)
     assert not any("connection up" in str(kw.get("commands")) for _, _, kw in harness.calls)
+
+@pytest.mark.parametrize("value", [None, "", "12345678123442348234123456789ABC",
+                                  "{12345678-1234-4234-8234-123456789abc}", "not-a-uuid"])
+def test_profile_uuid_requires_canonical_lowercase_identity(value):
+    from helpers.network_profiles import profile_uuid
+
+    with pytest.raises((ValueError, AttributeError)):
+        profile_uuid(value)
+
+
+@pytest.mark.parametrize("value", ["", " padded", "padded ", "semi;colon", "back\\slash",
+                                  "line\\nbreak", "non-ascii-é", "control\\x01"])
+def test_text_values_reject_keyfile_injection_and_nonportable_values(value):
+    from helpers.network_profiles import text_value
+
+    assert not text_value(value)
+
+
+def test_profile_rows_preserve_colons_in_names_and_normalize_known_types():
+    from helpers.network_profiles import profile_rows
+
+    assert profile_rows(f"{UUID}:802-3-ethernet:Office: VLAN 42") == {
+        UUID: ("ethernet", "Office: VLAN 42")}
+    with pytest.raises(ValueError, match="Duplicate"):
+        profile_rows(f"{UUID}:ethernet:One\\n{UUID}:wifi:Two")
+    with pytest.raises(ValueError, match="Unexpected"):
+        profile_rows("not-a-row")
+
+
+@pytest.mark.parametrize("key,value", [
+    ("connection.autoconnect", "yes"),
+    ("ipv4.method", "shared"),
+    ("ipv6.method", "dhcp"),
+    ("connection.autoconnect-priority", True),
+    ("connection.autoconnect-priority", 1000),
+    ("ipv4.dns", ["192.0.2.1", "192.0.2.1"]),
+    ("ipv4.addresses", ["2001:db8::1/64"]),
+    ("ipv6.dns", ["192.0.2.1"]),
+    ("ipv4.dns-search", ["bad domain"]),
+    ("ipv4.gateway", "2001:db8::1"),
+    ("ipv6.gateway", 12),
+    ("unsupported.property", "value"),
+])
+def test_network_property_normalization_rejects_invalid_values(key, value):
+    from helpers.network_profiles import normalize_value
+
+    with pytest.raises((ValueError, TypeError)):
+        normalize_value(key, value)
+
+
+def test_network_property_normalization_accepts_ipv4_ipv6_and_empty_gateway():
+    from helpers.network_profiles import normalize_value
+
+    assert normalize_value("ipv4.dns", ["192.0.2.53", "198.51.100.53"]) == "192.0.2.53,198.51.100.53"
+    assert normalize_value("ipv6.addresses", ["2001:db8::1/64"]) == "2001:db8::1/64"
+    assert normalize_value("ipv6.gateway", "") == ""
+    assert normalize_value("connection.autoconnect-priority", -999) == "-999"
+
+
+@pytest.mark.parametrize("entry", [
+    {"name": "wifi", "kind": "wifi", "create": True, "ssid": "x" * 33, "security": "wpa-psk"},
+    {"name": "wifi", "kind": "wifi", "create": True, "ssid": "ok", "security": "wep"},
+    {"name": "wired", "kind": "ethernet", "create": True, "ssid": "not-allowed"},
+    {"name": "wired", "kind": "ethernet", "create": True, "security": "wpa-psk"},
+    {"name": "wired", "kind": "ethernet", "create": "yes"},
+    {"name": "wired", "kind": "ethernet", "settings": {"ipv4.method": "manual"}},
+    {"name": "wired", "kind": "ethernet", "ssid": "creation-only"},
+    {"name": "bad\\nname", "kind": "ethernet"},
+])
+def test_profile_creation_schema_rejects_invalid_entries(entry):
+    with pytest.raises(ValueError):
+        normalize({UUID: entry})
+
+
+def test_profile_query_and_property_parser_enforce_exact_allowlist():
+    from helpers.network_profiles import profile_query
+
+    with pytest.raises(ValueError, match="Unsupported"):
+        profile_query(UUID, ("wifi-security.psk",))
+    with pytest.raises(ValueError, match="Unexpected"):
+        parse_properties("ipv4.dns:192.0.2.53\\nunknown:value", ("ipv4.dns",))
+    with pytest.raises(ValueError, match="Unexpected"):
+        parse_properties("ipv4.dns:one\\nipv4.dns:two", ("ipv4.dns",))
+    assert parse_properties("ipv4.dns:192.0.2.53, 198.51.100.53\\nipv4.gateway:--",
+                            ("ipv4.dns", "ipv4.gateway")) == {
+                                "ipv4.dns": "192.0.2.53,198.51.100.53", "ipv4.gateway": ""}
+
+
+def test_export_properties_omits_invalid_live_values():
+    from helpers.network_profiles import export_properties
+
+    assert export_properties({
+        "connection.autoconnect": "maybe",
+        "ipv4.dns": "192.0.2.53,not-an-ip",
+        "connection.autoconnect-priority": "9999",
+        "ipv4.method": "manual",
+    }) == {"ipv4.method": "manual"}
+
+
+@pytest.mark.parametrize("password", [None, "", "short", " whitespace ", "line\\nbreak"])
+def test_wifi_keyfile_requires_supported_vault_password(password):
+    entry = normalize({UUID: {"name": "wifi", "kind": "wifi", "create": True,
+                              "ssid": "Example", "security": "sae", "settings": {}}})[UUID]
+    with pytest.raises(ValueError, match="vault passphrase"):
+        create_keyfile(UUID, entry, password)
+
+
+def test_ethernet_keyfile_and_wifi_psk_hex_are_rendered_as_expected():
+    ethernet = normalize({UUID: {**ENTRY, "create": True}})[UUID]
+    rendered = create_keyfile(UUID, ethernet)
+    assert "[ethernet]" in rendered and "method=auto" in rendered
+    wifi = normalize({UUID: {"name": "wifi", "kind": "wifi", "create": True,
+                             "ssid": "Example", "security": "wpa-psk", "settings": {}}})[UUID]
+    assert "psk=" + "a" * 64 in create_keyfile(UUID, wifi, "a" * 64)
