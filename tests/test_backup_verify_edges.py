@@ -1,8 +1,6 @@
 """Exercise backup verification trust boundaries and failure states without repository access."""
 
 from pathlib import Path
-from types import SimpleNamespace
-
 import pytest
 
 from helpers import backup_verify
@@ -66,7 +64,8 @@ def test_verify_rejects_invalid_modes_options_and_unknown_arguments():
 def test_verify_rejects_wrong_account_and_unsupported_backend_without_subprocess():
     selected = restic_config()
     selected["username"] = "another-user"
-    forbidden = lambda *_args: pytest.fail("unexpected process execution")
+    def forbidden(*_args):
+        pytest.fail("unexpected process execution")
     options = opts(run=forbidden, program_check=forbidden)
     assert backup_verify.verify(selected, {"backup_secrets": {"restic_password": SECRET}},
                                 "access", options=options)["status"] == "unknown"
@@ -130,15 +129,25 @@ def test_borg_command_rejects_unrecognized_version_and_nonlocal_repository():
 
 
 def test_verification_options_legacy_arguments_and_unknown_keywords():
-    options, invalid = backup_verify._verification_options(
-        (True, 120), None, {"username": "fixture", "home": Path("/home/fixture"), "uid": 1000})
-    assert not invalid
-    assert options.allow_remote is True and options.timeout == 120
-    options, invalid = backup_verify._verification_options((), None, {"unsupported": True})
-    assert invalid
+    calls = []
+    selected = restic_config()
+    secrets = {"backup_secrets": {"restic_password": SECRET}}
+    result = backup_verify.verify(
+        selected, secrets, "access", True, 120,
+        run=lambda _args, _environment, timeout: calls.append(timeout) or 0,
+        program_check=lambda _path: True,
+        local_check=lambda _path, _remote: True,
+        username="fixture", home=Path("/home/fixture"), uid=1000)
+    assert result["status"] == "verified" and calls == [120]
+    result = backup_verify.verify(selected, secrets, "access", unexpected=True)
+    assert result["status"] == "unknown"
     existing = opts(timeout=60)
-    options, invalid = backup_verify._verification_options((), existing, {"allow_remote": True})
-    assert not invalid and options.allow_remote is True and options.timeout == 60
+    result = backup_verify.verify(
+        selected, secrets, "access", options=existing, allow_remote=True,
+        run=lambda _args, _environment, timeout: calls.append(timeout) or 0,
+        program_check=lambda _path: True,
+        local_check=lambda _path, remote: remote)
+    assert result["status"] == "verified" and calls[-1] == 60
 
 
 def test_trusted_program_rejects_missing_and_symlink_paths(tmp_path):
