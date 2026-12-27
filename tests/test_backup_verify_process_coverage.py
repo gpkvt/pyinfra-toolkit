@@ -11,6 +11,20 @@ import pytest
 from helpers import backup_verify
 
 
+def sample_config(target="local"):
+    """Build a minimal valid backup configuration for adapter tests."""
+    return {
+        "username": "fixture",
+        "homedir": "/home/fixture",
+        "backup": {
+            "enabled": True,
+            "backend": "restic",
+            "target": target,
+            "repository": "/srv/backup" if target == "local" else "rclone:fixture:backup",
+        },
+    }
+
+
 def test_execute_returns_process_exit_status(monkeypatch):
     calls = []
 
@@ -268,7 +282,8 @@ def test_borgmatic_verification_requires_root_before_any_backend_probe():
     selected = {
         "backup": {"enabled": True, "backend": "borgmatic", "target": "local"},
     }
-    forbidden = lambda *_args: pytest.fail("non-root Borg verification must not probe executables")
+    def forbidden(*_args):
+        pytest.fail("non-root Borg verification must not probe executables")
     result = backup_verify.verify(
         selected,
         {"backup_secrets": {"borgmatic_passphrase": "synthetic-password"}},
@@ -311,7 +326,7 @@ def test_existing_options_accept_explicit_timeout_override():
 
 
 def test_restic_remote_command_requires_private_rclone_config(monkeypatch, tmp_path):
-    selected = config("rclone")
+    selected = sample_config("rclone")
     request = backup_verify.VerificationRequest(
         selected, tmp_path, "synthetic-password", "access", None,
         backup_verify.VerificationOptions(
@@ -333,7 +348,7 @@ def test_restic_remote_command_requires_private_rclone_config(monkeypatch, tmp_p
 
 
 def test_borg_integrity_mode_does_not_request_full_data_verification():
-    selected = config()
+    selected = sample_config()
     selected["backup"]["backend"] = "borgmatic"
     calls = []
     result = backup_verify.verify(
