@@ -13,6 +13,10 @@ from conftest import Data, load_module
 
 
 def run_deploy(monkeypatch, features, **options):
+    cron_jobs = options.get("cron_jobs")
+    docker = options.get("docker")
+    inventory = options.get("inventory")
+    events = options.get("events")
     included = []
     data = Data(
         ssh_config=False,
