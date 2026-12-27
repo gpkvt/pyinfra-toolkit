@@ -179,7 +179,10 @@ def replace_mapping(source, spec, old, value):
     """Edit dictionary entries individually, preserving unchanged source and comments."""
     source = _replace_mapping_entries(source, spec, old, value)
     additions = [f"{key!r}: {item!r}" for key, item in value.items() if key not in old]
-    return _append_mapping_entries(source, spec, additions) if additions else sourcedef insert_at(source, line, column, value):
+    return _append_mapping_entries(source, spec, additions) if additions else source
+
+
+def insert_at(source, line, column, value):
     encoded = source.encode("utf-8")
     offset = sum(map(len, encoded.splitlines(keepends=True)[:line - 1])) + column
     return (encoded[:offset] + value.encode("utf-8") + encoded[offset:]).decode("utf-8")
