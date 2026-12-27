@@ -448,7 +448,7 @@ def test_parse_devices_rejects_malformed_or_ambiguous_physical_devices(response)
 
 
 def test_parse_devices_ignores_virtual_interfaces_and_accepts_empty_state():
-    assert network.parse_devices("wg0:wireguard:connected\nbr0:bridge:connected\n") == {}
+    assert not network.parse_devices("wg0:wireguard:connected\nbr0:bridge:connected\n")
     assert not network.parse_devices("")
 
 
@@ -522,7 +522,7 @@ def test_safe_directory_creates_private_directory_and_write_new_is_exclusive(tmp
 
 def test_start_refuses_ambiguous_active_connection_without_mutation(tmp_path):
     session, host = make_session(tmp_path, lan=True)
-    original = host._nmcli_connection_query
+    original = host.nmcli
 
     def ambiguous(args):
         result = original(args)
@@ -530,7 +530,7 @@ def test_start_refuses_ambiguous_active_connection_without_mutation(tmp_path):
             return host.response(result.stdout + f"\\n{UNRELATED_UUID}:eth0\\n")
         return result
 
-    host._nmcli_connection_query = ambiguous
+    host.nmcli = ambiguous
     with pytest.raises(network.SessionError, match="Ambiguous active network"):
         session.start(policy())
     assert not session.journal.exists()
