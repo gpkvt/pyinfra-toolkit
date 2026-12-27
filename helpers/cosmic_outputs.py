@@ -109,6 +109,8 @@ class Reader:
 
     def span(self):
         """Return parsed value, original text and replacement offsets."""
+        if not self.peek():
+            raise ValueError("Malformed COSMIC output layout")
         start = self.tokens[self.position].start()
         value = self.value()
         end = self.tokens[self.position - 1].end()
