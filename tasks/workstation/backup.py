@@ -86,11 +86,22 @@ class ResticTaskOptions:
     freshness_hours: int | None = None
 
 
-def restic_wrapper(args, directory, sources, policy, options=None):
+def restic_wrapper(args, directory, sources, policy, options=None, *legacy):
     """Render the shared wrapper using the deployed freshness helper source."""
-    options = ResticTaskOptions() if options is None else options
+    if legacy:
+        options = ResticTaskOptions(options, *legacy)
+    elif options is None:
+        options = ResticTaskOptions()
+    elif not isinstance(options, ResticTaskOptions):
+        options = ResticTaskOptions(options)
     source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if options.freshness_hours is not None else None
     return render_restic_wrapper(args, directory, sources, policy, options.samples, options.freshness_hours, source)
+
+
+PROTON_FIELDS = (
+    "password", "2fa", "mailbox_password", "username", "client_uid",
+    "client_access_token", "client_refresh_token", "client_salted_key_pass",
+)
 
 
 def protondrive_config(config, target, repository):
