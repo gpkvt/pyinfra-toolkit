@@ -117,7 +117,10 @@ def normalize(settings):
         _validate_device_entry(identity, entry)
     for identity, entry in folders.items():
         _validate_folder_entry(identity, entry)
-    return devices, foldersdef index(records, key):
+    return devices, folders
+
+
+def index(records, key):
     """Reject incomplete or ambiguous API records, rather than assuming absence."""
     if not isinstance(records, list):
         raise ValueError("Invalid Syncthing configuration response")
