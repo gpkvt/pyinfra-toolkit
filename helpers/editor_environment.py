@@ -78,7 +78,10 @@ def merge(text, desired):
     lines = [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
     positions = _assignment_positions(lines, desired)
     updates, additions = _stage_assignment_updates(lines, desired, positions)
-    return _render_environment(lines, updates, additions)def safe_info(path, directory=False, missing=False):
+    return _render_environment(lines, updates, additions)
+
+
+def safe_info(path, directory=False, missing=False):
     """Refuse symlinks, special files, hardlinks and untrusted writable paths."""
     if any(parent.is_symlink() for parent in path.parents):
         raise ValueError("Unsafe environment ancestor")
