@@ -59,32 +59,40 @@ class FakeHost:
             return self.response("\n".join(lines))
         return None
 
-    def _nmcli_profile(self, args):
+    def _nmcli_load_profile(self, args):
         state = self.state
-        if args[:2] == ("connection", "load"):
-            profile = Path(args[2])
-            assert len(args) == 3 and profile.is_file()
-            assert profile.stat().st_mode & 0o777 == 0o600
-            parser = configparser.ConfigParser(interpolation=None)
-            parser.read(profile, encoding="utf-8")
-            state["profile"] = profile
-            state["uuid"] = parser["connection"]["uuid"]
-            assert parser["connection"]["autoconnect"] == "false"
-            assert parser["wifi"]["mode"] == "ap" and parser["wifi"]["ap-isolation"] == "1"
-            assert parser["wifi-security"]["key-mgmt"] == "wpa-psk"
-            assert parser["ipv4"]["method"] == "manual" and parser["ipv6"]["method"] == "disabled"
-            if state["busy_after_load"]:
-                state["busy"] = True
-            return self.response()
+        if args[:2] != ("connection", "load"):
+            return None
+        profile = Path(args[2])
+        assert len(args) == 3 and profile.is_file()
+        assert profile.stat().st_mode & 0o777 == 0o600
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read(profile, encoding="utf-8")
+        state["profile"] = profile
+        state["uuid"] = parser["connection"]["uuid"]
+        assert parser["connection"]["autoconnect"] == "false"
+        assert parser["wifi"]["mode"] == "ap" and parser["wifi"]["ap-isolation"] == "1"
+        assert parser["wifi-security"]["key-mgmt"] == "wpa-psk"
+        assert parser["ipv4"]["method"] == "manual" and parser["ipv6"]["method"] == "disabled"
+        if state["busy_after_load"]:
+            state["busy"] = True
+        return self.response()
+
+    def _nmcli_show_profile(self, args):
+        state = self.state
+        if args == ("-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show"):
+            return self.response(f'{state["uuid"]}:{state["profile"]}\n')
+        if args == ("-g", "UUID", "connection", "show"):
+            return self.response(UNRELATED_UUID + ("\n" + state["uuid"] if state["profile"] else ""))
+        return None
+
+    def _nmcli_change_profile(self, args):
+        state = self.state
         if args == ("--wait", "25", "connection", "up", "uuid", state["uuid"], "ifname", "wlan0"):
             assert state["profile"] and state["guard"] and len(state["rules"]) == 3
             assert not state["busy"]
             state["ap_active"] = True
             return self.response()
-        if args == ("-t", "--escape", "no", "-f", "UUID,FILENAME", "connection", "show"):
-            return self.response(f'{state["uuid"]}:{state["profile"]}\n')
-        if args == ("-g", "UUID", "connection", "show"):
-            return self.response(UNRELATED_UUID + ("\n" + state["uuid"] if state["profile"] else ""))
         if args == ("--wait", "10", "connection", "down", "uuid", state["uuid"]):
             assert state["ap_active"]
             state["ap_active"] = False
@@ -94,6 +102,13 @@ class FakeHost:
             state["profile"].unlink(missing_ok=True)
             state["profile"] = None
             return self.response()
+        return None
+
+    def _nmcli_profile(self, args):
+        for handler in (self._nmcli_load_profile, self._nmcli_show_profile, self._nmcli_change_profile):
+            result = handler(args)
+            if result is not None:
+                return result
         return None
 
     def nmcli(self, args):
