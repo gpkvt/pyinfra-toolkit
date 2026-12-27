@@ -263,13 +263,9 @@ def remove_inventory_rules(source, names):
     return updated
 
 
-def update_inventory(source, additions, *, reserved=()):
-    """Append custom entries without rewriting existing inventory text or comments."""
-    current, node = literal_config(source, "ufw")
-    if not additions:
-        return source
+def _inventory_additions(additions, occupied):
+    """Choose stable names and render only additions not already reserved."""
     entries = {}
-    occupied = set(current) | set(reserved) | set(APPLICATIONS) | {"enabled"}
     for config in additions:
         tokens = shlex.split(config["rule"])
         comment = tokens[-1] if len(tokens) >= 2 and tokens[-2] == "comment" else ""
@@ -283,6 +279,16 @@ def update_inventory(source, additions, *, reserved=()):
             raise ValueError("Generated UFW rule name conflicts with existing configuration")
         occupied.add(name)
         entries[name] = config
+    return entries
+
+
+def update_inventory(source, additions, *, reserved=()):
+    """Append custom entries without rewriting existing inventory text or comments."""
+    current, node = literal_config(source, "ufw")
+    if not additions:
+        return source
+    occupied = set(current) | set(reserved) | set(APPLICATIONS) | {"enabled"}
+    entries = _inventory_additions(additions, occupied)
     lines = [f"    {name!r}: {config!r},\n" for name, config in entries.items()]
     if node is None:
         return source.rstrip("\n") + "\n\nufw = {\n" + "".join(lines) + "}\n"

@@ -227,6 +227,19 @@ class EncryptionUpdate:
     master: str
 
 
+@dataclass(frozen=True)
+class CryptAdditionPlan:
+    """All validated inputs for one guarded addition-only config update."""
+
+    path: Path
+    before: bytes | None
+    raw: str
+    current: dict
+    missing: dict
+    desired: dict
+    master: str
+
+
 def encrypted_update(options):
     """Stage only in private memory-backed storage and verify the encrypted result."""
     if run(["findmnt", "-n", "-o", "FSTYPE", "--target", "/dev/shm"]).strip() != b"tmpfs":
@@ -262,14 +275,15 @@ def _current_config_state(path, desired, master):
     return before, raw, current
 
 
-def _apply_crypt_additions(path, before, raw, current, missing, desired, master):
+def _apply_crypt_additions(plan):
     """Apply selected remote additions through encrypted staging or atomic plaintext replacement."""
-    if not missing:
+    if not plan.missing:
         return
-    if desired["encrypted"]:
-        encrypted_update(EncryptionUpdate(path, before, current, missing, desired["program"], master))
+    if plan.desired["encrypted"]:
+        encrypted_update(EncryptionUpdate(
+            plan.path, plan.before, plan.current, plan.missing, plan.desired["program"], plan.master))
     else:
-        atomic(path, before, append(raw, missing))
+        atomic(plan.path, plan.before, append(plan.raw, plan.missing))
 
 
 def reconcile(path, settings, secrets, apply=False):
@@ -279,7 +293,7 @@ def reconcile(path, settings, secrets, apply=False):
     before, raw, current = _current_config_state(path, desired, master)
     missing = additions(current, desired["remotes"], passwords, desired["program"], apply)
     if apply:
-        _apply_crypt_additions(path, before, raw, current, missing, desired, master)
+        _apply_crypt_additions(CryptAdditionPlan(path, before, raw, current, missing, desired, master))
     return bool(missing)
 
 
