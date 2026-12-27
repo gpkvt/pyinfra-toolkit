@@ -52,6 +52,68 @@ def test_vscodium_refuses_invalid_settings(source):
         load_sync()["parse_settings"](source)
 
 
+def _codium_extensions(command, **_kwargs):
+    """Return a deterministic extension inventory for sync collector tests."""
+    assert command == ["codium", "--list-extensions"]
+    return subprocess.CompletedProcess(command, 0, stdout="Vendor.Tool\nvendor.tool\ngpkvt.pyinfra-gpg-vault\n")
+
+
+def _assert_vscodium_preview(sync, args, inventory, original, secret, capsys):
+    """Verify default preview output, filtering and unchanged inventory."""
+    sync["main"](args)
+    captured = capsys.readouterr()
+    assert "Preview only" in captured.out
+    assert "+ extensions: 'vendor.tool'" in captured.out
+    assert "+ settings.editor.fontSize: 14" in captured.out
+    assert "Local extension: gpkvt.pyinfra-gpg-vault" in captured.out
+    assert "Add: gpkvt.pyinfra-gpg-vvault" not in captured.out
+    assert "Settings excluded by portability filter: 1" in captured.out
+    assert str(inventory) in captured.out and captured.err == ""
+    assert secret not in captured.out and secret not in captured.err
+    assert "vscodium.settings.custom.token" in captured.out
+    assert inventory.read_text() == original
+
+
+def _assert_vscodium_discovery_modes(sync, args, secret, capsys):
+    """Verify concise, no-diff and explicit secret-display modes."""
+    sync["main"]([*args, "--no-verbose"])
+    detailed = capsys.readouterr().out
+    assert "+ extensions: 'vendor.tool'" in detailed
+    assert "+ settings.editor.fontSize: 14" in detailed
+    assert secret not in detailed and "Repository-owned extensions excluded:" not in detailed
+    sync["main"]([*args, "--no-diff", "--no-verbose"])
+    concise = capsys.readouterr().out
+    assert "vscodium: 2 added" in concise
+    assert "vendor.tool" not in concise and "Local extension: gpkvt.pyinfra-gpg-vault" not in concise
+    assert secret not in concise
+    sync["main"]([*args, "--show-secrets"])
+    assert secret in capsys.readouterr().out
+
+
+def _assert_vscodium_write_modes(sync, args, inventory, original, secret, capsys):
+    """Verify write-once/no-op behavior and stale-source refusal."""
+    updated = sync["update_inventory"](original, ["vendor.tool"], {"editor.fontSize": 14})
+    if inventory.stat().st_uid:
+        sync["main"]([*args, "--write"])
+        assert inventory.read_text() == updated
+        before = inventory.stat().st_mtime_ns
+        sync["main"]([*args, "--write"])
+        assert inventory.stat().st_mtime_ns == before
+    else:
+        sync["atomic_write"](inventory, original.encode(), updated.encode())
+    assert secret not in inventory.read_text() and secret not in capsys.readouterr().out
+    assert updated.startswith("other = undefined()\n")
+    mapping = ast.literal_eval(ast.parse(updated).body[1].value)
+    assert mapping == {"custom": True, "extensions": ["vendor.tool"],
+                       "settings": {"editor.fontSize": 14}}
+    assert sync["update_inventory"](updated, ["vendor.tool"], {"editor.fontSize": 14}) == updated
+    assert sync["installed_extensions"]() == ["gpkvt.pyinfra-gpg-vault", "vendor.tool"]
+    with pytest.raises(ValueError):
+        sync["atomic_write"](inventory, b"stale", b"new")
+    with pytest.raises(ValueError):
+        sync["update_inventory"]("vscodium = {}\nvscodium = {}\n".replace("\\n", "\n"), [], {})
+
+
 def test_vscodium_inventory_preview_write_and_noop(tmp_path, monkeypatch, capsys):
     sync = load_sync()
     (tmp_path / "group_data").mkdir()
@@ -65,71 +127,13 @@ def test_vscodium_inventory_preview_write_and_noop(tmp_path, monkeypatch, capsys
     secret = "TEST_CREDENTIAL_MUST_NOT_LEAK_83a6"
     settings.write_text('{"editor.fontSize": 14, "custom.token": "' + secret + '"}')
     monkeypatch.setattr(sync["main"].__globals__["os"], "getuid", lambda: inventory.stat().st_uid or 1000)
-
-    def cli(command, **_kwargs):
-        assert command == ["codium", "--list-extensions"]
-        return subprocess.CompletedProcess(command, 0, stdout="Vendor.Tool\nvendor.tool\ngpkvt.pyinfra-gpg-vault\n")
-
-    monkeypatch.setattr(sync["main"].__globals__["subprocess"], "run", cli)
-    # CI runs as an ordinary user; emulate nonroot only for preview in root environments.
+    monkeypatch.setattr(sync["main"].__globals__["subprocess"], "run", _codium_extensions)
     args = ["--settings-file", str(settings)]
-    sync["main"](args)
-    captured = capsys.readouterr()
-    assert "Preview only" in captured.out
-    assert "+ extensions: 'vendor.tool'" in captured.out
-    assert "+ settings.editor.fontSize: 14" in captured.out
-    assert "Local extension: gpkvt.pyinfra-gpg-vault" in captured.out
-    assert "Add: gpkvt.pyinfra-gpg-vault" not in captured.out
-    assert "Settings excluded by portability filter: 1" in captured.out
-    assert str(inventory) in captured.out
-    assert captured.err == ""
-    assert secret not in captured.out
-    assert secret not in captured.err
-    assert "vscodium.settings.custom.token" in captured.out
-    assert inventory.read_text() == original
-    assert secret not in inventory.read_text()
-    sync["main"]([*args, "--no-verbose"])
-    detailed = capsys.readouterr().out
-    assert "+ extensions: 'vendor.tool'" in detailed
-    assert "+ settings.editor.fontSize: 14" in detailed
-    assert secret not in detailed
-    assert "Repository-owned extensions excluded:" not in detailed
-    sync["main"]([*args, "--no-diff", "--no-verbose"])
-    verbose = capsys.readouterr().out
-    assert "vscodium: 2 added" in verbose
-    assert "vendor.tool" not in verbose
-    assert "Local extension: gpkvt.pyinfra-gpg-vault" not in verbose
-    assert secret not in verbose
-    assert inventory.read_text() == original
-    sync["main"]([*args, "--show-secrets"])
-    revealed = capsys.readouterr()
-    assert secret in revealed.out
+    _assert_vscodium_preview(sync, args, inventory, original, secret, capsys)
+    _assert_vscodium_discovery_modes(sync, args, secret, capsys)
     assert inventory.read_text() == original
     monkeypatch.setattr(sync["main"].__globals__["os"], "getuid", lambda: inventory.stat().st_uid)
-    updated = sync["update_inventory"](original, ["vendor.tool"], {"editor.fontSize": 14})
-    if inventory.stat().st_uid:
-        sync["main"]([*args, "--write"])
-        assert inventory.read_text() == updated
-        before = inventory.stat().st_mtime_ns
-        sync["main"]([*args, "--write"])
-        assert inventory.stat().st_mtime_ns == before
-    else:
-        sync["atomic_write"](inventory, original.encode(), updated.encode())
-    assert secret not in inventory.read_text()
-    assert secret not in capsys.readouterr().out
-    assert updated.startswith("other = undefined()\n")
-    mapping = ast.literal_eval(ast.parse(updated).body[1].value)
-    assert mapping == {"custom": True, "extensions": ["vendor.tool"],
-                       "settings": {"editor.fontSize": 14}}
-    assert sync["update_inventory"](updated, ["vendor.tool"], {"editor.fontSize": 14}) == updated
-    assert sync["installed_extensions"]() == ["gpkvt.pyinfra-gpg-vault", "vendor.tool"]
-    with pytest.raises(ValueError):
-        sync["atomic_write"](inventory, b"stale", b"new")
-    with pytest.raises(ValueError):
-        sync["update_inventory"]("vscodium = {}\\nvscodium = {}\\n".replace("\\n", "\n"), [], {})
-
-
-def test_vscodium_reconcile_missing_and_symlink(tmp_path):
+    _assert_vscodium_write_modes(sync, args, inventory, original, secret, capsys)def test_vscodium_reconcile_missing_and_symlink(tmp_path):
     sync = load_sync()
     path = tmp_path / "User/settings.json"
     assert sync["reconcile"](path, {"editor.fontSize": 14})
