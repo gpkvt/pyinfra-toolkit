@@ -927,7 +927,7 @@ def _dispatch_action(args):
         "save-settings": lambda: {"changed": save_settings(json.loads(args.changes))},
         "vault-status": vault_status,
         "vault-capabilities": _vault_capabilities,
-        "vault-edit": lambda: edit_vault(),
+        "vault-edit": edit_vault,
         "vault-create": lambda: edit_vault(create=True),
         "targets": inventory_targets,
         "hosts": configured_hosts,
