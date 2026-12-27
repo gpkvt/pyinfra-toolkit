@@ -157,7 +157,7 @@ def test_additions_are_preview_only_and_existing_mismatches_require_migration(mo
     assert applied[0][1]["password"] == "opaque-SYNTHETIC_PASSWORD"
     current = {"archive": {**desired["archive"], "password": "opaque-SYNTHETIC_PASSWORD"}}
     monkeypatch.setattr(crypt, "matches", lambda stored, clear: stored == "opaque-" + clear)
-    assert crypt.additions(current, desired, passwords, "rclone", False) == []
+    assert not crypt.additions(current, desired, passwords, "rclone", False)
     with pytest.raises(ValueError, match="definition differs"):
         crypt.additions({"archive": {"type": "crypt", "remote": "/different"}}, desired, passwords, "rclone", False)
 
@@ -227,11 +227,11 @@ def test_append_retains_existing_bytes_and_adds_only_missing_section():
 
 def test_reconcile_rejects_encryption_mode_mismatch_without_writes(tmp_path):
     path = tmp_path / "rclone.conf"
-    path.write_bytes(crypt.HEADER + b"synthetic-encrypted-data")
+    path.write_bytes(crypt.HEADER + b"\nsynthetic-encrypted-data")
     path.chmod(0o600)
     with pytest.raises(ValueError, match="encryption state differs"):
         crypt.reconcile(path, SETTINGS, SECRETS, apply=True)
-    assert path.read_bytes() == crypt.HEADER + b"synthetic-encrypted-data"
+    assert path.read_bytes() == crypt.HEADER + b"\nsynthetic-encrypted-data"
 
 
 def test_main_invalid_input_reports_only_generic_status(monkeypatch, capsys, tmp_path):
