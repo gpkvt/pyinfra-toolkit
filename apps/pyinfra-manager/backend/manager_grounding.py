@@ -89,6 +89,30 @@ def optional_example_comments(path, tree):
     return {key: value for key, value in result.items() if value is not None}
 
 
+class Redact(ast.NodeTransformer):
+    """Preserve structural identifiers, never literal strings or values."""
+
+    def visit_Constant(self, node):  # pylint: disable=invalid-name
+        return ast.copy_location(ast.Name(id="REDACTED", ctx=ast.Load()), node)
+
+    def visit_JoinedStr(self, node):  # pylint: disable=invalid-name
+        # Retain expressions interpolated into strings, never their literal text.
+        expressions = [self.visit(part.value) for part in node.values
+                       if isinstance(part, ast.FormattedValue)]
+        return ast.copy_location(ast.Tuple(elts=expressions, ctx=ast.Load()), node)
+
+    def visit_Name(self, node):  # pylint: disable=invalid-name
+        if sensitive_setting(node.id):
+            node.id = "REDACTED"
+        return node
+
+    def visit_Attribute(self, node):  # pylint: disable=invalid-name
+        if sensitive_setting(node.attr):
+            node.attr = "REDACTED"
+        return self.generic_visit(node)
+
+
+
 def snippet(node):
     """Provide compact, sanitized source structure, not an executable program."""
     if isinstance(node, ast.If):
