@@ -1,8 +1,8 @@
 """Upstream freshness parser and trust-boundary edge cases."""
 
 import json
-from urllib import error
 from types import SimpleNamespace
+from urllib import error
 
 import pytest
 
