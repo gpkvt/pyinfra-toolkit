@@ -138,7 +138,7 @@ def test_write_change_preserves_mode_and_refuses_concurrent_replacement(tmp_path
     assert not list(tmp_path.glob(".pyinfra-boot-*"))
 
 
-def test_reconcile_rechecks_boot_partition_before_any_write():
+def test_reconcile_rechecks_boot_partition_before_any_write(tmp_path):
     esp, xboot, loader, _entry = make_layout(tmp_path)
     other = tmp_path / "other"
     other.mkdir()
