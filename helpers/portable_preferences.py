@@ -117,24 +117,46 @@ def integer(value, low, high):
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
+def _valid_fingerprint(value):
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
+
+
+def _valid_name(value):
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
+
+
+def _valid_gtk_label(value):
+    pattern = r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}"
+    credential = r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
+    return (isinstance(value, str) and value == value.strip()
+            and bool(re.fullmatch(pattern, value)) and not re.search(credential, value))
+
+
+def _valid_device_name(value):
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
+
+
+def _valid_device_addresses(value):
+    address = r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}"
+    return isinstance(value, str) and all(re.fullmatch(address, item) for item in value.split(", "))
+
+
+def _valid_volume(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+
+
 def _valid_named_value(value, rule):
     """Validate constrained portable string formats."""
-    if rule == "fingerprint":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}", value))
-    if rule == "name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", value))
-    if rule == "gtk-label":
-        pattern = r"[A-Za-z0-9][A-Za-z0-9 _.,+-]{0,127}"
-        credential = r"(?i)\b(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{8,}"
-        return (isinstance(value, str) and value == value.strip()
-                and bool(re.fullmatch(pattern, value)) and not re.search(credential, value))
-    if rule == "device-name":
-        return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}", value))
-    if rule == "device-addresses":
-        address = r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}"
-        return isinstance(value, str) and all(re.fullmatch(address, item) for item in value.split(", "))
-    if rule == "volume":
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+    validators = {
+        "fingerprint": _valid_fingerprint,
+        "name": _valid_name,
+        "gtk-label": _valid_gtk_label,
+        "device-name": _valid_device_name,
+        "device-addresses": _valid_device_addresses,
+        "volume": _valid_volume,
+    }
+    if rule in validators:
+        return validators[rule](value)
     if rule in ("font-name", "fonts", "font-aliases", "font-rules"):
         return fontconfig_preferences.valid(value, rule)
     return False
