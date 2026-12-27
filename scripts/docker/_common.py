@@ -2,6 +2,7 @@
 """Shared interactive configuration and encrypted-secret editor for Docker services."""
 
 import argparse
+from dataclasses import dataclass
 import ast
 import base64
 import fcntl
@@ -391,39 +392,34 @@ def _validate_docker_mapping(docker_node):
     return docker_data, keys
 
 
-def _replace_docker_service(source, docker_node, service, config, descriptions, keys):
-    """Replace one existing service dictionary by byte offsets."""
-    raw = source.encode("utf-8")
-    value_node = docker_node.values[keys.index(service)]
-    if not isinstance(value_node, ast.Dict):
-        raise ConfigError(f"docker.{service} must be a literal dictionary")
-    start = ast_offset(value_node, line_offsets(source))
-    end = ast_offset(value_node, line_offsets(source), end=True)
-    replacement = render_service(config, descriptions).encode("utf-8")
-    return (raw[:start] + replacement + raw[end:]).decode("utf-8")
+@dataclass(frozen=True)
+class DockerEditContext:
+    """Selected service, literal values and option comments for one source edit."""
+
+    service: str
+    config: dict
+    descriptions: dict
+    keys: list
 
 
-def _append_docker_service(source, assignment, docker_node, service, config, descriptions):
-    """Insert a new service entry while retaining source comments and layout."""
-    offsets = line_offsets(source)
-    raw = source.encode("utf-8")
-    close = ast_offset(docker_node, offsets, end=True) - 1
-    indent = " " * (assignment.col_offset + 4)
-    if docker_node.values:
-        last_end = ast_offset(docker_node.values[-1], offsets, end=True)
-        line_end = raw.find(b"\n", last_end, close)
-        if line_end < 0:
-            line_end = close
-        segment = raw[last_end:line_end].split(b"#", 1)[0]
-        if b"," not in segment:
-            raw = raw[:last_end] + b"," + raw[last_end:]
-            close += 1
-    entry = render_service_entry(service, config, descriptions, indent).encode("utf-8")
-    insertion = b"\n" + entry + b"\n" + (b" " * assignment.col_offset)
-    return (raw[:close] + insertion + raw[close:]).decode("utf-8")
+def _replace_docker_service(source, docker_node, context):
+    """Replace only the selected dictionary value, preserving source comments."""
+    key_node, value_node = next(
+        (key, value) for key, value in zip(docker_node.keys, docker_node.values)
+        if isinstance(key, ast.Constant) and key.value == context.service
+    )
+    if has_source_comments(ast.get_source_segment(source, value_node)):
+        raise ConfigError(f"docker.{context.service} contains comments; use the external editor")
+    replacement = render_service(context.config, context.descriptions)
+    return replace_node(source, value_node, replacement)
 
 
-def update_config_source(source, service, config):
+def _append_docker_service(source, assignment, docker_node, context):
+    """Append one complete service entry to a literal docker mapping."""
+    rendered = render_service_entry(context.service, context.config, context.descriptions, "    ")
+    offset = ast_offset(assignment, line_offsets(source), end=True)
+    source = source[:offset] + "\n" + rendered + source[offset:]
+    return sourcedef update_config_source(source, service, config):
     """Update only the selected service AST node, preserving unrelated source/comments."""
     try:
         tree = ast.parse(source)
@@ -443,8 +439,8 @@ def update_config_source(source, service, config):
             return source
         if not isinstance(docker_data.get(service), dict):
             raise ConfigError(f"docker.{service} must be a literal dictionary")
-        return _replace_docker_service(source, docker_node, service, config, descriptions, keys)
-    return _append_docker_service(source, assignment, docker_node, service, config, descriptions)
+        return _replace_docker_service(source, docker_node, DockerEditContext(service, config, descriptions, keys))
+    return _append_docker_service(source, assignment, docker_node, DockerEditContext(service, config, descriptions, keys))
 def nested_get(mapping, path):
     """Return a nested value without creating missing mappings."""
     value = mapping
