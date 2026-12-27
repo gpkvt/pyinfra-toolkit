@@ -41,7 +41,7 @@ def test_managed_units_select_only_regular_verified_units(tmp_path):
     target.write_bytes(unit(tmp_path))
     (directory / "linked.service").symlink_to(target)
     assert set(discovery.managed_units(tmp_path)) == {"example"}
-    assert discovery.managed_units(tmp_path / "missing") == {}
+    assert not discovery.managed_units(tmp_path / "missing")
 
 
 def test_managed_units_reject_symlinked_directory(tmp_path):
