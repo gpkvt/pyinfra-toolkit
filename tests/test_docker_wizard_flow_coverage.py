@@ -1,7 +1,6 @@
 """Cover Docker wizard preview, confirmation, stale-input and CLI guard behavior."""
 
 import ast
-import builtins
 from types import SimpleNamespace
 
 import pytest
