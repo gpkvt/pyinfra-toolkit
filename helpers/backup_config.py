@@ -164,7 +164,10 @@ def schedule_units(owner, directory, action, options):
         "[Timer]\nOnCalendar=" + options.calendar + "\nPersistent=" + ("true" if options.persistent else "false")
         + "\n[Install]\nWantedBy=timers.target\n"
     )
-    return {prefix + ".service": service, prefix + ".timer": timer}def freshness_case(args, sources, hours, source):
+    return {prefix + ".service": service, prefix + ".timer": timer}
+
+
+def freshness_case(args, sources, hours, source):
     """Build the read-only snapshot metadata check, not a local success marker."""
     if hours is None:
         return 'freshness)\n    echo "Configure backup.freshness_max_age_hours first." >&2\n    exit 2\n    ;;\n'
