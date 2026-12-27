@@ -71,10 +71,11 @@ def test_zfs_manager_validates_snapshot_retention_and_scrub_schedules():
     pools, datasets, snapshots, snapshot_schedules, scrub_schedules = zfs_manager.validate({
         "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
         "datasets": {"tank/data": {"create": True}},
-        "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily", "keep": 7, "hour": 2}},
+        "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily", "keep": 7, "hour": 2}, "remove": {"dataset": "tank/data", "prefix": "old", "keep": 3, "present": False}},
         "scrub_schedules": {"tank": {"day_of_month": 1, "hour": 3}},
     })
     assert snapshot_schedules["daily"]["keep"] == 7
+    assert snapshot_schedules["remove"]["present"] is False
     assert scrub_schedules["tank"]["day_of_month"] == 1
 
 
