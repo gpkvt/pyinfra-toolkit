@@ -279,7 +279,7 @@ def scheduled_snapshot(dataset, prefix, keep):
     managed = [
         name for name in output.splitlines()
         if name.startswith(f"{dataset}@")
-        and re.fullmatch(re.escape(prefix) + r"-\\d{8}T\\d{6}Z", name.partition("@")[2])
+        and re.fullmatch(re.escape(prefix) + r"-\d{8}T\d{6}Z", name.partition("@")[2])
     ]
     for old in managed[:-keep]:
         run(["zfs", "destroy", old])
