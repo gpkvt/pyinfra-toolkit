@@ -548,48 +548,54 @@ def aliased_secret_references(tree):
     return observed
 
 
+def _secret_paths(value, prefix=()):
+    """Yield only schema leaf paths with literal safe key components."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if re.fullmatch(r"[a-zA-Z0-9_@-]+", key):
+                yield from _secret_paths(child, (*prefix, key))
+    elif prefix:
+        yield ".".join(prefix)
+
+
+def _example_secret_references(root, result):
+    """Read the example schema for path names only; never include secret values."""
+    example = root / "secrets.json.example"
+    if not example.is_file() or example.is_symlink():
+        return
+    try:
+        result["example"] = sorted(_secret_paths(json.loads(example.read_text(encoding="utf-8"))))
+    except (ValueError, OSError, RecursionError):
+        result["warnings"].append("Unable to read example schema")
+
+
+def _task_secret_references(root, relative, result):
+    """Scan one task AST for direct, inferred and aliased secret path references."""
+    path = root / relative
+    if path.is_symlink() or not path.resolve().is_relative_to(root):
+        return
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError, SyntaxError):
+        result["warnings"].append("Unable to parse a task")
+        return
+    direct, inferred, _unresolved = observed_configuration(tree)
+    relative_path = path.relative_to(root).as_posix()
+    for ref in sorted(direct | inferred):
+        result["settings"].setdefault(ref, []).append(relative_path)
+    observed = {ref for node in ast.walk(tree) if (ref := secret_reference(node, {}))}
+    observed.update(aliased_secret_references(tree))
+    for ref in sorted(observed):
+        result["tasks"].setdefault(ref, []).append(relative_path)
+
+
 def secret_references(root, sources=()):
     """Report example paths and literal task references, never values."""
     result = {"example": [], "tasks": {}, "settings": {}, "warnings": []}
-
-    def paths(value, prefix=()):
-        if isinstance(value, dict):
-            for key, child in value.items():
-                if re.fullmatch(r"[a-zA-Z0-9_@-]+", key):
-                    yield from paths(child, (*prefix, key))
-        elif prefix:
-            yield ".".join(prefix)
-
-    example = root / "secrets.json.example"
-    if example.is_file() and not example.is_symlink():
-        try:
-            result["example"] = sorted(paths(json.loads(example.read_text(encoding="utf-8"))))
-        except (ValueError, OSError, RecursionError):
-            result["warnings"].append("Unable to read example schema")
+    _example_secret_references(root, result)
     for relative in sorted(set(sources)):
-        path = root / relative
-        if path.is_symlink() or not path.resolve().is_relative_to(root):
-            continue
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except (ValueError, OSError, SyntaxError):
-            result["warnings"].append("Unable to parse a task")
-            continue
-        direct, inferred, _unresolved = observed_configuration(tree)
-        for ref in sorted(direct | inferred):
-            result["settings"].setdefault(ref, []).append(path.relative_to(root).as_posix())
-        observed = set()
-        for node in ast.walk(tree):
-            ref = secret_reference(node, {})
-            if ref:
-                observed.add(".".join(ref))
-        observed.update(aliased_secret_references(tree))
-        for ref in sorted(observed):
-            result["tasks"].setdefault(ref, []).append(path.relative_to(root).as_posix())
-    return result
-
-
-def configuration_reference(node, aliases=None):
+        _task_secret_references(root, relative, result)
+    return resultdef configuration_reference(node, aliases=None):
     """Recognize literal host.data paths, optionally through a simple local alias."""
     aliases = aliases or {}
     if isinstance(node, ast.Name):
