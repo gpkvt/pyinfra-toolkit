@@ -1,0 +1,164 @@
+"""Safe, idempotent declarative ZFS pool and dataset management.
+
+Only creates pools/datasets/snapshots explicitly requested. Never destroys,
+exports, imports, replaces devices, or recursively deletes ZFS data.
+"""
+import json
+import re
+import subprocess
+import sys
+
+
+POOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
+DATASET_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9_.:-]+)*")
+PROPERTY_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_:.-]*")
+
+
+def validate(config):
+    """Validate all desired state before any ZFS mutation."""
+    if not isinstance(config, dict):
+        raise ValueError("zfs configuration must be a mapping")
+    pools = config.get("pools", {})
+    datasets = config.get("datasets", {})
+    snapshots = config.get("snapshots", {})
+    for label, entries in (("pools", pools), ("datasets", datasets), ("snapshots", snapshots)):
+        if not isinstance(entries, dict):
+            raise ValueError(f"zfs.{label} must be a mapping")
+    for name, pool in pools.items():
+        if not POOL_NAME.fullmatch(name) or name in {".", ".."} or not isinstance(pool, dict):
+            raise ValueError(f"Invalid ZFS pool definition: {name!r}")
+        devices = pool.get("devices", [])
+        if not isinstance(devices, list) or any(
+            not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
+            or "\x00" in device or device.endswith("/")
+            for device in devices
+        ):
+            raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
+        if pool.get("create", False) and not devices:
+            raise ValueError(f"zfs.pools.{name}.devices is required when create is true")
+        properties = pool.get("properties", {})
+        if not isinstance(properties, dict) or any(
+            not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
+            for key, value in properties.items()
+        ):
+            raise ValueError(f"Invalid properties for ZFS pool {name!r}")
+    for name, dataset in datasets.items():
+        if not DATASET_NAME.fullmatch(name) or not isinstance(dataset, dict):
+            raise ValueError(f"Invalid ZFS dataset definition: {name!r}")
+        if name.split("/", 1)[0] not in pools and not dataset.get("existing_pool", False):
+            raise ValueError(f"Dataset {name!r} requires a pool definition or existing_pool: true")
+        properties = dataset.get("properties", {})
+        if not isinstance(properties, dict) or any(
+            not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
+            for key, value in properties.items()
+        ):
+            raise ValueError(f"Invalid properties for ZFS dataset {name!r}")
+    for name, snapshot in snapshots.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]+", name) or not isinstance(snapshot, dict):
+            raise ValueError(f"Invalid ZFS snapshot definition: {name!r}")
+        dataset = snapshot.get("dataset")
+        if not isinstance(dataset, str) or not DATASET_NAME.fullmatch(dataset):
+            raise ValueError(f"Snapshot {name!r} requires a valid dataset")
+        if dataset.split("/", 1)[0] not in pools and not snapshot.get("existing_pool", False):
+            raise ValueError(f"Snapshot {name!r} requires a pool definition or existing_pool: true")
+    return pools, datasets, snapshots
+
+
+def run(args, check=False):
+    """Run ZFS CLI commands, raising on failures and returning stdout."""
+    result = subprocess.run(args, check=False, capture_output=True, text=True)
+    if result.returncode:
+        if check:
+            return None
+        raise RuntimeError(f"{' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def exists(kind, name):
+    command = ["zpool", "list", "-H", "-o", "name", name] if kind == "pool" else [
+        "zfs", "list", "-H", "-o", "name", name
+    ]
+    return run(command, check=True) == name
+
+
+def get_property(kind, name, prop):
+    command = ["zpool", "get", "-H", "-o", "value", prop, name] if kind == "pool" else [
+        "zfs", "get", "-H", "-o", "value", prop, name
+    ]
+    return run(command, check=True)
+
+
+def property_changes(kind, name, properties):
+    """Return only property values that differ from current target state."""
+    changes = {}
+    for prop, value in properties.items():
+        desired = str(value).lower() if isinstance(value, bool) else str(value)
+        current = get_property(kind, name, prop)
+        if current is None:
+            raise RuntimeError(f"Cannot read ZFS {kind} property {prop!r} on {name!r}")
+        if current != desired:
+            changes[prop] = desired
+    return changes
+
+
+def state(config):
+    """Read live ZFS state and return needed/current; unexpected errors fail closed."""
+    pools, datasets, snapshots = validate(config)
+    needed = []
+    for name, settings in pools.items():
+        if not exists("pool", name):
+            if settings.get("create", False):
+                needed.append(("pool-create", name))
+            else:
+                raise RuntimeError(f"Configured ZFS pool {name!r} does not exist (set create: true to create it)")
+        needed.extend(("pool-property", name, prop) for prop in property_changes("pool", name, settings.get("properties", {})))
+    for name, settings in datasets.items():
+        if not exists("dataset", name):
+            if settings.get("create", False):
+                needed.append(("dataset-create", name))
+            else:
+                raise RuntimeError(f"Configured ZFS dataset {name!r} does not exist (set create: true to create it)")
+        needed.extend(("dataset-property", name, prop) for prop in property_changes("dataset", name, settings.get("properties", {})))
+    for name, settings in snapshots.items():
+        full_name = f"{settings['dataset']}@{name}"
+        if not exists("dataset", full_name):
+            if settings.get("create", False):
+                needed.append(("snapshot-create", full_name))
+            else:
+                raise RuntimeError(f"Configured ZFS snapshot {full_name!r} does not exist (set create: true to create it)")
+    return needed
+
+
+def apply(config):
+    """Create missing explicitly requested objects and reconcile selected properties."""
+    pools, datasets, snapshots = validate(config)
+    for name, settings in pools.items():
+        if not exists("pool", name) and settings.get("create", False):
+            run(["zpool", "create", "-o", "ashift=12", name, *settings["devices"]])
+        for prop, value in property_changes("pool", name, settings.get("properties", {})).items():
+            run(["zpool", "set", f"{prop}={value}", name])
+    for name, settings in datasets.items():
+        if not exists("dataset", name) and settings.get("create", False):
+            run(["zfs", "create", "-p", name])
+        for prop, value in property_changes("dataset", name, settings.get("properties", {})).items():
+            run(["zfs", "set", f"{prop}={value}", name])
+    for name, settings in snapshots.items():
+        full_name = f"{settings['dataset']}@{name}"
+        if not exists("dataset", full_name) and settings.get("create", False):
+            run(["zfs", "snapshot", full_name])
+
+
+def main():
+    config = json.load(sys.stdin)
+    pending = state(config)
+    if sys.argv[1:] == ["status"]:
+        print("needed" if pending else "current")
+    elif sys.argv[1:] == ["apply"]:
+        apply(config)
+        print("applied" if pending else "current")
+    else:
+        raise ValueError("Usage: zfs_manager.py status|apply")
+
+
+if __name__ == "__main__":
+    main()
