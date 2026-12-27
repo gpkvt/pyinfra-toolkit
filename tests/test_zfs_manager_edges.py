@@ -103,7 +103,7 @@ def test_state_reports_only_explicitly_requested_missing_objects(monkeypatch):
         "pools": pool(),
         "datasets": {"tank/data": {"create": True}},
         "snapshots": {"baseline": {"dataset": "tank/data", "create": True}},
-        "snapshot_schedules": {"disabled": {"dataset": "external/data", "keep": 3, "present": False}},
+        "snapshot_schedules": {"disabled": {"dataset": "external/data", "keep": 3, "present": False, "existing_pool": True}},
         "scrub_schedules": {"external": {"present": False}},
     }
     monkeypatch.setattr(zfs, "exists", lambda kind, name: False)
