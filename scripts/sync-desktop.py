@@ -20,22 +20,8 @@ def read_preferences(path):
     return path.read_text(encoding="utf-8").splitlines()
 
 
-def collect(root, inventory, source, args):
-    """Add missing preferences, preserving existing options and enable flags."""
-    if os.getuid() == 0:
-        raise ValueError("Run as desktop user")
-    current, _ = assignment(source, "desktop")
-    declarations = configured(root, inventory, source, "desktop")
-    if len(declarations) > 1:
-        raise ValueError("Duplicate desktop declarations")
-    if declarations and current is None:
-        print("Desktop preferences belong to another inventory file; select that file explicitly.")
-        return source
-    if current is None:
-        current = {"enabled": False}
-    if not isinstance(current, dict):
-        raise ValueError("desktop must be a mapping")
-    validate(current.get("mime_defaults", {}), current.get("user_dirs", {}))
+def _merge_desktop_preferences(current, args):
+    """Add missing MIME and user-directory preferences from reviewed local files."""
     config_dir = Path.home() / ".config"
     updated = dict(current)
     for key, filename, discover in (
@@ -48,29 +34,48 @@ def collect(root, inventory, source, args):
         report_discovery(args, f"Desktop {key}: {len(additions)} additions; existing declarations retained.")
         if additions:
             updated[key] = {**existing, **additions}
-    for key, option, folder in (
-        ("launchers", "launcher", ".local/share/applications"),
-        ("autostart", "autostart", ".config/autostart"),
-    ):
-        autostart = key == "autostart"
-        existing = validate_launchers(current.get(key, {}), autostart=autostart)
-        selected = getattr(args, option, [])
-        if not selected:
-            continue
-        additions = {}
-        for identity in selected:
-            launcher_id(identity)
-            _, content = read_launcher(Path.home() / folder / identity)
-            if content is None:
-                raise ValueError("Selected desktop launcher does not exist")
-            entry = parse_launcher(content.decode("utf-8"), autostart=autostart)
-            if contains_secret(entry):
-                raise ValueError("Selected launcher contains a potentially sensitive value; review privately")
-            if identity not in existing:
-                additions[identity] = entry
-        report_discovery(args, f"Desktop {key}: {len(additions)} additions; existing declarations retained.")
-        if additions:
-            updated[key] = {**existing, **additions}
+    return updated
+
+
+def _merge_launcher_family(current, args, key, option, folder):
+    """Import selected launcher files additively after validating their content."""
+    if not getattr(args, option, []):
+        return current
+    autostart = key == "autostart"
+    existing = validate_launchers(current.get(key, {}), autostart=autostart)
+    additions = {}
+    for identity in getattr(args, option, []):
+        launcher_id(identity)
+        _, content = read_launcher(Path.home() / folder / identity)
+        if content is None:
+            raise ValueError("Selected desktop launcher does not exist")
+        entry = parse_launcher(content.decode("utf-8"), autostart=autostart)
+        if contains_secret(entry):
+            raise ValueError("Selected launcher contains a potentially sensitive value; review privately")
+        if identity not in existing:
+            additions[identity] = entry
+    report_discovery(args, f"Desktop {key}: {len(additions)} additions; existing declarations retained.")
+    return {**current, **{key: {**existing, **additions}}} if additions else current
+
+
+def collect(root, inventory, source, args):
+    """Add missing preferences, preserving existing options and enable flags."""
+    if os.getuid() == 0:
+        raise ValueError("Run as desktop user")
+    current, _ = assignment(source, "desktop")
+    declarations = configured(root, inventory, source, "desktop")
+    if len(declarations) > 1:
+        raise ValueError("Duplicate desktop declarations")
+    if declarations and current is None:
+        print("Desktop preferences belong to another inventory file; select that file explicitly.")
+        return source
+    current = {"enabled": False} if current is None else current
+    if not isinstance(current, dict):
+        raise ValueError("desktop must be a mapping")
+    validate(current.get("mime_defaults", {}), current.get("user_dirs", {}))
+    updated = _merge_desktop_preferences(current, args)
+    updated = _merge_launcher_family(updated, args, "launchers", "launcher", ".local/share/applications")
+    updated = _merge_launcher_family(updated, args, "autostart", "autostart", ".config/autostart")
     return replace_value(source, "desktop", updated) if updated != current else source
 
 
