@@ -6,7 +6,7 @@ import pytest
 
 from conftest import load_module
 from sync_inventory import assignment
-from helpers.systemd_units import MARKER, desired_files, normalize, reconcile
+from helpers.systemd_units import MARKER, desired_files, normalize, reconcile, validate_content
 
 BODY = "[Service]\nType=oneshot\nExecStart=/usr/bin/true\n"
 SETTINGS = {"system": {"example.service": {"content": BODY}}}
@@ -69,3 +69,81 @@ def test_import_selected_unit_without_lifecycle(tmp_path):
     assert assignment(updated, "systemd_units")[0] == SETTINGS
     assert module.collect(tmp_path, inventory, updated, args) == updated
     assert not inventory.exists()
+
+
+@pytest.mark.parametrize("text", [
+    None,
+    "",
+    "   ",
+    "x" * 65537,
+    "[Service]\nPassword=SYNTHETIC_PRIVATE_VALUE\n",
+    "[Service]\nEnvironment=TOKEN=SYNTHETIC_TOKEN_VALUE\n",
+    "[Service]\nSetCredential=api-key:SYNTHETIC\n",
+    "[Service]\nSetCredentialEncrypted=secret:SYNTHETIC\n",
+])
+def test_validate_content_rejects_empty_oversized_and_sensitive_values(text):
+    with pytest.raises(ValueError, match="Invalid or potentially sensitive"):
+        validate_content(text)
+
+
+@pytest.mark.parametrize(("text", "message"), [
+    ("[Service]\nExecStart=/bin/true\x00\n", "control character"),
+    ("ExecStart=/bin/true\n", "Malformed systemd directive"),
+    ("[Service]\nExecStart\n", "Malformed systemd directive"),
+    ("[Service]\nExecStart\\\n", "Continued systemd directives"),
+    ("[1Service]\nExecStart=/bin/true\n", "Malformed systemd directive"),
+    ("[Service]\nEnvironment=SAFE=value\n", "Inline environment"),
+])
+def test_validate_content_rejects_unsafe_directives(text, message):
+    with pytest.raises(ValueError, match=message):
+        validate_content(text)
+
+
+def test_validate_content_accepts_comments_tabs_and_normalizes_managed_marker():
+    source = MARKER + "\n# reviewed\n[Service]\n\tType=oneshot\n"
+    assert validate_content(source, "example.service") == "# reviewed\n[Service]\n\tType=oneshot\n"
+    assert validate_content("; comment only\n[Service]\nExecStart=/bin/true\n")
+
+
+@pytest.mark.parametrize("unit,entry", [
+    ("../example.service", {"content": BODY}),
+    ("example.service", []),
+    ("example.service", {"content": BODY, "unknown": True}),
+    ("example.service", {"content": BODY, "enabled": "yes"}),
+    ("example@.service", {"content": BODY, "running": True}),
+    ("example.service", {"content": BODY, "running": False, "restart_on_change": True}),
+    ("example.service", {"content": BODY, "dropins": []}),
+    ("example.service", {"content": BODY, "dropins": {"../override.conf": "[Service]\nNice=5\n"}}),
+    ("example.service", {}),
+])
+def test_normalize_rejects_invalid_unit_definitions(unit, entry):
+    with pytest.raises(ValueError):
+        normalize({"system": {unit: entry}})
+
+
+@pytest.mark.parametrize("settings", [
+    None,
+    [],
+    {"system": []},
+    {"global": {}},
+])
+def test_normalize_rejects_invalid_scopes(settings):
+    with pytest.raises(ValueError):
+        normalize(settings)
+
+
+def test_normalize_template_units_and_dropins_without_lifecycle():
+    value = normalize({"user": {
+        "worker@.service": {"dropins": {"10-local.conf": "[Service]\nNice=5\n"}},
+    }})
+    assert value["user"]["worker@.service"]["dropins"] == {"10-local.conf": "[Service]\nNice=5\n"}
+    assert desired_files("worker@.service", value["user"]["worker@.service"]) == {
+        "worker@.service.d/10-local.conf": MARKER + "\n[Service]\nNice=5\n"
+    }
+
+
+def test_reconcile_requires_valid_managed_content_and_preserves_unmanaged_identical():
+    desired = MARKER + "\n" + BODY
+    assert reconcile(BODY, desired) == desired
+    with pytest.raises(ValueError, match="Malformed systemd directive"):
+        reconcile(MARKER + "\nnot a directive\n", desired)
