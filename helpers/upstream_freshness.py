@@ -413,31 +413,44 @@ def application_rows(configured, home, root, query, get):
     return rows
 
 
-def freshness(configured, home, username, repository, public_images, public_plugins, query, get=public_get, root=Path("/")):
+@dataclass(frozen=True)
+class FreshnessOptions:
+    """Explicit local identity, public selections and read-only query interfaces."""
+
+    username: str
+    repository: Path
+    public_images: tuple | list
+    public_plugins: tuple | list
+    query: object
+    get: object = public_get
+    root: Path = Path("/")
+
+
+def freshness(configured, home, options):
     """Only explicit public selections reach registries; fixed release sources are opt-in via this report."""
-    if configured.get("username") != username or configured.get("homedir") != str(home):
+    if configured.get("username") != options.username or configured.get("homedir") != str(home):
         raise ValueError("Select inventory for the current local account")
-    images = sorted({canonical_image(value) for value in public_images})
-    plugins = sorted({github_repository(value) for value in public_plugins})
+    images = sorted({canonical_image(value) for value in options.public_images})
+    plugins = sorted({github_repository(value) for value in options.public_plugins})
     if len(images) + len(plugins) > 32:
         raise ValueError("Select at most 32 public images and plugins per report")
-    rows = application_rows(configured, home, root, query, get)
+    rows = application_rows(configured, home, options.root, options.query, options.get)
     docker = configured.get("docker")
     mdmesh = docker.get("mdmesh") if isinstance(docker, dict) else None
     if images or isinstance(mdmesh, dict) and mdmesh.get("domain"):
         try:
-            projects = project_images(configured, home, repository, query)
+            projects = project_images(configured, home, options.repository, options.query)
         except UNAVAILABLE:
             projects = {}
         if isinstance(mdmesh, dict) and mdmesh.get("domain"):
-            rows.append(("mdmesh", safe_check(mdmesh_release, mdmesh, projects, get)))
+            rows.append(("mdmesh", safe_check(mdmesh_release, mdmesh, projects, options.get)))
         installed = local_images(projects)
-        rows.extend(("image:" + name, safe_check(image_current, name, installed.get(name), query)) for name in images)
+        rows.extend(("image:" + name, safe_check(image_current, name, installed.get(name), options.query)) for name in images)
     if plugins:
         try:
-            paths = selected_plugins(configured, home, repository)
+            paths = selected_plugins(configured, home, options.repository)
         except UNAVAILABLE:
             paths = {}
-        rows.extend(("plugin:" + name, combined([safe_check(plugin_current, path, name, get) for path in paths.get(name, [])]))
+        rows.extend(("plugin:" + name, combined([safe_check(plugin_current, path, name, options.get) for path in paths.get(name, [])]))
                     for name in plugins)
     return [{"setting": name, "status": status} for name, status in rows]
