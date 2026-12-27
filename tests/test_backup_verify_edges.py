@@ -141,12 +141,9 @@ def test_verification_options_legacy_arguments_and_unknown_keywords():
     assert result["status"] == "verified" and calls == [120]
     result = backup_verify.verify(selected, secrets, "access", unexpected=True)
     assert result["status"] == "unknown"
-    existing = opts(timeout=60)
-    result = backup_verify.verify(
-        selected, secrets, "access", options=existing, allow_remote=True,
-        run=lambda _args, _environment, timeout: calls.append(timeout) or 0,
-        program_check=lambda _path: True,
-        local_check=lambda _path, remote: remote)
+    existing = opts(timeout=60, run=lambda _args, _environment, timeout: calls.append(timeout) or 0,
+                   program_check=lambda _path: True, local_check=lambda _path, remote: remote)
+    result = backup_verify.verify(selected, secrets, "access", options=existing, allow_remote=True)
     assert result["status"] == "verified" and calls[-1] == 60
 
 
