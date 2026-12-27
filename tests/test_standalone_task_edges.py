@@ -8,7 +8,7 @@ import pytest
 from conftest import load_module
 
 
-@pytest.mark.parametrize(("task", "namespace", "operation", "field", "expected"), [
+@pytest.mark.parametrize("case", [
     ("git.py", "files", "put", "dest", "/home/standalone/.gitconfig"),
     ("mc.py", "files", "put", "dest", "/home/standalone/.config/mc/solarized.ini"),
     ("powerline.py", "files", "put", "dest", "/home/standalone/.p10k.zsh"),
@@ -24,9 +24,8 @@ from conftest import load_module
     ("ssh_keys.py", "server", "user_authorized_keys", "user", "standalone"),
 ], ids=["git", "mc", "powerline", "scripts", "ssh-config", "syncthing", "tmux", "vpn", "zsh",
         "apparmor", "flatpak", "wireguard", "ssh-keys"])
-def test_standalone_task_uses_initialized_host_context(
-    pyinfra_task_harness, monkeypatch, tmp_path, task, namespace, operation, field, expected,
-):
+def test_standalone_task_uses_initialized_host_context(pyinfra_task_harness, monkeypatch, tmp_path, case):
+    task, namespace, operation, field, expected = case
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
     common = load_module("common.py", "test_standalone_common")
