@@ -1,8 +1,6 @@
 """Upstream freshness parser and trust-boundary edge cases."""
 
 import json
-from pathlib import Path
-import stat
 from urllib import error
 from types import SimpleNamespace
 
