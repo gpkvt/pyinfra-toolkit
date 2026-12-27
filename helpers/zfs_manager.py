@@ -173,10 +173,10 @@ def state(config):
                 raise RuntimeError(f"Configured ZFS snapshot {full_name!r} does not exist (set create: true to create it)")
     for name, settings in _snapshot_schedules.items():
         dataset = settings["dataset"]
-        if dataset not in datasets and not exists("dataset", dataset):
+        if not (dataset in datasets and datasets[dataset].get("create", False)) and not exists("dataset", dataset):
             raise RuntimeError(f"Snapshot schedule {name!r} requires existing dataset {dataset!r} or a managed dataset with create: true")
     for name, settings in _scrub_schedules.items():
-        if name not in pools and not exists("pool", name):
+        if not (name in pools and pools[name].get("create", False)) and not exists("pool", name):
             raise RuntimeError(f"Scrub schedule requires existing pool {name!r} or a managed pool with create: true")
     return needed
 
