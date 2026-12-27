@@ -57,7 +57,10 @@ def normalize(settings):
     """Validate opt-in configuration; reject arbitrary backends or secret fields."""
     encrypted, program, filename, remotes = _validate_crypt_options(settings)
     result = {name: _normalize_crypt_remote(name, entry) for name, entry in remotes.items()}
-    return {"remotes": result, "encrypted": encrypted, "program": program, "config_file": filename}def credentials(settings, secrets):
+    return {"remotes": result, "encrypted": encrypted, "program": program, "config_file": filename}
+
+
+def credentials(settings, secrets):
     """Require vault-only raw passwords without printing any secret values."""
     if not isinstance(secrets, dict):
         raise ValueError("Invalid rclone crypt vault configuration")
