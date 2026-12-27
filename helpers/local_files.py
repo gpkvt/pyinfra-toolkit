@@ -15,10 +15,10 @@ def regular_bytes(path):
     try:
         info = path.lstat()
     except FileNotFoundError:
-        return None
-    if not stat.S_ISREG(info.st_mode):
+        info = None
+    if info is not None and not stat.S_ISREG(info.st_mode):
         raise ValueError("Not a regular storage configuration")
-    return path.read_bytes()
+    return path.read_bytes() if info is not None else None
 
 
 def private_metadata(path, mode):
