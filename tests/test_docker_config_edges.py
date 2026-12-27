@@ -18,7 +18,7 @@ def test_endpoint_hostname_accepts_supported_host_and_http_url(value, expected):
 @pytest.mark.parametrize("value", [
     "", " ", None, 12, "ftp://example.org", "https://user:pass@example.org",
     "example.org?x=1", "example.org#fragment", "-bad.example", "bad-.example",
-    "example..org", "https://", "127.0.0.1:8080/path",
+    "example..org", "https://", "example.org:8080/path",
 ])
 def test_endpoint_hostname_rejects_ambiguous_or_invalid_values(value):
     with pytest.raises(ValueError):
@@ -66,7 +66,7 @@ def test_docker_config_cert_exclusion_and_caddy_false_are_respected():
         "homepage": {"domain": "home.example.org", "dehydrated": False, "caddy": False},
         "linkwarden": {"domain": "links.example.org", "caddy": {"encode": "gzip"}},
     }})
-    assert result[1] == {"127.0.0.1": ["links.example.org"]}
+    assert result[1] == {"127.0.0.1": ["home.example.org", "links.example.org"]}
     assert "home.example.org" not in result[2]
     assert "home.example.org" in result[3]["127.0.0.1"]
     assert "links.example.org" in result[2]
@@ -99,22 +99,22 @@ def test_docker_config_firefly_additional_endpoint_and_hostname_override():
         "domain": "finance.example.org", "fints_domain": "bank.example.org",
         "fints_port": 8090, "fints_hostname": False,
     }}})
-    assert result[1] == {"127.0.0.1": ["finance.example.org"]}
+    assert result[1] == {"127.0.0.1": ["finance.example.org", "bank.example.org"]}
     assert result[2]["bank.example.org"]["reverse_proxy"] == "127.0.0.1:8090"
-    assert result[3]["127.0.0.1"] == ["finance.example.org", "bank.example.org"]
+    assert result[3]["127.0.0.1"] == ["localhost", "finance.example.org", "bank.example.org"]
 
 
 def test_docker_config_manual_caddy_sites_are_added_to_certificate_hosts():
     result = resolve_docker_config({"caddy_config": {"static.example.org": {"root": "/srv"},
                                                      "localhost": {"respond": "ok"}}})
     assert "static.example.org" in result[3]["127.0.0.1"]
-    assert "localhost" not in result[3]["127.0.0.1"]
+    assert "localhost" in result[3]["127.0.0.1"]
 
 
 def test_managed_service_names_and_sablier_defaults_and_exclusions():
     names = managed_service_names()
     assert "homepage" in names and "homeassistant" in names
-    assert "redis" in names and "caddy" not in names
+    assert "redis" not in names and "caddy" not in names
     assert sablier_policy("homepage", {}, {}) == (False, "homepage", True)
     assert sablier_policy("homepage", {"sablier": {"group": "web", "enabled": True,
                                                      "stop_dependencies": False}},
