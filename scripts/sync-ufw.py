@@ -260,7 +260,10 @@ def remove_inventory_rules(source, names):
     expected = {key: value for key, value in current.items() if key not in names}
     if literal_config(updated, "ufw")[0] != expected:
         raise ValueError("Unable to safely remove UFW inventory entries")
-    return updateddef update_inventory(source, additions, *, reserved=()):
+    return updated
+
+
+def update_inventory(source, additions, *, reserved=()):
     """Append custom entries without rewriting existing inventory text or comments."""
     current, node = literal_config(source, "ufw")
     if not additions:
