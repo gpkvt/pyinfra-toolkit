@@ -136,11 +136,13 @@ def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
         "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
         "datasets": {"tank/data": {"create": True}},
         "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily", "keep": 7, "hour": 2, "minute": 0}},
-        "scrub_schedules": {"tank": {"day_of_month": 1, "hour": 3, "minute": 0}},
+        "scrub_schedules": {"tank": {"day_of_month": 1, "hour": 3, "minute": 0, "present": False}},
     }})
     jobs = [kwargs for namespace, operation, kwargs in harness.calls if namespace == "crontab" and operation == "crontab"]
     assert {job["cron_name"] for job in jobs} == {"pyinfra-zfs-snapshot-daily", "pyinfra-zfs-scrub-tank"}
-    assert all(job["user"] == "root" and job["present"] is True for job in jobs)
+    assert all(job["user"] == "root" for job in jobs)
+    assert next(job for job in jobs if "snapshot" in job["cron_name"])["present"] is True
+    assert next(job for job in jobs if "scrub" in job["cron_name"])["present"] is False
     assert any(namespace == "apt" and kwargs.get("packages") == ["cron"] for namespace, _, kwargs in harness.calls)
 
 
