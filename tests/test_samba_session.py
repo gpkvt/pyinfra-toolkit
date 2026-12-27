@@ -565,8 +565,8 @@ class StubCliSession:
         self.counter_result = (42, 60)
         self.failure = None
 
-    def start(self, policy):
-        self.calls.append(("start", policy))
+    def start(self, config):
+        self.calls.append(("start", config))
         if self.failure:
             raise self.failure
 
@@ -599,7 +599,7 @@ def run_cli(monkeypatch, tmp_path, action, session, extra=()):
     network.main()
 
 
-def test_cli_requires_root_before_opening_runtime(tmp_path, monkeypatch, capsys):
+def test_cli_requires_root_before_opening_runtime(monkeypatch, capsys):
     monkeypatch.setattr(network.os, "geteuid", lambda: 1000)
     monkeypatch.setattr(sys, "argv", ["samba-session", "stop"])
     with pytest.raises(SystemExit) as error:
@@ -643,12 +643,10 @@ def test_cli_start_refuses_fixed_mode_policy_before_start(tmp_path, monkeypatch,
         run_cli(monkeypatch, tmp_path, "start", session)
     assert error.value.code == 1
     assert "not configured" in capsys.readouterr().err
-    assert session.calls == []
+    assert not session.calls
 
 
 def test_cli_start_passes_auto_policy_to_session(tmp_path, monkeypatch):
-    from pathlib import Path
-
     session = StubCliSession(tmp_path / "run" / "pyinfra-samba")
     original = Path.read_text
 
