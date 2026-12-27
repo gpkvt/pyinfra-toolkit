@@ -138,6 +138,7 @@ def test_private_cli_suppresses_sensitive_reconciliation_errors(monkeypatch, cap
     assert output == "invalid\n"
     assert "synthetic-private-key-path" not in output
 
+
 def test_normalize_rejects_non_mapping_reserved_names_and_unknown_fields():
     with pytest.raises(ValueError, match="crypttab must be a mapping"):
         crypt.normalize(None)
@@ -162,5 +163,5 @@ def test_module_entrypoint_dispatches_status_without_touching_storage(monkeypatc
         runpy.run_path(crypt.__file__, run_name="__main__")
 
     assert exit_info.value.code == 0
-    assert capsys.readouterr().out == "current\\n"
+    assert capsys.readouterr().out == "current\n"
     assert not (tmp_path / "crypttab").exists()
