@@ -59,7 +59,6 @@ def _restic_health(configured, root, query):
             directory = str(Path(home) / ".config/pyinfra-restic")
             schedule, persistent, _ = backup_config.scheduled_policy(backup, sources, directory)
             _, failure = backup_config.freshness_policy(backup, schedule)
-            units = backup_config.ScheduleOptions("", persistent, failure)
             for action in actions:
                 calendar = schedule.get(action)
                 if not calendar:
