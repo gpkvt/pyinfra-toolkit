@@ -1,7 +1,6 @@
 """Exercise static deployment task discovery without importing deploy-time config."""
 
 import ast
-from pathlib import Path
 
 import pytest
 
