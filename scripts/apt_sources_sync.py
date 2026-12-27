@@ -382,46 +382,78 @@ def import_signing(definition, urls, cached_keys):
         return _import_inline_signing(definition)
     if definition.get("global_fingerprint_source"):
         return _import_global_signing(definition)
-    return _import_repository_keys(definition, urls, cached_keys)def source_plan(source, definitions, *, sync=False, urls=None, distro_indexes=(), verbose=False, diff=False):
-    """Preserve existing entries and return additions and reproducible index pairs."""
+    return _import_repository_keys(definition, urls, cached_keys)@dataclass(frozen=True)
+class SourcePlanOptions:
+    """Explicit source import, trust, and reporting controls."""
+
+    sync: bool = False
+    urls: dict | None = None
+    distro_indexes: tuple | set = ()
+    verbose: bool = False
+    diff: bool = False
+
+
+def _index_existing_sources(source):
+    """Index inventory source identities without losing duplicate names."""
     existing, _ = assignment(source, "apt_sources")
     existing = existing if existing is not None else {}
     if not isinstance(existing, dict):
         raise ValueError("apt_sources must be a mapping")
     known = {}
     for name, definition in existing.items():
-        identity = source_id(definition)
-        known.setdefault(identity, []).append((name, definition))
-    additions = {}
-    usable = set(distro_indexes)
-    missing = 0
-    cached_keys = {}
-    for definition in definitions:
-        indexes = repository_indexes(definition)
-        if definition.get("enabled", True) and indexes and indexes <= set(distro_indexes):
-            continue
-        identity = source_id(definition)
-        if identity in known:
-            for _, current in known[identity]:
-                if current.get("enabled", True) and configured_signing(current):
-                    usable.update(repository_indexes(current))
-            continue
-        missing += 1
-        if not sync:
-            continue
-        name = "imported-" + sha256(repr(identity).encode()).hexdigest()[:16]
-        if name in existing or name in additions:
-            continue
-        signing = import_signing(definition, urls or {}, cached_keys)
-        if signing is None:
-            continue
-        definition = {**definition, **signing, "enabled": definition.get("enabled", True)}
-        additions[name] = definition
-        known[identity] = [(name, definition)]
-        if definition["enabled"]:
-            usable.update(repository_indexes(definition))
-    if verbose or not diff:
+        known.setdefault(source_id(definition), []).append((name, definition))
+    return existing, known
+
+
+def _record_existing_source(identity, known, state):
+    """Reuse enabled, explicitly configured signing sources for package indexes."""
+    if identity not in known:
+        return False
+    for _, current in known[identity]:
+        if current.get("enabled", True) and configured_signing(current):
+            state["usable"].update(repository_indexes(current))
+    return True
+
+
+def _stage_source_import(definition, options, state, known, existing):
+    """Stage a reviewed source and signing keys, without writing inventory."""
+    identity = source_id(definition)
+    if _record_existing_source(identity, known, state):
+        return
+    state["missing"] += 1
+    if not options.sync:
+        return
+    name = "imported-" + hashlib.sha256(repr(identity).encode()).hexdigest()[:16]
+    if name in existing or name in state["additions"]:
+        return
+    signing = import_signing(definition, options.urls or {}, state["cached_keys"])
+    if signing is None:
+        return
+    definition = {**definition, **signing, "enabled": definition.get("enabled", True)}
+    state["additions"][name] = definition
+    known[identity] = [(name, definition)]
+    if definition["enabled"]:
+        state["usable"].update(repository_indexes(definition))
+
+
+def _report_source_plan(options, state):
+    """Print a stable summary and warn when some sources remain unimported."""
+    missing, additions = state["missing"], state["additions"]
+    if options.verbose or not options.diff:
         print(f"APT sources: {missing} missing, {len(additions)} proposed.")
     if missing > len(additions):
         print("Warning: some sources were not imported; use --sync-sources, or review unsupported or unreadable public keys.")
-    return additions, usable
+
+
+def source_plan(source, definitions, options=None):
+    """Preserve existing entries and return additions and reproducible index pairs."""
+    options = SourcePlanOptions() if options is None else options
+    existing, known = _index_existing_sources(source)
+    state = {"additions": {}, "usable": set(options.distro_indexes), "missing": 0, "cached_keys": {}}
+    for definition in definitions:
+        indexes = repository_indexes(definition)
+        if definition.get("enabled", True) and indexes and indexes <= set(options.distro_indexes):
+            continue
+        _stage_source_import(definition, options, state, known, existing)
+    _report_source_plan(options, state)
+    return state["additions"], state["usable"]
