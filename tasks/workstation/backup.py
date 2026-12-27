@@ -97,13 +97,14 @@ def _restic_deployment_context(config):
     directory = f"{home.rstrip('/')}/.config/pyinfra-restic"
     schedule, persistent, samples = scheduled_policy(config, sources, directory)
     freshness_hours, failure_unit = freshness_policy(config, schedule)
+    plans = prepare_schedule(owner, directory, schedule, persistent, failure_unit)
     return {
         "home": home, "target": target, "repository": repository, "sources": sources,
         "exclude": exclude, "program": program, "install_rclone": install_rclone,
         "version": version, "policy": policy, "password_payload": password_payload,
         "remote_config": remote_config, "owner": owner, "group": group, "directory": directory,
         "schedule": schedule, "persistent": persistent, "samples": samples,
-        "freshness_hours": freshness_hours, "failure_unit": failure_unit,
+        "freshness_hours": freshness_hours, "failure_unit": failure_unit, "plans": plans,
     }
 
 
@@ -152,9 +153,7 @@ def deploy_restic(config):
     _deploy_restic_tools(state)
     _deploy_restic_files(state)
     _deploy_restic_command(state)
-    plans = prepare_schedule(state["owner"], state["directory"], state["schedule"],
-                             state["persistent"], state["failure_unit"])
-    deploy_schedule(plans)
+    deploy_schedule(state["plans"])
 def deploy_restic_password(payload, path, owner, group):
     """Use private stdin for comparison and creation, never a content diff."""
     script = Path("helpers/restic_password.py").read_text(encoding="utf-8")
