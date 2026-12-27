@@ -1,4 +1,5 @@
 """Small evidence-constrained groups with independently validated description caches."""
+from dataclasses import dataclass
 import json
 
 import manager_support as support
@@ -130,74 +131,91 @@ def prepare_groups(contexts, describe):
     return results, groups
 
 
-def populate_descriptions(rows, kind, root, contexts, describe, cache_only, report_status, target=None,
-                          group_enabled=False):
-    """Enrich presentation fields only; preserve existing documentation and edit snapshots."""
-    counts = {"generated": 0, "cached": 0, "failed": 0, "skipped": 0}
-    first_error = {}
-    stopped = False
-    results, groups = ({}, {})
-    if group_enabled and not cache_only and target is None:
-        results, groups = prepare_groups(contexts, describe)
-    for index, row in enumerate(rows):
-        if target is not None and row.get("id") != target:
-            continue
-        if row["description"] and not row.get("readonly_reason"):
-            row["description_status"] = "documented"
-            continue
-        if kind == "tasks":
-            try:
-                source = (root / row["path"]).read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                counts["skipped"] += 1
-                continue
-            subject = "task"
-        else:
-            source = contexts.get(index)
-            if not source:
-                row["description_status"] = "no-evidence"
-                counts["skipped"] += 1
-                continue
-            subject = "configuration setting"
-            sources = {f"{item['source']}:{item['line']}" if item.get("line") else item["source"]
-                       for item in source["uses"] + source.get("documentation", []) if item.get("source")}
-            if sources:
-                row["description_sources"] = sorted(sources)
-            if source.get("documentation_conflicts"):
-                row["description_conflicts"] = source["documentation_conflicts"]
+@dataclass(frozen=True)
+class DescriptionOptions:
+    """Behavior and dependencies for one description-catalog enrichment pass."""
+
+    root: object
+    describe: object
+    cache_only: bool
+    report_status: bool
+    target: str | None = None
+    group_enabled: bool = False
+
+
+def _description_source(row, index, kind, contexts, options, state):
+    """Resolve source/evidence for a row without executing project configuration."""
+    if options.target is not None and row.get("id") != options.target:
+        return None, None
+    if row["description"] and not row.get("readonly_reason"):
+        row["description_status"] = "documented"
+        return None, None
+    if kind == "tasks":
         try:
-            if index in groups and not stopped:
-                members = groups[index]
-                results.update(zip(members, generate_group([contexts[key] for key in members], describe)))
-            if index in results:
-                result = results[index]
-            else:
-                result = describe(source, subject=subject, cache_only=True)
-                if not cache_only and not stopped:
-                    if target is not None:
-                        result = describe(source, subject=subject, refresh=True)
-                    elif result["status"] == "not-cached":
-                        result = describe(source, subject=subject)
-        except (SyntaxError, RecursionError):
-            row["description_status"] = "no-evidence"
-            counts["skipped"] += 1
-            continue
-        row["description_status"] = result["status"]
-        if result.get("last_failure"):
-            row["description_last_failure"] = result["last_failure"]
-        if result["description"]:
-            row["description"] = "AI suggestion: " + result["description"] + ("\n" + row["readonly_reason"] if row.get("readonly_reason") else "")
-            counts["generated" if result["status"] == "generated" else "cached"] += 1
-        elif result["status"] == "insufficient-evidence":
-            counts["skipped"] += 1
-        elif not cache_only:
-            counts["failed"] += 1
-            fatal = result["status"] not in ("invalid-output", "not-cached")
-            if not first_error or (fatal and not stopped):
-                first_error = {key: result[key] for key in ("status", "detail") if key in result}
-            stopped = stopped or fatal
-    if not report_status:
-        return rows
+            return (options.root / row["path"]).read_text(encoding="utf-8"), "task"
+        except (OSError, UnicodeError):
+            state["counts"]["skipped"] += 1
+            return None, None
+    source = contexts.get(index)
+    if not source:
+        row["description_status"] = "no-evidence"
+        state["counts"]["skipped"] += 1
+        return None, None
+    sources = {
+        f"{item['source']}:{item['line']}" if item.get("line") else item["source"]
+        for item in source["uses"] + source.get("documentation", []) if item.get("source")
+    }
+    if sources:
+        row["description_sources"] = sorted(sources)
+    if source.get("documentation_conflicts"):
+        row["description_conflicts"] = source["documentation_conflicts"]
+    return source, "configuration setting"
+
+
+def _describe_row(index, source, subject, contexts, state, options):
+    """Read or generate a row description, using eligible prepared groups."""
+    if index in state["groups"] and not state["stopped"]:
+        members = state["groups"][index]
+        state["results"].update(zip(members, generate_group([contexts[key] for key in members],
+                                                            options.describe)))
+    if index in state["results"]:
+        return state["results"][index]
+    result = options.describe(source, subject=subject, cache_only=True)
+    if options.cache_only or state["stopped"]:
+        return result
+    if options.target is not None:
+        return options.describe(source, subject=subject, refresh=True)
+    if result["status"] == "not-cached":
+        return options.describe(source, subject=subject)
+    return result
+
+
+def _record_description_result(row, result, state, cache_only):
+    """Update presentation status and aggregate success/failure counts."""
+    counts = state["counts"]
+    row["description_status"] = result["status"]
+    if result.get("last_failure"):
+        row["description_last_failure"] = result["last_failure"]
+    if result["description"]:
+        suffix = "\n" + row["readonly_reason"] if row.get("readonly_reason") else ""
+        row["description"] = "AI suggestion: " + result["description"] + suffix
+        counts["generated" if result["status"] == "generated" else "cached"] += 1
+        return
+    if result["status"] == "insufficient-evidence":
+        counts["skipped"] += 1
+        return
+    if cache_only:
+        return
+    counts["failed"] += 1
+    fatal = result["status"] not in ("invalid-output", "not-cached")
+    if not state["first_error"] or (fatal and not state["stopped"]):
+        state["first_error"] = {key: result[key] for key in ("status", "detail") if key in result}
+    state["stopped"] = state["stopped"] or fatal
+
+
+def _description_summary(state):
+    """Return the catalog's aggregate status and optional safe detail."""
+    counts, first_error = state["counts"], state["first_error"]
     status = ("partial" if counts["generated"] and counts["failed"] else
               first_error.get("status", "generated" if counts["generated"] else
                               "insufficient-evidence" if counts["skipped"] else "complete"))
@@ -205,6 +223,24 @@ def populate_descriptions(rows, kind, root, contexts, describe, cache_only, repo
             **({"detail": first_error["detail"]} if "detail" in first_error else {})}
 
 
+def populate_descriptions(rows, kind, contexts, options):
+    """Enrich presentation fields only; preserve existing documentation and edit snapshots."""
+    state = {"counts": {"generated": 0, "cached": 0, "failed": 0, "skipped": 0},
+             "first_error": {}, "stopped": False, "results": {}, "groups": {}}
+    if options.group_enabled and not options.cache_only and options.target is None:
+        state["results"], state["groups"] = prepare_groups(contexts, options.describe)
+    for index, row in enumerate(rows):
+        source, subject = _description_source(row, index, kind, contexts, options, state)
+        if source is None:
+            continue
+        try:
+            result = _describe_row(index, source, subject, contexts, state, options)
+        except (SyntaxError, RecursionError):
+            row["description_status"] = "no-evidence"
+            state["counts"]["skipped"] += 1
+            continue
+        _record_description_result(row, result, state, options.cache_only)
+    return rows if not options.report_status else _description_summary(state)
 def quality_report(rows):
     """Report coverage and missing reasons without returning any setting values."""
     counts, missing, conflicts, failures = {}, [], [], []
