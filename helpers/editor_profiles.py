@@ -365,7 +365,10 @@ def missing_profiles(root, settings):
     _validate_requested_profile_names(settings)
     names = _profile_registry(root)
     return [name for name, entry in settings["profiles"].items()
-            if _existing_profile_directory(root, name, entry, names)]def require_closed(root):
+            if _existing_profile_directory(root, name, entry, names)]
+
+
+def require_closed(root):
     """Never start or close a window belonging to another running editor."""
     if os.getuid() == 0:
         raise ValueError("VSCodium must run as an unprivileged user")
