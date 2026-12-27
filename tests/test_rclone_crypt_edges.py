@@ -46,8 +46,8 @@ def test_normalize_applies_defaults_and_explicit_program():
     {"remotes": {"archive": {"password2": "only-secondary"}}},
     {"remotes": {"archive": {"password": "secret", "unknown": "field"}}},
     {"remotes": {"archive": {"password": " bad "}}},
-    {"remotes": {"archive": {"password": "bad\\nvalue"}}},
-    {"remotes": {"archive": {"password": "bad\\x00value"}}},
+    {"remotes": {"archive": {"password": "bad\nvalue"}}},
+    {"remotes": {"archive": {"password": "bad\x00value"}}},
 ])
 def test_credentials_reject_invalid_or_incomplete_vault_data(secrets):
     with pytest.raises(ValueError):
@@ -83,12 +83,12 @@ def test_run_filters_rclone_environment_and_keeps_stdin_private(monkeypatch):
 
 def test_config_command_and_obscure_pass_passwords_via_stdin(monkeypatch):
     calls = []
-    monkeypatch.setattr(crypt, "run", lambda argv, data=b"": calls.append((argv, data)) or b"opaque\\n")
+    monkeypatch.setattr(crypt, "run", lambda argv, data=b"": calls.append((argv, data)) or b"opaque\n")
     monkeypatch.setattr(crypt, "matches", lambda encoded, password: encoded == "opaque" and password == "SYNTHETIC_PASSWORD")
-    assert crypt.config_command("/usr/bin/rclone", Path("/private/rclone.conf"), "SYNTHETIC_MASTER", "dump") == b"opaque\\n"
-    assert calls[-1][1] == b"SYNTHETIC_MASTER\\n"
+    assert crypt.config_command("/usr/bin/rclone", Path("/private/rclone.conf"), "SYNTHETIC_MASTER", "dump") == b"opaque\n"
+    assert calls[-1][1] == b"SYNTHETIC_MASTER\n"
     assert crypt.obscure("/usr/bin/rclone", "SYNTHETIC_PASSWORD") == "opaque"
-    assert calls[-1] == (["/usr/bin/rclone", "obscure", "-"], b"SYNTHETIC_PASSWORD\\n")
+    assert calls[-1] == (["/usr/bin/rclone", "obscure", "-"], b"SYNTHETIC_PASSWORD\n")
 
 
 def test_obscure_refuses_unverifiable_output(monkeypatch):
@@ -112,11 +112,11 @@ def test_matches_validates_base64_length_and_compares_cleartext(monkeypatch):
 
 
 def test_parse_disables_interpolation_and_rejects_defaults_and_duplicate_sections():
-    assert crypt.parse(b"[remote]\\ntype = crypt\\nvalue = 100%\\n")["remote"]["value"] == "100%"
+    assert crypt.parse(b"[remote]\ntype = crypt\nvalue = 100%\n")["remote"]["value"] == "100%"
     with pytest.raises(ValueError, match="DEFAULT"):
-        crypt.parse(b"[DEFAULT]\\npassword = inherited\\n[remote]\\ntype = crypt\\n")
+        crypt.parse(b"[DEFAULT]\npassword = inherited\n[remote]\ntype = crypt\n")
     with pytest.raises(configparser.DuplicateSectionError):
-        crypt.parse(b"[remote]\\ntype = crypt\\n[remote]\\ntype = local\\n")
+        crypt.parse(b"[remote]\ntype = crypt\n[remote]\ntype = local\n")
 
 
 @pytest.mark.parametrize("actual,expected,matched", [
