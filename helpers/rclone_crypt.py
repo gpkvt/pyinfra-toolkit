@@ -280,7 +280,10 @@ def reconcile(path, settings, secrets, apply=False):
     missing = additions(current, desired["remotes"], passwords, desired["program"], apply)
     if apply:
         _apply_crypt_additions(path, before, raw, current, missing, desired, master)
-    return bool(missing)def main():
+    return bool(missing)
+
+
+def main():
     """Report status only, even when a subprocess returns private diagnostics."""
     try:
         mode, filename = sys.argv[1:]
