@@ -15,8 +15,8 @@ from pyinfra.operations.util import any_changed
 
 from common import command_output_text
 from helpers import borgmatic_config
-from helpers.backup_config import (freshness_policy, restic_policy, restic_settings,
-                                   restic_wrapper as render_restic_wrapper,
+from helpers.backup_config import (ResticWrapperOptions, ScheduleOptions, freshness_policy,
+                                   restic_policy, restic_settings, restic_wrapper as render_restic_wrapper,
                                    schedule_units, scheduled_policy)
 
 
@@ -46,7 +46,7 @@ def prepare_schedule(owner, directory, schedule, persistent, failure_unit=None):
             if existing_schedule_file("/etc/systemd/system/" + timer):
                 plans[timer] = None
             continue
-        units = schedule_units(owner, directory, action, calendar, persistent, failure_unit)
+        units = schedule_units(owner, directory, action, ScheduleOptions(calendar, persistent, failure_unit))
         for unit in units:
             existing_schedule_file("/etc/systemd/system/" + unit)
         plans[timer] = units
@@ -76,10 +76,12 @@ def deploy_schedule(plans):
                             _if=results[timer][-1].did_change, _sudo=True)
 
 
-def restic_wrapper(args, directory, sources, policy, samples=(), freshness_hours=None):
+def restic_wrapper(args, directory, sources, policy, options=None):
     """Render the shared wrapper using the deployed freshness helper source."""
-    source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if freshness_hours is not None else None
-    return render_restic_wrapper(args, directory, sources, policy, samples, freshness_hours, source)
+    options = ResticWrapperOptions() if options is None else options
+    source = Path("helpers/restic_freshness.py").read_text(encoding="utf-8") if options.freshness_hours is not None else None
+    wrapper_options = ResticWrapperOptions(options.samples, options.freshness_hours, source)
+    return render_restic_wrapper(args, directory, sources, policy, wrapper_options)
 
 
 PROTON_FIELDS = (
@@ -258,7 +260,7 @@ def deploy_restic(config):
     args = ["/usr/bin/restic", "--repo", repository, "--password-file", password]
     if target != "local":
         args.extend(["-o", f"rclone.program={program}"])
-    script = restic_wrapper(args, directory, sources, policy, samples, freshness_hours)
+    script = restic_wrapper(args, directory, sources, policy, ResticWrapperOptions(samples, freshness_hours))
     if remote_config:
         config_path = deploy_protondrive(remote_config, home, owner, group)
         script = script.replace("set -eu\n", f"set -eu\nexport RCLONE_CONFIG={shlex.quote(config_path)}\n", 1)
