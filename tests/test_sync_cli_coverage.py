@@ -75,7 +75,8 @@ def test_browser_sync_requires_unprivileged_user_and_explicit_profile(monkeypatc
 
 
 def test_browser_sync_imports_selected_resources_and_preserves_existing(monkeypatch, tmp_path):
-    monkeypatch.setattr(browser_sync.os, "getuid", lambda: 1000)
+    real_getuid = browser_sync.os.getuid
+    monkeypatch.setattr(browser_sync.os, "getuid", real_getuid)
     monkeypatch.setattr(browser_sync, "assignment", lambda *_: ({"bookmarks": [{"name": "Existing", "url": "https://old.example"}]}, None))
     monkeypatch.setattr(browser_sync, "configured", lambda *_: [])
     monkeypatch.setattr(browser_sync, "discover_bookmarks", lambda *_: [
