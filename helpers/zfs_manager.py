@@ -16,18 +16,8 @@ DATASET_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9_.:-]+)*")
 PROPERTY_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_:.-]*")
 
 
-def validate(config):
-    """Validate all desired state before any ZFS mutation."""
-    if not isinstance(config, dict):
-        raise ValueError("zfs configuration must be a mapping")
-    pools = config.get("pools", {})
-    datasets = config.get("datasets", {})
-    snapshots = config.get("snapshots", {})
-    snapshot_schedules = config.get("snapshot_schedules", {})
-    scrub_schedules = config.get("scrub_schedules", {})
-    for label, entries in (("pools", pools), ("datasets", datasets), ("snapshots", snapshots), ("snapshot_schedules", snapshot_schedules), ("scrub_schedules", scrub_schedules)):
-        if not isinstance(entries, dict):
-            raise ValueError(f"zfs.{label} must be a mapping")
+def _validate_pools(pools):
+    """Validate pool definitions, layouts, stable devices and properties."""
     for name, pool in pools.items():
         if not isinstance(name, str) or not POOL_NAME.fullmatch(name) or name in {".", ".."} or not isinstance(pool, dict):
             raise ValueError(f"Invalid ZFS pool definition: {name!r}")
@@ -76,6 +66,9 @@ def validate(config):
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS pool {name!r}")
+
+def _validate_datasets(datasets, pools):
+    """Validate filesystem and volume datasets against declared pools."""
     for name, dataset in datasets.items():
         if not isinstance(name, str) or not DATASET_NAME.fullmatch(name) or not isinstance(dataset, dict):
             raise ValueError(f"Invalid ZFS dataset definition: {name!r}")
@@ -105,6 +98,9 @@ def validate(config):
             for key, value in properties.items()
         ):
             raise ValueError(f"Invalid properties for ZFS dataset {name!r}")
+
+def _validate_snapshots(snapshots, pools):
+    """Validate explicitly named snapshots and their datasets."""
     for name, snapshot in snapshots.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]+", name) or not isinstance(snapshot, dict):
             raise ValueError(f"Invalid ZFS snapshot definition: {name!r}")
@@ -119,6 +115,9 @@ def validate(config):
             raise ValueError(f"Invalid ZFS snapshot dataset: {dataset!r}")
         if dataset.split("/", 1)[0] not in pools and not snapshot.get("existing_pool", False):
             raise ValueError(f"Snapshot {name!r} requires a pool definition or existing_pool: true")
+
+def _validate_snapshot_schedules(snapshot_schedules, pools):
+    """Validate timestamped snapshot schedules and retention boundaries."""
     for name, schedule in snapshot_schedules.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS snapshot schedule: {name!r}")
@@ -139,6 +138,9 @@ def validate(config):
             raise ValueError(f"Snapshot schedule {name!r} prefix must be alphanumeric/dot/dash/underscore")
         if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
             raise ValueError(f"Snapshot schedule {name!r} keep must be a positive integer")
+
+def _validate_scrub_schedules(scrub_schedules, pools):
+    """Validate pool scrub schedules and lifecycle settings."""
     for name, schedule in scrub_schedules.items():
         if not isinstance(name, str) or not POOL_NAME.fullmatch(name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS scrub schedule: {name!r}")
@@ -148,7 +150,33 @@ def validate(config):
             raise ValueError(f"zfs.scrub_schedules.{name}.present must be a boolean")
         if name not in pools and not schedule.get("existing_pool", False):
             raise ValueError(f"Scrub schedule for {name!r} requires a pool definition or existing_pool: true")
+
+def validate(config):
+    """Validate all desired state before any ZFS mutation."""
+    if not isinstance(config, dict):
+        raise ValueError("zfs configuration must be a mapping")
+    sections = {
+        "pools": config.get("pools", {}),
+        "datasets": config.get("datasets", {}),
+        "snapshots": config.get("snapshots", {}),
+        "snapshot_schedules": config.get("snapshot_schedules", {}),
+        "scrub_schedules": config.get("scrub_schedules", {}),
+    }
+    for label, entries in sections.items():
+        if not isinstance(entries, dict):
+            raise ValueError(f"zfs.{label} must be a mapping")
+    pools, datasets = sections["pools"], sections["datasets"]
+    snapshots = sections["snapshots"]
+    snapshot_schedules, scrub_schedules = sections["snapshot_schedules"], sections["scrub_schedules"]
+    _validate_pools(pools)
+    _validate_datasets(datasets, pools)
+    _validate_snapshots(snapshots, pools)
+    _validate_snapshot_schedules(snapshot_schedules, pools)
+    _validate_scrub_schedules(scrub_schedules, pools)
     return pools, datasets, snapshots, snapshot_schedules, scrub_schedules
+
+
+
 
 
 def run(args, check=False):
