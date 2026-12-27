@@ -136,7 +136,10 @@ def apply(config):
     pools, datasets, snapshots = validate(config)
     for name, settings in pools.items():
         if not exists("pool", name) and settings.get("create", False):
-            run(["zpool", "create", "-o", "ashift=12", name, *settings["devices"]])
+            vdev_args = list(settings.get("devices", []))
+            for vdev in settings.get("vdevs", []):
+                vdev_args.extend([vdev["type"], *vdev["devices"]])
+            run(["zpool", "create", "-o", "ashift=12", name, *vdev_args])
         for prop, value in property_changes("pool", name, settings.get("properties", {})).items():
             run(["zpool", "set", f"{prop}={value}", name])
     for name, settings in datasets.items():
