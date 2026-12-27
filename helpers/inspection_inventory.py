@@ -61,6 +61,48 @@ class IdentityExpressions(ast.NodeTransformer):
         return ast.Constant("".join(parts))
 
 
+def _identity_store_counts(trees, identity_fields):
+    """Count account identity stores/deletes across the selected inventory files."""
+    return Counter(
+        node.id for syntax in trees for node in ast.walk(syntax)
+        if isinstance(node, ast.Name) and node.id in identity_fields
+        and isinstance(node.ctx, (ast.Store, ast.Del))
+    )
+
+
+def _scan_inventory_file(syntax, selected, identity_fields, identity_stores, result):
+    """Resolve literal declarations and simple references within one file scope."""
+    identities = {}
+    references = {key: [] for key in selected}
+    for node in ast.walk(syntax):
+        if isinstance(node, ast.Name) and node.id in references:
+            references[node.id].append(node)
+    assignments = {
+        node.targets[0].id: node for node in syntax.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+    }
+    ordered = sorted((assignments[key].lineno if key in assignments else 0, key) for key in selected)
+    for _, key in ordered:
+        nodes = references[key]
+        if not any(isinstance(node.ctx, (ast.Store, ast.Del)) for node in nodes):
+            continue
+        unambiguous = identity_stores[key] == 1 if key in identity_fields else len(nodes) == 1
+        if key in result or key not in assignments or not unambiguous:
+            result[key] = UNKNOWN
+            continue
+        try:
+            expression = IdentityExpressions(identities).visit(deepcopy(assignments[key].value))
+            value = checked_literal(expression)
+            if key in identity_fields:
+                if not isinstance(value, str):
+                    raise ValueError("Invalid account identity")
+                identities[key] = value
+            result[key] = value
+        except (ValueError, TypeError, SyntaxError):
+            result[key] = UNKNOWN
+
+
 def declarations(paths):
     """Resolve literal declarations and simple account references without executing inventory."""
     result = {}
@@ -71,45 +113,9 @@ def declarations(paths):
         if path.is_symlink() or not path.is_file():
             raise ValueError("Inventory must be a regular file")
         trees.append(ast.parse(path.read_text(encoding="utf-8")))
-    identity_stores = Counter(
-        node.id for syntax in trees for node in ast.walk(syntax)
-        if isinstance(node, ast.Name) and node.id in identity_fields
-        and isinstance(node.ctx, (ast.Store, ast.Del))
-    )
+    identity_stores = _identity_store_counts(trees, identity_fields)
     for syntax in trees:
-        identities = {}
-        references = {key: [] for key in selected}
-        for node in ast.walk(syntax):
-            if isinstance(node, ast.Name) and node.id in references:
-                references[node.id].append(node)
-        assignments = {
-            node.targets[0].id: node for node in syntax.body
-            if isinstance(node, ast.Assign) and len(node.targets) == 1
-            and isinstance(node.targets[0], ast.Name)
-        }
-        # A file is executed independently by inventory loading. Resolve only
-        # earlier assignments within this file, not names from other files.
-        ordered = sorted((assignments[name].lineno if name in assignments else 0, name) for name in selected)
-        for _, key in ordered:
-            nodes = references[key]
-            if not any(isinstance(node.ctx, (ast.Store, ast.Del)) for node in nodes):
-                continue
-            # Account strings are immutable: ordinary reads cannot mutate them.
-            # Keep the existing stricter rule for other report inputs.
-            unambiguous = identity_stores[key] == 1 if key in identity_fields else len(nodes) == 1
-            if key in result or key not in assignments or not unambiguous:
-                result[key] = UNKNOWN
-                continue
-            try:
-                expression = IdentityExpressions(identities).visit(deepcopy(assignments[key].value))
-                value = checked_literal(expression)
-                if key in identity_fields:
-                    if not isinstance(value, str):
-                        raise ValueError("Invalid account identity")
-                    identities[key] = value
-                result[key] = value
-            except (ValueError, TypeError, SyntaxError):
-                result[key] = UNKNOWN
+        _scan_inventory_file(syntax, selected, identity_fields, identity_stores, result)
     return result
 
 
