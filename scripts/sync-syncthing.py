@@ -21,7 +21,7 @@ def read_snapshot():
         raise ValueError("Cannot read local Syncthing configuration") from None
 
 
-def _export_folder(identity, record, own, peers):
+def _export_folder(record, own, peers):
     """Build one selected folder and verify its sharing peers are trusted."""
     members = sc.index(record["devices"], "deviceID")
     remote = sorted(set(members) - {own})
@@ -61,7 +61,7 @@ def export_selected(own, devices, folders, selected_devices, selected_folders):
     for identity in selected_folders:
         if identity not in records:
             raise ValueError("Selected Syncthing folder does not exist")
-        definition, remote = _export_folder(identity, records[identity], own, peers)
+        definition, remote = _export_folder(records[identity], own, peers)
         result["folders"][identity] = definition
         wanted.update(remote)
     for identity in sorted(wanted):
