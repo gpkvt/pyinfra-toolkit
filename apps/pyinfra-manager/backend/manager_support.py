@@ -251,32 +251,37 @@ def _server_advice_error(error, options, failure):
     return {"status": error.status, "description": "", "detail": error.detail}
 
 
+def _local_advice_request(prompt, options, model, executable):
+    """Run one cache-aware inference request and normalize its result."""
+    failure = None
+    try:
+        context = _advice_cache_context(prompt, options, model, executable)
+        if isinstance(context, dict):
+            result = context
+        else:
+            cache, failure, identity = context
+            result = _cached_advice(cache, failure, options)
+            if result is None and options.cache_only:
+                result = _not_cached_advice(failure, options)
+            if result is None:
+                value = _advice_value(prompt, options, executable, model, identity)
+                result = _validate_advice_value(value, options, failure)
+                if isinstance(result, str):
+                    result = _store_advice_value(result, options, cache, failure)
+        return result
+    except ServerError as error:
+        return _server_advice_error(error, options, failure)
+    except (OSError, ValueError):
+        return {"status": "unavailable", "description": ""}
+
+
 def local_advice(prompt, options=None):
     """Run bounded local inference; an absent character limit bypasses caching."""
     options = AdviceOptions() if options is None else options
     status, model, executable = model_configuration(options.model_name)
     if status != "ready":
         return {"status": status, "description": ""}
-    failure = None
-    try:
-        context = _advice_cache_context(prompt, options, model, executable)
-        if isinstance(context, dict):
-            return context
-        cache, failure, identity = context
-        cached = _cached_advice(cache, failure, options)
-        if cached is not None:
-            return cached
-        if options.cache_only:
-            return _not_cached_advice(failure, options)
-        value = _advice_value(prompt, options, executable, model, identity)
-        validated = _validate_advice_value(value, options, failure)
-        if isinstance(validated, dict):
-            return validated
-        return _store_advice_value(validated, options, cache, failure)
-    except ServerError as error:
-        return _server_advice_error(error, options, failure)
-    except (OSError, ValueError):
-        return {"status": "unavailable", "description": ""}
+    return _local_advice_request(prompt, options, model, executable)
 
 MODEL_REPOSITORY = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
 MODEL_FILENAME = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
