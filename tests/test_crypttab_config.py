@@ -28,7 +28,7 @@ def test_preview_apply_noop(tmp_path):
     original = "# existing\nother UUID=other none luks\n"
     path.write_text(original, encoding="utf-8")
     path.chmod(0o640)
-    assert crypt.reconcile(path, SETTINGS, {}, hooks=crypt.CrypttabHooks(hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key)))
+    assert crypt.reconcile(path, SETTINGS, {}, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
     assert path.read_text() == original
     assert crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key))
     assert path.read_text() == original + LINE
@@ -129,5 +129,5 @@ def test_alias_mapping_conflict(tmp_path):
         assert source in {"/dev/synthetic", "/dev/disk/by-uuid/" + UUID}
         return 42
     with pytest.raises(ValueError, match="different crypttab mapping"):
-        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key), identity=identity))
+        crypt.reconcile(path, SETTINGS, {}, apply=True, hooks=crypt.CrypttabHooks(probe=probe, key_check=no_key, identity=identity))
     assert path.read_text() == original
