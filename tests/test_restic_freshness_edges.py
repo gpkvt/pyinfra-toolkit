@@ -44,8 +44,9 @@ def test_fresh_normalizes_equivalent_paths_and_accepts_age_boundary():
                                  {**SNAPSHOT, "time": "not-a-timestamp"},
                                  {**SNAPSHOT, "time": "2026-12-27T11:00:00"}])
 def test_fresh_rejects_malformed_snapshot_metadata(entry):
+    paths = entry.get("paths", SNAPSHOT["paths"]) if isinstance(entry, dict) else SNAPSHOT["paths"]
     with pytest.raises((ValueError, TypeError)):
-        restic.fresh([entry], "fixture-host", ["/etc"], 24, NOW)
+        restic.fresh([entry], "fixture-host", paths, 24, NOW)
 
 
 def test_main_reports_only_generic_status_and_handles_unavailable_repository(monkeypatch, capsys):
