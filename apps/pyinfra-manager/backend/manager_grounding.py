@@ -86,7 +86,10 @@ def optional_example_comments(path, tree):
             target = statement.targets[0]
             if isinstance(target, ast.Name):
                 _visit_optional_comments(target.id, statement.value, lines, result)
-    return {key: value for key, value in result.items() if value is not None}def snippet(node):
+    return {key: value for key, value in result.items() if value is not None}
+
+
+def snippet(node):
     """Provide compact, sanitized source structure, not an executable program."""
     if isinstance(node, ast.If):
         parts = [f"if {snippet(node.test)}:"]
