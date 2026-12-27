@@ -1,5 +1,6 @@
 """Regression tests for VSCodium synchronization and settings reconciliation."""
 
+from dataclasses import dataclass
 import ast
 import runpy
 import subprocess
@@ -58,20 +59,30 @@ def _codium_extensions(command, **_kwargs):
     return subprocess.CompletedProcess(command, 0, stdout="Vendor.Tool\nvendor.tool\ngpkvt.pyinfra-gpg-vault\n")
 
 
-def _assert_vscodium_preview(sync, args, inventory, original, secret, capsys):
+@dataclass
+class VSCodiumTestContext:
+    sync: dict
+    args: list
+    inventory: Path
+    original: str
+    secret: str
+    capsys: object
+
+
+def _assert_vscodium_preview(context):
     """Verify default preview output, filtering and unchanged inventory."""
-    sync["main"](args)
-    captured = capsys.readouterr()
+    context.sync["main"](context.args)
+    captured = context.capsys.readouterr()
     assert "Preview only" in captured.out
     assert "+ extensions: 'vendor.tool'" in captured.out
     assert "+ settings.editor.fontSize: 14" in captured.out
     assert "Local extension: gpkvt.pyinfra-gpg-vault" in captured.out
     assert "Add: gpkvt.pyinfra-gpg-vault" not in captured.out
     assert "Settings excluded by portability filter: 1" in captured.out
-    assert str(inventory) in captured.out and captured.err == ""
-    assert secret not in captured.out and secret not in captured.err
+    assert str(context.inventory) in captured.out and captured.err == ""
+    assert context.secret not in captured.out and context.secret not in captured.err
     assert "vscodium.settings.custom.token" in captured.out
-    assert inventory.read_text() == original
+    assert context.inventory.read_text() == context.original
 
 
 def _assert_vscodium_discovery_modes(sync, args, secret, capsys):
@@ -90,18 +101,18 @@ def _assert_vscodium_discovery_modes(sync, args, secret, capsys):
     assert secret in capsys.readouterr().out
 
 
-def _assert_vscodium_write_modes(sync, args, inventory, original, secret, capsys):
+def _assert_vscodium_write_modes(context):
     """Verify write-once/no-op behavior and stale-source refusal."""
-    updated = sync["update_inventory"](original, ["vendor.tool"], {"editor.fontSize": 14})
-    if inventory.stat().st_uid:
+    updated = context.sync["update_inventory"](context.original, ["vendor.tool"], {"editor.fontSize": 14})
+    if context.inventory.stat().st_uid:
+        context.sync["main"]([*context.args, "--write"])
+        assert context.inventory.read_text() == updated
+        before = context.inventory.stat().st_mtime_ns
         sync["main"]([*args, "--write"])
-        assert inventory.read_text() == updated
-        before = inventory.stat().st_mtime_ns
-        sync["main"]([*args, "--write"])
-        assert inventory.stat().st_mtime_ns == before
+        assert context.inventory.stat().st_mtime_ns == before
     else:
-        sync["atomic_write"](inventory, original.encode(), updated.encode())
-    assert secret not in inventory.read_text() and secret not in capsys.readouterr().out
+        context.sync["atomic_write"](context.inventory, context.original.encode(), updated.encode())
+    assert context.secret not in context.inventory.read_text() and context.secret not in context.capsys.readouterr().out
     assert updated.startswith("other = undefined()\n")
     mapping = ast.literal_eval(ast.parse(updated).body[1].value)
     assert mapping == {"custom": True, "extensions": ["vendor.tool"],
@@ -109,7 +120,7 @@ def _assert_vscodium_write_modes(sync, args, inventory, original, secret, capsys
     assert sync["update_inventory"](updated, ["vendor.tool"], {"editor.fontSize": 14}) == updated
     assert sync["installed_extensions"]() == ["gpkvt.pyinfra-gpg-vault", "vendor.tool"]
     with pytest.raises(ValueError):
-        sync["atomic_write"](inventory, b"stale", b"new")
+        context.sync["atomic_write"](context.inventory, b"stale", b"new")
     with pytest.raises(ValueError):
         sync["update_inventory"]("vscodium = {}\nvscodium = {}\n".replace("\\n", "\n"), [], {})
 
@@ -129,11 +140,12 @@ def test_vscodium_inventory_preview_write_and_noop(tmp_path, monkeypatch, capsys
     monkeypatch.setattr(sync["main"].__globals__["os"], "getuid", lambda: inventory.stat().st_uid or 1000)
     monkeypatch.setattr(sync["main"].__globals__["subprocess"], "run", _codium_extensions)
     args = ["--settings-file", str(settings)]
-    _assert_vscodium_preview(sync, args, inventory, original, secret, capsys)
+    context = VSCodiumTestContext(sync, args, inventory, original, secret, capsys)
+    _assert_vscodium_preview(context)
     _assert_vscodium_discovery_modes(sync, args, secret, capsys)
     assert inventory.read_text() == original
     monkeypatch.setattr(sync["main"].__globals__["os"], "getuid", lambda: inventory.stat().st_uid)
-    _assert_vscodium_write_modes(sync, args, inventory, original, secret, capsys)def test_vscodium_reconcile_missing_and_symlink(tmp_path):
+    _assert_vscodium_write_modes(context)def test_vscodium_reconcile_missing_and_symlink(tmp_path):
     sync = load_sync()
     path = tmp_path / "User/settings.json"
     assert sync["reconcile"](path, {"editor.fontSize": 14})
