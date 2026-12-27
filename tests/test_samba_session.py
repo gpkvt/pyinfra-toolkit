@@ -197,8 +197,7 @@ class FakeHost:
         if args == ("ss", "-H", "-ltn", "sport", "=", ":445"):
             address = "0.0.0.0" if self.state["wrong_listener"] else "192.168.4.10" if self.lan else "10.77.0.1"
             result = self.response(f"LISTEN 0 50 127.0.0.1:445 0.0.0.0:*\nLISTEN 0 50 {address}:445 0.0.0.0:*\n")
-        else:
-            if "result" not in locals():
+        if "result" not in locals():
             raise AssertionError(f"Unexpected command: {args}")
         return result
 
