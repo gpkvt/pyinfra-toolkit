@@ -32,7 +32,7 @@ The tracked `group_data/workstation.py.example` defines independent top-level fe
 | `power.enabled` | `False` | Installs and enables the selected power manager. `manager` must be `tlp` or `power-profiles-daemon`; the other manager is removed. Optional `tlp_settings` configures reviewed power policies and charge thresholds. |
 | `hardware.enabled` | `False` | Installs `fwupd` and, when selected, CPU microcode (`intel` or `amd`). Firmware updates are not applied automatically. |
 | `storage.enabled` | `False` | Installs `smartmontools` and `nvme-cli`; optional `smartd: True` enables the existing disk monitoring policy; `health_checks` configures selected timed checks. |
-| `zfs.enabled` | `False` | Installs `zfsutils-linux` and `zfs-zed` for ZFS administration; does not create or alter pools or datasets. |
+| `zfs.enabled` | `False` | Installs ZFS tools; optionally creates explicitly configured pools, datasets and named snapshots, and reconciles selected properties. Never destroys or replaces storage. |
 | `peripherals.enabled` | `False` | Enables optional printer/scanner support. Set `printing` and/or `scanning` to true; CUPS is enabled when printing is selected. |
 | `desktop.enabled` | `False` | Installs common desktop integration utilities. `packages` can replace the default package list. |
 | `maintenance.enabled` | `False` | Installs `needrestart`, `debian-goodies` and `apt-file`; optional `unattended_upgrades: True` enables periodic upgrades without requesting automatic reboot. `update_package_lists_interval` and `unattended_upgrade_interval` set the respective intervals (default `1` day). |
@@ -43,7 +43,7 @@ Example role configuration:
 power = {"enabled": True, "manager": "tlp"}
 hardware = {"enabled": True, "cpu_vendor": "amd"}
 storage = {"enabled": True}
-zfs = {"enabled": True}  # Install ZFS administration packages; existing pools remain untouched.
+zfs = {"enabled": True}  # Install ZFS tools and enable only the explicitly configured management below.
 peripherals = {
     "enabled": False,
     "printing": False,
