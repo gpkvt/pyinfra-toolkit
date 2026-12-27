@@ -145,36 +145,49 @@ def rclone_release(config, root, query, get):
     return verdict(lines[0], latest if re.fullmatch(r"rclone v\d+\.\d+\.\d+", latest) else None)
 
 
-def local_git_revision(directory, repository):
-    """Read simple local clone metadata without executing Git or following includes."""
-    git = directory / ".git"
-    config = read_small(git / "config")
-    head = read_small(git / "HEAD")
-    if not config or not head:
-        return None
+def _valid_local_origin(config, repository):
+    """Validate simple local origin metadata without following includes."""
     parser = configparser.ConfigParser(interpolation=None, strict=True)
     parser.read_string(config)
     if any(section.lower().startswith("include") for section in parser.sections()):
-        return None
+        return False
     url = parser.get('remote "origin"', "url", fallback="")
-    urls = {prefix + repository + suffix for prefix in ("https://github.com/", "git@github.com:", "ssh://git@github.com/")
+    urls = {prefix + repository + suffix
+            for prefix in ("https://github.com/", "git@github.com:", "ssh://git@github.com/")
             for suffix in ("", ".git")}
-    if url.casefold() not in {value.casefold() for value in urls}:
-        return None
+    return url.casefold() in {value.casefold() for value in urls}
+
+
+def _local_branch(head):
+    """Accept only a safe literal branch reference from HEAD."""
     match = re.fullmatch(r"ref: refs/heads/([A-Za-z0-9][A-Za-z0-9_./-]{0,200})", head.strip())
     if not match or any(part in {"", ".", ".."} for part in match[1].split("/")):
         return None
-    branch = match[1]
-    reference = "refs/heads/" + branch
+    return match[1]
+
+
+def _local_branch_revision(git, reference):
+    """Read one loose or uniquely packed branch reference."""
     revision = read_small(git / reference)
     if revision is None:
         packed = read_small(git / "packed-refs")
         matches = [line.split(" ", 1)[0] for line in (packed or "").splitlines()
                    if line.endswith(" " + reference)]
         revision = matches[0] if len(matches) == 1 else None
-    if not revision or not re.fullmatch(COMMIT, revision.strip()):
+    return revision.strip() if revision and re.fullmatch(COMMIT, revision.strip()) else None
+
+
+def local_git_revision(directory, repository):
+    """Read simple local clone metadata without executing Git or following includes."""
+    git = directory / ".git"
+    config, head = read_small(git / "config"), read_small(git / "HEAD")
+    if not config or not head or not _valid_local_origin(config, repository):
         return None
-    return branch, revision.strip()
+    branch = _local_branch(head)
+    if branch is None:
+        return None
+    revision = _local_branch_revision(git, "refs/heads/" + branch)
+    return (branch, revision) if revision else None
 
 
 def plugin_current(directory, repository, get):
