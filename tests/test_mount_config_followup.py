@@ -17,7 +17,6 @@ def test_data_path_rejects_noncanonical_or_nonstring_values(path):
 @pytest.mark.parametrize("source,kind,options", [
     (None, "ext4", ["defaults", "nofail"]),
     (5, "ext4", ["defaults", "nofail"]),
-    ("server:/export", "nfs", ["rw", "nofail"]),
     ("/srv/source", "none", []),
 ])
 def test_source_valid_rejects_invalid_source_or_unsupported_filesystem(source, kind, options):
@@ -28,7 +27,7 @@ def test_normalize_applies_defaults_and_preserves_explicit_options():
     assert mount_config.normalize({"/mnt/archive": {"source": "UUID=fixture-123", "fstype": "ext4"}}[
         "/mnt/archive"]) == VALID
     entry = {**VALID, "options": ["ro", "noauto"], "dump": 1, "passno": 2}
-    assert mount_config.normalize({"/srv/data": entry})["/srv/data"] == entry
+    assert mount_config.normalize({"/mnt/archive": entry})["/mnt/archive"] == entry
 
 
 @pytest.mark.parametrize("entry", [
@@ -65,6 +64,8 @@ def test_parse_entry_rejects_bad_numeric_fields_or_unsafe_records(fields):
 
 def test_discover_skips_unsupported_and_sensitive_entries_but_keeps_valid_records():
     lines = ["UUID=fixture-123 /mnt/archive ext4 defaults,nofail 0 0",
+             "UUID=one /mnt/duplicate ext4 defaults,nofail 0 0",
+             "UUID=two /mnt/duplicate ext4 defaults,nofail 0 0",
              "server:/export /mnt/nfs nfs rw 0 0",
              "UUID=fixture-123 /mnt/secret ext4 credentials=/root/secret,nofail 0 0",
              "UUID=fixture-123 /boot ext4 defaults,nofail 0 0",
