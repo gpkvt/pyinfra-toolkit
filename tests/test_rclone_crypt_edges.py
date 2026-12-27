@@ -5,7 +5,6 @@ import configparser
 import io
 import os
 from pathlib import Path
-import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -56,7 +55,7 @@ def test_credentials_reject_invalid_or_incomplete_vault_data(secrets):
 
 
 def test_credentials_require_master_only_for_encrypted_config():
-    desired = crypt.normalize({"encrypted": True, **REMOTE})
+    desired = crypt.normalize({"encrypted": True, "remotes": REMOTE})
     with pytest.raises(ValueError, match="configuration password"):
         crypt.credentials(desired, SECRETS)
     passwords, master = crypt.credentials(
