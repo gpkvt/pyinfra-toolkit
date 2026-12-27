@@ -45,7 +45,7 @@ def _pool_devices(name, pool):
         raise ValueError(f"ZFS pool {name!r} repeats a device across vdevs")
     if any(
         not isinstance(device, str) or not device.startswith("/dev/disk/by-id/")
-        or "\\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
+        or "\x00" in device or device.endswith("/") or ".." in PurePosixPath(device).parts
         for device in all_devices
     ):
         raise ValueError(f"zfs.pools.{name}.devices must contain stable /dev/disk/by-id paths")
@@ -57,7 +57,7 @@ def _validate_pool_properties(name, pool):
     properties = pool.get("properties", {})
     if not isinstance(properties, dict) or any(
         not isinstance(key, str) or not PROPERTY_NAME.fullmatch(key) or not isinstance(value, (str, int, bool))
-        or isinstance(value, str) and ("\\x00" in value or "\\n" in value or "\\r" in value)
+        or isinstance(value, str) and ("\x00" in value or "\n" in value or "\r" in value)
         for key, value in properties.items()
     ):
         raise ValueError(f"Invalid properties for ZFS pool {name!r}")
