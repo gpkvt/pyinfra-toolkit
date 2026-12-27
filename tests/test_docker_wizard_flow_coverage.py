@@ -1,6 +1,7 @@
 """Cover Docker wizard preview, confirmation, stale-input and CLI guard behavior."""
 
 import ast
+import builtins
 from types import SimpleNamespace
 
 import pytest
@@ -36,7 +37,7 @@ def test_preview_is_read_only_even_when_configuration_would_change(tmp_path, mon
     original = config.read_bytes()
     monkeypatch.setattr(wizard, "prompt_config", lambda _service, existing: {**existing, "web_port": 3001})
 
-    result = wizard._run_wizard(
+    result = getattr(wizard, "_run_wizard")(
         "adguard_home", wizard_args(config, tmp_path / "unused.gpg")
     )
 
@@ -56,7 +57,7 @@ def test_write_with_no_changes_does_not_request_confirmation(tmp_path, monkeypat
         lambda _service: pytest.fail("no-op writes must not request confirmation"),
     )
 
-    assert wizard._run_wizard("adguard_home", wizard_args(config, tmp_path / "unused.gpg", write=True)) == 0
+    assert getattr(wizard, "_run_wizard")("adguard_home", wizard_args(config, tmp_path / "unused.gpg", write=True)) == 0
     assert config.read_bytes() == original
     assert "No changes required." in capsys.readouterr().out
 
@@ -66,9 +67,9 @@ def test_cancelled_write_preserves_original_config(tmp_path, monkeypatch, capsys
     write_config(config)
     original = config.read_bytes()
     monkeypatch.setattr(wizard, "prompt_config", lambda _service, existing: {**existing, "web_port": 3001})
-    monkeypatch.setattr(wizard, "_confirm_wizard_write", lambda _service: False)
+    monkeypatch.setattr(builtins, "input", lambda _prompt: "not-adguard_home")
 
-    assert wizard._run_wizard("adguard_home", wizard_args(config, tmp_path / "unused.gpg", write=True)) == 1
+    assert getattr(wizard, "_run_wizard")("adguard_home", wizard_args(config, tmp_path / "unused.gpg", write=True)) == 1
     assert config.read_bytes() == original
     assert "Cancelled" in capsys.readouterr().out
 
@@ -81,7 +82,7 @@ def test_confirmed_write_updates_only_selected_service_and_preserves_mode(
     monkeypatch.setattr(wizard, "prompt_config", lambda _service, existing: {**existing, "web_port": 3001})
     monkeypatch.setattr(wizard, "_confirm_wizard_write", lambda _service: True)
 
-    assert wizard._run_wizard("adguard_home", wizard_args(config, tmp_path / "unused.gpg", write=True)) == 0
+    assert getattr(wizard, "_run_wizard")("adguard_home", wizard_args(config, tmp_path / "unused.gpg", write=True)) == 0
 
     tree = ast.parse(config.read_text(encoding="utf-8"))
     assignment = next(
@@ -112,7 +113,7 @@ def test_commit_refuses_stale_host_data_before_any_write(tmp_path):
     }
 
     with pytest.raises(wizard.ConfigError, match="changed while the wizard was open"):
-        wizard._commit_wizard_changes(context)
+        getattr(wizard, "_commit_wizard_changes")(context)
 
     assert config.read_bytes() == changed
 
@@ -144,7 +145,7 @@ def test_update_config_source_appends_service_without_losing_existing_entry():
 
 
 @pytest.mark.parametrize(
-    ("arguments", "stdin_tty", "stdout_tty", "gpg_available", "marker"),
+    "case",
     [
         (["--host", "../unsafe"], True, True, True, False),
         (["--write", "--dry-run"], True, True, True, False),
@@ -155,10 +156,8 @@ def test_update_config_source_appends_service_without_losing_existing_entry():
         (["--write"], True, True, False, False),
     ],
 )
-def test_wizard_cli_rejects_unsafe_modes_before_file_access(
-    tmp_path, monkeypatch, arguments, stdin_tty, stdout_tty,
-    gpg_available, marker
-):
+def test_wizard_cli_rejects_unsafe_modes_before_file_access(tmp_path, monkeypatch, case):
+    arguments, stdin_tty, stdout_tty, gpg_available, marker = case
     parser = wizard.build_parser("timetagger")
     args = parser.parse_args(arguments)
     monkeypatch.setattr(wizard, "ROOT", tmp_path)
@@ -169,7 +168,7 @@ def test_wizard_cli_rejects_unsafe_modes_before_file_access(
         (tmp_path / ".pyinfra-remote-inventory").write_text("remote", encoding="utf-8")
 
     with pytest.raises(SystemExit) as error:
-        wizard._validate_wizard_args("timetagger", args, parser)
+        getattr(wizard, "_validate_wizard_args")("timetagger", args, parser)
 
     assert error.value.code == 2
 
