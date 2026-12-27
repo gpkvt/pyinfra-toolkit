@@ -595,7 +595,10 @@ def secret_references(root, sources=()):
     _example_secret_references(root, result)
     for relative in sorted(set(sources)):
         _task_secret_references(root, relative, result)
-    return resultdef configuration_reference(node, aliases=None):
+    return result
+
+
+def configuration_reference(node, aliases=None):
     """Recognize literal host.data paths, optionally through a simple local alias."""
     aliases = aliases or {}
     if isinstance(node, ast.Name):
