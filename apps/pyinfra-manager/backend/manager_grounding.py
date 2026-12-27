@@ -11,6 +11,64 @@ MAX_EVIDENCE = 5
 MAX_SNIPPET = 320
 
 
+def _optional_comment_candidates(node, lines):
+    """Find unoccupied comment lines aligned with a literal mapping."""
+    occupied = set()
+    for key, value in zip(node.keys, node.values):
+        if key is not None:
+            occupied.update(range(key.lineno, value.end_lineno + 1))
+    candidates = [number for number in range(node.lineno + 1, node.end_lineno)
+                  if number not in occupied and lines[number - 1].lstrip().startswith("#")]
+    indentation = {key.col_offset for key in node.keys if key is not None}
+    if not indentation and candidates:
+        indentation = {min(len(lines[n - 1]) - len(lines[n - 1].lstrip()) for n in candidates)}
+    return candidates, indentation
+
+
+def _parse_optional_comment(line):
+    """Parse one documented example entry and its explanatory comment."""
+    match = re.fullmatch(r"\s*# ?(['\"].*?:.*?)\s+#\s*(\S.*)", line)
+    if not match:
+        return None
+    try:
+        entry = ast.literal_eval("{" + match[1] + "}")
+    except (SyntaxError, ValueError, TypeError):
+        return None
+    if len(entry) != 1:
+        return None
+    key, value = next(iter(entry.items()))
+    if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_@-]+", key):
+        return None
+    return key, value, match[2].strip()
+
+
+def _record_optional_comment(prefix, entry, result):
+    """Record only safe typed example documentation and mark duplicates ambiguous."""
+    key, value, comment = entry
+    name = f"{prefix}.{key}"
+    kind = literal_kind(value)
+    if kind is None or sensitive_setting(name):
+        return
+    result[name] = None if name in result else (kind, comment)
+
+
+def _visit_optional_comments(prefix, node, lines, result):
+    """Recursively collect aligned documented entries from literal mappings."""
+    if not isinstance(node, ast.Dict):
+        return
+    for key, value in zip(node.keys, node.values):
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            _visit_optional_comments(f"{prefix}.{key.value}", value, lines, result)
+    candidates, indentation = _optional_comment_candidates(node, lines)
+    for number in candidates:
+        line = lines[number - 1]
+        if len(line) - len(line.lstrip()) not in indentation:
+            continue
+        entry = _parse_optional_comment(line)
+        if entry is not None:
+            _record_optional_comment(prefix, entry, result)
+
+
 def optional_example_comments(path, tree):
     """Recognize optional single-line dictionary entries in example comments only.
 
@@ -23,53 +81,11 @@ def optional_example_comments(path, tree):
     except (OSError, UnicodeError):
         return {}
     result = {}
-
-    def visit(prefix, node):
-        if not isinstance(node, ast.Dict):
-            return
-        occupied = set()
-        for key, value in zip(node.keys, node.values):
-            if key is None:
-                continue
-            occupied.update(range(key.lineno, value.end_lineno + 1))
-            if isinstance(key, ast.Constant) and isinstance(key.value, str):
-                visit(f"{prefix}.{key.value}", value)
-        indentation = {key.col_offset for key in node.keys if key is not None}
-        candidates = [number for number in range(node.lineno + 1, node.end_lineno)
-                      if number not in occupied and lines[number - 1].lstrip().startswith("#")]
-        if not indentation and candidates:
-            indentation = {min(len(lines[n - 1]) - len(lines[n - 1].lstrip()) for n in candidates)}
-        for number in candidates:
-            line = lines[number - 1]
-            if len(line) - len(line.lstrip()) not in indentation:
-                continue
-            # Extra indentation after the comment marker belongs to a disabled
-            # nested block, not to this active dictionary.
-            match = re.fullmatch(r"\s*# ?(['\"].*?:.*?)\s+#\s*(\S.*)", line)
-            if not match:
-                continue
-            try:
-                entry = ast.literal_eval("{" + match[1] + "}")
-            except (SyntaxError, ValueError, TypeError):
-                continue
-            if len(entry) != 1:
-                continue
-            key, value = next(iter(entry.items()))
-            if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_@-]+", key):
-                continue
-            name = f"{prefix}.{key}"
-            kind = literal_kind(value)
-            if kind is not None and not sensitive_setting(name):
-                if name in result:
-                    result[name] = None  # ambiguous documentation
-                else:
-                    result[name] = (kind, match[2].strip())
-
     for statement in tree.body:
         if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
             target = statement.targets[0]
             if isinstance(target, ast.Name):
-                visit(target.id, statement.value)
+                _visit_optional_comments(target.id, statement.value, lines, result)
     return {key: value for key, value in result.items() if value is not None}
 
 
@@ -94,6 +110,7 @@ class Redact(ast.NodeTransformer):
         if sensitive_setting(node.attr):
             node.attr = "REDACTED"
         return self.generic_visit(node)
+
 
 
 def snippet(node):
@@ -261,50 +278,62 @@ class HelperIndex:
         return None
 
 
+def _wanted_index(wanted):
+    """Index safe requested setting paths by root and path depth."""
+    result = {}
+    for key in wanted:
+        if not sensitive_setting(key):
+            parts = tuple(key.split("."))
+            result.setdefault((parts[0], len(parts)), []).append((key, parts))
+    return result
+
+
+def _index_scanner_definitions(tree):
+    """Index unique local functions and explicit imports, excluding rebound names."""
+    imports, functions = {}, {}
+    for statement in tree.body:
+        if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module:
+            for alias in statement.names:
+                if alias.name != "*":
+                    name = alias.asname or alias.name
+                    imports[name] = (statement.module, alias.name) if name not in imports else None
+        if isinstance(statement, ast.FunctionDef) and not statement.decorator_list:
+            functions[statement.name] = statement if statement.name not in functions else None
+    _remove_rebound_definitions(tree, functions, imports)
+    return imports, functions
+
+
+def _remove_rebound_definitions(tree, functions, imports):
+    """Conservatively remove helpers/imports rebound in any module or function scope."""
+    for statement in tree.body:
+        if isinstance(statement, ast.FunctionDef):
+            names = {node.arg for node in ast.walk(statement.args) if isinstance(node, ast.arg)}
+            for child in statement.body:
+                names.update(changed_names(child))
+        elif isinstance(statement, ast.ImportFrom) and statement.level == 0:
+            names = set()
+            for alias in statement.names:
+                functions.pop(alias.asname or alias.name, None)
+        else:
+            names = changed_names(statement)
+        for name in names:
+            functions.pop(name, None)
+            imports.pop(name, None)
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            imports.pop(statement.name, None)
+
+
 class EvidenceScanner:
     """Bounded static traversal; never imports or executes project source."""
 
     def __init__(self, tree, wanted, source="", helpers=None):
+        """Index safe local references, helpers and imports for bounded AST traversal."""
         self.origin = (source, task_docstring(tree))
         self.helpers = helpers
-        self.imports = {}
-        self.wanted = {}
-        for key in wanted:
-            if not sensitive_setting(key):
-                parts = tuple(key.split("."))
-                self.wanted.setdefault((parts[0], len(parts)), []).append((key, parts))
+        self.imports, self.functions = _index_scanner_definitions(tree)
+        self.wanted = _wanted_index(wanted)
         self.evidence = {key: [] for key in wanted}
-        self.functions = {}
-        for statement in tree.body:
-            if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module:
-                for alias in statement.names:
-                    if alias.name != "*":
-                        name = alias.asname or alias.name
-                        self.imports[name] = (statement.module, alias.name) if name not in self.imports else None
-            if isinstance(statement, ast.FunctionDef) and not statement.decorator_list:
-                if statement.name not in self.functions:
-                    self.functions[statement.name] = statement
-                else:
-                    self.functions[statement.name] = None
-        # Conservatively exclude helpers whose names are rebound in any scope.
-        for statement in tree.body:
-            if isinstance(statement, ast.FunctionDef):
-                names = {node.arg for node in ast.walk(statement.args) if isinstance(node, ast.arg)}
-                for child in statement.body:
-                    names.update(changed_names(child))
-            elif isinstance(statement, ast.ImportFrom) and statement.level == 0:
-                names = set()
-                for alias in statement.names:
-                    self.functions.pop(alias.asname or alias.name, None)
-            else:
-                names = changed_names(statement)
-            for name in names:
-                self.functions.pop(name, None)
-                self.imports.pop(name, None)
-            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                self.imports.pop(statement.name, None)
         self.calls_left = 256
-
     def record(self, expression, statement, aliases):
         """Associate exact or single-entry-pattern reads with sanitized operations."""
         for pattern in sorted(references(expression, aliases)):
@@ -339,22 +368,29 @@ class EvidenceScanner:
             if self.calls_left <= 0:
                 break
 
-    def follow_import(self, name, call, aliases, stack):
-        """Follow one explicit imported function using its own lexical module."""
+    def _imported_function(self, name, stack):
+        """Resolve one explicit imported helper and its isolated source scanner."""
         imported = self.imports[name]
         if imported is None:
-            return
+            return None
         module, function_name = imported
         resolved = self.helpers.resolve(module)
         if resolved is None:
-            return
+            return None
         source, tree = resolved
         if source == self.origin[0] or source in stack:
-            return
+            return None
         child = EvidenceScanner(tree, self.evidence, source, self.helpers)
         function = child.functions.get(function_name)
-        if function is None:
+        return (child, function) if function is not None else None
+
+
+    def follow_import(self, name, call, aliases, stack):
+        """Follow one explicit imported function using its own lexical module."""
+        resolved = self._imported_function(name, stack)
+        if resolved is None:
             return
+        child, function = resolved
         bindings = helper_aliases(function, call, aliases)
         if not bindings:
             return
@@ -364,7 +400,6 @@ class EvidenceScanner:
         self.calls_left = child.calls_left
         for key, uses in child.evidence.items():
             self.evidence[key].extend(uses)
-
     def scan_function(self, function, aliases, stack):
         """Supplement the module purpose with the actual called function's docstring."""
         previous = self.origin
@@ -376,30 +411,64 @@ class EvidenceScanner:
         finally:
             self.origin = previous
 
+    def _scan_if(self, statement, aliases, stack, singleton_lists):
+        """Scan both branches with isolated alias state."""
+        self.record(statement.test, statement, aliases)
+        self.follow_calls(statement.test, aliases, stack)
+        self.scan(statement.body, dict(aliases), stack, singleton_lists)
+        self.scan(statement.orelse, dict(aliases), stack, singleton_lists)
+
+
+    def _scan_loop(self, statement, aliases, stack, singleton_lists):
+        """Scan loop iterators, body aliases and conservative singleton fallback."""
+        self.record(statement.iter, statement, aliases)
+        self.follow_calls(statement.iter, aliases, stack)
+        targets = changed_names(statement.target)
+        local_lists = {name: path for name, path in singleton_lists.items() if name not in targets}
+        local = loop_aliases(statement, aliases)
+        self.scan(statement.body, local, stack, local_lists)
+        if isinstance(statement.iter, ast.Name) and isinstance(statement.target, ast.Name):
+            fallback = singleton_lists.get(statement.iter.id)
+            if fallback is not None and self.calls_left > 0 and statement.target.id != "host":
+                self.calls_left -= 1
+                alternative = dict(local)
+                alternative[statement.target.id] = fallback
+                self.scan(statement.body, alternative, stack, local_lists)
+        self.scan(statement.orelse, {}, stack)
+
+
+    def _update_bindings(self, statement, aliases, singleton_lists):
+        """Track simple assignments and invalidate aliases after reassignment."""
+        binding = None
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            if isinstance(statement.targets[0], ast.Name):
+                binding = (statement.targets[0].id, configuration_reference(statement.value, aliases))
+        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            binding = (statement.target.id, configuration_reference(statement.value, aliases))
+        fallback = singleton_fallback(statement.value, aliases) if binding else None
+        for name in changed_names(statement):
+            singleton_lists.pop(name, None)
+            previous = aliases.pop(name, None)
+            if previous is not None:
+                aliases = {key: value for key, value in aliases.items()
+                           if value[:len(previous)] != previous}
+                singleton_lists = {key: value for key, value in singleton_lists.items()
+                                   if value[:len(previous)] != previous}
+        if binding and binding[1] is not None and binding[0] != "host":
+            aliases[binding[0]] = binding[1]
+            if fallback is not None:
+                singleton_lists[binding[0]] = fallback
+        return aliases, singleton_lists
+
+
     def scan(self, statements, aliases, stack=(), singleton_lists=None):
         """Track straight-line bindings, explicit loops and isolated branches."""
         singleton_lists = dict(singleton_lists or {})
         for statement in statements:
             if isinstance(statement, ast.If):
-                self.record(statement.test, statement, aliases)
-                self.follow_calls(statement.test, aliases, stack)
-                self.scan(statement.body, dict(aliases), stack, singleton_lists)
-                self.scan(statement.orelse, dict(aliases), stack, singleton_lists)
+                self._scan_if(statement, aliases, stack, singleton_lists)
             elif isinstance(statement, (ast.For, ast.AsyncFor)):
-                self.record(statement.iter, statement, aliases)
-                self.follow_calls(statement.iter, aliases, stack)
-                targets = changed_names(statement.target)
-                local_lists = {name: path for name, path in singleton_lists.items() if name not in targets}
-                local = loop_aliases(statement, aliases)
-                self.scan(statement.body, local, stack, local_lists)
-                if isinstance(statement.iter, ast.Name) and isinstance(statement.target, ast.Name):
-                    fallback = singleton_lists.get(statement.iter.id)
-                    if fallback is not None and self.calls_left > 0 and statement.target.id != "host":
-                        self.calls_left -= 1
-                        alternative = dict(local)
-                        alternative[statement.target.id] = fallback
-                        self.scan(statement.body, alternative, stack, local_lists)
-                self.scan(statement.orelse, {}, stack)
+                self._scan_loop(statement, aliases, stack, singleton_lists)
             elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 self.scan_function(statement, {}, stack)
             elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr, ast.Return, ast.Assert)):
@@ -407,64 +476,54 @@ class EvidenceScanner:
                 self.follow_calls(statement, aliases, stack)
             else:
                 self.record(statement, statement, {})
-            binding = None
-            if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
-                if isinstance(statement.targets[0], ast.Name):
-                    binding = (statement.targets[0].id, configuration_reference(statement.value, aliases))
-            elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
-                binding = (statement.target.id, configuration_reference(statement.value, aliases))
-            fallback = singleton_fallback(statement.value, aliases) if binding else None
-            for name in changed_names(statement):
-                singleton_lists.pop(name, None)
-                previous = aliases.pop(name, None)
-                if previous is not None:
-                    aliases = {key: value for key, value in aliases.items()
-                               if value[:len(previous)] != previous}
-                    singleton_lists = {key: value for key, value in singleton_lists.items()
-                                       if value[:len(previous)] != previous}
-            if binding and binding[1] is not None and binding[0] != "host":
-                aliases[binding[0]] = binding[1]
-                if fallback is not None:
-                    singleton_lists[binding[0]] = fallback
+            aliases, singleton_lists = self._update_bindings(statement, aliases, singleton_lists)
+
+
+
+def _scan_task_evidence(root, relative, wanted, helpers):
+    """Scan one validated repository task and return its evidence or no result."""
+    path = root / relative
+    try:
+        if path.suffix != ".py" or not path.is_relative_to(root) or path.is_symlink():
+            return None
+        if path.resolve() != path or not path.is_file() or path.stat().st_size > 1024 * 1024:
+            return None
+        if any(part in {"group_data", "host_data"} for part in Path(relative).parts):
+            return None
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        scanner = EvidenceScanner(tree, wanted, relative, helpers)
+        scanner.scan(tree.body, {})
+        return path, scanner.evidence
+    except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def _append_task_evidence(result, relative, path, found):
+    """Append bounded, ordered evidence records with safe source references."""
+    for key, uses in found.items():
+        ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
+        for reference, use, facts, source, purpose, line in ordered:
+            if len(result[key]) >= MAX_EVIDENCE:
+                break
+            item = {"task": path.stem, "task_source": relative, "source": source, "line": line,
+                    "reference": reference, "use": use}
+            if facts:
+                item["facts"] = list(facts)
+            if purpose:
+                item["task_purpose"] = purpose
+            result[key].append(item)
 
 
 def setting_evidence(root, sources, wanted):
     """Read each reachable task once; do not evaluate or read inventory/vault data."""
     result = {key: [] for key in wanted}
-    if not wanted:
-        return result
-    helpers = HelperIndex(root)
-    for relative in sorted(set(sources)):
-        path = root / relative
-        try:
-            if path.suffix != ".py" or not path.is_relative_to(root) or path.is_symlink():
-                continue
-            if path.resolve() != path or not path.is_file():
-                continue
-            if path.stat().st_size > 1024 * 1024:
-                continue
-            if any(part in {"group_data", "host_data"} for part in Path(relative).parts):
-                continue
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            scanner = EvidenceScanner(tree, wanted, relative, helpers)
-            scanner.scan(tree.body, {})
-            found = scanner.evidence
-        except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
-            continue
-        for key, uses in found.items():
-            # Guarded operations are more useful than isolated reads when
-            # the evidence budget is exhausted.
-            ordered = sorted(dict.fromkeys(uses), key=lambda item: not item[1].startswith("if "))
-            for reference, use, facts, source, purpose, line in ordered:
-                if len(result[key]) >= MAX_EVIDENCE:
-                    break
-                item = {"task": path.stem, "task_source": relative, "source": source, "line": line,
-                        "reference": reference, "use": use}
-                if facts:
-                    item["facts"] = list(facts)
-                if purpose:
-                    item["task_purpose"] = purpose
-                result[key].append(item)
+    if wanted:
+        helpers = HelperIndex(root)
+        for relative in sorted(set(sources)):
+            task = _scan_task_evidence(root, relative, wanted, helpers)
+            if task is not None:
+                path, found = task
+                _append_task_evidence(result, relative, path, found)
     return result
 
 
