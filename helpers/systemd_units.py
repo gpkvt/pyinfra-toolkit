@@ -40,7 +40,7 @@ def validate_content(text, unit=None):
         _validate_systemd_line(line, sections)
     if not sections or (unit and unit.rsplit(".", 1)[1].capitalize() not in sections):
         raise ValueError("Systemd file lacks the expected unit section")
-    return text.removeprefix(MARKER + "\\n").rstrip("\\n") + "\\n"
+    return text.removeprefix(MARKER + "\n").rstrip("\n") + "\n"
 
 
 def normalize(settings):
