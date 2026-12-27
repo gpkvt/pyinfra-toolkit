@@ -82,6 +82,3 @@ def configure_network_profiles(settings):
              if (plan := _network_profile_plan(identity, entry, existing)) is not None]
     for identity, action, details in plans:
         _apply_network_profile_plan(identity, action, details)
-
-
-
