@@ -44,7 +44,7 @@ def test_recorded_health_uses_only_selected_managed_jobs(tmp_path):
               "backup": {"enabled": True, "backend": "restic", "repository": "/srv/backup",
                          "schedule": {"backup": "daily"}},
               "storage": {"enabled": True, "health_checks": {"private-label": {"device": "/dev/disk/by-id/private-disk"}}}}
-    install(tmp_path, backup_config.schedule_units("fixture", "/home/fixture/.config/pyinfra-restic", "backup", "daily", False))
+    install(tmp_path, backup_config.schedule_units("fixture", "/home/fixture/.config/pyinfra-restic", "backup", backup_config.ScheduleOptions("daily", False)))
     entry = storage_health.normalize(config["storage"]["health_checks"])["private-label"]
     install(tmp_path, storage_health.units("private-label", entry))
     seen = []
