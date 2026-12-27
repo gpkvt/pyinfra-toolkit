@@ -17,25 +17,25 @@ def sensitive_setting(path):
 
 def literal_kind(value):
     """Infer an editor type from a supported literal, never from executable code."""
+    kind = None
     if isinstance(value, bool):
-        return "boolean"
-    if isinstance(value, int):
-        return "integer"
-    if isinstance(value, float) and math.isfinite(value):
-        return "number"
-    if isinstance(value, str):
-        if re.search(r"-----BEGIN |://[^/\s]+:[^/\s]+@", value):
-            return None
-        if any(not char.isprintable() for char in value) or value.lstrip().startswith(("(", "{", "[")):
-            return None
-        return "text"
-    if isinstance(value, list) and all(
-        isinstance(item, str) and item.strip() == item and item
-        and literal_kind(item) == "text" for item in value
-    ) and len(set(value)) == len(value):
-        return "list"
-    return None
-
+        kind = "boolean"
+    elif isinstance(value, int):
+        kind = "integer"
+    elif isinstance(value, float) and math.isfinite(value):
+        kind = "number"
+    elif isinstance(value, str):
+        if not re.search(r"-----BEGIN |://[^/\\s]+:[^/\\s]+@", value):
+            if all(char.isprintable() for char in value) and not value.lstrip().startswith(("(", "{", "[")):
+                kind = "text"
+    elif isinstance(value, list):
+        valid_items = all(
+            isinstance(item, str) and item.strip() == item and item
+            and literal_kind(item) == "text" for item in value
+        )
+        if valid_items and len(set(value)) == len(value):
+            kind = "list"
+    return kind
 
 # Dynamic mappings retain their complete keys rather than treating dots as paths.
 DYNAMIC_MAPPINGS = {"hostnames", "sysctl", "mullvad_browser_prefs"}
