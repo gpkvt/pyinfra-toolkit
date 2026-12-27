@@ -364,8 +364,8 @@ class Session:
         if found != expected:
             raise SessionError("Samba did not bind only to the selected addresses")
 
-    def start(self, policy):
-        """Select a trusted network, install guards first, then activate the session."""
+    def _prepare_start(self, policy):
+        """Validate all live network/firewall conditions before writing session state."""
         if self.journal.exists() or self.marker.exists() or self._active("smbd.service"):
             raise SessionError("An existing Samba session must be stopped before automatic start")
         if self.include.exists() or self.include.is_symlink() or self.idle.exists() or self._active("samba-idle.timer"):
@@ -375,49 +375,84 @@ class Session:
         devices, links = self._devices(), self._links()
         selected = select_network(policy, devices, links, self._capable)
         if selected["mode"] == "ap":
-            check_overlap(ipaddress.ip_network(policy["ap_network"]), links, json.loads(self._read("ip", "-j", "-4", "route", "show", "table", "all")))
+            routes = json.loads(self._read("ip", "-j", "-4", "route", "show", "table", "all"))
+            check_overlap(ipaddress.ip_network(policy["ap_network"]), links, routes)
         identity = uuid.uuid4()
         state = {**selected, "token": identity.hex, "uuid": str(identity),
-                 "table": "pyinfra_samba_" + identity.hex, "dhcp": "pyinfra-samba-dhcp-" + identity.hex + ".service",
-                 "ssid": policy["ap_ssid"], "timeout": policy["idle_timeout"], "service": False, "timer": False,
-                 "include": False, "profile": False, "dhcp_started": False, "ready": False,
+                 "table": "pyinfra_samba_" + identity.hex,
+                 "dhcp": "pyinfra-samba-dhcp-" + identity.hex + ".service",
+                 "ssid": policy["ap_ssid"], "timeout": policy["idle_timeout"],
+                 "service": False, "timer": False, "include": False, "profile": False,
+                 "dhcp_started": False, "ready": False,
                  "connection": self._active_uuid(selected["interface"]) if selected["mode"] == "lan" else None}
         if ("inet", state["table"]) in self._tables():
             raise SessionError("Samba session firewall table already exists")
         if state["mode"] == "ap" and self._devices().get(state["interface"]) != ("wifi", "disconnected"):
             raise SessionError("Wi-Fi adapter became busy; retry without disconnecting it")
+        return state
+
+
+    def _install_session_firewall(self, state):
+        """Install restrictive nft guards before activating the selected network."""
+        self.command("nft", "-f", "-", data=nft_rules(state))
+        self._add_firewall(state)
+
+
+    def _activate_session_network(self, state, policy):
+        """Activate AP mode or revalidate LAN bindings before continuing."""
+        if state["mode"] == "ap":
+            self._activate_ap(state, policy)
+            return
+        current = trusted_bindings(
+            local_addresses(self._links(), state["interface"]),
+            [ipaddress.ip_network(net) for net in policy["allowed_networks"]])
+        if current != state["bindings"]:
+            raise SessionError("LAN changed during Samba startup; retry")
+        self._verify_network(state)
+
+
+    def _configure_session_interfaces(self, state):
+        """Write and verify Samba's exact runtime interface allowlist."""
+        safe_directory(self.include.parent, 0o755)
+        state["include"] = True
+        self._save(state)
+        addresses = sorted({address for address, _ in state["bindings"]})
+        write_new(self.include, "# Managed by pyinfra-toolkit Samba session\ninterfaces = lo "
+                  + " ".join(addresses) + "\n", 0o644)
+        actual = self._read("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf").split()
+        if set(actual) != {"lo", *addresses}:
+            raise SessionError("Samba runtime interface configuration was not loaded; redeploy")
+
+
+    def _start_samba_service(self, state):
+        """Start Samba only after the restrictive firewall and interface include are verified."""
+        state["service"] = True
+        self._save(state)
+        self.command("systemctl", "unmask", "--quiet", "smbd.service")
+        self.command("systemctl", "disable", "smbd.service")
+        self.command("systemctl", "start", "smbd.service")
+        self._verify_sockets(state)
+        write_new(self.marker, "")
+
+
+    def _start_session_monitor(self, state):
+        """Start the persistent idle safety monitor after Samba is verified."""
+        state["timer"] = True
+        self._save(state)
+        write_new(self.idle, f"0 {int(time.time())}\n")
+        self.command("systemctl", "start", "samba-idle.timer")
+
+
+    def start(self, policy):
+        """Select a trusted network, install guards first, then activate the session."""
+        state = self._prepare_start(policy)
         self._save(state)
         try:
-            self.command("nft", "-f", "-", data=nft_rules(state))
-            self._add_firewall(state)
-            if state["mode"] == "ap":
-                self._activate_ap(state, policy)
-            else:
-                current = trusted_bindings(local_addresses(self._links(), state["interface"]),
-                                           [ipaddress.ip_network(net) for net in policy["allowed_networks"]])
-                if current != state["bindings"]:
-                    raise SessionError("LAN changed during Samba startup; retry")
-                self._verify_network(state)
-            safe_directory(self.include.parent, 0o755)
-            state["include"] = True
-            self._save(state)
-            addresses = sorted({address for address, _ in state["bindings"]})
-            write_new(self.include, "# Managed by pyinfra-toolkit Samba session\ninterfaces = lo " + " ".join(addresses) + "\n", 0o644)
-            actual = self._read("testparm", "-s", "--parameter-name=interfaces", "/etc/samba/smb.conf").split()
-            if set(actual) != {"lo", *addresses}:
-                raise SessionError("Samba runtime interface configuration was not loaded; redeploy")
-            state["service"] = True
-            self._save(state)
-            self.command("systemctl", "unmask", "--quiet", "smbd.service")
-            self.command("systemctl", "disable", "smbd.service")
-            self.command("systemctl", "start", "smbd.service")
-            self._verify_sockets(state)
-            write_new(self.marker, "")
-            # Keep the safety monitor running even when idle shutdown is disabled.
-            state["timer"] = True
-            self._save(state)
-            write_new(self.idle, f"0 {int(time.time())}\n")
-            self.command("systemctl", "start", "samba-idle.timer")
+            self._install_session_firewall(state)
+            self._activate_session_network(state, policy)
+            self._configure_session_interfaces(state)
+            self._start_samba_service(state)
+            self._start_session_monitor(state)
             state["ready"] = True
             self._save(state)
         except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration):
