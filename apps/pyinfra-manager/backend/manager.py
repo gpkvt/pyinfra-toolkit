@@ -488,11 +488,34 @@ def selection_environment(tree):
     return name
 
 
+def _task_description(path):
+    """Read a concise task docstring without importing or executing the task."""
+    try:
+        source = path.read_text(encoding="utf-8")
+        return (ast.get_docstring(ast.parse(source)) or "").split("\n\n", 1)[0].replace("\n", " ")
+    except (OSError, UnicodeError, SyntaxError):
+        return "Source could not be parsed"
+
+
+def _task_metadata(relative, default_includes, selectable):
+    """Build one task catalog row from a validated repository-relative path."""
+    path = ROOT / relative
+    group = Path(relative).parent.as_posix()
+    return {
+        "path": relative,
+        "name": path.stem.replace("_", " ").title(),
+        "group": "Deployment" if group == "." else group,
+        "included_by_default": relative in default_includes,
+        "entrypoint": True,
+        "selectable": relative in selectable,
+        "description": _task_description(path),
+    }
+
+
 def discover_tasks() -> list[dict[str, object]]:
     """Discover task and implementation modules from the repository tree."""
     deployment = project_entrypoints(("deployment",))["deployment"]
-    source = (ROOT / deployment).read_text(encoding="utf-8")
-    tree = ast.parse(source, filename=deployment)
+    tree = ast.parse((ROOT / deployment).read_text(encoding="utf-8"), filename=deployment)
     top_level = ast.Module(body=[node for node in tree.body if isinstance(node, ast.Expr)], type_ignores=[])
     default_includes, _ = literal_dependencies(ROOT, deployment, top_level)
     graph = project_dependencies(ROOT, {deployment})["includes"]
@@ -507,31 +530,141 @@ def discover_tasks() -> list[dict[str, object]]:
                 argument = call.args[0]
                 if isinstance(argument, ast.Constant) and argument.value in selectable:
                     default_includes.add(argument.value)
-    tasks = []
-    for relative in sorted(task_paths):
-        if not relative.endswith(".py") or Path(relative).is_absolute() or ".." in Path(relative).parts:
-            continue
-        path = ROOT / relative
-        if not path.is_file() or not path.resolve().is_relative_to(ROOT):
-            continue
-        group = Path(relative).parent.as_posix()
-        if group == ".":
-            group = "Deployment"
-        try:
-            description = (ast.get_docstring(ast.parse(path.read_text(encoding="utf-8"))) or "").split("\n\n", 1)[0].replace("\n", " ")
-        except (OSError, UnicodeError, SyntaxError):
-            description = "Source could not be parsed"
-        tasks.append({
-            "path": relative,
-            "name": path.stem.replace("_", " ").title(),
-            "group": group,
-            "included_by_default": relative in default_includes,
-            "entrypoint": True,
-            "selectable": relative in selectable,
-            "description": description,
-        })
-    return tasks
+    return [
+        _task_metadata(relative, default_includes, selectable)
+        for relative in sorted(task_paths)
+        if relative.endswith(".py") and not Path(relative).is_absolute()
+        and ".." not in Path(relative).parts
+        and (ROOT / relative).is_file()
+        and (ROOT / relative).resolve().is_relative_to(ROOT)
+    ]
 
+
+def _comprehension_names(generator):
+    """Return host and option variable names for a safe two-item target."""
+    target = generator.target
+    if generator.is_async or not isinstance(target, ast.Tuple) or len(target.elts) != 2:
+        return None
+    if not all(isinstance(item, ast.Name) for item in target.elts):
+        return None
+    names = [item.id for item in target.elts]
+    return names if len(set(names)) == 2 else None
+
+
+def _items_mapping_name(iterator):
+    """Recognize a simple named mapping.items() source."""
+    if not isinstance(iterator, ast.Call) or iterator.args or iterator.keywords:
+        return None
+    function = iterator.func
+    if not isinstance(function, ast.Attribute) or function.attr != "items":
+        return None
+    value = function.value
+    return value.id if isinstance(value, ast.Name) else None
+
+
+def _valid_host_filter(generator, names, declarations):
+    """Accept only the supported literal disabled-host exclusion filter."""
+    if not generator.ifs:
+        return True
+    if len(generator.ifs) != 1:
+        return False
+    condition = generator.ifs[0]
+    if not isinstance(condition, ast.Compare) or not isinstance(condition.left, ast.Name):
+        return False
+    if condition.left.id != names[0] or len(condition.ops) != 1 or len(condition.comparators) != 1:
+        return False
+    exclusion = condition.comparators[0]
+    return (isinstance(condition.ops[0], ast.NotIn) and isinstance(exclusion, ast.Name)
+            and exclusion.id == "disabled_hosts" and "disabled_hosts" in declarations)
+
+
+def comprehension_hosts(node, declarations):
+    """Recognize a dictionary items comprehension without evaluating Python."""
+    if not isinstance(node, ast.ListComp) or len(node.generators) != 1:
+        return None
+    generator = node.generators[0]
+    names = _comprehension_names(generator)
+    mapping_name = _items_mapping_name(generator.iter)
+    if not names or not mapping_name or not _valid_host_filter(generator, names, declarations):
+        return None
+    if not isinstance(node.elt, ast.Tuple) or len(node.elt.elts) != 2:
+        return None
+    if [item.id for item in node.elt.elts if isinstance(item, ast.Name)] != names:
+        return None
+    mapping = declarations.get(mapping_name)
+    if not isinstance(mapping, ast.Dict) or not all(
+            isinstance(key, ast.Constant) and isinstance(key.value, str) for key in mapping.keys):
+        return None
+    return list(dict.fromkeys(key.value for key in mapping.keys))
+
+
+def _inventory_group_members(name, node, warnings, declarations):
+    """Parse one literal inventory group and report unsupported declarations."""
+    if isinstance(node, ast.ListComp):
+        members = comprehension_hosts(node, declarations)
+        if members is not None:
+            return members
+    if not isinstance(node, (ast.List, ast.Tuple)):
+        if isinstance(node, (ast.Call, ast.ListComp, ast.BinOp, ast.Name)):
+            warnings.append(f"Unsupported inventory group or assignment: {name}")
+        return None
+    members = []
+    for item in node.elts:
+        if isinstance(item, ast.Tuple) and len(item.elts) == 2:
+            item = item.elts[0]
+        if not isinstance(item, ast.Constant) or not isinstance(item.value, str):
+            warnings.append(f"Unsupported inventory group: {name}")
+            return None
+        members.append(item.value)
+    return list(dict.fromkeys(members))
+
+
+def _inventory_groups(declarations, warnings):
+    """Collect statically understood inventory groups and their hosts."""
+    groups = {}
+    for name, node in declarations.items():
+        if name.startswith("_") or name == "disabled_hosts":
+            continue
+        members = _inventory_group_members(name, node, warnings, declarations)
+        if members is not None:
+            groups[name] = members
+    return groups
+
+
+def _enabled_inventory_groups(groups, declarations, warnings):
+    """Remove literal disabled hosts, or fail closed for dynamic declarations."""
+    if "disabled_hosts" not in declarations:
+        return groups
+    try:
+        disabled = ast.literal_eval(declarations["disabled_hosts"])
+    except (ValueError, TypeError):
+        disabled = None
+    if not isinstance(disabled, (set, list, tuple)) or not all(isinstance(item, str) for item in disabled):
+        warnings.append("Cannot verify disabled hosts; deployment selection unavailable.")
+        return None
+    return {name: [host for host in members if host not in disabled] for name, members in groups.items()}
+
+
+def inventory_targets() -> dict[str, object]:
+    """Discover enabled hosts and supported inventory groups without executing Python."""
+    inventory = project_entrypoints(("inventory",))["inventory"]
+    tree = ast.parse((ROOT / inventory).read_text(encoding="utf-8"))
+    declarations, warnings = {}, []
+    for name, statements in assignment_index(tree).items():
+        try:
+            declarations[name] = single_assignment_value(statements)
+        except ValueError:
+            warnings.append(f"Ambiguous inventory declaration: {name}")
+            if name == "disabled_hosts":
+                return {"hosts": [], "groups": {}, "warnings": warnings}
+    groups = _inventory_groups(declarations, warnings)
+    groups = _enabled_inventory_groups(groups, declarations, warnings)
+    if groups is None:
+        return {"hosts": [], "groups": {}, "warnings": warnings}
+    enabled = list(dict.fromkeys(host for members in groups.values() for host in members))
+    if not enabled:
+        warnings.append("No statically discoverable hosts; dynamic inventory requires the pyinfra CLI.")
+    return {"hosts": enabled, "groups": groups, "warnings": warnings}
 
 def comprehension_hosts(node, declarations):
     """Recognize a dictionary items comprehension without evaluating Python."""
