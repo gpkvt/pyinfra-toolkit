@@ -162,33 +162,14 @@ def atomic_write(destination, data, mode):
             os.unlink(temporary)
 
 appimage.parent.mkdir(parents=True, exist_ok=True)
-fd, temporary = tempfile.mkstemp(dir=appimage.parent)
-try:
-    hasher = hashlib.sha256()
-    request = urllib.request.Request(
-        asset["browser_download_url"],
-        headers={"User-Agent": "pyinfra-limusic-installer"},
-    )
-    with urllib.request.urlopen(request, timeout=120) as response, os.fdopen(fd, "wb") as output:
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            hasher.update(chunk)
-            output.write(chunk)
-        output.flush()
-        os.fsync(output.fileno())
-    if hasher.hexdigest() != digest.removeprefix("sha256:"):
-        raise RuntimeError("Limusic AppImage SHA-256 verification failed")
-    os.chmod(temporary, 0o755)
-    os.replace(temporary, appimage)
-finally:
-    if os.path.exists(temporary):
-        os.unlink(temporary)
 
+
+# Download and validate every upstream artifact before replacing the
+# working installation. The v2 release layout publishes 128x128.png;
+# icon.png is not present in the tagged source tree.
 icon_url = (
     f"https://raw.githubusercontent.com/SimoHypers/limusic/{tag}/"
-    "src-tauri/icons/icon.png"
+    "src-tauri/icons/128x128.png"
 )
 request = urllib.request.Request(
     icon_url, headers={"User-Agent": "pyinfra-limusic-installer"}
@@ -197,7 +178,35 @@ with urllib.request.urlopen(request, timeout=30) as response:
     icon_data = response.read()
 if not icon_data.startswith(b"\x89PNG\r\n\x1a\n"):
     raise RuntimeError("Downloaded Limusic icon is not a PNG image")
-atomic_write(icon, icon_data, 0o644)
+
+fd, temporary = tempfile.mkstemp(dir=appimage.parent)
+try:
+    hasher = hashlib.sha256()
+    with os.fdopen(fd, "wb") as output:
+        request = urllib.request.Request(
+            asset["browser_download_url"],
+            headers={"User-Agent": "pyinfra-limusic-installer"},
+        )
+        with urllib.request.urlopen(request, timeout=120) as response:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                hasher.update(chunk)
+                output.write(chunk)
+        output.flush()
+        os.fsync(output.fileno())
+    if hasher.hexdigest() != digest.removeprefix("sha256:"):
+        raise RuntimeError("Limusic AppImage SHA-256 verification failed")
+    os.chmod(temporary, 0o755)
+    # Update the icon before the executable. If writing the icon fails,
+    # the currently working AppImage remains untouched.
+    atomic_write(icon, icon_data, 0o644)
+    os.replace(temporary, appimage)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+
 atomic_write(version, (tag + "\n").encode(), 0o644)
     '''
             server.shell(
