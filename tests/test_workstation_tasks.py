@@ -213,7 +213,11 @@ def test_limusic_installs_release_icon_and_cosmic_launcher(pyinfra_task_harness)
     assert install["_sudo_user"] == "tester"
     assert install["_if"]() is True
     assert "sha256" in install["commands"][0]
-    assert "src-tauri/icons/icon.png" in install["commands"][0]
+    assert "src-tauri/icons/128x128.png" in install["commands"][0]
+    assert "src-tauri/icons/icon.png" not in install["commands"][0]
+    assert install["commands"][0].index("128x128.png") < install["commands"][0].index(
+        'os.replace(temporary, appimage)'
+    )
 
     launcher = next(
         kwargs for namespace, name, kwargs in operations
