@@ -37,23 +37,24 @@ def assert_no_changes(output):
     """Require nonempty successful execution with zero changed operations."""
     plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
     rows = re.findall(
-        r"^\s*Grand total\s+(\d+)\s+(?:(\d+|-)\s+(\d+|-)\s+(\d+|-)|(–))\s*$",
+        r"^\s*Grand total\s+(\d+)\s+(.+?)\s*$",
         plain,
         flags=re.MULTILINE,
     )
     assert len(rows) == 1, f"Missing or ambiguous pyinfra results:\n{plain}"
-    hosts, changed, errors, unchanged, no_changes = rows[0]
+    hosts, summary = rows[0]
     assert int(hosts) > 0
-    if no_changes:
+    fields = summary.split()
+    if fields in (["–"], ["—"]):
         # pyinfra 3.12 uses a compact summary when all operations are unchanged.
         assert re.search(r"\bNo changes\b", plain), plain
         return
-    changed_count, error_count, unchanged_count = (
-        int(value) if value != "-" else 0
-        for value in (changed, errors, unchanged)
+    assert len(fields) == 3, rows[0]
+    changed, errors, unchanged = (
+        int(value) if value != "-" else 0 for value in fields
     )
-    assert changed_count == error_count == 0, rows[0]
-    assert unchanged_count == int(hosts), rows[0]
+    assert changed == errors == 0, rows[0]
+    assert unchanged == int(hosts), rows[0]
 
 
 @pytest.mark.parametrize("row,valid", [
