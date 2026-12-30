@@ -37,7 +37,7 @@ def assert_no_changes(output):
     """Require nonempty successful execution with zero changed operations."""
     plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
     rows = re.findall(
-        r"^\s*Grand total\s+(\d+)\s+(?:(\d+|-)\s+(\d+|-)\s+(\d+|-)|(\-))\s*$",
+        r"^\s*Grand total\s+(\d+)\s+(?:(\d+|-)\s+(\d+|-)\s+(\d+|-)|(–))\s*$",
         plain,
         flags=re.MULTILINE,
     )
