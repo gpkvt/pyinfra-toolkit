@@ -58,7 +58,8 @@ def assert_no_changes(output):
 
 @pytest.mark.parametrize("row,valid", [
     ("Grand total 2 - - 2", True),
-    ("Grand total 2 0 0 2", True),\n    ("No changes\\nGrand total 2 –", True),
+    ("Grand total 2 0 0 2", True),
+    ("@local No changes\nGrand total 2 –", True),
     ("Grand total 2 1 - 1", False),
     ("Grand total 2 - 1 1", False),
     ("Grand total 0 - - -", False),
