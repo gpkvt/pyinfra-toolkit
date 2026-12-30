@@ -36,18 +36,29 @@ def run_deployment(inventory, deploy, home, *, dry=False):
 def assert_no_changes(output):
     """Require nonempty successful execution with zero changed operations."""
     plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
-    rows = re.findall(r"^\s*Grand total\s+(\d+)\s+(\d+|-)\s+(\d+|-)\s+(\d+|-)\s*$",
-                      plain, flags=re.MULTILINE)
-    assert len(rows) == 1, f"Missing or ambiguous pyinfra results:\n{plain}"
-    hosts, changed, errors, unchanged = (int(value) if value != "-" else 0 for value in rows[0])
-    assert hosts > 0
-    assert changed == errors == 0, rows[0]
-    assert unchanged == hosts, rows[0]
+    rows = re.findall(
+        r"^\\s*Grand total\\s+(\\d+)\\s+(?:(\\d+|-)\\s+(\\d+|-)\\s+(\\d+|-)|(\\-))\\s*$",
+        plain,
+        flags=re.MULTILINE,
+    )
+    assert len(rows) == 1, f"Missing or ambiguous pyinfra results:\\n{plain}"
+    hosts, changed, errors, unchanged, no_changes = rows[0]
+    assert int(hosts) > 0
+    if no_changes:
+        # pyinfra 3.12 uses a compact summary when all operations are unchanged.
+        assert re.search(r"^\\s*No changes\\s*$", plain, flags=re.MULTILINE), plain
+        return
+    changed_count, error_count, unchanged_count = (
+        int(value) if value != "-" else 0
+        for value in (changed, errors, unchanged)
+    )
+    assert changed_count == error_count == 0, rows[0]
+    assert unchanged_count == int(hosts), rows[0]
 
 
 @pytest.mark.parametrize("row,valid", [
     ("Grand total 2 - - 2", True),
-    ("Grand total 2 0 0 2", True),
+    ("Grand total 2 0 0 2", True),\n    ("No changes\\nGrand total 2 –", True),
     ("Grand total 2 1 - 1", False),
     ("Grand total 2 - 1 1", False),
     ("Grand total 0 - - -", False),
