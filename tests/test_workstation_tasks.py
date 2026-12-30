@@ -6,6 +6,9 @@ import json
 import os
 import shlex
 import subprocess
+import sys
+import urllib.error
+import urllib.request
 from types import SimpleNamespace
 
 import pytest
@@ -230,6 +233,57 @@ def test_limusic_installs_release_icon_and_cosmic_launcher(pyinfra_task_harness)
     assert "Icon=/home/tester/.local/share/icons/limusic.png" in desktop
     assert "Categories=AudioVideo;Audio;Player;" in desktop
     assert launcher["mode"] == "0644"
+
+
+def test_limusic_icon_download_failure_preserves_existing_installation(
+    pyinfra_task_harness, monkeypatch, tmp_path,
+):
+    harness = pyinfra_task_harness
+    harness.host.get_fact = (
+        lambda _fact, command, **_kwargs: _limusic_release_payload()
+        if "api.github.com/repos/SimoHypers/limusic/releases/latest" in command
+        else ""
+    )
+    harness.load("workstation/limusic.py", {
+        "username": "tester",
+        "usergroup": "tester",
+        "homedir": "/home/tester",
+        "limusic": {"enabled": True},
+    })
+    operation = next(
+        kwargs for namespace, name, kwargs in harness.calls
+        if namespace == "server" and name == "shell"
+        and kwargs["name"] == "Install Limusic AppImage v1.3.0"
+    )
+    command = shlex.split(operation["commands"][0])
+    appimage = tmp_path / "limusic.AppImage"
+    icon = tmp_path / "limusic.png"
+    version = tmp_path / ".release"
+    appimage.write_bytes(b"existing-appimage")
+    icon.write_bytes(b"existing-icon")
+    version.write_text("v1.2.0\n", encoding="utf-8")
+
+    requested = []
+
+    def missing_icon(request, timeout):
+        requested.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", missing_icon)
+    monkeypatch.setattr(
+        sys, "argv",
+        ["-c", *command[3:5], str(appimage), str(icon), str(version)],
+    )
+    with pytest.raises(urllib.error.HTTPError):
+        exec(compile(command[2], "<limusic-installer>", "exec"), {"__name__": "__main__"})
+
+    assert requested == [
+        "https://raw.githubusercontent.com/SimoHypers/limusic/v1.3.0/"
+        "src-tauri/icons/128x128.png"
+    ]
+    assert appimage.read_bytes() == b"existing-appimage"
+    assert icon.read_bytes() == b"existing-icon"
+    assert version.read_text(encoding="utf-8") == "v1.2.0\n"
 
 
 def test_limusic_skips_appimage_download_when_release_is_current(pyinfra_task_harness):
