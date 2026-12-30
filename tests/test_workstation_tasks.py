@@ -275,7 +275,10 @@ def test_limusic_icon_download_failure_preserves_existing_installation(
         ["-c", *command[3:5], str(appimage), str(icon), str(version)],
     )
     with pytest.raises(urllib.error.HTTPError):
-        exec(  # pylint: disable=exec-used\n            compile(command[2], "<limusic-installer>", "exec"),\n            {"__name__": "__main__"},\n        )
+        exec(  # pylint: disable=exec-used
+            compile(command[2], "<limusic-installer>", "exec"),
+            {"__name__": "__main__"},
+        )
 
     assert requested == [
         "https://raw.githubusercontent.com/SimoHypers/limusic/v1.3.0/"
