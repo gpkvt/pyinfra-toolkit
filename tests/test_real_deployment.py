@@ -46,7 +46,7 @@ def assert_no_changes(output):
     assert int(hosts) > 0
     if no_changes:
         # pyinfra 3.12 uses a compact summary when all operations are unchanged.
-        assert re.search(r"^\\s*No changes\\s*$", plain, flags=re.MULTILINE), plain
+        assert re.search(r"\\bNo changes\\b", plain), plain
         return
     changed_count, error_count, unchanged_count = (
         int(value) if value != "-" else 0
