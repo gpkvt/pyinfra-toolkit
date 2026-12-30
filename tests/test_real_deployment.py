@@ -37,16 +37,16 @@ def assert_no_changes(output):
     """Require nonempty successful execution with zero changed operations."""
     plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
     rows = re.findall(
-        r"^\\s*Grand total\\s+(\\d+)\\s+(?:(\\d+|-)\\s+(\\d+|-)\\s+(\\d+|-)|(\\-))\\s*$",
+        r"^\s*Grand total\s+(\d+)\s+(?:(\d+|-)\s+(\d+|-)\s+(\d+|-)|(\-))\s*$",
         plain,
         flags=re.MULTILINE,
     )
-    assert len(rows) == 1, f"Missing or ambiguous pyinfra results:\\n{plain}"
+    assert len(rows) == 1, f"Missing or ambiguous pyinfra results:\n{plain}"
     hosts, changed, errors, unchanged, no_changes = rows[0]
     assert int(hosts) > 0
     if no_changes:
         # pyinfra 3.12 uses a compact summary when all operations are unchanged.
-        assert re.search(r"\\bNo changes\\b", plain), plain
+        assert re.search(r"\bNo changes\b", plain), plain
         return
     changed_count, error_count, unchanged_count = (
         int(value) if value != "-" else 0
