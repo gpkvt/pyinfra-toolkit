@@ -265,7 +265,7 @@ def test_limusic_icon_download_failure_preserves_existing_installation(
 
     requested = []
 
-    def missing_icon(request, timeout):
+    def missing_icon(request, _timeout):
         requested.append(request.full_url)
         raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
 
@@ -275,7 +275,7 @@ def test_limusic_icon_download_failure_preserves_existing_installation(
         ["-c", *command[3:5], str(appimage), str(icon), str(version)],
     )
     with pytest.raises(urllib.error.HTTPError):
-        exec(compile(command[2], "<limusic-installer>", "exec"), {"__name__": "__main__"})
+        exec(  # pylint: disable=exec-used\n            compile(command[2], "<limusic-installer>", "exec"),\n            {"__name__": "__main__"},\n        )
 
     assert requested == [
         "https://raw.githubusercontent.com/SimoHypers/limusic/v1.3.0/"
