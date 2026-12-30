@@ -265,7 +265,8 @@ def test_limusic_icon_download_failure_preserves_existing_installation(
 
     requested = []
 
-    def missing_icon(request, _timeout):
+    def missing_icon(request, **kwargs):
+        assert kwargs["timeout"] == 30
         requested.append(request.full_url)
         raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
 
