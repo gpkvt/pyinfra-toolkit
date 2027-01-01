@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from conftest import cron_state
+
 
 def test_apt_repository_accepts_supported_signing_key_extensions(pyinfra_task_harness):
     for extension in ("asc", "key"):
@@ -1046,9 +1048,7 @@ def test_cron_package_and_daemon_follow_required_lifecycle(
     pyinfra_task_harness, jobs, expect_package, expect_service,
 ):
     """Removal-only jobs need crontab, but do not need the cron daemon."""
-    pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: (
-        True, SimpleNamespace(stdout='{"changes": [], "kept": [], "record": false}', stderr=""),
-    )
+    pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
     pyinfra_task_harness.load("cron.py", {
         "username": "tester",
         "cron_jobs": jobs,

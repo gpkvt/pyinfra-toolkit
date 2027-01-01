@@ -1,8 +1,10 @@
 """Regression tests for opt-in ZFS tools and declarative storage management."""
 
+import json
+
 import pytest
 
-from conftest import ROOT
+from conftest import ROOT, cron_state
 from helpers import zfs_manager
 from helpers.task_selection import selectable_tasks
 
@@ -15,6 +17,7 @@ def test_zfs_task_installs_tools_only_when_enabled(pyinfra_task_harness):
     harness.load("zfs.py", {"zfs": {"enabled": False}})
     assert harness.calls == []
 
+    harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
     harness.load("zfs.py", {"zfs": {"enabled": True}})
     assert len(harness.calls) == 1
     namespace, operation, kwargs = harness.calls[0]
@@ -87,6 +90,7 @@ def test_zfs_manager_rejects_unsafe_snapshot_retention_prefix():
 def test_zfs_task_schedules_manager_only_for_configured_storage(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
+    harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
     harness.load("zfs.py", {"zfs": {
         "enabled": True,
         "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
@@ -131,6 +135,7 @@ def test_zfs_manager_apply_creates_only_declared_missing_objects(monkeypatch):
 
 def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
     harness = pyinfra_task_harness
+    harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state(["add pyinfra-zfs-snapshot-daily (root)"])
     harness.load("zfs.py", {"zfs": {
         "enabled": True,
         "pools": {"tank": {"create": True, "devices": ["/dev/disk/by-id/ata-test"]}},
@@ -138,12 +143,30 @@ def test_zfs_task_registers_snapshot_and_scrub_cron_jobs(pyinfra_task_harness):
         "snapshot_schedules": {"daily": {"dataset": "tank/data", "prefix": "daily", "keep": 7, "hour": 2, "minute": 0}},
         "scrub_schedules": {"tank": {"day_of_month": 1, "hour": 3, "minute": 0, "present": False}},
     }})
-    jobs = [kwargs for namespace, operation, kwargs in harness.calls if namespace == "crontab" and operation == "crontab"]
-    assert {job["cron_name"] for job in jobs} == {"pyinfra-zfs-snapshot-daily", "pyinfra-zfs-scrub-tank"}
-    assert all(job["user"] == "root" for job in jobs)
-    assert next(job for job in jobs if "snapshot" in job["cron_name"])["present"] is True
-    assert next(job for job in jobs if "scrub" in job["cron_name"])["present"] is False
+    operation = next(kwargs for _, _, kwargs in harness.calls if kwargs["name"].startswith("Reconcile ZFS schedules"))
+    request = json.loads(operation["_stdin"])
+    jobs = {job["name"]: job for job in request["jobs"]}
+    assert set(jobs) == {"pyinfra-zfs-snapshot-daily", "pyinfra-zfs-scrub-tank"}
+    assert all(job["user"] == "root" for job in jobs.values())
+    snapshot = jobs["pyinfra-zfs-snapshot-daily"]
+    assert snapshot["present"] is True
+    assert snapshot["line"] == "0 2 * * * python3 /usr/local/lib/pyinfra-zfs/zfs_manager.py snapshot tank/data daily 7"
+    assert jobs["pyinfra-zfs-scrub-tank"]["present"] is False
+    # Every generated job must be recognizable as owned once it is retired.
+    owned = request["owned"]
+    assert owned["user"] == "root"
+    assert all(name.startswith(tuple(owned["names"])) and owned["command"] in job["line"] for name, job in jobs.items())
+    assert operation["_sudo"] is True and operation["_if"]()
     assert any(namespace == "apt" and kwargs.get("packages") == ["cron"] for namespace, _, kwargs in harness.calls)
+
+
+def test_zfs_task_without_schedules_removes_retired_ones_without_installing_cron(pyinfra_task_harness):
+    harness = pyinfra_task_harness
+    harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state(["remove pyinfra-zfs-snapshot-old (root)"])
+    harness.load("zfs.py", {"zfs": {"enabled": True}})
+    assert [(namespace, name) for namespace, name, _ in harness.calls] == [("apt", "packages"), ("server", "shell")]
+    assert "remove pyinfra-zfs-snapshot-old (root)" in harness.calls[1][2]["name"]
+    assert json.loads(harness.calls[1][2]["_stdin"])["jobs"] == []
 
 
 def test_zfs_manager_rejects_non_data_and_under_sized_vdevs():

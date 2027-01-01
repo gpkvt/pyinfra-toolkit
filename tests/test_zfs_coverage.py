@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import ROOT
+from conftest import ROOT, cron_state
 from helpers import zfs_manager as zfs
 
 
@@ -149,13 +149,15 @@ def test_task_applies_only_after_a_trustworthy_status(pyinfra_task_harness, succ
     harness, requests = pyinfra_task_harness, []
 
     def status(command, **options):
+        if "zfs_manager.py" not in command:
+            return cron_state()
         requests.append((command, options))
         return success, SimpleNamespace(stdout=stdout)
 
     harness.host.run_shell_command = status
     harness.load("zfs.py", {"zfs": {"enabled": True, "pools": {"tank": {}}}})
     shell = next(kwargs for namespace, name, kwargs in harness.calls if (namespace, name) == ("server", "shell"))
-    assert not requests, "preparing the deployment must not contact the target"
+    assert not requests, "the manager must not run before its installation"
     if expected is None:
         with pytest.raises(ValueError, match="Cannot safely inspect ZFS state"):
             shell["_if"]()

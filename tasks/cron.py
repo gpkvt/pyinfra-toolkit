@@ -11,14 +11,11 @@ are recorded in /var/lib/pyinfra-toolkit/cron-jobs.json; jobs that were never
 recorded, or were edited on the target, are kept.
 """
 
-import json
-import shlex
-from pathlib import Path
-
-from pyinfra import host, logger
+from pyinfra import host
 from pyinfra.operations import apt, server
 
-from helpers.cron_config import normalize, render_line
+from helpers.cron_config import normalize
+from helpers.cron_deployment import reconcile_cron_jobs
 
 validated_jobs = normalize(host.data.get("cron_jobs", []), host.data.get("username"))
 
@@ -44,47 +41,4 @@ if any(
         _sudo=True,
     )
 
-script = Path("helpers/cron_entries.py").read_text(encoding="utf-8")
-# Commands can contain sensitive arguments, so they are sent through stdin only.
-payload = json.dumps([
-    {
-        "name": name,
-        "user": target_user,
-        "present": present,
-        # A removal is matched by name and needs no schedule.
-        "line": render_line(command, schedule),
-    }
-    for name, command, target_user, present, schedule in validated_jobs
-])
-
-
-def cron_status():
-    """Compare the target's crontabs with the configuration without changing them."""
-    success, output = host.run_shell_command(
-        shlex.join(["/usr/bin/python3", "-c", script, "status"]),
-        _stdin=payload, _sudo=True, print_input=False, print_output=False,
-    )
-    if not success:
-        raise ValueError(f"Cannot inspect cron jobs: {output.stderr.strip()}")
-    return json.loads(output.stdout)
-
-
-def cron_changes_needed():
-    """Check again immediately before execution."""
-    current = cron_status()
-    return bool(current["changes"] or current["record"])
-
-
-status = cron_status()
-for job in status["kept"]:
-    logger.warning("Keeping retired cron job %s: it was changed on the target", job)
-
-if status["changes"] or status["record"]:
-    summary = ", ".join(status["changes"]) or "update record of deployed jobs"
-    server.shell(
-        name=f"Reconcile cron jobs: {summary}",
-        commands=[shlex.join(["/usr/bin/python3", "-c", script, "apply"])],
-        _stdin=payload,
-        _sudo=True,
-        _if=cron_changes_needed,
-    )
+reconcile_cron_jobs(validated_jobs, host, server)

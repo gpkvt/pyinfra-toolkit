@@ -7,12 +7,12 @@ import shutil
 import subprocess
 import shlex
 import sys
-import types
 from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
 
+from conftest import cron_state
 from helpers import github_repositories
 
 
@@ -342,10 +342,10 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                 },
             }
         elif relative_path == "tasks/zfs.py":
+            pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
             data = {"zfs": {"enabled": True}}
         elif relative_path == "tasks/cron.py":
-            status = types.SimpleNamespace(stdout='{"changes": [], "kept": [], "record": false}', stderr="")
-            pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: (True, status)
+            pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
             data = {
                 "username": "tester",
                 "cron_jobs": [{

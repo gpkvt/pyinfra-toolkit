@@ -2,14 +2,16 @@
 
 Management is opt-in. Creation is explicit; existing objects are never destroyed
 or recreated. Selected properties are reconciled only when their values differ.
+Schedules removed from the configuration are removed from root's crontab.
 """
 import json
 import shlex
 
 from pyinfra import host
-from pyinfra.operations import apt, crontab, files, server
+from pyinfra.operations import apt, files, server
 
 from helpers.cron_config import normalize as normalize_cron
+from helpers.cron_deployment import reconcile_cron_jobs
 from helpers.zfs_manager import validate
 
 config = host.data.get("zfs", {})
@@ -100,5 +102,8 @@ if config.get("enabled", False):
     if validated_jobs:
         apt.packages(name="Install cron for ZFS maintenance schedules", packages=["cron"], present=True, _sudo=True)
         server.service(name="Enable cron for ZFS maintenance schedules", service="cron", running=True, enabled=True, _sudo=True)
-    for name, command, target_user, present, schedule in validated_jobs:
-        crontab.crontab(name=f"Manage ZFS scheduled job: {name}", cron_name=name, command=command, present=present, user=target_user, _sudo=True, **schedule)
+    reconcile_cron_jobs(validated_jobs, host, server, label="ZFS schedules", owned={
+        "user": "root",
+        "names": ["pyinfra-zfs-snapshot-", "pyinfra-zfs-scrub-"],
+        "command": "python3 /usr/local/lib/pyinfra-zfs/zfs_manager.py ",
+    })
