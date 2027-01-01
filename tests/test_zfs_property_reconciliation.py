@@ -34,6 +34,8 @@ class FakeZfs:
     def store(self, name, assignment):
         """Store sizes as bytes and everything else as text."""
         prop, value = assignment.split("=", 1)
+        if prop in {"quota", "refquota"} and value == "0":
+            raise RuntimeError("use 'none' to disable quota/refquota")
         self.datasets[name][prop] = (0 if value == "none" else parse(value)) if prop in SIZES else value
 
     def run(self, args, check=False):
@@ -50,9 +52,13 @@ class FakeZfs:
             return str(value) if "-p" in args else display(value) if value else "none"
         if action == "create":
             self.datasets[name] = {"volblocksize": 8192} if "-V" in args else {}
-            for index, argument in enumerate(args):
-                if argument == "-o":
-                    self.store(name, args[index + 1])
+            try:
+                for index, argument in enumerate(args):
+                    if argument == "-o":
+                        self.store(name, args[index + 1])
+            except RuntimeError:
+                del self.datasets[name]
+                raise
             return ""
         assert action == "set", args
         if args[2].startswith("volblocksize="):
@@ -94,7 +100,7 @@ def test_size_parsing_follows_zfs_input_rules(value, expected):
 
 @pytest.mark.parametrize(("prop", "value"), [
     ("quota", "1.5T"), ("quota", "1024G"), ("quota", "1TiB"), ("quota", 1649267441664),
-    ("quota", "1.1T"), ("quota", "0"), ("quota", 0), ("quota", "none"),
+    ("quota", "1.1T"), ("quota", "none"),
     ("recordsize", "128k"), ("recordsize", 131072), ("compression", "zstd"), ("atime", False),
 ])
 def test_property_is_set_once_and_then_reported_as_current(install, prop, value):
@@ -114,6 +120,19 @@ def test_differences_hidden_by_rounded_output_are_reconciled(install):
     assert zfs.state(config) == [("dataset-property", "tank/data", "quota")]
     zfs.apply(config)
     assert fake.datasets["tank/data"]["quota"] == 3 * 2 ** 39
+
+
+def test_zero_quota_matches_an_unset_quota_but_cannot_be_applied(install):
+    fake = install(tank__data={"quota": 0})
+    assert not zfs.state(dataset(properties={"quota": 0}))
+    fake.datasets["tank/data"]["quota"] = 1024
+    with pytest.raises(RuntimeError, match="use 'none'"):
+        zfs.apply(dataset(properties={"quota": 0}))
+    assert fake.datasets["tank/data"]["quota"] == 1024
+    del fake.datasets["tank/data"]
+    with pytest.raises(RuntimeError, match="use 'none'"):
+        zfs.apply(dataset(create=True, properties={"quota": 0}))
+    assert not fake.datasets
 
 
 def test_user_properties_are_compared_as_text(install):

@@ -45,7 +45,7 @@ def history():
 @pytest.mark.parametrize(("name", "value", "size"), [
     ("decimal", "1.5G", 3 * 2 ** 29), ("fraction", "1.1G", int(1.1 * 2 ** 30)),
     ("scaled", "1024M", 2 ** 30), ("binary", "1GiB", 2 ** 30), ("bytes", 1610612736, 3 * 2 ** 29),
-    ("zero", 0, 0), ("none", "none", 0),
+    ("none", "none", 0),
 ])
 def test_quota_is_exact_and_idempotent(name, value, size):
     datasets = {name: {"properties": {"quota": value, "recordsize": "64k", "atime": False}}}
@@ -56,6 +56,12 @@ def test_quota_is_exact_and_idempotent(name, value, size):
     assert output("status", datasets) == "current"
     assert output("apply", datasets) == "current"
     assert history() == before
+
+
+def test_rejected_property_fails_clearly_without_creating_the_dataset():
+    result = manager("apply", {"zero": {"properties": {"quota": 0}}})
+    assert result.returncode != 0 and "use 'none' to disable quota" in result.stderr
+    assert not zfs.exists("dataset", f"{POOL}/zero")
 
 
 def test_drift_hidden_by_rounded_output_is_corrected():

@@ -104,7 +104,7 @@ disabled unless `zfs.enabled` is exactly `True`.
 | `datasets.NAME.type` | `filesystem` (default) or `volume`. |
 | `datasets.NAME.volsize` | Required positive size for a volume, e.g. `100G`; accepts K/M/G/T/P with optional B. |
 | `datasets.NAME.sparse` | Boolean; defaults to false; adds sparse-volume creation when true. |
-| `datasets.NAME.properties` | Mapping of selected ZFS dataset property names to string, integer or boolean values. Unlisted properties are untouched. Sizes such as `128k`, `1.5T` or `1TiB` are compared by exact value. New datasets receive these properties at creation; ZFS refuses to change creation-only properties such as `volblocksize` or `casesensitivity` on an existing dataset, and the deployment then fails without recreating it. |
+| `datasets.NAME.properties` | Mapping of selected ZFS dataset property names to string, integer or boolean values. Unlisted properties are untouched. Sizes such as `128k`, `1.5T` or `1TiB` are compared by exact value. Use `none`, not `0`, for no quota; ZFS rejects a zero quota. New datasets receive these properties at creation; ZFS refuses to change creation-only properties such as `volblocksize` or `casesensitivity` on an existing dataset, and the deployment then fails without recreating it. |
 | `snapshots.NAME.dataset` | Required dataset name for a named snapshot. |
 | `snapshots.NAME.create` | Boolean; defaults to false. Creates the named snapshot only when true; existing snapshots are preserved. |
 | `snapshots.NAME.existing_pool` | Boolean; defaults to false. Set true when the dataset's pool is not declared in `pools`. |
