@@ -131,8 +131,6 @@ def _validate_timetagger_secret(value):
     username, separator, password_hash = value.partition(":")
     if not separator or not username or not password_hash.startswith(("$2a$", "$2b$", "$2y$")):
         raise ConfigError("TimeTagger credentials must be username:bcrypt-hash")
-    if any(char in value for char in ("'", '"', "\\\\")):
-        raise ConfigError("TimeTagger credentials contain unsupported characters")
 
 
 def _validate_service_secret(service, name, value):
@@ -176,7 +174,7 @@ def validate_secret(service, path, value):
     """Validate generated or manually entered values without echoing them."""
     if not isinstance(value, str) or not value or any(char in value for char in ("\n", "\r", "\x00")):
         raise ConfigError(f"Invalid value for secrets.docker.{service}.{'.'.join(path)}")
-    if any(char in value for char in ("'", '"', "\\\\")):
+    if any(char in value for char in ("'", '"', "\\")):
         raise ConfigError(f"Unsupported characters in secrets.docker.{service}.{path[-1]}")
     _validate_service_secret(service, path[-1], value)
 def reject_plaintext_credentials(value, path):

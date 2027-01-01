@@ -2,7 +2,7 @@
 
 ## Scope and acceptance criteria
 
-- [ ] D1: Add isolated behavioral tests for Docker discovery ownership signatures, filesystem safety, metadata, container response parsing, image reference normalization, and literal template handling. Discovery and wizard tests are merged, the latter in [PR #883](https://github.com/gpkvt/pyinfra-toolkit/pull/883). Remaining: review uncovered branches in `scripts/docker/_common.py` (89%) and `scripts/docker/_validation.py` (76%).
+- [ ] D1: Add isolated behavioral tests for Docker discovery ownership signatures, filesystem safety, metadata, container response parsing, image reference normalization, and literal template handling. Discovery and wizard tests are merged, the latter in [PR #883](https://github.com/gpkvt/pyinfra-toolkit/pull/883). Remaining: review uncovered branches in `scripts/docker/_common.py` (89%). `scripts/docker/_validation.py` is covered by `tests/test_docker_validation_coverage.py`.
 - [ ] Z1: Expand ZFS manager tests for validation boundaries, CLI result/error handling, state detection, property drift, idempotent apply, scheduled snapshot retention, scrub lifecycle, and CLI entry points. Merged in [PR #882](https://github.com/gpkvt/pyinfra-toolkit/pull/882) and [PR #886](https://github.com/gpkvt/pyinfra-toolkit/pull/886). Remaining: review uncovered branches in `helpers/zfs_manager.py` (95%) and `tasks/zfs.py` (83%).
 - [ ] Final: Run focused tests and `make check`; inspect complete diff; open focused PRs; verify latest-head CI before merging; remove temporary branches and this ledger only after all acceptance criteria are met.
 

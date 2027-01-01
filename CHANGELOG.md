@@ -5,6 +5,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Fixed
+- Reject single backslashes in Docker setup wizard secrets, matching the deployment check. Previously only consecutive backslashes were refused, so the wizard could save a credential that deployment then rejected.
 - Give Caddy-facing Docker services unique default host ports (Miniflux 8081, TimeTagger 8082, Portainer 9002) and reject duplicate host ports across configured automatic Caddy routes. Existing explicit port overrides are preserved; services using old defaults will reconcile their published ports on deployment without touching persistent data.
 
 ### Added
