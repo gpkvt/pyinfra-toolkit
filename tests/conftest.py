@@ -60,6 +60,13 @@ class OperationResult:
         return self.changed
 
 
+def cron_state(changes=(), kept=(), record=False):
+    """Return a successful target response of the cron reconciliation script."""
+    return True, types.SimpleNamespace(
+        stdout=json.dumps({"changes": list(changes), "kept": list(kept), "record": record}), stderr="",
+    )
+
+
 class HostData(dict):
     """Dictionary with pyinfra-style attribute access."""
     __getattr__ = dict.__getitem__

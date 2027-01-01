@@ -20,7 +20,7 @@ from threading import Barrier
 
 import pytest
 
-from conftest import ROOT, load_module
+from conftest import ROOT, cron_state, load_module
 from helpers.homepage_config import homepage_api_exclusions
 
 
@@ -50,8 +50,7 @@ def test_top_level_task_module_loads_with_mocked_pyinfra(pyinfra_task_harness, t
         pyinfra_task_harness.host.run_shell_command = editor_status
         pyinfra_task_harness.load(task_name, {"editor": "vi", "visual_editor": "vi"})
     elif task_name == "cron.py":
-        status = types.SimpleNamespace(stdout='{"changes": [], "kept": [], "record": false}', stderr="")
-        pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: (True, status)
+        pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
         pyinfra_task_harness.load(task_name)
     else:
         pyinfra_task_harness.load(task_name)

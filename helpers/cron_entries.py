@@ -85,6 +85,19 @@ def remove_entry(lines, name, recorded=None):
     return drop(lines, removable), "remove" if removable else None, bool(edited)
 
 
+def retired_owned(lines, desired_names, owned):
+    """Return retired names that belong to one feature, and those running another command."""
+    names = {line.strip()[len(MARKER):] for line in lines if line.strip().startswith(MARKER)}
+    retired, foreign = [], []
+    for name in sorted(names - desired_names):
+        if not name.startswith(tuple(owned["names"])):
+            continue
+        jobs = [canonical(lines[job]) for _marker, job in find_entries(lines, name) if job is not None]
+        commands = [job.split(None, 1 if job.startswith("@") else 5)[-1] for job in jobs]
+        (retired if all(command.startswith(owned["command"]) for command in commands) else foreign).append(name)
+    return retired, foreign
+
+
 def read_record(path):
     """Read deployed jobs as {(user, name): digest}, refusing malformed content."""
     try:
@@ -148,6 +161,31 @@ def write_crontab(user, lines):
         raise ValueError(f"crontab rejected the jobs of {user}; check their schedules")
 
 
+def reconcile_owned(jobs, owned, apply=False):
+    """Plan or apply the jobs of one feature, which are recognizable without a record."""
+    user = owned["user"]
+    if any(job["user"] != user for job in jobs):
+        raise ValueError(f"Owned cron jobs must belong to {user}")
+    original = lines = read_crontab(user)
+    retired, foreign = retired_owned(lines, {job["name"] for job in jobs}, owned)
+    changes = []
+    for job in [*({"name": name, "present": False} for name in retired), *jobs]:
+        lines, action = apply_job(lines, job)
+        changes += [f"{action} {job['name']} ({user})"] if action else []
+    if apply and lines != original:
+        write_crontab(user, lines)
+    return {"changes": changes, "kept": [f"{name} ({user})" for name in foreign], "record": False}
+
+
+def apply_job(lines, job):
+    """Set or remove one configured job and return the lines and the action taken."""
+    if not job["present"]:
+        return remove_entry(lines, job["name"])[:2]
+    if canonical(job["line"]) is None:
+        raise ValueError(f"Invalid schedule for cron job {job['name']}")
+    return set_entry(lines, job["name"], job["line"])
+
+
 def reconcile(jobs, apply=False, record_path=RECORD):
     """Plan or apply the configured jobs and return changes, kept jobs and record drift."""
     recorded = read_record(record_path)
@@ -167,10 +205,7 @@ def reconcile(jobs, apply=False, record_path=RECORD):
         for (owner, name), job in desired.items():
             if owner != user:
                 continue
-            if job["present"]:
-                lines, action = set_entry(lines, name, job["line"])
-            else:
-                lines, action, _edited = remove_entry(lines, name)
+            lines, action = apply_job(lines, job)
             changes += [f"{action} {name} ({user})"] if action else []
         if apply and lines != original:
             write_crontab(user, lines)
@@ -186,7 +221,12 @@ def main():
         mode, = sys.argv[1:]
         if mode not in {"status", "apply"}:
             raise ValueError("Unsupported mode")
-        print(json.dumps(reconcile(json.load(sys.stdin), apply=mode == "apply")))
+        request = json.load(sys.stdin)
+        if request["owned"]:
+            result = reconcile_owned(request["jobs"], request["owned"], apply=mode == "apply")
+        else:
+            result = reconcile(request["jobs"], apply=mode == "apply")
+        print(json.dumps(result))
     except json.JSONDecodeError:
         print(f"Invalid cron job input or {RECORD}", file=sys.stderr)
         return 1

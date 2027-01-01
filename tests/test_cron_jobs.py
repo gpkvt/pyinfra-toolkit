@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from helpers import cron_entries
+from helpers import cron_deployment, cron_entries
 from helpers.cron_config import normalize, render_line
 
 USER = "root"  # Exists on every supported system; the fake crontab never touches its jobs.
@@ -145,6 +145,63 @@ def test_unreadable_crontab_and_invalid_record_stop_before_changes(target, tmp_p
         target.run(BACKUP)
 
 
+OWNED = {"user": USER, "names": ["pyinfra-zfs-snapshot-"], "command": "python3 /lib/zfs_manager.py "}
+DAILY = {"name": "pyinfra-zfs-snapshot-daily", "user": USER, "present": True,
+         "line": "0 2 * * * python3 /lib/zfs_manager.py snapshot tank/data daily 7"}
+
+
+def test_owned_jobs_are_retired_without_a_record(target):
+    similar = "5 5 * * * python3 /lib/zfs_manager.py snapshot tank/data daily 70"
+    named = "# pyinfra-name=zfs-report\n@daily python3 /lib/zfs_manager.py status"
+    original = f"{similar}\n\n{named}\n"
+    target.tab.write_text(original)
+    hourly = {**DAILY, "name": "pyinfra-zfs-snapshot-hourly", "line": "@hourly python3 /lib/zfs_manager.py snapshot tank hourly 3"}
+    assert cron_entries.reconcile_owned([DAILY, hourly], OWNED, apply=True)["changes"] == [
+        "add pyinfra-zfs-snapshot-daily (root)", "add pyinfra-zfs-snapshot-hourly (root)"]
+    assert cron_entries.reconcile_owned([DAILY, hourly], OWNED) == {"changes": [], "kept": [], "record": False}
+
+    before = target.tab.read_text()
+    expected = ["remove pyinfra-zfs-snapshot-hourly (root)"]
+    assert cron_entries.reconcile_owned([DAILY], OWNED)["changes"] == expected
+    assert target.tab.read_text() == before
+    assert cron_entries.reconcile_owned([DAILY], OWNED, apply=True)["changes"] == expected
+    cron_entries.reconcile_owned([], OWNED, apply=True)
+    assert target.tab.read_text() == original
+    assert not target.record.exists()
+
+
+def test_owned_name_with_another_command_is_kept_unless_removed_explicitly(target):
+    content = "# pyinfra-name=pyinfra-zfs-snapshot-daily\n0 2 * * * /usr/local/bin/my-snapshots\n"
+    target.tab.write_text(content)
+    assert cron_entries.reconcile_owned([], OWNED, apply=True) == {
+        "changes": [], "kept": ["pyinfra-zfs-snapshot-daily (root)"], "record": False}
+    assert target.tab.read_text() == content
+    cron_entries.reconcile_owned([{**DAILY, "present": False}], OWNED, apply=True)
+    assert target.tab.read_text() == ""
+
+
+def test_recorded_and_owned_jobs_do_not_retire_each_other(target):
+    target.run(BACKUP)
+    cron_entries.reconcile_owned([DAILY], OWNED, apply=True)
+    assert target.run(BACKUP, apply=False)["changes"] == []
+    target.run()
+    assert DAILY["line"] in target.tab.read_text()
+    with pytest.raises(ValueError, match="must belong to root"):
+        cron_entries.reconcile_owned([{**DAILY, "user": "other"}], OWNED)
+
+
+@pytest.mark.parametrize(("owned", "record"), [(None, True), (OWNED, False)])
+def test_command_selects_recorded_or_owned_jobs(target, monkeypatch, capsys, tmp_path, owned, record):
+    monkeypatch.setattr(cron_entries.reconcile, "__defaults__", (False, target.record))
+    (tmp_path / "input").write_text(json.dumps({"jobs": [DAILY], "owned": owned}))
+    with open(tmp_path / "input", encoding="utf-8") as stream:
+        monkeypatch.setattr(sys, "stdin", stream)
+        monkeypatch.setattr(sys, "argv", ["-c", "apply"])
+        assert cron_entries.main() == 0
+    assert json.loads(capsys.readouterr().out)["record"] is record
+    assert target.record.exists() is record and DAILY["line"] in target.tab.read_text()
+
+
 def test_missing_cron_package_or_user_has_no_entries(monkeypatch, tmp_path):
     monkeypatch.setattr(cron_entries, "CRONTAB", str(tmp_path / "missing"))
     assert not cron_entries.read_crontab(USER)
@@ -183,7 +240,7 @@ def load_task(harness, monkeypatch, status, jobs):
         return True, SimpleNamespace(stdout=json.dumps(next(states)), stderr="")
 
     harness.host.run_shell_command = run
-    monkeypatch.setattr(sys.modules["pyinfra"].logger, "warning", lambda message, *args: warnings.append(message % args))
+    monkeypatch.setattr(cron_deployment.pyinfra.logger, "warning", lambda message, *args: warnings.append(message % args))
     harness.load("cron.py", {"username": "deploy", "cron_jobs": jobs})
     return requests, warnings
 
@@ -198,7 +255,9 @@ def test_task_sends_jobs_privately_and_rechecks_before_execution(pyinfra_task_ha
         {"name": "maintenance", "command": "/bin/maintain", "scope": "root", "special_time": "@daily"},
     ])
     operation = next(kwargs for namespace, name, kwargs in harness.calls if (namespace, name) == ("server", "shell"))
-    assert json.loads(operation["_stdin"]) == [
+    request = json.loads(operation["_stdin"])
+    assert request["owned"] is None
+    assert request["jobs"] == [
         {"name": "cleanup", "user": "deploy", "present": True, "line": "*/15 * * * * /bin/cleanup synthetic-token"},
         {"name": "maintenance", "user": "root", "present": True, "line": "@daily /bin/maintain"},
     ]

@@ -109,7 +109,7 @@ The modules below are included by `deploy.py` only when the matching top-level f
 | `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `power.enabled`, `power.manager` |
 | `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `hardware.enabled`, `hardware.cpu_vendor` (`intel`, `amd` or unset) |
 | `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; optionally manages selected whole-disk SMART/NVMe health checks and systemd failure handlers. | `storage.enabled`, `storage.health_checks` |
-| `tasks/zfs.py` | Installs ZFS tools; optionally creates explicitly configured pools, datasets and named snapshots and reconciles selected properties; supports scheduled snapshots with explicit prefix retention and scrub cron jobs. Never destroys/replaces pool or dataset storage. | `zfs.enabled`; see [ZFS configuration](zfs.md) for all options and safety notes. |
+| `tasks/zfs.py` | Installs ZFS tools; optionally creates explicitly configured pools, datasets and named snapshots and reconciles selected properties; supports scheduled snapshots with explicit prefix retention and scrub cron jobs, and removes retired schedules. Never destroys/replaces pool or dataset storage. | `zfs.enabled`; see [ZFS configuration](zfs.md) for all options and safety notes. |
 | `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `peripherals.enabled`, `printing`, `scanning` |
 | `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `desktop.enabled`, optional `packages` list |
 | `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `maintenance.enabled` |
@@ -120,7 +120,7 @@ The tracked `group_data/workstation.py.example` and `group_data/server.py.exampl
 
 ### Cron jobs
 
-Define jobs in the host or group data key `cron_jobs`. The list is empty by default, so hosts without configured jobs do not install or enable cron. Each entry requires a stable `name`, a single-line `command`, and at least one schedule field (`minute`, `hour`, `day_of_month`, `month`, `day_of_week`, or `special_time`). The schedule fields accept the same values as pyinfra's `crontab.crontab` operation, including lists and cron expressions such as `"*/15"`.
+Define jobs in the host or group data key `cron_jobs`. The list is empty by default, so hosts without configured jobs do not install or enable cron. Each entry requires a stable `name`, a single-line `command`, and at least one schedule field (`minute`, `hour`, `day_of_month`, `month`, `day_of_week`, or `special_time`). The schedule fields accept the standard cron values, including lists and cron expressions such as `"*/15"`.
 
 - `scope: "user"` (default) manages the crontab of the configured `username`.
 - `scope: "root"` manages root's crontab.

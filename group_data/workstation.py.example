@@ -28,8 +28,8 @@ zfs = {  # Native ZFS storage configuration and administration.
     "pools": {},  # Named pool mappings: create, stable devices/vdev layouts, ashift (9-16) and pool properties.
     "datasets": {},  # Dataset mappings: create and selected ZFS properties (mountpoint, quota, compression, etc.).
     "snapshots": {},  # Named one-time snapshots: dataset plus create=True; snapshots are never auto-pruned.
-    "snapshot_schedules": {},  # Named cron schedules: dataset, prefix, keep, standard cron fields and present=False removal.
-    "scrub_schedules": {},  # Pool names mapped to standard cron fields; present=False removes a configured cron job.
+    "snapshot_schedules": {},  # Named cron schedules: dataset, prefix, keep, standard cron fields. Deleted schedules are removed from cron; snapshots are kept.
+    "scrub_schedules": {},  # Pool names mapped to standard cron fields; deleted entries are removed from cron.
 }
 
 peripherals = {  # Printer and scanner support.

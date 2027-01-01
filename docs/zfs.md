@@ -111,8 +111,8 @@ disabled unless `zfs.enabled` is exactly `True`.
 | `snapshot_schedules.NAME.dataset` | Required dataset to snapshot. |
 | `snapshot_schedules.NAME.prefix` | Snapshot prefix; defaults to `pyinfra`. Only exact names matching this prefix and a UTC timestamp are eligible for retention pruning. Enabled schedules for the same dataset must use different prefixes; otherwise they would prune each other's snapshots, so the deployment is refused. |
 | `snapshot_schedules.NAME.keep` | Required positive integer retention count. |
-| `snapshot_schedules.NAME.present` | Boolean; defaults to true. False removes the managed cron entry but leaves snapshots intact. |
-| `scrub_schedules.POOL.present` | Boolean; defaults to true. False removes the managed cron entry; it does not stop an active scrub. |
+| `snapshot_schedules.NAME.present` | Boolean; defaults to true. False, or deleting the schedule from the configuration, removes the managed cron entry but leaves snapshots intact. |
+| `scrub_schedules.POOL.present` | Boolean; defaults to true. False, or deleting the schedule from the configuration, removes the managed cron entry; it does not stop an active scrub. |
 | Schedule fields | Both schedule types accept the standard cron fields `minute`, `hour`, `day_of_month`, `month`, `day_of_week`, or `special_time`, using the shared cron configuration rules. |
 
 For datasets, snapshots and schedules that refer to a pool not declared in
@@ -134,8 +134,14 @@ configuration is rejected before target mutations.
   format. Other snapshots are not touched.
 - Scheduled scrubs do not start a second scrub while a scrub or resilver is
   already in progress.
-- Cron entries are named and reconciled through the shared cron helper. Set
-  `present: False` to remove a schedule; this does not remove its data.
+- Cron entries are matched by their exact name, and other crontab entries are
+  preserved. Delete a schedule or set `present: False` to remove its entry;
+  this does not remove its data.
+- A retired entry is removed only if its name starts with
+  `pyinfra-zfs-snapshot-` or `pyinfra-zfs-scrub-` and it still runs the
+  installed ZFS manager. Otherwise it is kept with a warning.
+- With `zfs.enabled: False` nothing is managed, and deployed schedules keep
+  running. Remove the schedules and deploy before you disable ZFS management.
 - Dry-run behavior follows pyinfra's operation planning; no real pool or
   dataset creation should be tested against production or personal disks.
 
