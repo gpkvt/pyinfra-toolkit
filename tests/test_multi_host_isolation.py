@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import common
 from conftest import ROOT
+import common
 
 
 HOSTS = {"alpha": "SYNTHETIC-ALPHA-PASSPHRASE", "beta": "SYNTHETIC-BETA-PASSPHRASE"}
