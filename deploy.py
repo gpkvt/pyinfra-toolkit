@@ -15,11 +15,11 @@ host configuration, and configured secrets.
 """
 
 import os
-import shutil
 from pathlib import Path
 
-from pyinfra import host, local
+from pyinfra import host, local, logger
 from pyinfra.api.exceptions import PyinfraError
+from pyinfra.facts.server import Which
 
 from common import host_secrets, initialize
 from helpers.task_selection import selectable_tasks
@@ -221,8 +221,12 @@ include_selected("tasks/mc.py")
 # Always included, because an empty list removes previously deployed jobs.
 include_selected("tasks/cron.py")
 
-if shutil.which("flatpak"):
-    include_selected("tasks/flatpak.py")
+# Look on the target, not on the machine running pyinfra, and only if it matters.
+if selected_tasks is None or "tasks/flatpak.py" in selected_tasks:
+    if host.get_fact(Which, command="flatpak", _sudo=False):
+        include_selected("tasks/flatpak.py")
+    elif host.data.get("flatpak_packages"):
+        logger.warning("Skipping flatpak_packages: Flatpak is not installed on %s", host.name)
 
 if host.data.ssh_config:
     include_selected("tasks/ssh_config.py")

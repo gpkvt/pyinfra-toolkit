@@ -180,7 +180,7 @@ The optional modules are included only when the relevant configuration and runti
 
 | Feature | Inclusion condition | Module(s) |
 | --- | --- | --- |
-| Flatpak | Flatpak executable detected during initialization | `tasks/flatpak.py` |
+| Flatpak | Flatpak executable detected on the target | `tasks/flatpak.py` |
 | SSH client | Truthy `ssh_config` | `tasks/ssh_config.py` |
 | GitHub checkouts | Non-empty `github_repositories` | `tasks/github_repositories.py` |
 | WireGuard config | Truthy `wireguard_config` and `secrets.wireguard`; `wireguard_enabled` defaults true | `tasks/wireguard.py` |

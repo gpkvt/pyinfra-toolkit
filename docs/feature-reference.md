@@ -15,7 +15,7 @@ Use this page to discover capabilities; use [Host configuration](configuration.m
 | Inventory | inventory.py | Targets, SSH connection options, privilege escalation and inventory groups. |
 | Host/group data | group_data/ | Desired state for a host or role, exposed together through host.data. |
 | Orchestration | deploy.py | Shared initialization, baseline task inclusion and optional feature gates. |
-| Shared initialization | common.py | Home directory, encrypted secrets selection and Flatpak detection. |
+| Shared initialization | common.py | Home directory and encrypted secrets selection. |
 | Task modules | tasks/ | Install packages, manage files/services and reconcile applications. |
 | Templates | templates/ | Jinja2 templates for generated configuration and service definitions. |
 | Static assets | files/ | Files copied or synchronized by tasks. |
@@ -50,7 +50,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 
 | Feature / module | Gate | Defaults and behavior |
 | --- | --- | --- |
-| Flatpak — tasks/flatpak.py | Flatpak executable found on the machine running pyinfra. | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
+| Flatpak — tasks/flatpak.py | Flatpak executable found on the target. | Skipped when Flatpak is absent, with a warning if flatpak_packages is not empty. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
 | Cron — tasks/cron.py | Always; installs cron only if cron_jobs is non-empty. | Installs/enables cron, manages named user/root jobs and removes retired ones. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
 | GitHub checkouts — tasks/github_repositories.py | github_repositories is non-empty. | Clones missing repositories under home after Git/SSH configuration; existing local work remains untouched. |
 | SSH client — tasks/ssh_config.py | ssh_config is truthy. | Renders the configured user's SSH client configuration and hardened baseline. |

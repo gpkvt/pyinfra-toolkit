@@ -225,7 +225,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "Flatpak"
 
-    The target must already have Flatpak available during deployment initialization. The application is installed in user scope.
+    Flatpak must already be installed on the target; otherwise the task is skipped with a warning. The application is installed in user scope.
 
     ```python
     flatpak_packages = ["org.gimp.GIMP"]
