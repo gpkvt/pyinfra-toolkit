@@ -5,6 +5,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Fixed
+- Refuse enabled ZFS snapshot schedules that share a dataset and prefix. Each schedule prunes every snapshot with its prefix, so two of them, including two that both used the default `pyinfra` prefix, could delete each other's snapshots. Give each schedule its own `prefix`; snapshots kept under the old prefix are no longer pruned automatically.
 - Keep inventory edits aligned with the Python source in the Docker setup wizards and the Linkwarden, Mullvad Browser, USBGuard and VSCodium sync commands. Characters such as form feed or U+2028, or accented Homepage service names on the same line as their icon, could shift an edit and damage the host data file. The Docker wizards also handle a parenthesized last entry or a comma on its own line, and now refuse to write an edit that does not parse back to the requested configuration.
 - Reject single backslashes in Docker setup wizard secrets, matching the deployment check. Previously only consecutive backslashes were refused, so the wizard could save a credential that deployment then rejected.
 - Give Caddy-facing Docker services unique default host ports (Miniflux 8081, TimeTagger 8082, Portainer 9002) and reject duplicate host ports across configured automatic Caddy routes. Existing explicit port overrides are preserved; services using old defaults will reconcile their published ports on deployment without touching persistent data.

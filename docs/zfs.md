@@ -109,7 +109,7 @@ disabled unless `zfs.enabled` is exactly `True`.
 | `snapshots.NAME.create` | Boolean; defaults to false. Creates the named snapshot only when true; existing snapshots are preserved. |
 | `snapshots.NAME.existing_pool` | Boolean; defaults to false. Set true when the dataset's pool is not declared in `pools`. |
 | `snapshot_schedules.NAME.dataset` | Required dataset to snapshot. |
-| `snapshot_schedules.NAME.prefix` | Snapshot prefix; defaults to `pyinfra`. Only exact names matching this prefix and a UTC timestamp are eligible for retention pruning. |
+| `snapshot_schedules.NAME.prefix` | Snapshot prefix; defaults to `pyinfra`. Only exact names matching this prefix and a UTC timestamp are eligible for retention pruning. Enabled schedules for the same dataset must use different prefixes; otherwise they would prune each other's snapshots, so the deployment is refused. |
 | `snapshot_schedules.NAME.keep` | Required positive integer retention count. |
 | `snapshot_schedules.NAME.present` | Boolean; defaults to true. False removes the managed cron entry but leaves snapshots intact. |
 | `scrub_schedules.POOL.present` | Boolean; defaults to true. False removes the managed cron entry; it does not stop an active scrub. |

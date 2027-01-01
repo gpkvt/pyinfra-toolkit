@@ -130,6 +130,7 @@ def _validate_snapshots(snapshots, pools):
 
 def _validate_snapshot_schedules(snapshot_schedules, pools):
     """Validate timestamped snapshot schedules and retention boundaries."""
+    targets = {}
     for name, schedule in snapshot_schedules.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS snapshot schedule: {name!r}")
@@ -150,6 +151,13 @@ def _validate_snapshot_schedules(snapshot_schedules, pools):
             raise ValueError(f"Snapshot schedule {name!r} prefix must be alphanumeric/dot/dash/underscore")
         if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
             raise ValueError(f"Snapshot schedule {name!r} keep must be a positive integer")
+        if schedule.get("present", True):
+            other = targets.setdefault((dataset, prefix), name)
+            if other != name:
+                raise ValueError(
+                    f"Snapshot schedules {other!r} and {name!r} share dataset {dataset!r} and prefix {prefix!r}; "
+                    "use distinct prefixes so they cannot prune each other's snapshots"
+                )
 
 def _validate_scrub_schedules(scrub_schedules, pools):
     """Validate pool scrub schedules and lifecycle settings."""
