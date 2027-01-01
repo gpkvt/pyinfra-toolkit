@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 
-from sync_common import add_sync_arguments, atomic_write, destination, finish, repository_root as find_repository_root
+from sync_common import add_sync_arguments, atomic_write, destination, finish, repository_root as find_repository_root, source_lines
 
 
 def read_policy_file(path):
@@ -102,7 +102,7 @@ def update_inventory(source, settings):
     assignment = "usbguard = " + pprint.pformat(updated, sort_dicts=False) + "\n"
     if not matches:
         return source.rstrip("\n") + "\n\n" + assignment
-    lines = source.splitlines(keepends=True)
+    lines = source_lines(source)
     lines[node.lineno - 1:node.end_lineno] = [assignment]
     return "".join(lines)
 
