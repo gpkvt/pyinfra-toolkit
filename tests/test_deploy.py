@@ -7,6 +7,7 @@ import types
 
 import pytest
 from pyinfra.api.exceptions import PyinfraError
+from pyinfra.facts.server import Which
 
 from conftest import Data, load_module
 
@@ -24,7 +25,13 @@ def run_deploy(monkeypatch, features, **options):
         docker_sablier={"enabled": True},
         **features,
     )
-    host = types.SimpleNamespace(data=data, name="@local", groups=["@local", "workstation"])
+    def get_fact(fact, **kwargs):
+        assert fact is Which and kwargs == {"command": "flatpak", "_sudo": False}
+        if events is not None:
+            events.append("detect flatpak")
+        return options.get("target_flatpak")
+
+    host = types.SimpleNamespace(data=data, name="@local", groups=["@local", "workstation"], get_fact=get_fact)
     if inventory is None:
         inventory = types.SimpleNamespace(
             get_active_hosts=lambda: [host],
@@ -44,6 +51,7 @@ def run_deploy(monkeypatch, features, **options):
     pyinfra = types.ModuleType("pyinfra")
     pyinfra.host = host
     pyinfra.local = local
+    pyinfra.logger = types.SimpleNamespace(warning=options.get("warn", lambda *_args: None))
 
     common = types.ModuleType("common")
 
@@ -55,7 +63,9 @@ def run_deploy(monkeypatch, features, **options):
     common.host_secrets = lambda _host: {}
     monkeypatch.setitem(sys.modules, "pyinfra", pyinfra)
     monkeypatch.setitem(sys.modules, "common", common)
-    monkeypatch.setattr("shutil.which", lambda _command: None)
+    # The machine running pyinfra must not decide what its targets support.
+    controller_flatpak = options.get("controller_flatpak")
+    monkeypatch.setattr("shutil.which", lambda _command: controller_flatpak)
 
     load_module("deploy.py", "tested_deploy")
     return included
@@ -93,6 +103,35 @@ def test_deploy_includes_only_enabled_workstation_features(monkeypatch):
     assert "tasks/workstation/hardware.py" in included
     assert not any("tasks/workstation/power.py" in path for path in included)
     assert not any("tasks/workstation/desktop.py" in path for path in included)
+
+
+@pytest.mark.parametrize("controller", [None, "/usr/bin/flatpak"])
+@pytest.mark.parametrize("target", [None, "/usr/bin/flatpak"])
+def test_flatpak_task_depends_on_the_target_only(monkeypatch, controller, target):
+    monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    warnings = []
+    included = run_deploy(
+        monkeypatch, {"flatpak_packages": ["org.example.App"]}, controller_flatpak=controller,
+        target_flatpak=target, warn=lambda *args: warnings.append(args),
+    )
+    assert ("tasks/flatpak.py" in included) is bool(target)
+    assert bool(warnings) is not bool(target)
+
+
+def test_missing_flatpak_is_silent_without_configured_packages(monkeypatch):
+    monkeypatch.delenv("PYINFRA_TOOLKIT_TASKS", raising=False)
+    warnings = []
+    assert "tasks/flatpak.py" not in run_deploy(monkeypatch, {}, warn=lambda *args: warnings.append(args))
+    assert not warnings
+
+
+@pytest.mark.parametrize(("selection", "detected"), [("tasks/git.py", False), ("tasks/flatpak.py", True)])
+def test_partial_deployment_detects_flatpak_only_when_selected(monkeypatch, selection, detected):
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", selection)
+    events = []
+    included = run_deploy(monkeypatch, {}, target_flatpak="/usr/bin/flatpak", events=events)
+    assert ("detect flatpak" in events) is detected
+    assert included == [selection]
 
 
 def test_deploy_does_not_include_workstation_tasks_when_group_data_missing(monkeypatch):
