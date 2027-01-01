@@ -49,7 +49,7 @@ The mandatory `tasks/config_preflight.py` check runs before initialization on ev
 | `tasks/config_preflight.py` | Aborts preparation on duplicate top-level configuration keys across active sources; no operations or secret reads. | [Duplicate configuration keys](configuration.md#duplicate-configuration-keys) |
 | `tasks/apt.py` | Downloads configured repository keys, writes APT source lists, updates package indexes, upgrades packages when the index changes, and installs packages. | `apt_sources`, `apt_packages` |
 | `tasks/hosts.py` | Manages `/etc/hosts` mappings. | `hostnames` |
-| `tasks/sudo.py` | Writes custom sudoers rules to `/etc/sudoers.d/99-local`, validates with `visudo`, and sets restrictive permissions. | `sudoers_rules` |
+| `tasks/sudo.py` | Writes custom sudoers rules to `/etc/sudoers.d/99-local`, validates with `visudo`, and sets restrictive permissions. Without rules, removes that file if this task created it. | `sudoers_rules` |
 | `tasks/system.py` | Manages hostname, timezone, locale, editor environment, keyboard, sysctl, udev and USBGuard. | See [System configuration](system.md). |
 | `tasks/ssh_keys.py` | Generates supported SSH keypairs only when both files are absent and manages authorized keys. Existing private keys are never overwritten; an incomplete keypair (only the private or public file exists) fails safely and requires manual repair. | `ssh_keys`, `ssh_authorized_keys`, `secrets.ssh` |
 | `tasks/git.py` | Installs Git and deploys the user Git configuration. HTTPS credentials for GitHub and Gist use `/usr/bin/gh auth git-credential` (requires GitHub CLI installed and authenticated separately); other hosts retain the existing `store` helper. | Git host data and `secrets.git_credentials` |

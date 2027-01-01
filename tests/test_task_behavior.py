@@ -536,6 +536,35 @@ def test_sudoers_metadata_is_reconciled_when_content_matches(
     )
 
 
+@pytest.mark.parametrize("data", [{"sudoers_rules": []}, {}], ids=["empty", "missing"])
+@pytest.mark.parametrize(("content", "removed"), [
+    ("# Managed by pyinfra - do not edit manually\ntester ALL=(ALL) NOPASSWD: ALL\n", True),
+    ("operator ALL=(root) /usr/bin/true\n", False),
+    ("# Local rules\n# Managed by pyinfra - do not edit manually\n", False),
+    ("", False),
+    (None, False),  # pyinfra's result for a command without output.
+], ids=["managed", "administrator", "header-not-first", "empty-file", "absent"])
+def test_retired_sudoers_rules_remove_only_the_managed_file(pyinfra_task_harness, data, content, removed):
+    harness = pyinfra_task_harness
+    harness.host.data.pop("sudoers_rules", None)
+    requests = []
+
+    def get_fact(fact, **kwargs):
+        requests.append((fact.__name__, kwargs))
+        return content
+
+    harness.host.get_fact = get_fact
+    harness.load("sudo.py", data)
+
+    # The file is readable only by root, so an unprivileged read would hide it.
+    assert requests == [("SudoersFile", {"_sudo": True})]
+    removals = [kwargs for namespace, name, kwargs in harness.calls if (namespace, name) == ("files", "file")]
+    assert [(item["path"], item["present"], item["_sudo"]) for item in removals] == (
+        [("/etc/sudoers.d/99-local", False, True)] if removed else []
+    )
+    assert len(harness.calls) == len(removals)
+
+
 def test_ssh_keypair_validation_runs_for_incomplete_pairs_and_skips_complete_pairs(
     pyinfra_task_harness,
 ):

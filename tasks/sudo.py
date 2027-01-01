@@ -4,7 +4,9 @@ Manage custom sudoers configuration.
 
 Configuration:
     sudoers_rules:
-        List of complete sudoers rules.
+        List of complete sudoers rules. An empty or missing list removes the
+        managed file, and so revokes its rules. A file without the managed
+        header is never removed.
 
 Managed file:
     /etc/sudoers.d/99-local
@@ -41,6 +43,7 @@ sudoers_rules = host.data.get("sudoers_rules", [])
 
 sudoers_dir = "/etc/sudoers.d"
 sudoers_file = f"{sudoers_dir}/99-local"
+MANAGED_HEADER = "# Managed by pyinfra - do not edit manually\n"
 
 # Validate configuration
 if not isinstance(sudoers_rules, list):
@@ -55,6 +58,9 @@ for rule in sudoers_rules:
             "Multiline sudoers rules are not allowed"
         )
 
+# Retrieve current configuration; pyinfra returns None for a fact without output.
+current_content = host.get_fact(SudoersFile, _sudo=True) or ""
+
 if sudoers_rules:
     # Ensure sudoers directory exists
     files.directory(
@@ -68,13 +74,10 @@ if sudoers_rules:
 
     # Build sudoers configuration
     content = (
-        "# Managed by pyinfra - do not edit manually\n"
+        MANAGED_HEADER
         + "\n".join(rule.strip() for rule in sudoers_rules)
         + "\n"
     )
-
-    # Retrieve current configuration
-    current_content = host.get_fact(SudoersFile)
 
     # Only validate and install when configuration differs
     if current_content != content:
@@ -99,5 +102,13 @@ if sudoers_rules:
         user="root",
         group="root",
         mode="440",
+        _sudo=True,
+    )
+elif current_content.startswith(MANAGED_HEADER):
+    # Revoke retired rules, but never delete an administrator's own file.
+    files.file(
+        name="Remove retired custom sudoers configuration",
+        path=sudoers_file,
+        present=False,
         _sudo=True,
     )

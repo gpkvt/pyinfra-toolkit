@@ -204,7 +204,7 @@ usbguard = {  # USBGuard daemon configuration; disabled unless explicitly enable
     "enabled": False,  # Installs/enables USBGuard when True.
     "rules": [],  # USBGuard policy rules; review carefully to avoid locking out devices.
 }
-sudoers_rules = []  # Additional sudoers lines; validated with visudo before deployment.
+sudoers_rules = []  # Additional sudoers lines; validated with visudo before deployment. An empty list removes previously deployed rules.
 apparmor_profiles = []  # AppArmor profile paths/names to load and enforce.
 
 # SSH configuration. Private-key passphrases are read from encrypted secrets.

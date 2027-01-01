@@ -52,7 +52,7 @@ Add individual samples to the appropriate host or group data file. Merge each sa
 
 ??? example "Sudoers drop-in"
 
-    Use an existing group. This example requires authentication to run one fixed command. The generated drop-in is validated with visudo.
+    Use an existing group. This example requires authentication to run one fixed command. The generated drop-in is validated with visudo. To revoke the rules, set an empty list and deploy again. Make sure the deployment account does not depend on them for its own sudo access.
 
     ```python
     sudoers_rules = ["%operators ALL=(root) /usr/bin/systemctl status cron.service"]

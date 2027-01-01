@@ -5,6 +5,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Fixed
+- Remove `/etc/sudoers.d/99-local` when `sudoers_rules` is empty or missing. Previously, clearing the list left the old sudo rules active. Only a file with the header written by this task is removed. **Before deploying**, check that the deployment account does not need rules left over from an earlier configuration.
 - Keep secrets and home directories separate when one run deploys several hosts. They were shared between hosts, so a host could receive another host's credentials or paths. Runs limited to one host were not affected. If you deployed several hosts together, check the credentials on those hosts and rotate any that reached the wrong one.
 - Stop selecting vault entries for remote hosts by the hostname of the machine running pyinfra. Remote hosts now use their configured `hostname` or inventory name.
 - **Custom tasks:** `builtins.secrets`, `builtins.homedir` and `builtins.flatpak` no longer exist. Use `host_secrets(host)` and `host_homedir(host)` from `common.py`, and call `initialize(host)` without `check_flatpak`.
