@@ -29,17 +29,3 @@ updates:
       github-actions:
         patterns:
           - "*"
-
-  # Docker images
-  - package-ecosystem: docker
-    directory: "/"
-    schedule:
-      interval: weekly
-      day: monday
-      time: "08:00"
-      timezone: Europe/Amsterdam
-    open-pull-requests-limit: 5
-    groups:
-      docker-images:
-        patterns:
-          - "*"
