@@ -28,7 +28,7 @@ The consuming task controls the destination, owner, group, permissions and any s
 | `templates/git/*` | `tasks/git.py` | Git credentials/configuration fragments. |
 | `templates/dotfiles/*` | User environment tasks | Rendered user dotfiles. |
 
-Templates may receive host data, runtime values initialized by `common.py`, and explicit keyword arguments from the calling task. Do not assume every template has access to every variable: inspect the call site to determine the actual context.
+Templates may receive host data, per-host values read through `common.py`, and explicit keyword arguments from the calling task. Do not assume every template has access to every variable: inspect the call site to determine the actual context.
 
 ## Docker Compose templates and persistent data
 

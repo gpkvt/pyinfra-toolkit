@@ -29,11 +29,8 @@ import shlex
 from pyinfra import host
 from pyinfra.facts.server import Command
 from pyinfra.operations import server
-from common import command_output_text, initialize
+from common import command_output_text
 from helpers.docker_config import resolve_docker_config
-
-if not hasattr(__import__('builtins'), 'homedir'):
-    initialize(host)
 
 hostnames, docker_hosts, _, _, _ = resolve_docker_config(host.data)
 for ip in list(docker_hosts):

@@ -102,12 +102,15 @@ Notes:
 import re
 
 from pyinfra import host
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import miniflux_options, private_environment
 from tasks.docker import deploy_docker_service
 
+homedir = host_homedir(host)
+
 miniflux = host.data.get("docker", {}).get("miniflux", {})
 miniflux_secrets = (
-    secrets.get("docker", {}).get("miniflux", {})  # pylint: disable=undefined-variable
+    host_secrets(host).get("docker", {}).get("miniflux", {})
 )
 postgres_version = miniflux.get("postgres_version")
 if isinstance(postgres_version, bool) or not isinstance(postgres_version, int) or postgres_version < 1:
@@ -126,7 +129,7 @@ if not re.fullmatch(r"[A-Za-z0-9_-]+", miniflux_secrets["postgres_password"]):
 deploy_docker_service(
     service="miniflux",
     description="Miniflux Docker Service",
-    homedir=homedir, # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["miniflux","db"],
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),

@@ -20,8 +20,6 @@ def loaded_module(monkeypatch):
     pyinfra = types.ModuleType("pyinfra")
     pyinfra.host = types.SimpleNamespace(data={"docker": {}})
     monkeypatch.setitem(sys.modules, "pyinfra", pyinfra)
-    builtins = __import__("builtins")
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
     loaded = importlib.util.module_from_spec(SPEC)
     SPEC.loader.exec_module(loaded)
     return loaded

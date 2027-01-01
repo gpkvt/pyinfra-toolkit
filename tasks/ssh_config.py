@@ -23,10 +23,6 @@ The configuration is deployed without sudo with mode 0600.
 from pyinfra import host
 from pyinfra.operations import files
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
-
 ssh_dir = f"{host.data.homedir}/.ssh"
 
 files.template(

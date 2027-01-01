@@ -1,6 +1,5 @@
 """Exercise core configuration validation before any operations are scheduled."""
 
-import builtins
 import json
 import shlex
 from types import SimpleNamespace
@@ -153,7 +152,7 @@ def test_invalid_core_task_configuration_is_rejected(pyinfra_task_harness, task,
 def test_wireguard_rejects_malformed_secret_structure(pyinfra_task_harness, monkeypatch, wireguard_secrets, message):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
-    monkeypatch.setattr(builtins, "secrets", {"wireguard": wireguard_secrets})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"wireguard": wireguard_secrets})
     with pytest.raises(ValueError, match=message):
         harness.load("wireguard.py", {"wireguard_config": {"wg0": {"interface": {}}}})
     assert not harness.calls

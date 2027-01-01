@@ -71,11 +71,10 @@ from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
 from pyinfra import host
 
+from common import host_homedir
 from helpers.tmux_preferences import render
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
+homedir = host_homedir(host)
 
 settings = host.data.get("tmux_settings", {})
 fragment = render(settings)
@@ -99,7 +98,7 @@ if settings:
     files.put(
         name="Manage selected tmux options",
         src=StringIO(fragment),
-        dest=f"{homedir}/.config/tmux/90-pyinfra-toolkit.conf", # pylint: disable=undefined-variable
+        dest=f"{homedir}/.config/tmux/90-pyinfra-toolkit.conf",
         user=host.data.get("username", "root"),
         group=host.data.get("usergroup", "root"),
         mode="640",
@@ -109,7 +108,7 @@ if settings:
 tmux_config = files.put(
     name="Configure tmux",
     src=config_source,
-    dest=f"{homedir}/.tmux.conf", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.tmux.conf",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",
@@ -119,7 +118,7 @@ tmux_config = files.put(
 files.put(
     name="Confgure tmux-powerline",
     src="files/tmux/tmux-powerline-config.sh",
-    dest=f"{homedir}/.config/tmux-powerline/config.sh", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.config/tmux-powerline/config.sh",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",
@@ -129,7 +128,7 @@ files.put(
 files.sync(
     name="Patching tmux-powerline",
     src="files/tmux/segments/",
-    dest=f"{homedir}/.tmux/tmux-powerline/segments/", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.tmux/tmux-powerline/segments/",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",
@@ -140,7 +139,7 @@ files.sync(
 files.sync(
     name="Deploy tmux-powerline themes",
     src="files/tmux/themes/",
-    dest=f"{homedir}/.tmux/tmux-powerline/themes/", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.tmux/tmux-powerline/themes/",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",

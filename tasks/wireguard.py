@@ -42,13 +42,10 @@ Notes:
 
 from pyinfra.operations import apt, files
 from pyinfra import host
+from common import host_secrets
 from helpers.wireguard_config import validated_interfaces
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
-
-wireguard_secrets = secrets.get("wireguard", {})  # pylint: disable=undefined-variable
+wireguard_secrets = host_secrets(host).get("wireguard", {})
 wireguard_config = host.data.get("wireguard_config", {})
 
 interfaces = validated_interfaces(wireguard_config, wireguard_secrets)

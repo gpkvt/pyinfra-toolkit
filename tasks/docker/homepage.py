@@ -20,8 +20,11 @@ Security:
 from pyinfra import host
 from pyinfra.operations import files, systemd
 
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import homepage_options, private_environment
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 homepage = host.data.get("docker", {}).get("homepage", {})
 username = host.data.get("username", "root")
@@ -31,7 +34,7 @@ usergroup = host.data.get("usergroup", "root")
 # icons are preserved when the task is run again.
 files.directory(
     name="Create Homepage public icon directory",
-    path=f"{homedir}/.docker/homepage/public/icons/",  # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/homepage/public/icons/",
     user=username,
     group=usergroup,
     mode="775",
@@ -39,7 +42,7 @@ files.directory(
 
 files.directory(
     name="Create Homepage public image directory",
-    path=f"{homedir}/.docker/homepage/public/images/",  # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/homepage/public/images/",
     user=username,
     group=usergroup,
     mode="755",
@@ -48,7 +51,7 @@ files.directory(
 homepage_icons = files.sync(
     name="Deploy Homepage service icons",
     src="files/homepage/icons/",
-    dest=f"{homedir}/.docker/homepage/public/icons/",  # pylint: disable=undefined-variable
+    dest=f"{homedir}/.docker/homepage/public/icons/",
     user=username,
     group=usergroup,
     mode="664",
@@ -74,7 +77,7 @@ config_files = {
 # rendering files is idempotent and keeps ownership predictable.
 files.directory(
     name="Create Homepage configuration directory",
-    path=f"{homedir}/.docker/homepage/config/",  # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/homepage/config/",
     user=username,
     group=usergroup,
     mode="750",
@@ -85,7 +88,7 @@ files.directory(
 homepage_custom_css = files.put(
     name="Deploy Homepage custom CSS",
     src="files/homepage/custom.css",
-    dest=f"{homedir}/.docker/homepage/config/custom.css",  # pylint: disable=undefined-variable
+    dest=f"{homedir}/.docker/homepage/config/custom.css",
     user=username,
     group=usergroup,
     mode="640",
@@ -97,7 +100,7 @@ for config_name, filename in config_files.items():
         files.template(
             name=f"Configure Homepage {config_name}",
             src=f"templates/docker/homepage/{filename}.j2",
-            dest=f"{homedir}/.docker/homepage/config/{filename}",  # pylint: disable=undefined-variable
+            dest=f"{homedir}/.docker/homepage/config/{filename}",
             user=username,
             group=usergroup,
             mode="640",
@@ -122,7 +125,7 @@ if glances:
         mode="644",
         username=username,
         usergroup=usergroup,
-        homedir=homedir,  # pylint: disable=undefined-variable
+        homedir=homedir,
         bind_address=bind_address,
         port=port,
         _sudo=True,
@@ -152,13 +155,13 @@ if glances:
         _if=glances_unit.did_change,  # pylint: disable=no-member
     )
 
-homepage_secrets = secrets.get("docker", {}).get("homepage", {})  # pylint: disable=undefined-variable
+homepage_secrets = host_secrets(host).get("docker", {}).get("homepage", {})
 
 
 deploy_docker_service(
     service="homepage",
     description="Homepage Dashboard",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["homepage"],
     username=username,
     usergroup=usergroup,

@@ -17,7 +17,6 @@ Supported algorithms:
 Private keys are never overwritten automatically.
 """
 
-import builtins
 import re
 import shlex
 
@@ -25,11 +24,9 @@ from pyinfra import host
 from pyinfra.operations import files, server
 from pyinfra.facts.files import File
 
-if not hasattr(builtins, "homedir"):
-    from common import initialize
-    initialize(host)
+from common import host_homedir, host_secrets
 
-homedir: str = getattr(builtins, "homedir")
+homedir = host_homedir(host)
 ssh_dir = f"{homedir}/.ssh/"
 
 username = host.data.get("username", "root")
@@ -42,8 +39,7 @@ authorized_keys = (
     else {}
 )
 
-secrets: dict = getattr(builtins, "secrets")
-ssh_secrets = secrets.get("ssh", {})
+ssh_secrets = host_secrets(host).get("ssh", {})
 default_passphrase = ssh_secrets.get("default_passphrase", "")
 
 if ssh_keys or authorized_keys:

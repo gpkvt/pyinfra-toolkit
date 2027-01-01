@@ -1,12 +1,11 @@
 """Idempotent NetworkManager profile reconciliation for the system task."""
 
-import builtins
 import shlex
 from pathlib import Path
 
 from pyinfra.facts.server import Command
 
-from common import command_output_text
+from common import command_output_text, host_secrets
 from helpers.network_profiles import (
     PROFILE_MARKER, PROFILES_QUERY, normalize as normalize_network_profiles, profile_rows,
     profile_query, parse_properties, create_keyfile,
@@ -25,7 +24,7 @@ def new_network_profile(identity, entry, host_module):
     """Plan a private keyfile seed followed by a profile load, never connection up."""
     password = None
     if entry["kind"] == "wifi":
-        private = getattr(builtins, "secrets", {}).get("network_secrets", {})
+        private = host_secrets(host_module).get("network_secrets", {})
         record = private.get(identity, {}) if isinstance(private, dict) else {}
         password = record.get("psk") if isinstance(record, dict) else None
     payload = create_keyfile(identity, entry, password)

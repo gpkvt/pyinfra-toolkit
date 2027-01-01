@@ -24,11 +24,6 @@ from pyinfra.operations import apt, server, systemd
 from helpers.syncthing_config import normalize
 from common import command_output_text
 
-if not hasattr(__import__("builtins"), "homedir"):
-    from common import initialize
-
-    initialize(host)
-
 syncthing_config = host.data.get("syncthing", {})
 username = host.data.get("username", "root")
 gui_address = syncthing_config.get("gui_address", "127.0.0.1:8384")

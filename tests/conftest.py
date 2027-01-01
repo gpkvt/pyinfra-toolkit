@@ -1,7 +1,6 @@
 # pylint: disable=E1101
 """Shared test helpers for pyinfra deployment tests."""
 
-import builtins
 import importlib.machinery
 import importlib.util
 import json
@@ -141,6 +140,7 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
 
     host_data = HostData(runpy.run_path(str(ROOT / "group_data/@local.py.example")))
     host_data.update({
+        "homedir": "/home/tester",
         # Editor reconciliation has its own explicit status fixtures.
         "editor": None,
         "visual_editor": None,
@@ -212,6 +212,7 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
     host = types.SimpleNamespace(
         data=host_data,
         name="test-host",
+        toolkit_secrets={},  # Already loaded, so tasks never decrypt a real vault.
         get_fact=get_fact,
         run_shell_command=lambda *args, **kwargs: (True, shell_output),
     )
@@ -298,10 +299,6 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
     ):
         monkeypatch.setitem(sys.modules, name, module)
 
-    # Task modules expect common.py to have initialized these globals.
-    monkeypatch.setattr(builtins, "homedir", "/home/tester", raising=False)
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
-    monkeypatch.setattr(builtins, "flatpak", False, raising=False)
     def load_task(filename, data=None):
         if data:
             host.data.update(data)

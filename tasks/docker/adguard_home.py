@@ -22,9 +22,11 @@ from pyinfra import host
 from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
-from common import command_output_text, deployment_uid
+from common import command_output_text, deployment_uid, host_homedir
 from helpers.docker_service_config import adguard_home_options
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 
 # Keep this script dependency-free: the target only needs Python's standard
@@ -98,7 +100,7 @@ web_port = adguard_home.get("web_port", 3000)
 if isinstance(web_port, bool) or not isinstance(web_port, int) or not 1 <= web_port <= 65535:
     raise ValueError("web_port must be an integer between 1 and 65535")
 
-config_path = f"{homedir}/.docker/adguard_home/conf/AdGuardHome.yaml"  # pylint: disable=undefined-variable
+config_path = f"{homedir}/.docker/adguard_home/conf/AdGuardHome.yaml"
 web_address = f"127.0.0.1:{web_port}"
 script = shlex.quote(_ADGUARD_CONFIG_SCRIPT)
 quoted_path = shlex.quote(config_path)
@@ -113,7 +115,7 @@ apply_command = (
 for directory in ("conf", "work"):
     files.directory(
         name=f"Create AdGuard Home {directory} directory",
-        path=f"{homedir}/.docker/adguard_home/{directory}/",  # pylint: disable=undefined-variable
+        path=f"{homedir}/.docker/adguard_home/{directory}/",
         user=username,
         group=usergroup,
         mode="750",
@@ -147,7 +149,7 @@ web_config = server.shell(
 deploy_docker_service(
     service="adguard_home",
     description="AdGuard Home DNS",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["adguard-home"],
     username=username,
     usergroup=usergroup,

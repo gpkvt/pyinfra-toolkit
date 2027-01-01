@@ -1,6 +1,5 @@
 """Verify standalone task initialization and security-sensitive configuration."""
 
-import builtins
 import sys
 
 import pytest
@@ -31,14 +30,13 @@ def test_standalone_task_uses_initialized_host_context(pyinfra_task_harness, mon
     common = load_module("common.py", "test_standalone_common")
     initialization = []
 
-    def initialize(host, **kwargs):
+    def initialize(host):
         assert host is harness.host
-        initialization.append(kwargs)
-        monkeypatch.setattr(builtins, "homedir", host.data["homedir"], raising=False)
-        monkeypatch.setattr(builtins, "secrets", {})
+        initialization.append(host)
+        monkeypatch.setattr(harness.host, "toolkit_secrets", {})
     monkeypatch.setattr(common, "initialize", initialize)
     monkeypatch.setitem(sys.modules, "common", common)
-    monkeypatch.delattr(builtins, "homedir")
+    harness.host.toolkit_secrets = None
     scripts = tmp_path / "files" / "scripts" / "nested"
     scripts.mkdir(parents=True)
     (scripts / "example").touch()
@@ -49,7 +47,8 @@ def test_standalone_task_uses_initialized_host_context(pyinfra_task_harness, mon
         "wireguard_interface": "wg0", "local_network_cidr": "192.0.2.0/24",
         "ssh_keys": [], "ssh_authorized_keys_enabled": True, "ssh_authorized_keys": {"standalone": "ssh-ed25519 synthetic"},
     })
-    assert initialization == ([{"check_flatpak": True}] if task == "flatpak.py" else [{}])
+    # Only tasks that read secrets load them, and only once.
+    assert len(initialization) == (task in {"git.py", "wireguard.py", "ssh_keys.py"})
     assert any(entry[:2] == (namespace, operation) and entry[2].get(field) == expected for entry in harness.calls)
     if task == "scripts.py":
         links = [entry[2] for entry in harness.calls if entry[:2] == ("files", "link")]
@@ -77,7 +76,7 @@ def test_ssh_key_validation_precedes_generation(pyinfra_task_harness, key, messa
 @pytest.mark.parametrize(("private", "public"), [(False, False), (True, False), (True, True)])
 def test_rsa_key_generation_preserves_existing_keys(pyinfra_task_harness, monkeypatch, private, public):
     harness = pyinfra_task_harness
-    monkeypatch.setattr(builtins, "secrets", {"ssh": {"default_passphrase": "synthetic-passphrase"}})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"ssh": {"default_passphrase": "synthetic-passphrase"}})
     requests = []
 
     def fact(fact_type, **kwargs):

@@ -1,7 +1,6 @@
 """Focused tests for Docker service configuration and directory reconciliation."""
 
 import ast
-import builtins
 import json
 import re
 import subprocess
@@ -198,8 +197,7 @@ def test_timetagger_stores_credentials_in_private_env_file(
     })
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"docker": {"timetagger": {"credentials": "tester:$2a$08$hash"}}},
         raising=False,
     )
@@ -233,7 +231,7 @@ def test_timetagger_rejects_missing_encrypted_credentials(
     docker_module = types.ModuleType("tasks.docker")
     docker_module.deploy_docker_service = lambda **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {}, raising=False)
 
     with pytest.raises(ValueError, match="credentials must be a single-line"):
         pyinfra_task_harness.load("docker/timetagger.py", {
@@ -661,7 +659,7 @@ def test_nextcloud_requires_all_vault_credentials(pyinfra_task_harness, monkeypa
     docker_module.deploy_docker_service = lambda **_kwargs: None
     docker_module.ensure_numeric_directory = lambda *_args, **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"nextcloud": {}}}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {"docker": {"nextcloud": {}}}, raising=False)
 
     with pytest.raises(ValueError, match="requires postgres_password"):
         pyinfra_task_harness.load("docker/nextcloud.py", {

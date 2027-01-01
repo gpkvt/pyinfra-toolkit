@@ -1,6 +1,5 @@
 """Regression tests for the opt-in server role."""
 
-import builtins
 from pathlib import Path
 
 import pytest
@@ -110,7 +109,7 @@ def test_server_role_tasks_are_discoverable_for_partial_deployments():
 
 def test_server_vpn_deploys_config_and_enables_interface(pyinfra_task_harness):
     harness = pyinfra_task_harness
-    builtins.secrets = {"wireguard": {"wg0": {"privatekey": "synthetic-private-key", "peers": []}}}
+    harness.host.toolkit_secrets = {"wireguard": {"wg0": {"privatekey": "synthetic-private-key", "peers": []}}}
     harness.host.data.update({
         "server": {"vpn": {"enabled": True}},
         "wireguard_config": {"wg0": {"interface": {"Address": ["10.0.0.1/24"], "ListenPort": 51820}}},

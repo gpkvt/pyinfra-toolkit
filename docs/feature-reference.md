@@ -50,7 +50,7 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 
 | Feature / module | Gate | Defaults and behavior |
 | --- | --- | --- |
-| Flatpak — tasks/flatpak.py | Flatpak executable detected by common.initialize(check_flatpak=True). | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
+| Flatpak — tasks/flatpak.py | Flatpak executable found on the machine running pyinfra. | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
 | Cron — tasks/cron.py | cron_jobs is non-empty. | Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
 | GitHub checkouts — tasks/github_repositories.py | github_repositories is non-empty. | Clones missing repositories under home after Git/SSH configuration; existing local work remains untouched. |
 | SSH client — tasks/ssh_config.py | ssh_config is truthy. | Renders the configured user's SSH client configuration and hardened baseline. |

@@ -10,17 +10,17 @@ It is deliberately excluded from the Compose template so pyinfra diffs
 never print the credential hash.
 """
 
-import builtins
 
 from pyinfra import host
 from pyinfra.operations import files
 
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import timetagger_options, private_environment
 from tasks.docker import deploy_docker_service
 
 timetagger = host.data.get("docker", {}).get("timetagger", {})
 timetagger_secrets = (
-    secrets.get("docker", {}).get("timetagger", {})  # pylint: disable=undefined-variable
+    host_secrets(host).get("docker", {}).get("timetagger", {})
 )
 credentials = timetagger_secrets.get("credentials")
 
@@ -36,7 +36,7 @@ if (
         "username:bcrypt-hash value without quotes or backslashes"
     )
 
-homedir = host.data.get("homedir", getattr(builtins, "homedir", "/root"))
+homedir = host_homedir(host)
 username = host.data.get("username", "root")
 usergroup = host.data.get("usergroup", "root")
 rfp_compatibility = timetagger.get("rfp_compatibility", False)

@@ -1,6 +1,5 @@
 """Deploy the official AppFlowy Self-Hosted Commercial Compose stack."""
 
-import builtins
 import re
 from io import StringIO
 from pathlib import Path
@@ -8,14 +7,15 @@ from pathlib import Path
 from pyinfra import host
 from pyinfra.operations import files
 
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import appflowy_options, appflowy_env
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 appflowy = host.data.get("docker", {}).get("appflowy", {})
 username = host.data.get("username", "root")
 usergroup = host.data.get("usergroup", "root")
-homedir = host.data.get("homedir", getattr(builtins, "homedir", "/root"))
-appflowy_secrets = getattr(builtins, "secrets", {}).get("docker", {}).get("appflowy", {})
+homedir = host_homedir(host)
+appflowy_secrets = host_secrets(host).get("docker", {}).get("appflowy", {})
 
 required_secrets = (
     "postgres_password",

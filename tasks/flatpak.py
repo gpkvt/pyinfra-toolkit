@@ -16,10 +16,6 @@ from pyinfra.facts.server import Command
 
 from helpers.flatpak_config import normalize, normalize_remotes, discover, flags, remote_rows, remote_additions, normalize_package_remotes
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host, check_flatpak=True)
-
 flatpak_packages = host.data.get("flatpak_packages", [])
 
 

@@ -7,20 +7,20 @@ host data directories (defaults to 1000:1000). PostgreSQL's data directory is
 owned by the postgres:alpine container user (70:70).
 """
 
-import builtins
 
 from pyinfra import host
 from pyinfra.operations import files
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import paperless_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 paperless = host.data.get("docker", {}).get("paperless", {})
-paperless_secrets = secrets.get("docker", {}).get("paperless", {})  # pylint: disable=undefined-variable
+paperless_secrets = host_secrets(host).get("docker", {}).get("paperless", {})
 if not paperless_secrets.get("postgres_password") or not paperless_secrets.get("secret_key"):
     raise ValueError("Paperless-ngx requires docker.paperless.postgres_password and docker.paperless.secret_key in encrypted secrets")
 username = host.data.get("username", "root")
 usergroup = host.data.get("usergroup", "root")
-homedir = getattr(builtins, "homedir", host.data.get("homedir", f"/home/{username}"))
+homedir = host_homedir(host)
 uid = int(paperless.get("uid", 1000))
 gid = int(paperless.get("gid", 1000))
 

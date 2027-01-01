@@ -41,14 +41,14 @@ Notes:
 from pyinfra.operations import files
 from pyinfra import host
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
+from common import host_homedir
+
+homedir = host_homedir(host)
 
 files.put(
     name="Configure powerline",
     src="files/powerline/p10k.zsh",
-    dest=f"{homedir}/.p10k.zsh", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.p10k.zsh",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="750",
@@ -57,7 +57,7 @@ files.put(
 files.sync(
     name="Install theme",
     src="files/powerline/themes/",
-    dest=f"{homedir}/.config/powerline/themes/", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.config/powerline/themes/",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",

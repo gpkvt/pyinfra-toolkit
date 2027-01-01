@@ -116,7 +116,7 @@ The following features combine host data with encrypted secrets:
 - Homepage can receive widget API keys through `secrets.docker.homepage.environment`, which override matching host-data environment defaults.
 - Vaultwarden optionally uses `secrets.docker.vaultwarden.admin_token` for its Argon2 PHC admin-token hash.
 
-The absence of `secrets.json.gpg` does not stop the whole deployment; `common.initialize()` sets an empty secrets dictionary. See [Secrets management](../secrets.md) for the supported structure.
+The absence of `secrets.json.gpg` does not stop the whole deployment; the host then has an empty secrets dictionary. See [Secrets management](../secrets.md) for the supported structure.
 
 ## Adding a host
 

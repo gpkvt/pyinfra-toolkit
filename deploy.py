@@ -15,12 +15,13 @@ host configuration, and configured secrets.
 """
 
 import os
+import shutil
 from pathlib import Path
 
 from pyinfra import host, local
 from pyinfra.api.exceptions import PyinfraError
 
-from common import initialize
+from common import host_secrets, initialize
 from helpers.task_selection import selectable_tasks
 from helpers.docker_config import resolve_docker_config
 from tasks.config_preflight import deployment_inventory_error, print_usage
@@ -160,7 +161,7 @@ def include_selected(path):
 # Check every active target before any initialization or operation preparation.
 if preflight_error := deployment_inventory_error(host.inventory):
     raise PyinfraError(preflight_error)
-initialize(host, check_flatpak=True)
+initialize(host)
 server_config = host.data.get("server", {})
 server_role_enabled = server_config.get("enabled", False)
 server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)
@@ -220,7 +221,7 @@ include_selected("tasks/mc.py")
 if host.data.get("cron_jobs"):
     include_selected("tasks/cron.py")
 
-if flatpak:
+if shutil.which("flatpak"):
     include_selected("tasks/flatpak.py")
 
 if host.data.ssh_config:
@@ -231,7 +232,7 @@ if host.data.get("github_repositories"):
 
 if (
     host.data.get("wireguard_config")
-    and secrets.get("wireguard")
+    and host_secrets(host).get("wireguard")
     and host.data.get("wireguard_enabled", True)
     and not server_manages_wireguard
 ):

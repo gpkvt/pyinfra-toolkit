@@ -1,7 +1,6 @@
 # pylint: disable=C0301, E0401, C0116, E1101
 """Deploy Caddy, its Sablier module and Dehydrated in Docker."""
 
-import builtins
 import json
 import re
 import shlex
@@ -11,7 +10,7 @@ from pyinfra.api import deploy
 from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
-from common import command_output_text, compose_configuration_matches, deployment_uid, initialize
+from common import command_output_text, compose_configuration_matches, deployment_uid, host_secrets
 from helpers.caddy_config import (RELEASE_SOURCES as _RELEASE_SOURCES, build_dehydrated_certificates,
                                   build_domains_file, build_sablier_caddy_config)
 from helpers.docker_config import resolve_docker_config
@@ -86,15 +85,12 @@ def read_deployed_caddy_dockerfile():
 
 
 
-if not hasattr(__import__("builtins"), "homedir"):
-    initialize(host)
-
 
 @deploy("Configure Caddy Docker container")
 def configure_caddy():  # pylint: disable=R0914
     docker_config = host.data.get("docker", {})
     _, _, sites, cert_hosts, owners = resolve_docker_config(host.data)
-    api_token = builtins.secrets.get("dehydrated", {}).get("hetzner_api_token")
+    api_token = host_secrets(host).get("dehydrated", {}).get("hetzner_api_token")
     certificates = build_dehydrated_certificates(
         cert_hosts,
         host.data.get("dehydrated_zones", []),
