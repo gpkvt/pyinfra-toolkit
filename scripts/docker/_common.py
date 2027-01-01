@@ -330,10 +330,14 @@ def atomic_write(path, data, mode):
 
 
 def line_offsets(source):
-    """Return UTF-8 byte offsets for AST line/column positions."""
+    """Return UTF-8 byte offsets for AST line/column positions.
+
+    Split bytes, not text: str.splitlines() also breaks at characters such as
+    form feed and U+2028, which the Python parser keeps on one line.
+    """
     offsets = [0]
-    for line in source.splitlines(keepends=True):
-        offsets.append(offsets[-1] + len(line.encode("utf-8")))
+    for line in source.encode("utf-8").splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line))
     return offsets
 
 
@@ -426,16 +430,28 @@ def _append_docker_service(source, assignment, docker_node, context):
     indent = " " * (assignment.col_offset + 4)
     if docker_node.values:
         last_end = ast_offset(docker_node.values[-1], offsets, end=True)
-        line_end = raw.find(b"\n", last_end, close)
-        if line_end < 0:
-            line_end = close
-        segment = raw[last_end:line_end].split(b"#", 1)[0]
-        if b"," not in segment:
+        # Only whitespace, comments, closing parentheses and a comma can follow.
+        tail = re.sub(rb"#[^\r\n]*", lambda match: b" " * len(match[0]), raw[last_end:close])
+        if b"," not in tail:
+            last_end += tail.rfind(b")") + 1
             raw = raw[:last_end] + b"," + raw[last_end:]
             close += 1
     entry = render_service_entry(context.service, context.config, context.descriptions, indent).encode("utf-8")
     insertion = b"\n" + entry + b"\n" + (b" " * assignment.col_offset)
     return (raw[:close] + insertion + raw[close:]).decode("utf-8")
+
+
+def _verified_edit(updated, expected):
+    """Return edited source only when its docker mapping equals the requested one."""
+    try:
+        assignments = _docker_assignments(ast.parse(updated))
+        valid = len(assignments) == 1 and ast.literal_eval(assignments[0][1]) == expected
+    except (ValueError, TypeError, SyntaxError):
+        valid = False
+    if not valid:
+        raise ConfigError("The docker configuration could not be edited safely; edit it manually")
+    return updated
+
 
 def update_config_source(source, service, config):
     """Update only the selected service AST node, preserving unrelated source/comments."""
@@ -449,7 +465,7 @@ def update_config_source(source, service, config):
     descriptions = {key: value["description"] for key, value in CONFIG[service].items()}
     if not assignments:
         block = "docker = {\n" + render_service_entry(service, config, descriptions, "    ") + "\n}\n"
-        return source.rstrip() + "\n\n" + block
+        return _verified_edit(source.rstrip() + "\n\n" + block, {service: config})
     assignment, docker_node = assignments[0]
     docker_data, keys = _validate_docker_mapping(docker_node)
     if service in keys:
@@ -457,8 +473,13 @@ def update_config_source(source, service, config):
             return source
         if not isinstance(docker_data.get(service), dict):
             raise ConfigError(f"docker.{service} must be a literal dictionary")
-        return _replace_docker_service(source, docker_node, DockerEditContext(service, config, descriptions, keys))
-    return _append_docker_service(source, assignment, docker_node, DockerEditContext(service, config, descriptions, keys))
+        edit = _replace_docker_service(source, docker_node, DockerEditContext(service, config, descriptions, keys))
+    else:
+        edit = _append_docker_service(
+            source, assignment, docker_node, DockerEditContext(service, config, descriptions, keys))
+    return _verified_edit(edit, {**docker_data, service: config})
+
+
 def nested_get(mapping, path):
     """Return a nested value without creating missing mappings."""
     value = mapping
