@@ -1,0 +1,62 @@
+---
+name: ZFS integration
+
+'on':
+  pull_request:
+    paths:
+      - helpers/zfs_manager.py
+      - tests/integration_zfs.py
+      - .github/workflows/zfs.yml
+  push:
+    branches:
+      - main
+    paths:
+      - helpers/zfs_manager.py
+      - tests/integration_zfs.py
+      - .github/workflows/zfs.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.13.12
+      - run: uv sync --extra dev
+      - name: Install ZFS tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zfsutils-linux
+          sudo modprobe zfs
+          zfs version
+      - name: Verify the manager against a disposable file-backed pool
+        run: |
+          set -eu
+          fixture=$(mktemp -d "$RUNNER_TEMP/zfs.XXXXXXXX")
+          pool="pyinfratest$GITHUB_RUN_ID"
+          created=''
+          cleanup() {
+            if [ -n "$created" ]; then
+              sudo zpool destroy "$pool"
+            fi
+            rm -f -- "$fixture/disk.img"
+            rmdir "$fixture"
+          }
+          trap cleanup EXIT
+          truncate -s 1G "$fixture/disk.img"
+          sudo zpool create -m none "$pool" "$fixture/disk.img"
+          created=yes
+          sudo env PYINFRA_TEST_ZFS_POOL="$pool" \
+            "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest -q \
+            tests/integration_zfs.py
