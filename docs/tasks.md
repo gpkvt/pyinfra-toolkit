@@ -85,7 +85,7 @@ Use `python scripts/sync-cosmic.py --dry-run` to preview supported live COSMIC s
 | `tasks/mullvad_extensions.py` | `mullvad_extensions` | Downloads configured browser extensions and reconciles managed `user.js` preferences in the distribution and existing default profile. |
 | `tasks/vscodium.py` | `vscodium` | Installs missing VSCodium extensions and merges configured user settings. |
 | `tasks/proton.py` | `proton` | Installs/configures selected Proton applications using the configured distribution sources. |
-| `tasks/cron.py` | Non-empty `cron_jobs` | Installs the cron package, ensures the daemon is enabled/running, and manages named user/root crontab entries. |
+| `tasks/cron.py` | Always; installs cron only for a non-empty `cron_jobs` | Installs the cron package, ensures the daemon is enabled/running, manages named user/root crontab entries, and removes jobs that are no longer configured. |
 
 ## Server role tasks
 
@@ -124,8 +124,9 @@ Define jobs in the host or group data key `cron_jobs`. The list is empty by defa
 
 - `scope: "user"` (default) manages the crontab of the configured `username`.
 - `scope: "root"` manages root's crontab.
-- `present: False` removes the named job; keep its `name` and `command` in the configuration while removing it.
-- The stable `name` is stored as pyinfra's `cron_name`, so changing a command or schedule updates the existing entry instead of adding a duplicate.
+- Removing a job from the list, or emptying the list, removes it from the crontab. The task records deployed jobs by name and checksum in `/var/lib/pyinfra-toolkit/cron-jobs.json` and removes only recorded jobs. A retired job that was edited on the target is kept with a warning.
+- `present: False` removes the named job even if it was edited or never recorded. Use it for jobs you removed from the configuration before this record existed. The entry still needs its `name` and a `command`.
+- Jobs are matched by the exact `name`, which is stored in a `# pyinfra-name=` comment above the entry. Other entries are preserved, also if they run the same command. Changing a command or schedule updates the existing entry instead of adding a duplicate.
 - The task installs the Debian/Ubuntu `cron` package and ensures the `cron` service is enabled and running whenever the list contains jobs. Both scopes are managed through sudo, so the deployment account needs suitable sudo privileges.
 - Duplicate names within the same target user's crontab, multiline names/commands and unknown configuration fields are rejected.
 

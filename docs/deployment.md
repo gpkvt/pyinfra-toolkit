@@ -170,6 +170,7 @@ These modules are always included by `deploy.py`:
 7. `tasks/fonts.py`
 8. `tasks/scripts.py`
 9. `tasks/mc.py`
+10. `tasks/cron.py`
 
 The core set can still have conditional behavior internally, but its modules are included on every deployment. `tasks/scripts.py` also deploys the `gpg-vault` utility from `files/scripts/` and creates its command link. The complete inclusion matrix, including cron, Samba, Docker lifecycle and workstation feature gates, is in the [Feature reference](feature-reference.md).
 
@@ -179,7 +180,6 @@ The optional modules are included only when the relevant configuration and runti
 
 | Feature | Inclusion condition | Module(s) |
 | --- | --- | --- |
-| Cron | Non-empty `cron_jobs` | `tasks/cron.py` |
 | Flatpak | Flatpak executable detected during initialization | `tasks/flatpak.py` |
 | SSH client | Truthy `ssh_config` | `tasks/ssh_config.py` |
 | GitHub checkouts | Non-empty `github_repositories` | `tasks/github_repositories.py` |

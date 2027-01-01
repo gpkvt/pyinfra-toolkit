@@ -135,9 +135,9 @@ def test_deploy_includes_zfs_only_when_enabled_or_explicitly_selected(monkeypatc
     assert selected == ["tasks/zfs.py"]
 
 
-def test_deploy_includes_cron_task_only_when_jobs_are_configured(monkeypatch):
+def test_deploy_always_includes_cron_task_to_remove_retired_jobs(monkeypatch):
     without_jobs = run_deploy(monkeypatch, {}, cron_jobs=[])
-    assert "tasks/cron.py" not in without_jobs
+    assert "tasks/cron.py" in without_jobs
 
     with_jobs = run_deploy(
         monkeypatch,
@@ -152,10 +152,10 @@ def test_deploy_includes_cron_task_only_when_jobs_are_configured(monkeypatch):
 
 
 def test_partial_deployment_preserves_gates_and_excludes_cleanup(monkeypatch):
-    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/system.py,tasks/cron.py")
-    assert run_deploy(monkeypatch, {}) == ["tasks/system.py"]
-    assert run_deploy(monkeypatch, {}, cron_jobs=[{"name": "daily"}]) == [
-        "tasks/system.py", "tasks/cron.py",
+    monkeypatch.setenv("PYINFRA_TOOLKIT_TASKS", "tasks/system.py,tasks/cron.py,tasks/github_repositories.py")
+    assert run_deploy(monkeypatch, {}) == ["tasks/system.py", "tasks/cron.py"]
+    assert run_deploy(monkeypatch, {"github_repositories": {"example/project": {}}}) == [
+        "tasks/system.py", "tasks/cron.py", "tasks/github_repositories.py",
     ]
 
 
