@@ -1,5 +1,4 @@
 """MDMesh must validate configuration before downloading or seeding anything."""
-import builtins
 import shlex
 import sys
 import types
@@ -17,7 +16,7 @@ def fixture_mdmesh_harness(pyinfra_task_harness, monkeypatch):
     docker.deploy_docker_service = lambda **kwargs: deployments.append(kwargs)
     docker.ensure_numeric_directory = lambda *args: directories.append(args)
     monkeypatch.setitem(sys.modules, "tasks.docker", docker)
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"mdmesh": {
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"docker": {"mdmesh": {
         "database_password": "db-test-" + "x" * 32,
         "hash_secret": "hash-test-" + "x" * 32,
         "admin_password": "admin-test-" + "x" * 32,
@@ -59,7 +58,7 @@ def test_invalid_mdmesh_configuration_has_no_side_effects(mdmesh_harness, overri
 ], ids=["missing", "not-string", "short", "newline", "quote"])
 def test_invalid_mdmesh_secret_is_rejected_without_side_effects(mdmesh_harness, value, message):
     harness, deployments, directories = mdmesh_harness
-    getattr(builtins, "secrets")["docker"]["mdmesh"]["database_password"] = value
+    harness.host.toolkit_secrets["docker"]["mdmesh"]["database_password"] = value
     with pytest.raises(ValueError, match=message):
         harness.load("docker/mdmesh.py", {"docker": {"mdmesh": {"version": "0.5.0", "domain": "mdm.example.test"}}})
     assert not harness.calls

@@ -21,8 +21,11 @@ image pulls or service restarts.
 from pyinfra import host
 from pyinfra.operations import files
 
+from common import host_homedir
 from helpers.docker_service_config import forgejo_options
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 forgejo = host.data.get("docker", {}).get("forgejo", {})
 username = host.data.get("username", "root")
@@ -35,7 +38,7 @@ if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
 # Keep persistent data owned by the configured host user.
 files.directory(
     name="Create Forgejo data directory",
-    path=f"{homedir}/.docker/forgejo/data/",  # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/forgejo/data/",
     user=username,
     group=usergroup,
     mode="750",
@@ -44,7 +47,7 @@ files.directory(
 deploy_docker_service(
     service="forgejo",
     description="Forgejo Git Service",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["forgejo"],
     username=username,
     usergroup=usergroup,

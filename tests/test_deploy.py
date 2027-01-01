@@ -1,7 +1,6 @@
 # pylint: disable=W0613
 """Tests for conditional workstation task orchestration in deploy.py."""
 
-import builtins
 from pathlib import Path
 import sys
 import types
@@ -48,17 +47,15 @@ def run_deploy(monkeypatch, features, **options):
 
     common = types.ModuleType("common")
 
-    def initialize(_host, check_flatpak=False):
+    def initialize(_host):
         if events is not None:
             events.append("initialize")
-        builtins.flatpak = False
-        builtins.secrets = {}
 
     common.initialize = initialize
+    common.host_secrets = lambda _host: {}
     monkeypatch.setitem(sys.modules, "pyinfra", pyinfra)
     monkeypatch.setitem(sys.modules, "common", common)
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
-    monkeypatch.setattr(builtins, "flatpak", False, raising=False)
+    monkeypatch.setattr("shutil.which", lambda _command: None)
 
     load_module("deploy.py", "tested_deploy")
     return included

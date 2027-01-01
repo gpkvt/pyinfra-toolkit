@@ -139,7 +139,7 @@ from helpers.docker_config import sablier_policy
 from helpers.docker_service_config import env_text
 from common import (
     command_output_text, compose_configuration_matches, compose_container_images_match,
-    deployment_uid, docker_images_need_pull,
+    deployment_uid, docker_images_need_pull, host_homedir,
 )
 
 
@@ -169,10 +169,6 @@ def ensure_numeric_directory(path, uid, gid, mode, sudo=True):
         ).strip() != expected,
     )
 
-
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
 
 @deploy("Deploy Docker service")
 def deploy_docker_service( # pylint: disable=R0912,R0913,R0914,R0915,R0917
@@ -448,7 +444,7 @@ if __name__ != "tasks.docker":
 
     files.directory(
         name="Create docker directory structure",
-        path=f"{homedir}/.docker/", # pylint: disable=undefined-variable
+        path=f"{host_homedir(host)}/.docker/",
         user=host.data.get("username", "root"),
         group=host.data.get("usergroup", "root"),
         mode="750",

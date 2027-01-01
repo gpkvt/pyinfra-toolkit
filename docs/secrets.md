@@ -38,7 +38,7 @@ mode is preview-only. See the [Docker wizard guide](docker-config-wizards.md).
 
 ## How loading works
 
-`common.initialize()` checks for `secrets.json.gpg` using a local file check. If found, it executes `gpg --decrypt secrets.json.gpg`, parses standard output as JSON, selects the current inventory host's secrets, and assigns the resolved dictionary to `builtins.secrets`. If the file is absent, `builtins.secrets` becomes `{}` and deployment continues.
+`common.initialize()` checks for `secrets.json.gpg` using a local file check. If found, it executes `gpg --decrypt secrets.json.gpg`, parses standard output as JSON, selects the current inventory host's secrets, and keeps the resolved dictionary on that host's pyinfra object. Tasks read it with `common.host_secrets(host)`, so hosts deployed in the same run never see each other's secrets. If the file is absent, the dictionary is empty and deployment continues.
 
 Decryption failures and invalid JSON are not silently ignored: GPG errors and JSON parsing errors stop initialization. The GPG process may prompt for the passphrase depending on the local GPG agent configuration. The native Nagios configuration check uses this same deployment authentication; for unattended monitoring, configure the existing credentials and agent for noninteractive use.
 
@@ -93,7 +93,7 @@ At initialization, `common.py` recursively merges the selected host's values ove
 
 Existing flat-format files remain supported for migration. Once migrated, keep all secrets under `shared` or `hosts.<hostname>`; do not mix legacy top-level secret categories with the new sections.
 
-The inventory hostname must match the key under `hosts` exactly. This is the value exposed as `host.name` by pyinfra.
+The inventory hostname must match the key under `hosts` exactly. This is the value exposed as `host.name` by pyinfra. If the host data sets `hostname` and `hosts` contains that name, that entry takes precedence. Without a configured `hostname`, the hostname of the machine running pyinfra is considered only for `@local`, never for remote hosts.
 
 A secret entry alone does not necessarily activate a task. For example, WireGuard also needs `wireguard_config` in host data. See [Deployment workflow](deployment.md).
 

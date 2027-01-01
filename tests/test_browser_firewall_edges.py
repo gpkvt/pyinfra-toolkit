@@ -1,8 +1,5 @@
 """Exercise browser and firewall validation without real host operations."""
-import builtins
 import shlex
-import sys
-import types
 
 import pytest
 
@@ -55,34 +52,17 @@ def test_vscodium_unknown_settings_state_fails_closed(pyinfra_task_harness, monk
     assert not harness.calls
 
 
-@pytest.fixture(name="initialized_task")
-def fixture_initialized_task(pyinfra_task_harness, monkeypatch):
-    harness = pyinfra_task_harness
-    harness.enable_strict_facts()
-    import common  # pylint: disable=import-outside-toplevel
-    module = types.ModuleType("common")
-    module.__dict__.update(vars(common))
-    initialized = []
-
-    def initialize(host, **kwargs):
-        initialized.append((host, kwargs))
-        monkeypatch.setattr(builtins, "homedir", host.data["homedir"], raising=False)
-
-    module.initialize = initialize
-    monkeypatch.setitem(sys.modules, "common", module)
-    monkeypatch.delattr(builtins, "homedir", raising=False)
-    return harness, initialized
-
-
 @pytest.mark.parametrize("task, settings", [
     ("mullvad_extensions.py", {"mullvad_extensions": {}, "mullvad_browser_prefs": None}),
     ("ufw.py", {"ufw": {}}),
     ("hosts.py", {"hostnames": {"127.0.0.1": ["localhost"]}, "docker": {}}),
 ])
-def test_standalone_task_initializes_before_scheduling(initialized_task, task, settings):
-    harness, initialized = initialized_task
+def test_standalone_task_schedules_without_loading_secrets(pyinfra_task_harness, task, settings):
+    harness = pyinfra_task_harness
+    harness.enable_strict_facts()
+    harness.host.toolkit_secrets = None
     harness.load(task, {"homedir": "/home/tester", **settings})
-    assert initialized == [(harness.host, {})]
+    assert harness.host.toolkit_secrets is None
     assert harness.calls
     assert not harness.fact_requests
 

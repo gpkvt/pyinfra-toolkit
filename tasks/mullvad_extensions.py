@@ -49,12 +49,9 @@ from pyinfra import host, logger
 from pyinfra.operations import files, server
 from pyinfra.operations.util import any_changed
 
-from common import command_output, initialize
+from common import command_output
 from helpers.browser_resources import normalize as normalize_resources
 from helpers.mullvad_config import extension_entries, render_preferences
-
-if not hasattr(__import__('builtins'), 'homedir'):
-    initialize(host)
 
 def configure_resources(settings, directory):
     """Privately add selected local distribution policies without touching profile data."""

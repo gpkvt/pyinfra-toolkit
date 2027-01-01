@@ -4,11 +4,14 @@ import re
 
 from pyinfra import host
 from pyinfra.operations import files
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import mosquitto_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
+homedir = host_homedir(host)
+
 mosquitto = host.data.get("docker", {}).get("mosquitto", {})
-mosquitto_secrets = secrets.get("docker", {}).get("mosquitto", {})  # pylint: disable=undefined-variable
+mosquitto_secrets = host_secrets(host).get("docker", {}).get("mosquitto", {})
 required = ("username", "password")
 missing = [key for key in required if not mosquitto_secrets.get(key)]
 if missing:
@@ -22,7 +25,7 @@ if not isinstance(mosquitto_secrets["password"], str) or len(mosquitto_secrets["
 
 private_env = private_environment("mosquitto", mosquitto, mosquitto_secrets)
 
-service_home = f"{homedir}/.docker/mosquitto"  # pylint: disable=undefined-variable
+service_home = f"{homedir}/.docker/mosquitto"
 for directory in ("data", "log"):
     ensure_numeric_directory(f"{service_home}/{directory}", 1883, 1883, "750")
 files.directory(
@@ -45,7 +48,7 @@ files.template(
 deploy_docker_service(
     service="mosquitto",
     description="Eclipse Mosquitto MQTT Broker",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["mosquitto"],
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),

@@ -88,7 +88,7 @@ def test_duplicate_new_profile_names_rejected():
 def test_wifi_creation_uses_private_stdin(pyinfra_task_harness, monkeypatch):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
-    monkeypatch.setattr("builtins.secrets", {"network_secrets": {UUID: {"psk": "SYNTHETIC_ABC123"}}})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"network_secrets": {UUID: {"psk": "SYNTHETIC_ABC123"}}})
     suffix = PROFILE_MARKER
     harness.explicit_facts[("Command", PROFILES_QUERY + suffix)] = "PYINFRA_NM_OK"
     def private_status(command, **kwargs):

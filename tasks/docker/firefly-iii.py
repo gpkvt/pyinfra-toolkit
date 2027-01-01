@@ -11,16 +11,18 @@ from pyinfra import host
 from pyinfra.facts.server import Command
 from pyinfra.operations import files, server
 
-from common import command_output_text
+from common import command_output_text, host_homedir, host_secrets
 
 from helpers.docker_service_config import firefly_iii_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
+
+homedir = host_homedir(host)
 
 firefly = host.data.get("docker", {}).get("firefly-iii", {})
 fints_bank_sync = firefly.get("fints_bank_sync", "off")
 if fints_bank_sync not in ("off", "booked", "effective"):
     raise ValueError("docker.firefly-iii.fints_bank_sync must be off, booked or effective")
-firefly_secrets = secrets.get("docker", {}).get("firefly-iii", {})  # pylint: disable=undefined-variable
+firefly_secrets = host_secrets(host).get("docker", {}).get("firefly-iii", {})
 
 required_secrets = ("database_password", "mysql_root_password", "app_key", "cron_token")
 missing_secrets = [key for key in required_secrets if not firefly_secrets.get(key)]
@@ -37,18 +39,18 @@ usergroup = host.data.get("usergroup", "root")
 
 # MariaDB's official image runs its database process as mysql (UID/GID 999).
 ensure_numeric_directory(
-    f"{homedir}/.docker/firefly-iii/database", 999, 999, "750" # pylint: disable=E0602
+    f"{homedir}/.docker/firefly-iii/database", 999, 999, "750"
 )
 
 # Firefly III's upload storage is writable by its www-data user (UID/GID 33).
 ensure_numeric_directory(
-    f"{homedir}/.docker/firefly-iii/upload", 33, 33, "750" # pylint: disable=E0602
+    f"{homedir}/.docker/firefly-iii/upload", 33, 33, "750"
 )
 
 # The FinTS importer persists bank connection configurations here.
 files.directory(
     name="Ensure Firefly III FinTS configuration directory",
-    path=f"{homedir}/.docker/firefly-iii/fints",  # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/firefly-iii/fints",
     user=username,
     group=usergroup,
     mode="750",
@@ -57,7 +59,7 @@ files.directory(
 deploy_docker_service(
     service="firefly-iii",
     description="Firefly III Personal Finance",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["db","app","cron","fints"],
     username=username,
     usergroup=usergroup,
@@ -67,7 +69,7 @@ deploy_docker_service(
 
 # Docker cp also works with stopped containers, so no Sablier wake-up is needed.
 if firefly.get("fints_patch_tan", True):
-    patch_path = f"{homedir}/.docker/firefly-iii/patch-fints-tan.py"  # pylint: disable=undefined-variable
+    patch_path = f"{homedir}/.docker/firefly-iii/patch-fints-tan.py"
     files.put(
         name="Install FinTS TAN patch helper",
         src="files/docker/firefly-iii/patch-fints-tan.py",
@@ -77,7 +79,7 @@ if firefly.get("fints_patch_tan", True):
         mode="700",
         _sudo=False,
     )
-    compose_path = shlex.quote(f"{homedir}/.docker/firefly-iii/docker-compose.yml")  # pylint: disable=undefined-variable
+    compose_path = shlex.quote(f"{homedir}/.docker/firefly-iii/docker-compose.yml")
     patch_command = (
         f'container=$(docker compose -f {compose_path} ps -a -q fints) && '
         'test -n "$container" && '
@@ -94,7 +96,7 @@ if firefly.get("fints_patch_tan", True):
 
 # Separate opt-in extension; a disabled mode does not change the default image.
 if fints_bank_sync != "off":
-    bank_dir = f"{homedir}/.docker/firefly-iii"  # pylint: disable=undefined-variable
+    bank_dir = f"{homedir}/.docker/firefly-iii"
     for asset in ("patch-fints-bank.py", "fints-bank-patches.json", "fints-bank-snapshot.php"):
         files.put(
             name=f"Install FinTS bank snapshot asset {asset}",

@@ -1,6 +1,5 @@
 """Verify Docker service validation and prohibit premature deployment side effects."""
 
-import builtins
 import sys
 import types
 
@@ -61,7 +60,7 @@ def fixture_service_harness(pyinfra_task_harness, monkeypatch):
 def test_invalid_service_credentials_fail_before_deployment(service_harness, monkeypatch, case):
     service, setting, value, message = case
     harness, deployment, directories = service_harness
-    monkeypatch.setattr(builtins, "secrets", {"docker": {service: {**VALID[service], setting: value}}})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"docker": {service: {**VALID[service], setting: value}}})
     with pytest.raises(ValueError, match=message) as exc:
         harness.load(f"docker/{service}.py", {"docker": {service: {"postgres_version": 16}}})
     if value:
@@ -86,7 +85,7 @@ def test_invalid_service_credentials_fail_before_deployment(service_harness, mon
         "adguard-bool", "adguard-string", "adguard-low", "adguard-high"])
 def test_invalid_service_options_fail_before_deployment(service_harness, monkeypatch, service, options, message):
     harness, deployment, directories = service_harness
-    monkeypatch.setattr(builtins, "secrets", {"docker": {service: VALID.get(service, {})}})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"docker": {service: VALID.get(service, {})}})
     with pytest.raises(ValueError, match=message):
         harness.load(f"docker/{service}.py", {"docker": {service: options}})
     assert not deployment
@@ -116,7 +115,7 @@ def test_sablier_rejects_empty_or_nonstring_version(pyinfra_task_harness, versio
 
 def test_firefly_without_optional_patches_only_schedules_core_service(service_harness, monkeypatch):
     harness, deployment, directories = service_harness
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"firefly-iii": VALID["firefly-iii"]}})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"docker": {"firefly-iii": VALID["firefly-iii"]}})
     harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": {"fints_patch_tan": False, "fints_bank_sync": "off"}}})
     assert len(deployment) == 1
     assert deployment[0]["service"] == "firefly-iii"
@@ -130,7 +129,7 @@ def test_firefly_without_optional_patches_only_schedules_core_service(service_ha
 
 def test_firefly_optional_bank_patch_respects_existing_state(service_harness, monkeypatch):
     harness, deployment, _ = service_harness
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"firefly-iii": VALID["firefly-iii"]}})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"docker": {"firefly-iii": VALID["firefly-iii"]}})
     harness.load("docker/firefly-iii.py", {"docker": {"firefly-iii": {"fints_patch_tan": False, "fints_bank_sync": "effective"}}})
     assert deployment[0]["fints_bank_sync"] == "effective"
     operation = next(entry[2] for entry in harness.calls if entry[:2] == ("server", "shell"))

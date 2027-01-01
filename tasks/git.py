@@ -46,11 +46,10 @@ from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server
 
-from common import initialize
+from common import host_homedir, host_secrets
 from helpers.git_preferences import render, validate
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    initialize(host)
+homedir = host_homedir(host)
 
 
 git_settings = host.data.get("git_settings", {})
@@ -70,14 +69,14 @@ apt.packages(
 files.put(
     name="Create gitconfig",
     src=git_source,
-    dest=f"{homedir}/.gitconfig", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.gitconfig",
     mode="640",
     _sudo=False,
 )
 
 # Create git-credentials
-credentials_path = f"{homedir}/.git-credentials"  # pylint: disable=undefined-variable
-git_credentials = secrets.get("git_credentials")  # pylint: disable=undefined-variable
+credentials_path = f"{homedir}/.git-credentials"
+git_credentials = host_secrets(host).get("git_credentials")
 if git_credentials is not None:
     desired_content = "".join(f"{credential}\n" for credential in git_credentials)
     desired_lines = desired_content.splitlines()

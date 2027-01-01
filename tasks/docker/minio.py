@@ -1,11 +1,14 @@
 """Deploy MinIO S3-compatible object storage using the shared Compose/systemd helper."""
 
 from pyinfra import host
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import minio_options, private_environment
 from tasks.docker import deploy_docker_service
 
+homedir = host_homedir(host)
+
 minio = host.data.get("docker", {}).get("minio", {})
-minio_secrets = secrets.get("docker", {}).get("minio", {})  # pylint: disable=undefined-variable
+minio_secrets = host_secrets(host).get("docker", {}).get("minio", {})
 
 required_secrets = ("root_user", "root_password")
 missing_secrets = [key for key in required_secrets if not minio_secrets.get(key)]
@@ -22,7 +25,7 @@ if not isinstance(minio_secrets["root_password"], str) or len(minio_secrets["roo
 deploy_docker_service(
     service="minio",
     description="MinIO Object Storage",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["minio"],
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),

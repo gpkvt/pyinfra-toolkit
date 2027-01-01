@@ -5,6 +5,9 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Fixed
+- Keep secrets and home directories separate when one run deploys several hosts. They were shared between hosts, so a host could receive another host's credentials or paths. Runs limited to one host were not affected. If you deployed several hosts together, check the credentials on those hosts and rotate any that reached the wrong one.
+- Stop selecting vault entries for remote hosts by the hostname of the machine running pyinfra. Remote hosts now use their configured `hostname` or inventory name.
+- **Custom tasks:** `builtins.secrets`, `builtins.homedir` and `builtins.flatpak` no longer exist. Use `host_secrets(host)` and `host_homedir(host)` from `common.py`, and call `initialize(host)` without `check_flatpak`.
 - Compare ZFS sizes by their exact value, so settings such as `quota: "1.5T"`, `1024G` or `recordsize: "128k"` are no longer set again on every deployment, and differences hidden by rounded output are corrected.
 - Pass dataset properties to `zfs create`, so creation-only properties such as `volblocksize`, `casesensitivity` and `normalization` take effect on new datasets and volumes.
 - Refuse enabled ZFS snapshot schedules that share a dataset and prefix. Each schedule prunes every snapshot with its prefix, so two of them, including two that both used the default `pyinfra` prefix, could delete each other's snapshots. Give each schedule its own `prefix`; snapshots kept under the old prefix are no longer pruned automatically.

@@ -1,7 +1,6 @@
 # pylint: disable=C1803, E1101
 """Tests for shared deployment initialization and host secret selection."""
 
-import builtins
 import json
 import subprocess
 import sys
@@ -53,13 +52,10 @@ def test_initialize_without_secrets_sets_empty_dictionary(monkeypatch):
         data={"homedir": "/home/tester"},
     )
 
-    monkeypatch.setattr(common.shutil, "which", lambda _command: None)
+    common.initialize(host)
 
-    common.initialize(host, check_flatpak=True)
-
-    assert builtins.secrets == {}
-    assert builtins.homedir == "/home/tester"
-    assert builtins.flatpak is None
+    assert common.host_secrets(host) == {}
+    assert common.host_homedir(host) == "/home/tester"
 
 
 def test_initialize_decrypts_and_selects_host_secrets(monkeypatch):
@@ -86,11 +82,11 @@ def test_initialize_decrypts_and_selects_host_secrets(monkeypatch):
 
     common.initialize(host)
 
-    assert builtins.secrets == {
+    assert common.host_secrets(host) == {
         "git_credentials": ["https://example.test/shared"],
         "wireguard": {"home": {"privatekey": "host-key"}},
     }
-    assert builtins.homedir == "/root/"
+    assert common.host_homedir(host) == "/root/"
 
 
 def test_select_host_secrets_recursively_merges_host_over_shared(monkeypatch):
@@ -189,9 +185,9 @@ def test_select_host_secrets_uses_alias_during_initialize(monkeypatch):
 
     common.initialize(host)
 
-    assert builtins.secrets["docker"]["miniflux"]["postgres_password"] == "db-password"
-    assert builtins.secrets["docker"]["miniflux"]["admin_username"] == "admin"
-    assert builtins.secrets["docker"]["miniflux"]["admin_password"] == "admin-password"
+    assert common.host_secrets(host)["docker"]["miniflux"]["postgres_password"] == "db-password"
+    assert common.host_secrets(host)["docker"]["miniflux"]["admin_username"] == "admin"
+    assert common.host_secrets(host)["docker"]["miniflux"]["admin_password"] == "admin-password"
 
 
 def test_select_host_secrets_preserves_legacy_flat_structure(monkeypatch):

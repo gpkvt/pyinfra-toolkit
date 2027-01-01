@@ -43,10 +43,9 @@ from pathlib import Path
 from pyinfra import host
 from pyinfra.operations import files
 
-from common import initialize
+from common import host_homedir
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    initialize(host)
+homedir = host_homedir(host)
 
 src = Path("files/scripts/")
 CACHE_DIR = "__pycache__"
@@ -55,7 +54,7 @@ BYTECODE_PATTERNS = ("*.pyc", "*.pyo")
 files.sync(
     name="Install scripts",
     src="files/scripts/",
-    dest=f"{homedir}/scripts/", # pylint: disable=undefined-variable
+    dest=f"{homedir}/scripts/",
     delete=False,
     exclude=BYTECODE_PATTERNS,
     exclude_dir=(CACHE_DIR, f"*/{CACHE_DIR}"),
@@ -73,6 +72,6 @@ for file in src.rglob("*"):
         files.link(
             name=f"Symlink {file.name}",
             path=f"/usr/local/bin/{file.name}",
-            target=f"{homedir}/scripts/{relative}", # pylint: disable=undefined-variable
+            target=f"{homedir}/scripts/{relative}",
             _sudo=True,
         )

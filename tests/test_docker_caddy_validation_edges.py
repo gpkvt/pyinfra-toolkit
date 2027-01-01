@@ -1,6 +1,5 @@
 """Verify deployment validation, fallback state and safe user-systemd execution."""
 
-import builtins
 import json
 import shlex
 import sys
@@ -11,22 +10,15 @@ from conftest import load_module
 
 
 @pytest.mark.parametrize("task", ["caddy.py", "docker.py"])
-def test_standalone_initialization_uses_configured_user(pyinfra_task_harness, monkeypatch, task):
+def test_standalone_service_task_uses_configured_user_without_secrets(pyinfra_task_harness, monkeypatch, task):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
     common = load_module("common.py", "standalone_service_common")
-    initialized = []
-
-    def initialize(host):
-        initialized.append(host)
-        monkeypatch.setattr(builtins, "homedir", host.data["homedir"], raising=False)
-
-    monkeypatch.setattr(common, "initialize", initialize)
+    monkeypatch.setattr(common, "initialize", lambda _host: pytest.fail("secrets are not needed"))
     monkeypatch.setitem(sys.modules, "common", common)
-    monkeypatch.delattr(builtins, "homedir")
+    harness.host.toolkit_secrets = None
     harness.load(task, {"caddy_enabled": False, "docker_install": False,
                         "homedir": "/home/tester", "username": "tester"})
-    assert initialized == [harness.host]
     assert not harness.fact_requests
     if task == "docker.py":
         assert any(kwargs.get("path") == "/home/tester/.docker/" for _, _, kwargs in harness.calls)

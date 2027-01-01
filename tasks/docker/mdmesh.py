@@ -17,12 +17,12 @@ from pyinfra.operations import files, server
 
 from helpers.docker_service_config import mdmesh_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
-from common import command_output_text
+from common import command_output_text, host_secrets
 
 def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
     """Schedule MDMesh deployment when its required public domain is configured."""
     mdmesh = host.data.get("docker", {}).get("mdmesh", {})
-    mdmesh_secrets = secrets.get("docker", {}).get("mdmesh", {})  # pylint: disable=undefined-variable
+    mdmesh_secrets = host_secrets(host).get("docker", {}).get("mdmesh", {})
     username = host.data.get("username", "root")
     usergroup = host.data.get("usergroup", "root")
     homedir = host.data.get("homedir", f"/home/{username}")

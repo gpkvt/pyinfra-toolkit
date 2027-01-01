@@ -61,8 +61,11 @@ Notes:
 from pyinfra import host
 from pyinfra.operations import files
 
+from common import host_homedir
 from helpers.docker_service_config import grav_options
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 grav = host.data.get("docker", {}).get("grav", {})
 
@@ -72,7 +75,7 @@ usergroup = host.data.get("usergroup", "root")
 # Create persistent Grav data directory
 files.directory(
     name="Create Grav data directory",
-    path=f"{homedir}/.docker/grav/data/", # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/grav/data/",
     user="www-data",
     group="www-data",
     mode="750",
@@ -81,7 +84,7 @@ files.directory(
 deploy_docker_service(
     service="grav",
     description="Grav CMS Docker Service",
-    homedir=homedir, # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["grav"],
     username=username,
     usergroup=usergroup,

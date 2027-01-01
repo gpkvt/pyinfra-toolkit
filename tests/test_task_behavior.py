@@ -2,7 +2,6 @@
 # pylint: disable=too-many-lines
 # pylint: disable=protected-access
 
-import builtins
 from configparser import ConfigParser
 from pathlib import Path
 import sys
@@ -206,8 +205,7 @@ def test_git_credentials_use_linux_chattr_only_when_needed(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )
@@ -249,7 +247,7 @@ def test_git_credentials_use_linux_chattr_only_when_needed(
 def test_git_credentials_without_secret_leave_existing_file_untouched(
     pyinfra_task_harness, monkeypatch,
 ):
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {}, raising=False)
     pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: True
     pyinfra_task_harness.load("git.py")
 
@@ -263,8 +261,7 @@ def test_git_credentials_are_protected_after_first_deployment(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )
@@ -290,8 +287,7 @@ def test_git_credentials_unchanged_immutable_file_is_a_noop(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )
@@ -317,8 +313,7 @@ def test_git_credentials_changed_non_immutable_file_is_not_unlocked(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )

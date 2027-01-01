@@ -1,6 +1,5 @@
 """Verify backup deployment fails closed and never wakes an unchanged backup."""
 
-import builtins
 import shlex
 from types import SimpleNamespace
 
@@ -40,7 +39,7 @@ def test_invalid_backup_settings_fail_before_discovery(pyinfra_task_harness, mon
 def test_backup_rejects_malformed_password_before_discovery(pyinfra_task_harness, monkeypatch, secret):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
-    monkeypatch.setattr(builtins, "secrets", {"backup_secrets": secret})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"backup_secrets": secret})
     monkeypatch.setattr(harness.host, "run_shell_command", lambda *_args, **_kwargs: pytest.fail("Unexpected discovery"))
     with pytest.raises(ValueError, match="secrets.backup_secrets"):
         harness.load("workstation/backup.py", {**IDENTITY, "backup": BACKUP})
@@ -73,7 +72,7 @@ def test_rclone_configuration_is_not_rewritten_without_confirmed_drift(pyinfra_t
     values = {key: f"synthetic-private-{key}-856" for key in
               ("username", "password", "2fa", "mailbox_password", "client_uid",
                "client_access_token", "client_refresh_token", "client_salted_key_pass")}
-    monkeypatch.setattr(builtins, "secrets", {"backup_secrets": {"protondrive": values}})
+    monkeypatch.setattr(harness.host, "toolkit_secrets", {"backup_secrets": {"protondrive": values}})
     monkeypatch.setattr(harness.host, "run_shell_command", current_password)
     checks = []
 

@@ -139,7 +139,6 @@ Target:
     Debian / Ubuntu
 """
 
-import builtins
 import json
 import re
 import shlex
@@ -150,6 +149,7 @@ from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
+from common import host_secrets
 from helpers.editor_environment import validate as validate_editors
 from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTENT as NOTIFICATION_CONTENT, configuration as notification_configuration
 from helpers.network_profile_deployment import configure_network_profiles
@@ -268,7 +268,7 @@ def configure_crypttab(settings):
     desired = normalize_crypttab(settings)
     if not desired:
         return
-    secrets = getattr(builtins, "secrets", {}).get("crypttab_secrets", {})
+    secrets = host_secrets(host).get("crypttab_secrets", {})
     crypttab_keys(desired, secrets)
     payload = json.dumps({"settings": desired, "secrets": {name: secrets[name] for name, entry in desired.items() if entry["keyfile"]}})
     script = Path("helpers/crypttab_config.py").read_text(encoding="utf-8")
@@ -400,7 +400,7 @@ def configure_failure_notifications(settings, custom_units):
         raise ValueError("failure_notifications must be a mapping")
     if not settings:
         return custom_units
-    secrets = getattr(builtins, "secrets", {}).get("notification_secrets", {})
+    secrets = host_secrets(host).get("notification_secrets", {})
     channels = notification_configuration(settings, secrets)
     units = normalize_units(custom_units)
     if NOTIFICATION_UNIT in units.get("system", {}):
@@ -540,7 +540,7 @@ def configure_rclone_crypt(settings):
         or host.data.get("backup", {}).get("configure_rclone")
     ):
         raise ValueError("Encrypted crypt configuration requires a separate config_file when using plaintext provisioning")
-    secrets = getattr(builtins, "secrets", {}).get("rclone_crypt_secrets", {})
+    secrets = host_secrets(host).get("rclone_crypt_secrets", {})
     _, payload, check, apply = _rclone_crypt_payload(settings, desired, secrets, home)
     server.shell(name="Configure private rclone crypt remotes", commands=[apply], _stdin=payload,
                  _if=lambda: _rclone_crypt_needed(account, check, payload), _sudo=True, _sudo_user=account)
