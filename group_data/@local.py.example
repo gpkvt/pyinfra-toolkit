@@ -196,10 +196,10 @@ flatpak_remotes = {}  # Signed HTTPS remotes with a reviewed public GPG key file
 flatpak_package_remotes = {}  # Optional application/runtime ID to remote name mapping for missing packages.
 
 flatpak_packages = []  # Flatpak application IDs installed for the configured user from Flathub when possible.
-# sysctl = {}  # Kernel sysctl settings, e.g. {
+# sysctl = {}  # Kernel sysctl settings; removed entries are removed from the target, e.g. {
 #     "net.ipv4.ip_forward": 1
 # }.
-# udev = {}  # udev rules keyed by rule filename, with rule contents as values.
+# udev = {}  # udev rules keyed by rule filename, with rule contents as values. Files of removed entries are deleted.
 usbguard = {  # USBGuard daemon configuration; disabled unless explicitly enabled.
     "enabled": False,  # Installs/enables USBGuard when True.
     "rules": [],  # USBGuard policy rules; review carefully to avoid locking out devices.

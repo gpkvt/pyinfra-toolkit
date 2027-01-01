@@ -77,7 +77,8 @@ def test_empty_settings_no_operations(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
     harness.load("system.py", {**SYSTEM_DEFAULTS, "systemd_settings": {}})
-    assert not harness.calls and not harness.fact_requests
+    # The record of deployed sysctl parameters and udev rules is the only read.
+    assert not harness.calls and harness.fact_requests == [("FileContents", None)]
 
 
 def test_import_preserves_existing_and_excludes_unknown(tmp_path):

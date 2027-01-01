@@ -31,10 +31,17 @@ Configuration:
         Dictionary of Linux kernel parameters.
         Parameters are applied immediately and persisted
         in /etc/sysctl.d/99-local.conf.
+        Parameters removed from the configuration are removed from that
+        file. The running value stays until it is changed or the next boot.
 
     udev:
         Dictionary of udev rules.
         Keys are rule filenames, values are rule contents.
+        Files removed from the configuration are deleted.
+
+    Deployed sysctl parameters and udev files are recorded in
+    /var/lib/pyinfra-toolkit/system-settings.json. Entries that were never
+    recorded, or were edited on the target, are kept.
 
     portable_preferences:
         Selected audio, Bluetooth, security, login-manager and font preferences.
@@ -159,6 +166,9 @@ from helpers.crypttab_config import normalize as normalize_crypttab, key_paths a
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.rclone_crypt import normalize as normalize_crypt, credentials as crypt_credentials
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
+from helpers.system_settings_state import (
+    UDEV_DIRECTORY, digest, persist_sysctl, read_deployed_settings, record_deployed_settings, remove_retired_udev, sysctl_value,
+)
 from helpers.systemd_boot import normalize as normalize_boot
 
 def configure_supplementary_groups(groups):
@@ -715,6 +725,9 @@ if keyboard:
         _sudo=True,
     )
 
+# Collect deployed sysctl parameters and udev rules; retired ones are removed at the end
+deployed_settings = {"sysctl": {}, "udev": {}}
+
 # Configure sysctl parameters
 sysctl = host.data.get("sysctl", {})
 
@@ -771,10 +784,9 @@ if sysctl:
             name=f"Configure sysctl: {key}",
             key=key,
             value=value,
-            persist=True,
-            persist_file="/etc/sysctl.d/99-local.conf",
             _sudo=True,
         )
+        deployed_settings["sysctl"][key] = sysctl_value(value)
 
 # Configure udev rules
 udev = host.data.get("udev", {})
@@ -796,10 +808,11 @@ if udev:
                 f"udev rule content must be a string: {filename}"
             )
 
+        rule_content = content.rstrip() + "\n"
         result = files.put(
             name=f"Configure udev rules: {filename}",
-            src=StringIO(content.rstrip() + "\n"),
-            dest=f"/etc/udev/rules.d/{filename}",
+            src=StringIO(rule_content),
+            dest=f"{UDEV_DIRECTORY}/{filename}",
             user="root",
             group="root",
             mode="644",
@@ -807,13 +820,7 @@ if udev:
         )
 
         udev_operations.append(result)
-
-    server.shell(
-        name="Reload udev rules",
-        commands=["udevadm control --reload-rules"],
-        _sudo=True,
-        _if=any_changed(*udev_operations),
-    )
+        deployed_settings["udev"][filename] = digest(rule_content)
 
 # Configure USBGuard
 usbguard = host.data.get("usbguard", {})
@@ -939,3 +946,19 @@ if usbguard:
             _sudo=True,
             _if=lambda: not any_changed(*configuration_operations)(),
         )
+
+# Persist sysctl parameters, remove retired parameters and rules, then record the
+# result last, so an interrupted removal is retried by the next deployment
+recorded_settings = read_deployed_settings(host)
+persist_sysctl(deployed_settings["sysctl"], recorded_settings["sysctl"], host, files)
+udev_operations += remove_retired_udev(deployed_settings["udev"], recorded_settings["udev"], host, files)
+
+if udev_operations:
+    server.shell(
+        name="Reload udev rules",
+        commands=["udevadm control --reload-rules"],
+        _sudo=True,
+        _if=any_changed(*udev_operations),
+    )
+
+record_deployed_settings(deployed_settings, recorded_settings, files)

@@ -38,6 +38,7 @@ def test_invalid_unit(entry):
 def test_new_unit_reload_only_if_file_changed(pyinfra_task_harness):
     harness = pyinfra_task_harness
     answers = {("File", "/etc/systemd/system/example.service"): None}
+    answers["FileContents", "/var/lib/pyinfra-toolkit/system-settings.json"] = None
     harness.host.get_fact = lambda fact, path, **_kwargs: answers[(fact.__name__, path)]
     harness.load("system.py", {**DEFAULTS, "systemd_units": SETTINGS})
     assert [(namespace, name) for namespace, name, _ in harness.calls] == [
@@ -53,6 +54,7 @@ def test_unchanged_unit_no_operations(pyinfra_task_harness):
     path = "/etc/systemd/system/example.service"
     answers = {("File", path): {"user": "root", "group": "root", "mode": 644},
                ("FileContents", path): (MARKER + "\n" + BODY).splitlines()}
+    answers["FileContents", "/var/lib/pyinfra-toolkit/system-settings.json"] = None
     harness.host.get_fact = lambda fact, path, **_kwargs: answers[(fact.__name__, path)]
     harness.load("system.py", {**DEFAULTS, "systemd_units": SETTINGS})
     assert not harness.calls

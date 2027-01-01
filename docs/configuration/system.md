@@ -48,8 +48,8 @@ Review third-party repository URLs, distributions, architectures and signing-key
 
 | Setting | Consumed by | Purpose |
 | --- | --- | --- |
-| `sysctl` | `tasks/system.py` | Kernel parameters, applied immediately and persisted in `/etc/sysctl.d/99-local.conf`. |
-| `udev` | `tasks/system.py` | Mapping of `.rules` filenames to rule contents. |
+| `sysctl` | `tasks/system.py` | Kernel parameters, applied immediately and persisted in `/etc/sysctl.d/99-local.conf`. Removed entries are [removed from that file](../system.md#removed-parameters-and-rules). |
+| `udev` | `tasks/system.py` | Mapping of `.rules` filenames to rule contents. Files of removed entries are [deleted](../system.md#removed-parameters-and-rules). |
 | `usbguard` | `tasks/system.py` | Daemon policy and explicit device authorization rules; import active policy with `sync-usbguard.py` (see [System configuration](../system.md)). |
 | `sudoers_rules` | `tasks/sudo.py` | Custom sudoers lines installed after `visudo` validation. An empty or missing list revokes previously deployed rules; a `99-local` file without the managed header is kept. |
 | `ssh_keys` | `tasks/ssh_keys.py` | SSH keypair definitions to generate when absent. |

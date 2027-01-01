@@ -124,7 +124,8 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
     operation_results = []
     fact_requests = []
     unexpected_facts = []
-    explicit_facts = {}
+    # No deployed sysctl parameters or udev rules are recorded by default.
+    explicit_facts = {("FileContents", "/var/lib/pyinfra-toolkit/system-settings.json"): None}
     strict = False
 
     def record_operation(namespace, name, kwargs):
@@ -162,6 +163,8 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
         name = getattr(fact, "__name__", "")
         command = kwargs.get("command", args[0] if args else "") if name == "Command" else None
         fact_requests.append((name, command))
+        if (name, kwargs.get("path")) in explicit_facts:
+            return explicit_facts[name, kwargs.get("path")]
         if (name, command) in explicit_facts:
             return explicit_facts[name, command]
         if strict:

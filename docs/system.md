@@ -21,8 +21,8 @@ See the [collapsible core task samples](system-examples.md#core-tasks) for host 
 | `editor` | string | No change when absent | `EDITOR` environment setting. |
 | `visual_editor` | string | Falls back to `editor` | `VISUAL` environment setting. |
 | `keyboard` | dictionary | `{}` | XKB keyboard settings; empty disables management. |
-| `sysctl` | dictionary | `{}` | Kernel parameters; empty disables management. |
-| `udev` | dictionary | `{}` | Rule filename to rule-content mapping. |
+| `sysctl` | dictionary | `{}` | Kernel parameters; removed entries are removed from the target. |
+| `udev` | dictionary | `{}` | Rule filename to rule-content mapping; files of removed entries are deleted. |
 | `systemd_settings` | dictionary | `{}` | Opt-in systemd daemon configuration drop-ins. |
 | `supplementary_groups` | list of strings | `[]` | Add memberships in existing supplementary groups without removing other memberships. |
 | `usbguard` | dictionary | Disabled unless enabled | USB device authorization policy. |
@@ -102,7 +102,9 @@ sysctl = {
 }
 ```
 
-Each key is a kernel parameter and each value is its desired value. The task validates names and values, applies parameters immediately, and persists them in `/etc/sysctl.d/99-local.conf`.
+Each key is a kernel parameter and each value is its desired value. The task validates names and values, applies parameters immediately, and persists them in `/etc/sysctl.d/99-local.conf`. Each configured parameter has exactly one assignment in that file; other lines are preserved.
+
+Removing a parameter, or emptying the dictionary, removes its assignment from the file. The running value stays active until you change it or reboot, because the task does not know the previous value. See [Removed parameters and rules](#removed-parameters-and-rules) for what is kept.
 
 Accepted values are strings, integers, or non-empty lists of strings/integers. Booleans are rejected even though Python treats them as integers. Empty values and embedded newline/carriage-return characters are rejected. Parameter names must match `[a-zA-Z0-9_.-]+`.
 
@@ -116,7 +118,17 @@ SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="02:00:00:00:00:01", NAME="lan0"
 }
 ```
 
-Each key is a rule filename and each value is the complete rule content. Filenames must begin with a two-digit priority and end in `.rules`, matching `[0-9]{2}-[a-zA-Z0-9_.-]+\.rules`. The task writes rules under `/etc/udev/rules.d/`, sets root ownership and mode `0644`, and reloads udev rules when a file changes. An empty dictionary disables rule management.
+Each key is a rule filename and each value is the complete rule content. Filenames must begin with a two-digit priority and end in `.rules`, matching `[0-9]{2}-[a-zA-Z0-9_.-]+\.rules`. The task writes rules under `/etc/udev/rules.d/`, sets root ownership and mode `0644`, and reloads udev rules when a file changes. Removing an entry, or emptying the dictionary, deletes its file and reloads the rules. Devices that are already present keep their current names and permissions until they are reconnected or the system restarts.
+
+## Removed parameters and rules
+
+The task records deployed sysctl values and checksums of deployed udev files in `/var/lib/pyinfra-toolkit/system-settings.json`. It removes an entry only if it is in this record and still matches it:
+
+- Parameters and rule files the task never deployed are kept.
+- Entries edited on the target are kept. The task prints a warning once and stops tracking them.
+- Entries removed from the configuration before this record existed are kept. Delete them by hand, or add them to the configuration, deploy, and remove them again.
+
+Configured entries that already existed on the target, for example after importing them with a sync script, count as deployed. Deleting the record only stops tracking; it changes no settings.
 
 ## USBGuard
 
@@ -188,6 +200,7 @@ Useful commands:
 | `/etc/default/keyboard` | Keyboard layout. |
 | `/etc/sysctl.d/99-local.conf` | Persistent kernel parameters. |
 | `/etc/udev/rules.d/*.rules` | Custom udev rules. |
+| `/var/lib/pyinfra-toolkit/system-settings.json` | Record of deployed sysctl parameters and udev rules. |
 | `/etc/usbguard/usbguard-daemon.conf` | USBGuard daemon configuration. |
 | `/etc/usbguard/rules.conf` | USBGuard authorization policy. |
 

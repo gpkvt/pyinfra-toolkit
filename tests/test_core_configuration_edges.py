@@ -70,6 +70,7 @@ def test_invalid_system_setting_schedules_no_operations(pyinfra_task_harness, se
 def test_system_settings_preserve_typed_values_and_disable_usbguard(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.enable_strict_facts()
+    harness.explicit_facts["FileContents", "/etc/sysctl.d/99-local.conf"] = None
 
     def status(command, **kwargs):
         assert shlex.split(command)[3:] == ["status", "/etc/environment"]
@@ -101,7 +102,8 @@ def test_system_settings_preserve_typed_values_and_disable_usbguard(pyinfra_task
         "kernel.test": [0, "1"], "kernel.other": 0,
     }
     assert not any(entry[:2] == ("apt", "packages") for entry in calls)
-    assert not harness.fact_requests
+    # Only the persisted sysctl parameters and their record are read.
+    assert {name for name, _command in harness.fact_requests} == {"FileContents"}
 
 
 @pytest.mark.parametrize(("task", "data", "message"), [

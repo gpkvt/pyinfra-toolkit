@@ -110,7 +110,8 @@ def test_system_notification_operations(pyinfra_task_harness, monkeypatch, chang
     path = "/etc/systemd/system/" + notify.UNIT
     unit = desired_files(notify.UNIT, normalize({"system": {notify.UNIT: {"content": notify.UNIT_CONTENT}}})["system"][notify.UNIT])[notify.UNIT]
     answers = {("File", path): None if changed else {"user": "root", "group": "root", "mode": 644},
-               ("FileContents", path): unit.splitlines()}
+               ("FileContents", path): unit.splitlines(),
+               ("FileContents", "/var/lib/pyinfra-toolkit/system-settings.json"): None}
     harness.host.get_fact = lambda fact, path, **_kwargs: answers[(fact.__name__, path)]
 
     def run(command, **kwargs):
