@@ -51,7 +51,8 @@ def test_invalid_mounts(target, entry):
 @pytest.mark.parametrize("current,changed", [([], True), ([LINE], False)])
 def test_deployment_never_mounts(pyinfra_task_harness, current, changed):
     harness = pyinfra_task_harness
-    answers = {("File", "/etc/fstab"): {"user": "root"}, ("FileContents", "/etc/fstab"): current}
+    answers = {("File", "/etc/fstab"): {"user": "root"}, ("FileContents", "/etc/fstab"): current,
+               ("FileContents", "/var/lib/pyinfra-toolkit/system-settings.json"): None}
     harness.host.get_fact = lambda fact, path, **_kwargs: answers[(fact.__name__, path)]
     harness.load("system.py", {**DEFAULTS, "mounts": DESIRED})
     assert all(namespace == "files" for namespace, _, _ in harness.calls)

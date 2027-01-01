@@ -90,7 +90,7 @@ def test_deploy_schedules_only_confirmed_drift(pyinfra_task_harness, status, exp
         _, _, kwargs = harness.calls[0]
         assert kwargs["_if"]()
         assert kwargs["_sudo_user"] == "tester"
-    assert not harness.fact_requests
+    assert harness.fact_requests == [("FileContents", None)]
 
 
 def test_import_preserves_declared_and_excludes_unrelated(tmp_path):
@@ -209,7 +209,7 @@ def test_gtk_deploy_owner_scoped_read_only_preparation(pyinfra_task_harness, sta
         assert " apply gtk4 /home/tester/.config/gtk-4.0/settings.ini" in kwargs["commands"][0]
         assert kwargs["_if"]()
         assert kwargs["_sudo_user"] == "tester"
-    assert not harness.fact_requests
+    assert harness.fact_requests == [("FileContents", None)]
 
 
 @pytest.mark.parametrize("raw", ["2_4", "٢٤", "yes", "TRUE"])

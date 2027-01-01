@@ -158,7 +158,7 @@ def test_deployment_checks_and_applies_only_when_needed(tmp_path, pyinfra_task_h
         assert not operation["_if"]()
     harness.calls.clear()
     harness.load("system.py", data)
-    assert not harness.calls and not harness.fact_requests
+    assert not harness.calls and all(request == ("FileContents", None) for request in harness.fact_requests)
 
 
 def test_deployment_refuses_failed_editor_inspection(pyinfra_task_harness):
@@ -199,4 +199,4 @@ def test_deployment_preserves_visual_editor_fallback(pyinfra_task_harness, expli
 
     harness.host.run_shell_command = status
     harness.load("system.py", data)
-    assert not harness.calls and not harness.fact_requests
+    assert not harness.calls and all(request == ("FileContents", None) for request in harness.fact_requests)

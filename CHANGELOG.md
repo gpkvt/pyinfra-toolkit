@@ -5,6 +5,8 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Fixed
+- Remove sysctl parameters and udev rule files that are no longer configured. Previously they stayed on the target. The task now records what it deploys in `/var/lib/pyinfra-toolkit/system-settings.json` and removes only recorded entries that were not edited on the target. The first deployment reports this record as a change. Entries you removed from the configuration **before this update** are not recorded and must be deleted by hand.
+- Keep one assignment per configured parameter in `/etc/sysctl.d/99-local.conf`. Changing a value and later changing it back left the wrong value last in the file, so it returned after a reboot. The next deployment repairs affected files.
 - Remove `/etc/sudoers.d/99-local` when `sudoers_rules` is empty or missing. Previously, clearing the list left the old sudo rules active. Only a file with the header written by this task is removed. **Before deploying**, check that the deployment account does not need rules left over from an earlier configuration.
 - Keep secrets and home directories separate when one run deploys several hosts. They were shared between hosts, so a host could receive another host's credentials or paths. Runs limited to one host were not affected. If you deployed several hosts together, check the credentials on those hosts and rotate any that reached the wrong one.
 - Stop selecting vault entries for remote hosts by the hostname of the machine running pyinfra. Remote hosts now use their configured `hostname` or inventory name.
