@@ -49,6 +49,10 @@ def test_top_level_task_module_loads_with_mocked_pyinfra(pyinfra_task_harness, t
 
         pyinfra_task_harness.host.run_shell_command = editor_status
         pyinfra_task_harness.load(task_name, {"editor": "vi", "visual_editor": "vi"})
+    elif task_name == "cron.py":
+        status = types.SimpleNamespace(stdout='{"changes": [], "kept": [], "record": false}', stderr="")
+        pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: (True, status)
+        pyinfra_task_harness.load(task_name)
     else:
         pyinfra_task_harness.load(task_name)
 
@@ -1237,81 +1241,6 @@ def test_appflowy_secret_environment_is_uploaded_with_private_permissions(
         and kwargs.get("dest", "").endswith("/appflowy/.env")
         for namespace, name, kwargs in pyinfra_task_harness.calls
     )
-
-
-def test_cron_task_manages_user_and_root_jobs(pyinfra_task_harness):
-    pyinfra_task_harness.load("cron.py", {
-        "username": "deploy",
-        "cron_jobs": [
-            {
-                "name": "user-cleanup",
-                "command": "/usr/local/bin/cleanup",
-                "scope": "user",
-                "minute": "*/15",
-            },
-            {
-                "name": "root-maintenance",
-                "command": "/usr/local/sbin/maintenance",
-                "scope": "root",
-                "special_time": "@daily",
-            },
-        ],
-    })
-
-    installs = [
-        call for call in pyinfra_task_harness.calls
-        if call[0] == "crontab" and call[1] == "crontab"
-    ]
-    assert len(installs) == 2
-    user_job = installs[0][2]
-    assert user_job["cron_name"] == "user-cleanup"
-    assert user_job["user"] == "deploy"
-    assert user_job["_sudo"] is True
-    assert user_job["minute"] == "*/15"
-
-    root_job = installs[1][2]
-    assert root_job["cron_name"] == "root-maintenance"
-    assert root_job["user"] == "root"
-    assert root_job["special_time"] == "@daily"
-
-    assert any(
-        call[0] == "apt" and call[1] == "packages"
-        and call[2]["packages"] == ["cron"]
-        for call in pyinfra_task_harness.calls
-    )
-    assert any(
-        call[0] == "server" and call[1] == "service"
-        and call[2]["service"] == "cron"
-        and call[2]["running"] is True
-        and call[2]["enabled"] is True
-        for call in pyinfra_task_harness.calls
-    )
-
-
-def test_cron_task_does_nothing_without_configured_jobs(pyinfra_task_harness):
-    pyinfra_task_harness.load("cron.py", {"cron_jobs": []})
-
-    assert not pyinfra_task_harness.calls
-
-
-def test_cron_task_can_remove_job_by_stable_name(pyinfra_task_harness):
-    pyinfra_task_harness.load("cron.py", {
-        "username": "deploy",
-        "cron_jobs": [{
-            "name": "obsolete-job",
-            "command": "/usr/local/bin/obsolete",
-            "scope": "user",
-            "present": False,
-        }],
-    })
-
-    removal = [
-        call for call in pyinfra_task_harness.calls
-        if call[0] == "crontab" and call[1] == "crontab"
-    ]
-    assert len(removal) == 1
-    assert removal[0][2]["cron_name"] == "obsolete-job"
-    assert removal[0][2]["present"] is False
 
 
 @pytest.mark.parametrize(

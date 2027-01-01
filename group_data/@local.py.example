@@ -584,7 +584,7 @@ dehydrated_wildcards = []  # Explicit wildcard certificates, e.g. [
 #         "*.example.com"
 #     ]
 # ]; each item is one certificate.
-cron_jobs = []  # Named cron jobs; each needs name, command and at least one schedule field.
+cron_jobs = []  # Named cron jobs; each needs name, command and at least one schedule field. Jobs removed from this list are removed from the target.
 syncthing = {}  # Syncthing settings; an empty mapping keeps the GUI on its safe loopback default.
 # Example: {
 #     "gui_address": "127.0.0.1:8384",  # Keep the web GUI local.

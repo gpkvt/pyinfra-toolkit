@@ -66,7 +66,7 @@ cron_jobs = [
 ]
 ```
 
-To remove the managed cron entry, set `"present": False` on the same name and scope and deploy. See the [cron field reference](tasks.md#cron-jobs), [system settings](system.md) and [APT repository settings](configuration.md#packages-and-repositories).
+To remove the managed cron entry, delete it from the list and deploy. An entry that was edited on the target is kept; set `"present": False` on the same name and scope to remove it anyway. See the [cron field reference](tasks.md#cron-jobs), [system settings](system.md) and [APT repository settings](configuration.md#packages-and-repositories).
 
 ## Workstation group and host-only features
 

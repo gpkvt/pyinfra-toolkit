@@ -218,8 +218,8 @@ include_selected("tasks/fonts.py")
 include_selected("tasks/scripts.py")
 include_selected("tasks/mc.py")
 
-if host.data.get("cron_jobs"):
-    include_selected("tasks/cron.py")
+# Always included, because an empty list removes previously deployed jobs.
+include_selected("tasks/cron.py")
 
 if shutil.which("flatpak"):
     include_selected("tasks/flatpak.py")
