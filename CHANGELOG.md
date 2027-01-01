@@ -5,6 +5,8 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 ## Unreleased
 
 ### Fixed
+- Compare ZFS sizes by their exact value, so settings such as `quota: "1.5T"`, `1024G` or `recordsize: "128k"` are no longer set again on every deployment, and differences hidden by rounded output are corrected.
+- Pass dataset properties to `zfs create`, so creation-only properties such as `volblocksize`, `casesensitivity` and `normalization` take effect on new datasets and volumes.
 - Refuse enabled ZFS snapshot schedules that share a dataset and prefix. Each schedule prunes every snapshot with its prefix, so two of them, including two that both used the default `pyinfra` prefix, could delete each other's snapshots. Give each schedule its own `prefix`; snapshots kept under the old prefix are no longer pruned automatically.
 - Keep inventory edits aligned with the Python source in the Docker setup wizards and the Linkwarden, Mullvad Browser, USBGuard and VSCodium sync commands. Characters such as form feed or U+2028, or accented Homepage service names on the same line as their icon, could shift an edit and damage the host data file. The Docker wizards also handle a parenthesized last entry or a comma on its own line, and now refuse to write an edit that does not parse back to the requested configuration.
 - Reject single backslashes in Docker setup wizard secrets, matching the deployment check. Previously only consecutive backslashes were refused, so the wizard could save a credential that deployment then rejected.
