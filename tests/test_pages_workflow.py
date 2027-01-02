@@ -23,6 +23,7 @@ INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml",
 CHECK_COMMANDS = {
     "pytest.yml": "ulimit -n 1024\nmake test",
     "pre-commit.yml": "make lint",
+    "docs-check.yml": "make docs",
 }
 
 
@@ -52,7 +53,19 @@ def test_actions_workflows_run_validation_on_prs_and_main():
         assert all("peaceiris/actions-gh-pages" not in step.get("uses", "")
                    and "pyinfra inventory.py deploy.py" not in step.get("run", "")
                    and "make deploy" not in step.get("run", "")
-                   and "make docs" not in step.get("run", "") for step in steps), filename
+                   and "actions/deploy-pages" not in step.get("uses", "")
+                   and "actions/upload-pages-artifact" not in step.get("uses", "") for step in steps), filename
+
+
+def test_documentation_and_syntax_are_checked_without_publishing():
+    """Both checks always report, and the generated site leaves no artifact."""
+    workflow = yaml.safe_load((WORKFLOWS / "docs-check.yml").read_text(encoding="utf-8"))
+    assert workflow["on"]["pull_request"] is None
+    steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
+    assert [step["run"] for step in steps if step.get("run", "").startswith("make ")] == ["make compile", "make docs"]
+    assert {step["uses"].split("@")[0] for step in steps if "uses" in step} == {
+        "actions/checkout", "actions/setup-python", "actions/cache",
+    }
 
 
 def test_only_complexity_is_an_advisory_ci_check():
