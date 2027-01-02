@@ -13,6 +13,7 @@ from pyinfra import host
 
 from common import host_homedir, host_secrets
 from helpers.docker_service_config import huginn_options, private_environment
+from helpers.postgres_major import deployed_postgres_major, image_major
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 huginn = host.data.get("docker", {}).get("huginn", {})
@@ -67,6 +68,9 @@ homedir = host_homedir(host)
 # directory ownership/mode; unchanged deployments do not report a change.
 ensure_numeric_directory(f"{homedir}/.docker/huginn/postgres", 70, 70, "700")
 
+postgres_major = deployed_postgres_major(
+    host, "huginn", f"{homedir}/.docker/huginn/postgres", image_major(huginn.get("postgres_image")),
+)
 deploy_docker_service(
     service="huginn",
     description="Huginn Automation Agents",
@@ -76,5 +80,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("huginn", huginn, huginn_secrets),
-    **huginn_options(huginn),
+    **huginn_options(huginn, postgres_major=postgres_major),
 )

@@ -79,7 +79,7 @@ def test_update_existing_service_preserves_other_configuration_and_comments():
     assert docker["miniflux"] == {"port": 8080}
     assert "# keep forgejo comment" in updated
     assert "timezone = 'Etc/UTC'" in updated
-    assert "'image': 'codeberg.org/forgejo/forgejo:17',  # Container image and release tag." in updated
+    assert "'image': 'codeberg.org/forgejo/forgejo:17',  # Container image; leave out to follow the newest stable release." in updated
     assert "'port': 8027,  # HTTP host port; container listens on 3000." in updated
 
 

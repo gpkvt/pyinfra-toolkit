@@ -206,6 +206,8 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
                 return json.dumps({
                     "version": "v2.11.2", "sablier_plugin": "v1.0.2", "dehydrated": "v0.7.2",
                 })
+            if "PG_VERSION" in command:
+                return "new"
             if "remote-list" in command:
                 return ""
             unexpected_facts.append((name, command))

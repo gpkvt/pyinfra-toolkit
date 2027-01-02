@@ -31,6 +31,6 @@ The password is injected through a private mode-0600 Compose .env file, never in
 - Dashboard: http://127.0.0.1:8031 by default; use a trusted reverse proxy/VPN for remote access.
 - Persistent dashboards and state: ~/.docker/grafana/data/.
 - Status/logs: systemctl --user status grafana.service and journalctl --user -u grafana.service.
-- Back up data and encrypted secrets together; pin a reviewed image tag for controlled upgrades.
+- Back up data and encrypted secrets together.
 
 Setup wizard: ./scripts/docker/grafana.py. Review its preview, use --write to save host configuration/vault, then run a pyinfra dry run before deployment.

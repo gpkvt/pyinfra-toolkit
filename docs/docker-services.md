@@ -11,13 +11,12 @@ Enable a service by adding its mapping under `docker` in `group_data/@local.py` 
 ```python
 docker = {
     "miniflux": {
-        "postgres_version": 12,
         "port": 8081,
     },
 }
 ```
 
-The example above is illustrative: use the PostgreSQL major version intended for the deployment and keep it consistent with the existing database data. Every option in `@local.py.example` has an inline comment describing its purpose. Service settings are non-secret configuration: image tags, ports, domains, feature toggles and public integration settings.
+Every option in `@local.py.example` has an inline comment describing its purpose. Service settings are non-secret configuration: image tags, ports, domains, feature toggles and public integration settings.
 
 Use the [Docker service configuration wizards](docker-config-wizards.md) to interactively populate public options and the supported encrypted values; preview is the default and `--write` is required to persist. Credentials are stored separately in `secrets.json.gpg`, scoped under `hosts.<inventory-host>.docker.<service>` (or under `shared.docker.<service>` only when the same secret is intentionally shared). Edit the encrypted file with `gpg-vault edit`; do not put passwords, API keys, signing keys, tokens or private keys in `@local.py`, Compose templates or tracked files. See [Secrets](secrets.md) for vault management and [Docker configuration examples](docker-examples.md) for complete examples.
 

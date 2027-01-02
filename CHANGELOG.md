@@ -4,7 +4,13 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 
 ## Unreleased
 
+### Changed
+- Use the newest supported version of every Docker image. AdGuard Home, AppFlowy, Forgejo, Grav, Mosquitto, RabbitMQ, Redis, MariaDB, Valkey and the Firefly III cron container no longer stay on fixed or older versions. **Back up before the next deployment**: AdGuard Home moves to 1.0, AppFlowy to its current release, Redis to 8, and the MariaDB databases of Icinga and Snipe-IT to the newest long-term release. They convert their data on start and cannot simply be downgraded. Versions set in your own host data still apply; remove them to receive updates.
+- Keep existing PostgreSQL databases on their major version and use PostgreSQL 18 for new installations of Huginn, Miniflux, Nextcloud and Paperless-ngx. `docker.miniflux.postgres_version` is now optional. A configured version that does not match the existing database stops the deployment. See [PostgreSQL major versions](docs/docker.md#postgresql-major-versions).
+- Leave unchanged image and database version defaults out of the host data written by the Docker setup wizards, so they do not freeze the version.
+
 ### Fixed
+- Use Tika 3 with Paperless-ngx. The `latest` Tika image is version 4, which Paperless-ngx cannot read, so importing Office documents and e-mails failed.
 - Apply Fail2ban's SSH bans to a changed SSH port as well. Previously banned addresses were blocked on port 22 only and could continue on the configured port. Hosts with a changed port restart Fail2ban once.
 - Fix a crash (`'HostData' object does not support item assignment`) that made deployments fail with the server role's firewall, OpenSSH, WG-Easy or Samba feature enabled, and a similar crash of the MPD user session. **These settings take effect with the next deployment**, including the hardened SSH policy and the firewall: review them and read [Lockout recovery](docs/lockout-recovery.md) first.
 - Apply a changed `Port` in `server.ssh.options` where systemd opens the SSH port (`ssh.socket`, such as Ubuntu 24.04). Previously SSH stayed on the old port. **The next deployment moves SSH to the configured port**: update `ssh_port` in the inventory afterwards. The server firewall's default SSH rule now opens the configured port instead of always port 22, unless another rule mentions that port.

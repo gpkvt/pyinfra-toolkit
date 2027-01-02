@@ -645,7 +645,7 @@ def test_nextcloud_private_environment_and_defaults():
     }
     assert nextcloud_options({}) == {
         "image": "nextcloud:apache",
-        "postgres_image": "postgres:17-alpine",
+        "postgres_image": "postgres:18-alpine",
         "onlyoffice_image": "onlyoffice/documentserver:latest",
         "port": 8029,
         "onlyoffice_port": 8090,

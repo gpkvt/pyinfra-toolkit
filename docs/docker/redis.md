@@ -7,7 +7,7 @@ Redis is a standalone key-value store, cache and queue backend. Persistence uses
 ```python
 docker = {
     "redis": {
-        "image": "redis:7-alpine",  # Redis image/tag; review major upgrades and persistence compatibility.
+        "image": "redis:alpine",  # Redis image/tag.
         "port": 6379,  # Loopback Redis protocol host port.
         "password_enabled": True,  # Require encrypted Redis password; disable only on isolated trusted networks.
     },

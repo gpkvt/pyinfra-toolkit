@@ -10,7 +10,7 @@
 
 **Persistent data:** `~/.docker/appflowy/postgres/`, `minio/`, `search/`, plus the private `.env` and generated `nginx.conf` under `~/.docker/appflowy/`. Redis is intentionally not persisted.
 
-**Maintenance:** Back up PostgreSQL, MinIO and Search state together with the private environment file. Treat Redis as transient. Follow AppFlowy's release and migration guidance before changing the stack version.
+**Maintenance:** Back up PostgreSQL, MinIO and Search state together with the private environment file. Treat Redis as transient. AppFlowy services follow their `latest` images, and database migrations run on start, so back up before deploying and check AppFlowy's release notes. PostgreSQL stays on version 16, which AppFlowy supports. The MCP service for AI apps is not deployed.
 
 ## Populate with the service wizard
 

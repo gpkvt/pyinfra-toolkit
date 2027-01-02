@@ -170,7 +170,7 @@ server["wg_easy"] = {
 }
 docker = {
     "wg-easy": {
-        "image": "ghcr.io/wg-easy/wg-easy:15",  # Optional image override; pin a release for reproducible upgrades.
+        "image": "ghcr.io/wg-easy/wg-easy:15",  # Optional image override.
         "ui_port": 51821,  # Optional loopback-bound management UI port.
     },
 }

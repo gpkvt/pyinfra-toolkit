@@ -50,7 +50,7 @@ def option(default, description):
 # group_data/@local.py.example. Nested objects are entered as JSON.
 CONFIG = {
     "adguard_home": {
-        "image": option("adguard/adguardhome:v0.107.80", "Container image and release tag."),
+        "image": option("adguard/adguardhome:latest", "Container image and release tag."),
         "web_port": option(3000, "Loopback-only AdGuard web interface port."),
     },
     "appflowy": {
@@ -70,14 +70,14 @@ CONFIG = {
         "fints_domain": option("fints.example.com", "Optional FinTS importer hostname."),
     },
     "forgejo": {
-        "image": option("codeberg.org/forgejo/forgejo:17", "Container image and release tag."),
+        "image": option("codeberg.org/forgejo/forgejo:17", "Container image; leave out to follow the newest stable release."),
         "port": option(8027, "HTTP host port; container listens on 3000."),
         "ssh_port": option(2222, "SSH clone port published on the host."),
         "ssh_server": option(False, "Expose the container SSH server when enabled."),
         "domain": option("git.example.com", "Public URL used by the service and reverse proxy."),
     },
     "grav": {
-        "image": option("getgrav/grav:1.7", "Container image and release tag."),
+        "image": option("getgrav/grav:latest", "Container image and release tag."),
         "port": option(8080, "Web interface host port."),
         "channel": option("stable", "Grav release channel."),
         "setup": option(True, "Run the initial setup behavior."),
@@ -85,7 +85,7 @@ CONFIG = {
         "fix_permissions": option(True, "Allow the container to repair content permissions."),
     },
     "homeassistant": {
-        "image": option("ghcr.io/home-assistant/home-assistant:stable", "Official image or pinned release tag."),
+        "image": option("ghcr.io/home-assistant/home-assistant:stable", "Official image and tag."),
     },
     "homepage": {
         "image": option("ghcr.io/gethomepage/homepage:latest", "Container image and release tag."),
@@ -102,8 +102,8 @@ CONFIG = {
         "glances": option({}, "Optional host Glances metrics service configuration."),
     },
     "huginn": {
-        "image": option("ghcr.io/huginn/huginn-single-process:latest", "Web and worker image; pin for repeatable upgrades."),
-        "postgres_image": option("postgres:16-alpine", "PostgreSQL image; major upgrades need a migration."),
+        "image": option("ghcr.io/huginn/huginn-single-process:latest", "Web and worker image and tag."),
+        "postgres_image": option("postgres:18-alpine", "PostgreSQL image; leave out to match the existing database."),
         "port": option(8028, "Loopback HTTP host port."),
         "domain": option("automation.example.com", "Required public hostname used in application links."),
         "seed_username": option("admin", "Initial administrator login on a fresh database."),
@@ -125,17 +125,17 @@ CONFIG = {
         "github_repo": option("MDMesh-app/MDMesh", "GitHub owner/repository used to resolve releases."),
     },
     "miniflux": {
-        "postgres_version": option(12, "Required PostgreSQL major version; match the existing database."),
+        "postgres_version": option(18, "PostgreSQL major version; leave out to match the existing database."),
         "port": option(8081, "Web interface host port."),
     },
     "minio": {
-        "image": option("quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z", "MinIO image and pinned release tag."),
+        "image": option("quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z", "MinIO image and release tag."),
         "api_port": option(9000, "Loopback-only S3 API port."),
         "console_port": option(9001, "Loopback-only MinIO console port."),
     },
     "nextcloud": {
         "image": option("nextcloud:apache", "Nextcloud image and release tag."),
-        "postgres_image": option("postgres:17-alpine", "PostgreSQL image; major upgrades require a migration."),
+        "postgres_image": option("postgres:18-alpine", "PostgreSQL image; leave out to match the existing database."),
         "onlyoffice_image": option("onlyoffice/documentserver:latest", "ONLYOFFICE Document Server image and release tag."),
         "port": option(8029, "Nextcloud web interface host port."),
         "onlyoffice_port": option(8090, "ONLYOFFICE web interface host port."),
@@ -148,6 +148,7 @@ CONFIG = {
     },
     "paperless": {
         "image": option("ghcr.io/paperless-ngx/paperless-ngx:latest", "Container image and release tag."),
+        "postgres_image": option("postgres:18-alpine", "PostgreSQL image; leave out to match the existing database."),
         "port": option(8022, "Web interface host port."),
         "domain": option("docs.example.com", "Public application URL."),
         "uid": option(1000, "Host UID used for Paperless file ownership."),
@@ -568,6 +569,11 @@ def _prompt_config_value(key, expected, default, existing, shown):
     return _prompt_string(key, default, shown)
 
 
+def is_version_option(key):
+    """Recognize options selecting a container image or database version."""
+    return key == "image" or key.endswith("_image") or key == "postgres_version"
+
+
 def prompt_config(service, existing):
     """Prompt for all public options, retaining existing values on blank input."""
     result = dict(existing)
@@ -579,6 +585,9 @@ def prompt_config(service, existing):
         shown = "existing value hidden" if key in existing else json.dumps(default, ensure_ascii=False)
         value = _prompt_config_value(key, expected, default, existing, shown)
         validate_config_option(key, expected, value)
+        if key not in existing and value == expected and is_version_option(key):
+            # Writing the default would freeze it; without the key, deployments follow updates.
+            continue
         result[key] = value
     return result
 

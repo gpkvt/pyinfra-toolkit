@@ -4,7 +4,8 @@ Deploy and manage a Forgejo Git service using Docker Compose.
 
 Configuration:
     docker.forgejo (dict):
-        image (str): Container image. Defaults to the stable Forgejo image.
+        image (str): Container image. Defaults to the newest stable
+            Forgejo release, or the deployed one without Codeberg access.
         port (int): Local HTTP host port. Defaults to 8027.
         ssh_port (int): Local Git SSH port. Defaults to 2222.
         domain (str): Public hostname used by Forgejo. Defaults to
@@ -23,6 +24,7 @@ from pyinfra.operations import files
 
 from common import host_homedir
 from helpers.docker_service_config import forgejo_options
+from helpers.forgejo_release import newest_forgejo_image
 from tasks.docker import deploy_docker_service
 
 homedir = host_homedir(host)
@@ -34,6 +36,11 @@ usergroup = host.data.get("usergroup", "root")
 port = forgejo.get("port", 8027)
 if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
     raise ValueError("docker.forgejo.port must be an integer between 1 and 65535")
+
+# A configured image is used as is, without asking Codeberg for releases.
+image = forgejo.get("image") or newest_forgejo_image(
+    host, f"{homedir}/.docker/forgejo/docker-compose.yml",
+)
 
 # Keep persistent data owned by the configured host user.
 files.directory(
@@ -51,5 +58,5 @@ deploy_docker_service(
     compose_services=["forgejo"],
     username=username,
     usergroup=usergroup,
-    **forgejo_options(forgejo),
+    **forgejo_options(forgejo, default_image=image),
 )

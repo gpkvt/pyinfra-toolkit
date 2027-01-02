@@ -1,5 +1,6 @@
 services:
   postgres:
+    # Linkwarden ships with PostgreSQL 16 and Meilisearch 1.13.3.
     image: postgres:16-alpine
     restart: unless-stopped
     environment:

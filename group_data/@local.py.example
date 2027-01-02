@@ -277,7 +277,7 @@ docker = {
     # Set hostname, caddy or dehydrated to False to disable independently.
     # Set caddy to a directives dictionary to override defaults; caddy_replace replaces them.
     # "adguard_home": {  # Local DNS resolver and DNS rewrites for LAN/WireGuard clients.
-    #     "image": "adguard/adguardhome:v0.107.80",  # Pin the AdGuard Home release.
+    #     "image": "adguard/adguardhome:latest",  # Container image/tag.
     #     "web_port": 3001,  # Loopback-only web UI port; defaults to 3000.
     #
     # },
@@ -296,7 +296,7 @@ docker = {
     #
     # },
     # "forgejo": {  # Self-hosted Git service; secrets are not stored here.
-    #     "image": "codeberg.org/forgejo/forgejo:17",  # Container image/tag.
+    #     "image": "codeberg.org/forgejo/forgejo:17",  # Optional; leave out to follow the newest stable release.
     #     "port": 8027,  # HTTP host port (container listens on 3000).
     #     "ssh_port": 2222,  # SSH clone port published on the host.
     #     "ssh_server": False,  # Expose the container's SSH server when True.
@@ -313,14 +313,14 @@ docker = {
     # "huginn": {  # Event-driven automation; credentials belong in encrypted secrets.
     #     "domain": "huginn.example.com",  # Required public hostname used in application links.
     #     "port": 8028,  # Loopback HTTP host port; the container listens on 3000.
-    #     "image": "ghcr.io/huginn/huginn-single-process:latest",  # Web/worker image; pin for repeatable upgrades.
-    #     "postgres_image": "postgres:16-alpine",  # Database image; major upgrades need dump/restore.
+    #     "image": "ghcr.io/huginn/huginn-single-process:latest",  # Web/worker image/tag.
+    #     "postgres_image": "postgres:18-alpine",  # Optional; leave out to match the existing database.
     #     "seed_username": "admin",  # Initial administrator login on a fresh database.
     #     "enable_smokescreen": True,  # Block outbound requests to private/link-local networks.
     #
     # },
     # "grafana": {  # Grafana dashboards and monitoring UI; admin password belongs in encrypted secrets.
-    #     "image": "grafana/grafana:latest",  # Grafana image tag; pin a reviewed version for reproducible upgrades.
+    #     "image": "grafana/grafana:latest",  # Grafana image/tag.
     #     "port": 8031,  # Loopback host port for the dashboard.
     #     "admin_user": "admin",  # Initial admin username; set a unique encrypted admin_password.
     # },
@@ -330,19 +330,19 @@ docker = {
     #     "retention": "15d",  # Time-series retention duration (Prometheus duration syntax).
     # },
     # "redis": {  # Standalone Redis; encrypted password is enabled by default.
-    #     "image": "redis:7-alpine",  # Redis image/tag; review major upgrades and persistence compatibility.
+    #     "image": "redis:alpine",  # Redis image/tag; review major upgrades and persistence compatibility.
     #     "port": 6379,  # Loopback host port for Redis protocol.
     #     "password_enabled": True,  # Require encrypted docker.redis.password; set False only on trusted isolated networks.
     # },
     # "rabbitmq": {  # RabbitMQ AMQP broker and management UI; user/password belong in encrypted secrets.
-    #     "image": "rabbitmq:4-management",  # RabbitMQ image with management plugin.
+    #     "image": "rabbitmq:management",  # RabbitMQ image with management plugin.
     #     "amqp_port": 5672,  # Loopback host port for AMQP clients.
     #     "management_port": 15672,  # Loopback host port for management UI.
     # },
     # "icinga": {  # Icinga 2 monitoring core with Icinga Web 2 and MariaDB; passwords belong in encrypted secrets.
     #     "icinga_image": "icinga/icinga2:latest",  # Official Icinga 2 core image/tag.
     #     "web_image": "icinga/icingaweb2:latest",  # Official Icinga Web 2 image/tag.
-    #     "database_image": "mariadb:11",  # MariaDB image/tag for Icinga Web authentication/config.
+    #     "database_image": "mariadb:lts",  # MariaDB image/tag for Icinga Web authentication/config.
     #     "api_port": 5665,  # Loopback Icinga 2 API port; only expose to trusted monitoring clients.
     #     "web_port": 8032,  # Loopback Icinga Web UI port.
     # },
@@ -359,7 +359,7 @@ docker = {
     #     "mynetworks": "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",  # Trusted source CIDRs; narrow for your Docker networks.
     # },
     # "mosquitto": {  # MQTT broker; authenticated access is mandatory and credentials belong in encrypted secrets.
-    #     "image": "eclipse-mosquitto:2",  # Official Mosquitto image/tag.
+    #     "image": "eclipse-mosquitto:latest",  # Official Mosquitto image/tag.
     #     "port": 1883,  # Host TCP port; defaults to loopback only.
     #     "listen_address": "127.0.0.1",  # Host bind address; helper rejects non-loopback IPs.
     # },
@@ -373,17 +373,18 @@ docker = {
     #     "sshd_enabled": False,  # Enable only if host /var/log/auth.log exists and trusted admin IPs are added to ignoreip.
     # },
     # "minio": {  # S3-compatible object storage; root credentials belong in encrypted secrets.
-    #     "image": "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z",  # Pin the official MinIO release image.
+    #     "image": "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z",  # MinIO image/tag.
     #     "api_port": 9000,  # Loopback-only S3 API host port.
     #     "console_port": 9001,  # Loopback-only web console host port.
     # },
     # "miniflux": {  # RSS reader; administrator/database passwords belong in secrets.
-    #     "postgres_version": 12,  # Required PostgreSQL major version used by the database container.
+    #     "postgres_version": 18,  # Optional; leave out to match the existing database.
     #     "port": 8081,  # Web interface port published on the host.
     #
     # },
     # "paperless": {  # Document management; database password and secret key belong in secrets.
     #     "image": "ghcr.io/paperless-ngx/paperless-ngx:latest",  # Container image/tag.
+    #     "postgres_image": "postgres:18-alpine",  # Optional; leave out to match the existing database.
     #     "port": 8022,  # Web interface port published on the host.
     #     "domain": "docs.example.com",  # Public URL used by the service.
     #     "uid": 1000,  # UID used by the Paperless container for file access.
@@ -417,7 +418,7 @@ docker = {
     #
     # },
     # "grav": {  # Grav CMS.
-    #     "image": "getgrav/grav:1.7",  # Container image/tag.
+    #     "image": "getgrav/grav:latest",  # Container image/tag.
     #     "port": 8080,  # Web interface port published on the host.
     #     "channel": "stable",  # Release channel used by the image entrypoint.
     #     "setup": True,  # Run the initial setup behavior.
@@ -437,7 +438,7 @@ docker = {
     #
     # },
     # "homeassistant": {  # Home Assistant on host TCP port 8123.
-    #     "image": "ghcr.io/home-assistant/home-assistant:stable",  # Official image or a pinned tag.
+    #     "image": "ghcr.io/home-assistant/home-assistant:stable",  # Official image/tag.
     # },
     # "tasmoadmin": {  # TasmoAdmin for managing Tasmota devices.
     #     "image": "ghcr.io/tasmoadmin/tasmoadmin:latest",  # Container image/tag.
@@ -462,7 +463,7 @@ docker = {
     #
     # },
     # "homepage": {  # Dashboard; see docs/docker/homepage.md for the full annotated example.
-    #     "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag; pin a version for reproducible upgrades.
+    #     "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag.
     #     "port": 8020,  # Loopback web interface port.
     #     "domain": "homepage.example.com",  # Hostname allowed by Homepage; match the reverse proxy.
     #     "environment": {  # Non-secret values for Homepage variable substitution; credentials belong in the vault.
@@ -520,7 +521,7 @@ docker = {
     # },
     # "nextcloud": {  # Personal cloud with PostgreSQL, Redis and ONLYOFFICE.
     #     "image": "nextcloud:apache",  # Nextcloud image/tag.
-    #     "postgres_image": "postgres:17-alpine",  # PostgreSQL image/tag; major upgrades need migration.
+    #     "postgres_image": "postgres:18-alpine",  # Optional; leave out to match the existing database.
     #     "onlyoffice_image": "onlyoffice/documentserver:latest",  # ONLYOFFICE Document Server image/tag.
     #     "port": 8029,  # Nextcloud web interface port.
     #     "onlyoffice_port": 8090,  # ONLYOFFICE web interface port.

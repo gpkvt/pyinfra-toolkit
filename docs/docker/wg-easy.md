@@ -26,7 +26,7 @@ When enabled through the Server role, configure optional service overrides in th
 ```python
 docker = {
     "wg-easy": {
-        "image": "ghcr.io/wg-easy/wg-easy:15",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "ghcr.io/wg-easy/wg-easy:15",  # Container image/tag.
         "ui_port": 51821,  # WG-Easy management UI port.
     },
 }

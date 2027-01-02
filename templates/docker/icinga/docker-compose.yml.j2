@@ -19,6 +19,7 @@ services:
       MARIADB_USER: icingaweb
       MARIADB_PASSWORD: ${ICINGAWEB_DB_PASSWORD:?Set Icinga database password in encrypted secrets}
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set Icinga database password in encrypted secrets}
+      MARIADB_AUTO_UPGRADE: "1"
     volumes:
       - {{ homedir }}/.docker/icinga/db:/var/lib/mysql
     healthcheck:

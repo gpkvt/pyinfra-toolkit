@@ -123,7 +123,7 @@ Each application sample is a standalone host-data fragment. Combine selected ent
 
     ```python
     docker = {
-        "miniflux": {"domain": "rss.example.com", "port": 8015, "postgres_version": 16},
+        "miniflux": {"domain": "rss.example.com", "port": 8015},
     }
     ```
 
@@ -263,7 +263,7 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     ```python
     docker = {
         "redis": {
-            "image": "redis:7-alpine",  # Redis image/tag.
+            "image": "redis:alpine",  # Redis image/tag.
             "port": 6379,  # Loopback Redis protocol port.
             "password_enabled": True,  # Require vault-backed password.
         },
@@ -277,7 +277,7 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     ```python
     docker = {
         "rabbitmq": {
-            "image": "rabbitmq:4-management",  # Broker image with management UI.
+            "image": "rabbitmq:management",  # Broker image with management UI.
             "amqp_port": 5672,  # Loopback AMQP port.
             "management_port": 15672,  # Loopback management UI port.
         },
@@ -293,7 +293,7 @@ Each application sample is a standalone host-data fragment. Combine selected ent
         "icinga": {
             "icinga_image": "icinga/icinga2:latest",  # Icinga 2 core image/tag.
             "web_image": "icinga/icingaweb2:latest",  # Icinga Web image/tag.
-            "database_image": "mariadb:11",  # MariaDB image/major version.
+            "database_image": "mariadb:lts",  # MariaDB image/tag.
             "api_port": 5665,  # Loopback API port.
             "web_port": 8032,  # Loopback Web UI port.
         },
@@ -339,7 +339,7 @@ Each application sample is a standalone host-data fragment. Combine selected ent
     ```python
     docker = {
         "mosquitto": {
-            "image": "eclipse-mosquitto:2",  # Official Mosquitto image/tag.
+            "image": "eclipse-mosquitto:latest",  # Official Mosquitto image/tag.
             "port": 1883,  # Loopback MQTT TCP port.
             "listen_address": "127.0.0.1",  # Loopback bind only.
         },

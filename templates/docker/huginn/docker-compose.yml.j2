@@ -6,6 +6,7 @@ services:
       POSTGRES_DB: huginn
       POSTGRES_USER: huginn
       POSTGRES_PASSWORD: "${HUGINN_POSTGRES_PASSWORD:?}"
+      PGDATA: /var/lib/postgresql/data
     volumes:
       - "{{ homedir }}/.docker/huginn/postgres:/var/lib/postgresql/data"
     healthcheck:

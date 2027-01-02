@@ -7,7 +7,7 @@ RabbitMQ provides an AMQP message broker and management UI.
 ```python
 docker = {
     "rabbitmq": {
-        "image": "rabbitmq:4-management",  # RabbitMQ image with management UI.
+        "image": "rabbitmq:management",  # RabbitMQ image with management UI.
         "amqp_port": 5672,  # Loopback AMQP host port.
         "management_port": 15672,  # Loopback management UI host port.
     },

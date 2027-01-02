@@ -10,7 +10,7 @@
 
 **Persistent data:** `~/.docker/firefly-iii/database/`, `upload/` and `fints/`; private environment file and Compose configuration also live in the service directory.
 
-**Maintenance:** Back up the MariaDB database, uploads and FinTS importer configuration. Do not delete the importer directory to troubleshoot authentication; it contains bank connection configuration. Run imports only after reviewing the upstream importer release and the repository's documented patch behavior.
+**Maintenance:** Back up the MariaDB database, uploads and FinTS importer configuration. MariaDB follows its newest long-term release and upgrades the database on start; it cannot be downgraded afterwards. Do not delete the importer directory to troubleshoot authentication; it contains bank connection configuration. Run imports only after reviewing the upstream importer release and the repository's documented patch behavior.
 
 ## Populate with the service wizard
 
@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "firefly-iii": {
-        "image": "fireflyiii/core:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "fireflyiii/core:latest",  # Container image/tag.
         "port": 8023,  # Host web interface port.
         "domain": "firefly.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
         "fints_image": "docker.io/benkl/firefly-iii-fints-importer:latest",  # FinTS importer image/tag.
