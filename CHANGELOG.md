@@ -4,6 +4,10 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 
 ## Unreleased
 
+### Added
+- Add `make install`, which pulls, synchronizes the Python environment, and installs and restarts Pyinfra Manager. It never runs a deployment.
+- Recognize checkouts whose origin uses a per-repository SSH host alias such as `git@github.com-owner.repository:owner/repository.git`. Previously the installer and `github_repositories` rejected them.
+
 ### Changed
 - Replace the discontinued MinIO with [Silo](https://silo.pgsty.com/), a maintained fork, for the `minio` service and AppFlowy's file storage. Existing data, credentials, ports and configuration keys stay the same. Back up first, and **remove `docker.minio.image` from your host data** if it names a `minio/minio` image, because it overrides the new default; the deployment warns about it. See [Upgrade from MinIO](docs/docker/minio.md#upgrade-from-minio).
 - Use the newest supported version of every Docker image. AdGuard Home, AppFlowy, Forgejo, Grav, Mosquitto, RabbitMQ, Redis, MariaDB, Valkey and the Firefly III cron container no longer stay on fixed or older versions. **Back up before the next deployment**: AdGuard Home moves to 1.0, AppFlowy to its current release, Redis to 8, and the MariaDB databases of Icinga and Snipe-IT to the newest long-term release. They convert their data on start and cannot simply be downgraded. Versions set in your own host data still apply; remove them to receive updates.

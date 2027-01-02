@@ -136,7 +136,8 @@ def test_failed_clone_preserves_existing_partial_data(tmp_path, monkeypatch, par
 
 def test_origin_identity():
     for url in ("https://github.com/example/project.git", "git@github.com:example/project",
-                "ssh://git@github.com/EXAMPLE/Project.git"):
+                "ssh://git@github.com/EXAMPLE/Project.git",
+                "git@github.com-example.project:example/project.git"):
         assert gr.origin_matches(url, REPO)
     for url in ("https://synthetic-token@github.com/example/project.git",
                 "https://github.com/other/project.git", "https://github.com.example/example/project.git"):

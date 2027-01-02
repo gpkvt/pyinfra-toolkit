@@ -36,6 +36,7 @@ The repository root includes a `Makefile` for common development and deployment 
 
 | Target | Purpose |
 | --- | --- |
+| `make install` | Clear the terminal, pull with fast-forward only, run `make sync`, then install Pyinfra Manager and restart it if it is running and idle. Never deploys. `UPDATE=0` skips the pull. |
 | `make sync` | Run `uv sync --extra dev`. |
 | `make upgrade` | Run `uv sync --extra dev --upgrade`. |
 | `make hooks` | Install the pre-commit Git hooks. |

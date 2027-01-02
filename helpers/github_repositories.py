@@ -82,7 +82,10 @@ def read_git(path, *args):
 
 
 def origin_matches(value, repository):
-    """Accept the same GitHub identity through HTTPS or standard SSH URLs."""
+    """Accept the same GitHub identity through HTTPS, SSH or its own SSH host alias."""
+    alias = f"git@github.com-{repository.replace('/', '.', 1)}:{repository}"
+    if value.removesuffix(".git").casefold() == alias.casefold():
+        return True
     match = ORIGIN.fullmatch(value)
     return bool(match and match[1].removesuffix(".git").casefold() == repository.casefold())
 

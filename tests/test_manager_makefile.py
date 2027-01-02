@@ -1,5 +1,6 @@
 """Exercise desktop build shortcuts without Cargo or native COSMIC libraries."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -128,3 +129,42 @@ def test_failed_build_does_not_install(manager_checkout, monkeypatch):
     assert run_make(app, "install", check=False).returncode != 0
     assert not (home / ".local/bin/pyinfra-manager").exists()
     assert not (home / ".local/share/icons/hicolor/scalable/apps/org.pyinfra.Manager.svg").exists()
+
+
+def write_tool(directory, name, body):
+    """Shadow a system tool, so that tests never touch real processes."""
+    directory.mkdir(exist_ok=True)
+    tool = directory / name
+    tool.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    tool.chmod(0o755)
+    return tool
+
+
+def test_root_install_pulls_syncs_and_installs(manager_checkout, monkeypatch, tmp_path):
+    app, home, _ = manager_checkout
+    log = tmp_path / "tools.log"
+    tools = tmp_path / "tools"
+    for name in ("git", "uv"):
+        write_tool(tools, name, f'echo "{name} $*" >> "{log}"\n')
+    write_tool(tools, "pgrep", "exit 1\n")
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    for name in ("UPDATE", "UV"):
+        monkeypatch.delenv(name, raising=False)
+    root = app.parents[1]
+    assert "Pyinfra Manager is not running." in run_make(root, "install").stdout
+    assert log.read_text(encoding="utf-8").splitlines() == ["git pull --ff-only", "uv sync --extra dev"]
+    assert (home / ".local/bin/pyinfra-manager").exists()
+    log.unlink()
+    run_make(root, "install", "UPDATE=0")
+    assert log.read_text(encoding="utf-8").splitlines() == ["uv sync --extra dev"]
+
+
+def test_restart_leaves_a_busy_manager_alone(manager_checkout, monkeypatch, tmp_path):
+    app, _, _ = manager_checkout
+    tools = tmp_path / "tools"
+    # Report one Manager and one child. An invalid process ID keeps real processes safe.
+    write_tool(tools, "pgrep", "echo not-a-pid\n")
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    result = run_make(app, "restart")
+    assert "Pyinfra Manager is busy" in result.stdout
+    assert "Restarting" not in result.stdout

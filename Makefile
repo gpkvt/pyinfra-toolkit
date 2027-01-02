@@ -10,6 +10,8 @@ MKDOCS ?= $(PYTHON) -m mkdocs
 INVENTORY ?= inventory.py
 DEPLOY ?= deploy.py
 TARGET_ARGS ?= --limit @local
+# Set to 0 to install the checkout as it is, without pulling.
+UPDATE ?= 1
 
 ifeq ($(INVENTORY),protondrive)
 DEPLOY_COMMAND = $(UV) run --no-sync python scripts/config-backup.py run -- pyinfra inventory.py $(DEPLOY)
@@ -17,10 +19,11 @@ else
 DEPLOY_COMMAND = $(PYINFRA) $(INVENTORY) $(DEPLOY)
 endif
 
-.PHONY: help sync upgrade hooks lint lint-advisory test compile docs docs-web check dry-run deploy manager manager-check
+.PHONY: help install sync upgrade hooks lint lint-advisory test compile docs docs-web check dry-run deploy manager manager-check
 
 help:
 	@echo "Available targets:"
+	@echo "  install    Pull, sync dependencies, install and restart Pyinfra Manager (never deploys)"
 	@echo "  sync       Install runtime and development dependencies"
 	@echo "  upgrade    Resolve and install latest compatible stable dependencies"
 	@echo "  hooks      Install pre-commit Git hooks"
@@ -35,6 +38,13 @@ help:
 	@echo "  deploy     Apply deployment against selected targets"
 	@echo "  manager    Build Pyinfra Manager locally"
 	@echo "  manager-check  Check the Rust desktop application"
+
+install:
+	@if [ -t 1 ]; then clear || true; fi
+	@if [ "$(UPDATE)" = 1 ]; then git pull --ff-only; fi
+	$(MAKE) sync
+	$(MAKE) -C apps/pyinfra-manager install
+	@$(MAKE) --no-print-directory -C apps/pyinfra-manager restart
 
 sync:
 	$(UV) sync --extra dev
