@@ -214,7 +214,7 @@ def user_command(uid, gid, *args):
 def user_context(settings):
     """Validate the target session and refuse to take over unrelated MPD services."""
     username = host.data.get("username")
-    home = posixpath.normpath(host.data["homedir"])
+    home = posixpath.normpath(host.data.homedir)
     if not isinstance(username, str) or not username or username.startswith("-"):
         raise ValueError("Desktop MPD requires a configured non-root username")
     uid = deployment_uid(host, username)

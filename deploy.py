@@ -206,12 +206,12 @@ if server_role_enabled:
         # while preserving any service-specific docker.wg-easy options.
         docker_services = dict(host.data.get("docker", {}))
         docker_services.setdefault("wg-easy", {})
-        host.data["docker"] = docker_services
+        host.data.docker = docker_services
     if server_config.get("samba", {}).get("enabled", False):
         # Reuse the standalone Samba task and preserve its detailed host config.
         samba_config = dict(host.data.get("samba", {}))
         samba_config["enabled"] = True
-        host.data["samba"] = samba_config
+        host.data.samba = samba_config
 include_selected("tasks/ssh_keys.py")
 include_selected("tasks/git.py")
 include_selected("tasks/fonts.py")

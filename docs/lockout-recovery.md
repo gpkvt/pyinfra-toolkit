@@ -105,13 +105,15 @@ sudo mv /etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf{,.disabled}
 sudo sshd -t && sudo systemctl restart ssh
 ```
 
+If the policy changed the port, also follow [the port steps](#the-port-does-not-change).
+
 The distribution's settings and any other drop-ins apply again. They may allow password login, so treat this as temporary. Files not ending in `.conf` are ignored.
 
 In the inventory, create a user with a working key and `sudo` access and set it as `ssh_user`. For key-based root login, set `PermitRootLogin` to `prohibit-password` in `server["ssh"]["options"]`. The toolkit does not support enabling password login; set `server["ssh"]["enabled"]` to `False` if you depend on it.
 
 ### The port does not change
 
-On systems where systemd opens the SSH port, such as Ubuntu 24.04, restarting `ssh` is not enough to apply a changed `Port`. This command prints `enabled` on those systems:
+On systems where systemd opens the SSH port, such as Ubuntu 24.04, restarting `ssh` is not enough to apply a changed `Port`. The server role also updates `ssh.socket`. After a manual change, or if a deployment stopped early, do it yourself. This command prints `enabled` on those systems:
 
 ```bash
 systemctl is-enabled ssh.socket
@@ -124,7 +126,7 @@ sudo systemctl daemon-reload
 sudo systemctl restart ssh.socket
 ```
 
-Keep the old port open in the firewall until a login on the new port works.
+If the port still does not change, look for local overrides in `/etc/systemd/system/ssh.socket.d/`. Keep the old port open in the firewall until a login on the new port works.
 
 ## Firewall
 
@@ -143,7 +145,7 @@ sudo ufw show added
 Common causes:
 
 - **SSH is not allowed.** The server role adds an SSH rule automatically. A top-level `ufw` mapping does not; it needs `"ssh": "Allow"`.
-- **SSH uses another port.** `"ssh": "Allow"` opens port 22 only. Use `"ssh": {"action": "Allow", "rule": "2222/tcp"}` for port 2222.
+- **SSH uses another port.** The server role opens the port set in `server["ssh"]["options"]`, unless another rule mentions it. An explicit `"ssh": "Allow"` opens port 22 only. Use `"ssh": {"action": "Allow", "rule": "2222/tcp"}` for port 2222.
 - **An old rule still applies.** Removing a rule from the inventory does not remove it from the target, and the first matching rule wins. Delete it manually.
 
 Allow the port that sshd really uses, remove conflicting rules and enable UFW again:
@@ -277,7 +279,7 @@ sudo systemd-run --unit=ufw-rollback --on-active=15min /usr/sbin/ufw disable
 For the SSH policy:
 
 ```bash
-sudo systemd-run --unit=ssh-rollback --on-active=15min /bin/sh -c 'mv /etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf /etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf.disabled; systemctl restart ssh'
+sudo systemd-run --unit=ssh-rollback --on-active=15min /bin/sh -c 'mv /etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf /etc/ssh/sshd_config.d/00-pyinfra-toolkit.conf.disabled; systemctl daemon-reload; systemctl try-restart ssh.socket; systemctl restart ssh'
 ```
 
 Cancel the timer once a new login works:
@@ -290,4 +292,4 @@ sudo systemctl stop ufw-rollback.timer
 sudo systemctl stop ssh-rollback.timer
 ```
 
-The timer does not survive a restart. After a rollback, the firewall is off or the hardened SSH policy is inactive until you deploy a corrected configuration. The SSH rollback does not restore deleted keys or a changed port on systems that use `ssh.socket`.
+The timer does not survive a restart. After a rollback, the firewall is off or the hardened SSH policy is inactive until you deploy a corrected configuration. The SSH rollback does not restore deleted keys.

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 
@@ -69,6 +70,13 @@ def smoke_container():
     return state["Id"], state["State"]["StartedAt"]
 
 
+def assert_ssh_listens(port):
+    """Require systemd to own the port and a real sshd to answer on it."""
+    assert "pid=1," in run("sudo", "ss", "-Hltnp", f"sport = :{port}")
+    with socket.create_connection(("127.0.0.1", port), timeout=30) as connection:
+        assert connection.recv(64).startswith(b"SSH-2.0-")
+
+
 def test_full_deployment_is_idempotent_and_previews_without_changes():
     require_disposable_vm()
     before = managed_state()
@@ -78,6 +86,8 @@ def test_full_deployment_is_idempotent_and_previews_without_changes():
     deploy("First deployment", "--yes")
     assert "pyinfra-name=pyinfra-ci-test" in run("crontab", "-l")
     assert run("sysctl", "-n", "vm.swappiness").strip() == "60"
+    assert_ssh_listens(2222)
+    assert not run("sudo", "ss", "-Hltn", "sport = :22").strip()
     container = smoke_container()
 
     deployed = managed_state()

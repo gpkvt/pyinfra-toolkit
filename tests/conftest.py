@@ -68,8 +68,24 @@ def cron_state(changes=(), kept=(), record=False):
 
 
 class HostData(dict):
-    """Dictionary with pyinfra-style attribute access."""
-    __getattr__ = dict.__getitem__
+    """Test data with the access rules of pyinfra's HostData.
+
+    The real class supports attributes and get(), but not subscripting, so
+    reject it here as well. Tests may still use update().
+    """
+    def __getattr__(self, name):
+        if name not in self:
+            raise AttributeError(name)
+        return super().__getitem__(name)
+
+    def __setattr__(self, name, value):
+        super().__setitem__(name, value)
+
+    def __getitem__(self, name):
+        raise TypeError("'HostData' object is not subscriptable")
+
+    def __setitem__(self, name, value):
+        raise TypeError("'HostData' object does not support item assignment")
 
 
 @pytest.fixture

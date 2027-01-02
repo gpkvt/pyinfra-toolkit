@@ -98,7 +98,7 @@ def test_flatpak_task_discovers_both_ref_types_and_prefers_flathub(
     pyinfra_task_harness,
 ):
     """Remote discovery includes apps and runtimes and selects Flathub consistently."""
-    pyinfra_task_harness.host.data["flatpak_packages"] = [
+    pyinfra_task_harness.host.data.flatpak_packages = [
         "org.example.App",
         "org.example.Codecs",
     ]
@@ -138,7 +138,7 @@ def test_flatpak_task_discovers_both_ref_types_and_prefers_flathub(
 
 def test_flatpak_task_skips_installed_runtime_refs(pyinfra_task_harness):
     """An installed runtime is not scheduled for installation again."""
-    pyinfra_task_harness.host.data["flatpak_packages"] = ["org.example.Codecs"]
+    pyinfra_task_harness.host.data.flatpak_packages = ["org.example.Codecs"]
 
     def get_fact(fact, **kwargs):
         command = kwargs.get("command", "")

@@ -9,7 +9,7 @@ import pytest
 from pyinfra.api.exceptions import PyinfraError
 from pyinfra.facts.server import Which
 
-from conftest import Data, load_module
+from conftest import Data, HostData, load_module
 
 
 def run_deploy(monkeypatch, features, **options):
@@ -18,7 +18,7 @@ def run_deploy(monkeypatch, features, **options):
     inventory = options.get("inventory")
     events = options.get("events")
     included = []
-    data = Data(
+    data = HostData(
         ssh_config=False,
         cron_jobs=cron_jobs or [],
         docker=docker or {},
@@ -37,7 +37,7 @@ def run_deploy(monkeypatch, features, **options):
             get_active_hosts=lambda: [host],
             get_data=lambda: {},
             get_group_data=lambda _group: {},
-            get_host_data=lambda _name: data,
+            get_host_data=lambda _name: dict(data),
         )
     host.inventory = inventory
 
