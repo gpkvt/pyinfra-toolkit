@@ -96,6 +96,14 @@ def test_prometheus_can_read_its_configuration_and_write_its_database(pyinfra_ta
     assert "-o 65534 -g 65534 " in named(calls, "prometheus/data")["commands"][0]
 
 
+@pytest.mark.parametrize("existing", [None, {"user": "33", "group": "33", "mode": 755}])
+def test_tasmoadmin_keeps_the_owner_set_by_its_container(pyinfra_task_harness, monkeypatch, existing):
+    harness = pyinfra_task_harness
+    operation = named(load(harness, monkeypatch, "tasmoadmin"), "Create TasmoAdmin data directory")
+    monkeypatch.setattr(harness.host, "get_fact", lambda _fact, path: existing)
+    assert operation["_if"]() is (existing is None)
+
+
 @pytest.mark.parametrize(("state", "copies"), [("missing", True), ("present", False)])
 def test_icinga_defaults_are_copied_only_without_a_configuration(pyinfra_task_harness, monkeypatch, state, copies):
     harness = pyinfra_task_harness
@@ -135,3 +143,42 @@ def test_mosquitto_replaces_the_password_file_of_an_earlier_start(tmp_path):
         )
         assert result.returncode == 0, result.stderr
         assert (tmp_path / "data/passwordfile").read_text(encoding="utf-8") == f"{password}\n{password}\n"
+
+
+@pytest.mark.parametrize(("marker", "seeded"), [("OK", True), ("ERROR migration failed", False)])
+def test_mdmesh_is_seeded_only_after_all_migrations(pyinfra_task_harness, monkeypatch, tmp_path, marker, seeded):
+    """The server reports its result on the third request, long after the first tables exist."""
+    harness = pyinfra_task_harness
+    monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
+    monkeypatch.setattr(harness.host, "toolkit_secrets",
+                        {"docker": {"mdmesh": checks.synthetic_secrets("mdmesh")}}, raising=False)
+    harness.load("docker/mdmesh.py", {
+        "homedir": str(tmp_path), "docker": {"mdmesh": {**checks.service_options("mdmesh"), "version": "1.0.0"}},
+    })
+    command = named(harness.calls, "Initialize MDMesh database")["commands"][0]
+
+    root = tmp_path / ".docker/mdmesh"
+    (root / "bootstrap").mkdir(parents=True)
+    (root / ".env").write_text("ADMIN_PASSWORD=synthetic\n", encoding="utf-8")
+    (root / "bootstrap/db.sh").write_text(
+        "mdm_db_state() { echo fresh; }\n"
+        "mdm_seed() { wc -l < requests > seeded; }\n"
+        "mdm_post_seed() { :; }\n", encoding="utf-8",
+    )
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    for name, body in {
+        "sleep": "exit 0",
+        "docker": 'case "$*" in *initialized.txt) echo x >> requests; '
+                  f'[ "$(wc -l < requests)" -lt 3 ] || echo "{marker}";; esac',
+    }.items():
+        (binaries / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (binaries / name).chmod(0o755)
+    result = subprocess.run(
+        ["/bin/sh", "-c", command], check=False, capture_output=True, text=True, timeout=20,
+        env={"PATH": f"{binaries}:/usr/bin:/bin"},
+    )
+    assert (result.returncode == 0) is seeded, result.stderr
+    assert (root / "seeded").exists() is seeded
+    if seeded:
+        assert (root / "seeded").read_text(encoding="utf-8").strip() == "3"

@@ -172,13 +172,17 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
         sleep 5
     done
     for attempt in $(seq 1 120); do
-        schema_ready=$(docker compose exec -T postgres psql -U mdmesh -d mdmesh -Atqc \\
-            "SELECT to_regclass('public.settings') IS NOT NULL AND to_regclass('public.devices') IS NOT NULL" \\
-            2>/dev/null || true)
-        [ "$schema_ready" = "t" ] && break
-        [ "$attempt" -lt 120 ] || {{ echo "MDMesh settings/devices schema did not initialize" >&2; exit 1; }}
+        # The server writes this file after all migrations, as upstream's installer
+        # expects. Single tables exist earlier, while the seed needs all of them.
+        initialized=$(docker compose exec -T -u mdmesh server cat /opt/mdmesh/initialized.txt 2>/dev/null || true)
+        [ -z "$initialized" ] || break
+        [ "$attempt" -lt 120 ] || {{ echo "MDMesh server did not finish its database migrations" >&2; exit 1; }}
         sleep 5
     done
+    case "$initialized" in
+        OK*) ;;
+        *) echo "MDMesh server reported a database initialization error; see its container log" >&2; exit 1 ;;
+    esac
     set -a
     . ./.env
     set +a
