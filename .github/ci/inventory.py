@@ -101,6 +101,11 @@ ci = [("@local", {
         },
     },
     "wireguard_enabled": False,
+    # systemd opens the SSH port on Ubuntu 24.04; verify that it changes.
+    "server": {
+        "enabled": True,
+        "ssh": {"enabled": True, "options": {"Port": 2222}},
+    },
     "local_network_cidr": "192.0.2.0/24",
     "wireguard_interface": "ci-test",
     "vpn_enabled": False,

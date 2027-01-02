@@ -73,6 +73,26 @@ def test_server_firewall_preserves_ssh_and_opens_nginx_ports(pyinfra_task_harnes
     assert harness.host.data["ufw"]["custom"]["rule"] == "8443/tcp"
 
 
+@pytest.mark.parametrize(("ssh", "rules", "expected"), [
+    ({"enabled": True, "options": {"Port": 2222}}, {}, {"action": "Allow", "rule": "2222/tcp"}),
+    ({"enabled": True, "options": {"Port": 22}}, {}, "Allow"),
+    ({"enabled": True}, {}, "Allow"),
+    ({"enabled": False, "options": {"Port": 2222}}, {}, "Allow"),
+    # An existing rule for the port may be restricted on purpose: do not widen it.
+    ({"enabled": True, "options": {"Port": 2222}},
+     {"admin": {"action": "Allow", "rule": "from 192.0.2.10 to any port 2222 proto tcp"}}, "Allow"),
+    ({"enabled": True, "options": {"Port": 2222}}, {"admin": {"action": "Allow", "rule": "22220/tcp"}},
+     {"action": "Allow", "rule": "2222/tcp"}),
+    ({"enabled": True, "options": {"Port": 2222}}, {"ssh": {"action": "Allow", "rule": "from 192.0.2.10"}},
+     {"action": "Allow", "rule": "from 192.0.2.10"}),
+])
+def test_server_firewall_follows_the_configured_ssh_port(pyinfra_task_harness, ssh, rules, expected):
+    harness = pyinfra_task_harness
+    harness.host.data.update({"server": {"enabled": True, "ssh": ssh, "firewall": {"rules": rules}}})
+    harness.load("server/firewall.py")
+    assert harness.host.data["ufw"]["ssh"] == expected
+
+
 def test_server_firewall_refuses_ambiguous_legacy_ufw_configuration(pyinfra_task_harness):
     harness = pyinfra_task_harness
     harness.host.data.update({"server": {"firewall": {"rules": {}}}, "ufw": {"ssh": "Allow"}})
