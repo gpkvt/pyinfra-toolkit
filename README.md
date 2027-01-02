@@ -55,7 +55,7 @@ Review `inventory.py` and the host/group configuration. Replace placeholders, ch
 > [!WARNING]
 > Deployments can change packages, services, authentication, networking, firewall and USB authorization rules. A mistake can interrupt access. Use a disposable or recoverable target, maintain backups and never deploy the example configuration unchanged.
 >
-> **Borgmatic:** the current template contains a literal fallback encryption passphrase (`B0rgm4t1C!`). This value is public in the repository and is not suitable for real backups. Replace it with a unique secret before enabling Borgmatic.
+> **Borgmatic:** set the repository passphrase as `backup_secrets.borgmatic_passphrase` in the encrypted vault before enabling it. Earlier versions used a public fallback passphrase. Treat repositories created with it as compromised and follow [Secrets](docs/secrets.md) to change it.
 
 Preview and inspect the planned changes before applying:
 
