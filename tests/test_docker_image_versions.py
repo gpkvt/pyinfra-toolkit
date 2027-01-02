@@ -19,10 +19,8 @@ SPEC.loader.exec_module(wizard)
 
 # Each exception is the newest version supported by the application using it.
 FIXED = {
-    "appflowyinc/minio": "AppFlowy publishes one MinIO release",
     "docker.io/apache/tika": "Paperless-ngx needs Tika 3, which has no moving tag",
     "getmeili/meilisearch": "Linkwarden ships with this Meilisearch release",
-    "quay.io/minio/minio": "MinIO publishes no newer image",
 }
 
 

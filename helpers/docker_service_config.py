@@ -395,7 +395,7 @@ def dnscrypt_options(options):
 def minio_options(options):
     """Read explicit MinIO Compose options and reject unsafe port/image values."""
     result = {
-        "image": options.get("image", "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z"),
+        "image": options.get("image", "docker.io/pgsty/silo:latest"),
         "api_port": options.get("api_port", 9000),
         "console_port": options.get("console_port", 9001),
     }
