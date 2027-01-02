@@ -23,15 +23,16 @@ concurrency:
 
 jobs:
   check:
-    name: Rust manager type check
+    name: Rust manager lint and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/pyinfra-manager
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -39,7 +40,8 @@ jobs:
           persist-credentials: false
       - name: Set up Rust
         run: |
-          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup toolchain install stable --profile minimal \
+            --component rustfmt --component clippy
           rustup default stable
       - name: Install native development dependencies
         shell: bash
@@ -67,7 +69,15 @@ jobs:
           cache-bin: false
       - name: Check formatting
         id: format
-        run: cargo fmt --all -- --check
-      - name: Check Rust types
+        run: make fmt-check
+      # Clippy includes the type check. Report each result independently, but
+      # only if the setup steps succeeded.
+      - name: Run Clippy
         if: success() || (failure() && steps.format.outcome == 'failure')
-        run: cargo check --locked --all-targets
+        id: clippy
+        run: make lint
+      - name: Run Rust tests
+        if: >-
+          success() || (failure() && (steps.format.outcome == 'failure' ||
+          steps.clippy.outcome == 'failure'))
+        run: make test

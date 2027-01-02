@@ -175,15 +175,14 @@ remove the corresponding files.
 
 The Manager check workflow runs on changes under `apps/pyinfra-manager/` or
 to the workflow itself, and can be dispatched manually. It runs
-`cargo fmt --all -- --check` and `cargo check --locked --all-targets` with
-cached Cargo registry, Git dependencies and dependency build artifacts.
-A cold cache still requires dependency downloads and compilation of build
-scripts and procedural macros. The routine check produces no release executable or downloadable desktop
+`make fmt-check`, `make lint` (Clippy, including the type check) and
+`make test` with cached Cargo registry, Git dependencies and dependency build artifacts.
+A cold cache still requires dependency downloads and full compilation. The routine check produces no release executable or downloadable desktop
 artifact. A separate [Manager full validation workflow](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/manager-full-validation.yml)
-runs formatting, Clippy, Rust tests and a locked release build on demand or
+repeats these checks and adds a locked release build, on demand or
 when its own workflow file changes. It verifies the executable without
 publishing an artifact or running a deployment. Run `make -C apps/pyinfra-manager type-check` locally
-for the type check alone; `make manager-check` also runs Clippy and Rust tests.
+for the type check alone, or `make manager-check` for the same checks as CI.
 Both Manager workflows install native dependencies using only the hosted Ubuntu runner's signed distribution APT sources. Unrelated third-party repositories are not queried; a missing distribution source file or failed package update/install remains a blocking error. No runner source files or signature checks are modified.
 The root `make check` continues to run the Python repository checks only.
 
