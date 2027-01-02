@@ -486,7 +486,9 @@ def apply_preference_plan(family, plan):
     ):
         server.shell(
             name="Validate OpenSSH configuration before restart",
-            commands=["sshd -t"],
+            # sshd refuses to run without this directory, which systemd creates
+            # only while ssh.service runs. With ssh.socket it may not run yet.
+            commands=["install -d -m 0755 /run/sshd && sshd -t"],
             _if=operation.did_change,
             _sudo=True,
         )

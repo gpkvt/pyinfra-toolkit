@@ -48,7 +48,8 @@ for port in $wanted; do
     esac
 done
 systemctl daemon-reload
-systemctl restart ssh.socket
+# Restart both, so that the service keeps running for the next deployment.
+systemctl restart ssh.socket ssh.service
 current || {
     echo "ssh.socket does not listen on the configured port; check /etc/systemd/system/ssh.socket.d" >&2
     exit 1

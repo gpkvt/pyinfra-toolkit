@@ -67,7 +67,7 @@ def test_changed_port_is_applied_once(system):
     assert system.run("status").stdout == "needed\n"
     assert mutations(system) == []
     assert system.run("apply").returncode == 0
-    assert mutations(system) == ["daemon-reload", "restart ssh.socket"]
+    assert mutations(system) == ["daemon-reload", "restart ssh.socket ssh.service"]
     assert system.run("status").stdout == "current\n"
     assert system.run("apply").returncode == 0
     assert len(mutations(system)) == 2
