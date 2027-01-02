@@ -6,5 +6,6 @@ maxretry = {{ maxretry }}
 backend = systemd
 
 [sshd]
-enabled = {{ "true" if sshd_enabled else "false" }}
+enabled = {{ "true" if sshd_enabled else "false" }}{% if sshd_port != "ssh" %}
+port = {{ sshd_port }}{% endif %}
 backend = systemd
