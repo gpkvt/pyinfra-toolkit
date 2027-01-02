@@ -33,7 +33,7 @@ The VPN task currently checks globally scoped IPv4 addresses only. It disables b
 
 - `apt_packages`: list of Debian package names installed by `tasks/apt.py`.
 - `apt_sources`: mapping of repository identifiers to signing-key and APT source definitions. The task uses `apt.key` to install/dearmor signing keys and creates `.list` source files. Keyring paths must end in `.gpg`, `.asc`, or `.key` and must match each repository's `signed-by` option.
-- `flatpak_packages`: list of Flatpak application IDs. `tasks/flatpak.py` is included only when the Flatpak executable is detected. Flatpak installations and updates retry failures three times with five seconds between retries, then allow the remaining deployment tasks to continue if the remote remains unavailable. Errors remain visible; unsuccessful packages are not considered installed and must be retried later.
+- `flatpak_packages`: list of Flatpak application IDs. `tasks/flatpak.py` is included only when Flatpak is already installed on the target. Otherwise it is skipped, with a warning if `flatpak_packages` is not empty. Flatpak installations and updates retry failures three times with five seconds between retries, then allow the remaining deployment tasks to continue if the remote remains unavailable. Errors remain visible; unsuccessful packages are not considered installed and must be retried later.
 
 Example:
 
@@ -48,10 +48,10 @@ Review third-party repository URLs, distributions, architectures and signing-key
 
 | Setting | Consumed by | Purpose |
 | --- | --- | --- |
-| `sysctl` | `tasks/system.py` | Kernel parameters, applied immediately and persisted in `/etc/sysctl.d/99-local.conf`. |
-| `udev` | `tasks/system.py` | Mapping of `.rules` filenames to rule contents. |
+| `sysctl` | `tasks/system.py` | Kernel parameters, applied immediately and persisted in `/etc/sysctl.d/99-local.conf`. Removed entries are [removed from that file](../system.md#removed-parameters-and-rules). |
+| `udev` | `tasks/system.py` | Mapping of `.rules` filenames to rule contents. Files of removed entries are [deleted](../system.md#removed-parameters-and-rules). |
 | `usbguard` | `tasks/system.py` | Daemon policy and explicit device authorization rules; import active policy with `sync-usbguard.py` (see [System configuration](../system.md)). |
-| `sudoers_rules` | `tasks/sudo.py` | Custom sudoers lines installed after `visudo` validation. |
+| `sudoers_rules` | `tasks/sudo.py` | Custom sudoers lines installed after `visudo` validation. An empty or missing list revokes previously deployed rules; a `99-local` file without the managed header is kept. |
 | `ssh_keys` | `tasks/ssh_keys.py` | SSH keypair definitions to generate when absent. |
 | `ssh_authorized_keys` | `tasks/ssh_keys.py` | Mapping of users to authorized public keys. |
 | `ssh_config` | `tasks/ssh_config.py` | SSH client configuration rendered from a template. |
@@ -116,7 +116,7 @@ The following features combine host data with encrypted secrets:
 - Homepage can receive widget API keys through `secrets.docker.homepage.environment`, which override matching host-data environment defaults.
 - Vaultwarden optionally uses `secrets.docker.vaultwarden.admin_token` for its Argon2 PHC admin-token hash.
 
-The absence of `secrets.json.gpg` does not stop the whole deployment; `common.initialize()` sets an empty secrets dictionary. See [Secrets management](../secrets.md) for the supported structure.
+The absence of `secrets.json.gpg` does not stop the whole deployment; the host then has an empty secrets dictionary. See [Secrets management](../secrets.md) for the supported structure.
 
 ## Adding a host
 

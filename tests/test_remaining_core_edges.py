@@ -49,7 +49,8 @@ def test_empty_usbguard_and_udev_configuration_is_noop(pyinfra_task_harness):
     harness.load("system.py", {**dict.fromkeys(("hostname", "timezone", "locale", "editor", "visual_editor")),
                                "keyboard": {}, "sysctl": {}, "udev": {}, "usbguard": {}})
     assert not harness.calls
-    assert not harness.fact_requests
+    # The record of deployed settings is the only read.
+    assert harness.fact_requests == [("FileContents", None)]
 
 
 @pytest.mark.parametrize("settings", [[], {1: "invalid"}])

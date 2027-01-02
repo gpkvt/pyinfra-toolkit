@@ -19,7 +19,8 @@ Configuration:
 
         Supported options:
             postgres_version (int): PostgreSQL version used by Miniflux.
-                Required: set docker.miniflux.postgres_version explicitly.
+                Optional: an existing database keeps its major version and a
+                new one uses the newest supported version.
 
             port (int): Host port exposed by Miniflux.
                 Defaults to 8081.
@@ -102,16 +103,22 @@ Notes:
 import re
 
 from pyinfra import host
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import miniflux_options, private_environment
+from helpers.postgres_major import deployed_postgres_major
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 miniflux = host.data.get("docker", {}).get("miniflux", {})
 miniflux_secrets = (
-    secrets.get("docker", {}).get("miniflux", {})  # pylint: disable=undefined-variable
+    host_secrets(host).get("docker", {}).get("miniflux", {})
 )
 postgres_version = miniflux.get("postgres_version")
-if isinstance(postgres_version, bool) or not isinstance(postgres_version, int) or postgres_version < 1:
-    raise ValueError("docker.miniflux.postgres_version must be explicitly configured as a positive integer")
+if postgres_version is not None and (
+    isinstance(postgres_version, bool) or not isinstance(postgres_version, int) or postgres_version < 1
+):
+    raise ValueError("docker.miniflux.postgres_version must be a positive integer")
 
 required_secrets = ("postgres_password", "admin_username", "admin_password")
 missing_secrets = [key for key in required_secrets if not miniflux_secrets.get(key)]
@@ -123,13 +130,16 @@ if missing_secrets:
 if not re.fullmatch(r"[A-Za-z0-9_-]+", miniflux_secrets["postgres_password"]):
     raise ValueError("Miniflux PostgreSQL password must be URL-safe")
 
+postgres_major = deployed_postgres_major(
+    host, "miniflux", f"{homedir}/.docker/miniflux/db", postgres_version,
+)
 deploy_docker_service(
     service="miniflux",
     description="Miniflux Docker Service",
-    homedir=homedir, # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["miniflux","db"],
     username=host.data.get("username", "root"),
     usergroup=host.data.get("usergroup", "root"),
     private_env=private_environment("miniflux", miniflux, miniflux_secrets),
-    **miniflux_options(miniflux, credentials=miniflux_secrets),
+    **miniflux_options(miniflux, credentials=miniflux_secrets, postgres_major=postgres_major),
 )

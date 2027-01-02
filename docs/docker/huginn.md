@@ -2,7 +2,7 @@
 
 **Purpose:** Event-driven automation platform built from agents that monitor, transform and act on events; includes web and threaded worker services with PostgreSQL.
 
-**Enable and configure:** Add `docker.huginn` and set the required public `domain`. Options: `image` (default `ghcr.io/huginn/huginn-single-process:latest`), `postgres_image` (default `postgres:16-alpine`), `port` (8028), `seed_username` (default `admin`) and `enable_smokescreen` (default `True`). The PostgreSQL major version is configurable; changing it requires a database migration, not merely an image pull.
+**Enable and configure:** Add `docker.huginn` and set the required public `domain`. Options: `image` (default `ghcr.io/huginn/huginn-single-process:latest`), `postgres_image`, `port` (8028), `seed_username` (default `admin`) and `enable_smokescreen` (default `True`). Without `postgres_image`, new installations use PostgreSQL 18 and existing databases keep their major version; see [PostgreSQL major versions](../docker.md#postgresql-major-versions).
 
 **Required secrets:** `postgres_password`, `app_secret_token`, `seed_password` and `invitation_code` under `secrets.docker.huginn`. Values must be URL-safe single-line random strings; the app token must be at least 32 characters and the other values at least 16 characters. These secrets are needed before the service task can prepare deployment.
 
@@ -10,7 +10,7 @@
 
 **Persistent data:** `~/.docker/huginn/postgres/` (PostgreSQL UID/GID 70:70); Compose and private environment files are in the same project directory.
 
-**Maintenance:** Back up PostgreSQL with a consistent database dump and preserve the encrypted vault values. Export/review important agents before major upgrades. Pin both application and database images when reproducibility is required.
+**Maintenance:** Back up PostgreSQL with a consistent database dump and preserve the encrypted vault values. Export/review important agents before major upgrades.
 
 ## Populate with the service wizard
 
@@ -26,8 +26,8 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "huginn": {
-        "image": "ghcr.io/huginn/huginn-single-process:latest",  # Container image/tag; pin a version for reproducible upgrades.
-        "postgres_image": "postgres:16-alpine",  # PostgreSQL image/tag; major changes require a database migration.
+        "image": "ghcr.io/huginn/huginn-single-process:latest",  # Container image/tag.
+        "postgres_image": "postgres:18-alpine",  # Optional; leave out to match the existing database.
         "port": 8028,  # Host web interface port.
         "domain": "automation.example.com",  # Public hostname or URL; align it with the reverse proxy and application URL.
         "seed_username": "admin",  # Initial administrator login for a fresh database.

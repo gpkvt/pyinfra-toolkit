@@ -11,7 +11,7 @@ Configuration:
 
         Supported options:
             image (str): Docker image.
-                Defaults to "getgrav/grav:1.7".
+                Defaults to "getgrav/grav:latest".
 
             port (int): Host port exposed by Grav.
                 Defaults to 8080.
@@ -59,29 +59,36 @@ Notes:
 """
 
 from pyinfra import host
+from pyinfra.facts.files import Directory
 from pyinfra.operations import files
 
+from common import host_homedir
 from helpers.docker_service_config import grav_options
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 grav = host.data.get("docker", {}).get("grav", {})
 
 username = host.data.get("username", "root")
 usergroup = host.data.get("usergroup", "root")
 
-# Create persistent Grav data directory
+data_directory = f"{homedir}/.docker/grav/data"
+
+# The container sets its own permissions (fix_permissions), so set them only once.
 files.directory(
     name="Create Grav data directory",
-    path=f"{homedir}/.docker/grav/data/", # pylint: disable=undefined-variable
+    path=data_directory,
     user="www-data",
     group="www-data",
     mode="750",
+    _if=lambda: not host.get_fact(Directory, path=data_directory),
 )
 
 deploy_docker_service(
     service="grav",
     description="Grav CMS Docker Service",
-    homedir=homedir, # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["grav"],
     username=username,
     usergroup=usergroup,

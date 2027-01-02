@@ -49,7 +49,7 @@ The mandatory `tasks/config_preflight.py` check runs before initialization on ev
 | `tasks/config_preflight.py` | Aborts preparation on duplicate top-level configuration keys across active sources; no operations or secret reads. | [Duplicate configuration keys](configuration.md#duplicate-configuration-keys) |
 | `tasks/apt.py` | Downloads configured repository keys, writes APT source lists, updates package indexes, upgrades packages when the index changes, and installs packages. | `apt_sources`, `apt_packages` |
 | `tasks/hosts.py` | Manages `/etc/hosts` mappings. | `hostnames` |
-| `tasks/sudo.py` | Writes custom sudoers rules to `/etc/sudoers.d/99-local`, validates with `visudo`, and sets restrictive permissions. | `sudoers_rules` |
+| `tasks/sudo.py` | Writes custom sudoers rules to `/etc/sudoers.d/99-local`, validates with `visudo`, and sets restrictive permissions. Without rules, removes that file if this task created it. | `sudoers_rules` |
 | `tasks/system.py` | Manages hostname, timezone, locale, editor environment, keyboard, sysctl, udev and USBGuard. | See [System configuration](system.md). |
 | `tasks/ssh_keys.py` | Generates supported SSH keypairs only when both files are absent and manages authorized keys. Existing private keys are never overwritten; an incomplete keypair (only the private or public file exists) fails safely and requires manual repair. | `ssh_keys`, `ssh_authorized_keys`, `secrets.ssh` |
 | `tasks/git.py` | Installs Git and deploys the user Git configuration. HTTPS credentials for GitHub and Gist use `/usr/bin/gh auth git-credential` (requires GitHub CLI installed and authenticated separately); other hosts retain the existing `store` helper. | Git host data and `secrets.git_credentials` |
@@ -61,7 +61,7 @@ The mandatory `tasks/config_preflight.py` check runs before initialization on ev
 
 | Module | Inclusion condition | Responsibility |
 | --- | --- | --- |
-| `tasks/flatpak.py` | Flatpak executable detected during initialization | Installs configured Flatpak application IDs exclusively in the user's Flatpak installation, explicitly preferring the user-scoped Flathub remote when an app is available from multiple remotes; uses a sole alternative user remote when necessary, skips already-installed user apps, and updates/cleans up only user-scoped applications and runtimes. Install/update operations retry up to three times and allow subsequent deployment tasks to proceed after failures; failed downloads remain reported and are retried on a future run. |
+| `tasks/flatpak.py` | Flatpak executable detected on the target | Installs configured Flatpak application IDs exclusively in the user's Flatpak installation, explicitly preferring the user-scoped Flathub remote when an app is available from multiple remotes; uses a sole alternative user remote when necessary, skips already-installed user apps, and updates/cleans up only user-scoped applications and runtimes. Install/update operations retry up to three times and allow subsequent deployment tasks to proceed after failures; failed downloads remain reported and are retried on a future run. |
 | `tasks/github_repositories.py` | Non-empty `github_repositories` | Clones missing GitHub repositories as the configured user; verifies existing origins without fetching, switching branches or modifying local work. See [GitHub repository checkouts](configuration.md#github-repository-checkouts). |
 | `tasks/ssh_config.py` | `ssh_config` | Renders the user's SSH client configuration with a hardened global baseline followed by configured host entries. |
 | `tasks/wireguard.py` | `wireguard_config` and `secrets.wireguard` | Installs WireGuard and writes `/etc/wireguard/<interface>.conf`; does not start the service. |
@@ -85,7 +85,7 @@ Use `python scripts/sync-cosmic.py --dry-run` to preview supported live COSMIC s
 | `tasks/mullvad_extensions.py` | `mullvad_extensions` | Downloads configured browser extensions and reconciles managed `user.js` preferences in the distribution and existing default profile. |
 | `tasks/vscodium.py` | `vscodium` | Installs missing VSCodium extensions and merges configured user settings. |
 | `tasks/proton.py` | `proton` | Installs/configures selected Proton applications using the configured distribution sources. |
-| `tasks/cron.py` | Non-empty `cron_jobs` | Installs the cron package, ensures the daemon is enabled/running, and manages named user/root crontab entries. |
+| `tasks/cron.py` | Always; installs cron only for a non-empty `cron_jobs` | Installs the cron package, ensures the daemon is enabled/running, manages named user/root crontab entries, and removes jobs that are no longer configured. |
 
 ## Server role tasks
 
@@ -95,7 +95,7 @@ The server role is enabled with `server.enabled: True`; each service also requir
 | --- | --- | --- |
 | `tasks/server/firewall.py` | Adapts the server firewall policy to the shared UFW task; permits SSH by default, HTTP(S) for enabled Nginx and configured WireGuard UDP listener ports. | `server.firewall.enabled`, `server.firewall.rules` |
 | `tasks/server/vpn.py` | Deploys validated WireGuard interface configurations and enables each `wg-quick@INTERFACE` service at boot. | `server.vpn.enabled`, `wireguard_config`, encrypted `secrets.wireguard` |
-| `tasks/server/deploy.py` / `tasks/server/ssh.py` | Validates and stages hardened sshd preferences through the shared system task, then installs and enables OpenSSH server. | `server.ssh.enabled`, `server.ssh.options` |
+| `tasks/server/deploy.py` / `tasks/server/ssh.py` | Validates and stages hardened sshd preferences through the shared system task, then installs and enables OpenSSH server. Applies a changed port to `ssh.socket` where systemd opens it. | `server.ssh.enabled`, `server.ssh.options` |
 | `tasks/server/nginx.py` | Installs Nginx, manages named site configuration files and symlinks, validates with `nginx -t`, and reloads only when managed sites change. | `server.nginx.enabled`, `server.nginx.sites` |
 | WG-Easy Docker VPN | Adds `wg-easy` to the normal Docker service dispatcher when the server role feature is enabled; uses standard Docker lifecycle and host bind-mount persistence. | `server.wg_easy.enabled`, optional `docker["wg-easy"]` settings |
 
@@ -109,7 +109,7 @@ The modules below are included by `deploy.py` only when the matching top-level f
 | `tasks/workstation/power.py` | Installs/enables TLP or Power Profiles Daemon and removes the conflicting manager. | `power.enabled`, `power.manager` |
 | `tasks/workstation/hardware.py` | Installs fwupd and optional CPU microcode. Firmware updates are not applied automatically. | `hardware.enabled`, `hardware.cpu_vendor` (`intel`, `amd` or unset) |
 | `tasks/workstation/storage.py` | Installs `smartmontools` and `nvme-cli`; optionally manages selected whole-disk SMART/NVMe health checks and systemd failure handlers. | `storage.enabled`, `storage.health_checks` |
-| `tasks/zfs.py` | Installs ZFS tools; optionally creates explicitly configured pools, datasets and named snapshots and reconciles selected properties; supports scheduled snapshots with explicit prefix retention and scrub cron jobs. Never destroys/replaces pool or dataset storage. | `zfs.enabled`; see [ZFS configuration](zfs.md) for all options and safety notes. |
+| `tasks/zfs.py` | Installs ZFS tools; optionally creates explicitly configured pools, datasets and named snapshots and reconciles selected properties; supports scheduled snapshots with explicit prefix retention and scrub cron jobs, and removes retired schedules. Never destroys/replaces pool or dataset storage. | `zfs.enabled`; see [ZFS configuration](zfs.md) for all options and safety notes. |
 | `tasks/workstation/peripherals.py` | Installs optional printer/scanner packages; enables CUPS when printing is selected. | `peripherals.enabled`, `printing`, `scanning` |
 | `tasks/workstation/desktop.py` | Installs common desktop integration utilities. A custom package list replaces the defaults. | `desktop.enabled`, optional `packages` list |
 | `tasks/workstation/maintenance.py` | Installs `needrestart`, `debian-goodies` and `apt-file`; does not enable unattended upgrades or schedule reboots. | `maintenance.enabled` |
@@ -120,12 +120,13 @@ The tracked `group_data/workstation.py.example` and `group_data/server.py.exampl
 
 ### Cron jobs
 
-Define jobs in the host or group data key `cron_jobs`. The list is empty by default, so hosts without configured jobs do not install or enable cron. Each entry requires a stable `name`, a single-line `command`, and at least one schedule field (`minute`, `hour`, `day_of_month`, `month`, `day_of_week`, or `special_time`). The schedule fields accept the same values as pyinfra's `crontab.crontab` operation, including lists and cron expressions such as `"*/15"`.
+Define jobs in the host or group data key `cron_jobs`. The list is empty by default, so hosts without configured jobs do not install or enable cron. Each entry requires a stable `name`, a single-line `command`, and at least one schedule field (`minute`, `hour`, `day_of_month`, `month`, `day_of_week`, or `special_time`). The schedule fields accept the standard cron values, including lists and cron expressions such as `"*/15"`.
 
 - `scope: "user"` (default) manages the crontab of the configured `username`.
 - `scope: "root"` manages root's crontab.
-- `present: False` removes the named job; keep its `name` and `command` in the configuration while removing it.
-- The stable `name` is stored as pyinfra's `cron_name`, so changing a command or schedule updates the existing entry instead of adding a duplicate.
+- Removing a job from the list, or emptying the list, removes it from the crontab. The task records deployed jobs by name and checksum in `/var/lib/pyinfra-toolkit/cron-jobs.json` and removes only recorded jobs. A retired job that was edited on the target is kept with a warning.
+- `present: False` removes the named job even if it was edited or never recorded. Use it for jobs you removed from the configuration before this record existed. The entry still needs its `name` and a `command`.
+- Jobs are matched by the exact `name`, which is stored in a `# pyinfra-name=` comment above the entry. Other entries are preserved, also if they run the same command. Changing a command or schedule updates the existing entry instead of adding a duplicate.
 - The task installs the Debian/Ubuntu `cron` package and ensures the `cron` service is enabled and running whenever the list contains jobs. Both scopes are managed through sudo, so the deployment account needs suitable sudo privileges.
 - Duplicate names within the same target user's crontab, multiline names/commands and unknown configuration fields are rejected.
 

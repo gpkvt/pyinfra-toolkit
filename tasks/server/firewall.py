@@ -9,9 +9,20 @@ rules = config.get("rules", {})
 if not isinstance(rules, dict):
     raise ValueError("server.firewall.rules must be a dictionary")
 
+
+def default_ssh_rule():
+    """Open the configured SSH port, unless another rule already covers it."""
+    ssh = host.data.get("server", {}).get("ssh", {})
+    port = ssh.get("options", {}).get("Port", 22) if ssh.get("enabled", False) else 22
+    custom = (rule.get("rule") if isinstance(rule, dict) else None for rule in rules.values())
+    if port == 22 or any(re.search(rf"\b{port}\b", rule) for rule in custom if isinstance(rule, str)):
+        return "Allow"
+    return {"action": "Allow", "rule": f"{port}/tcp"}
+
+
 # Preserve remote access by allowing SSH unless the operator explicitly
 # supplies a different ssh rule. HTTP(S) are opened only for enabled Nginx.
-managed = {"ssh": "Allow", **rules}
+managed = {"ssh": default_ssh_rule(), **rules}
 for interface, settings in (
     host.data.get("wireguard_config", {}).items()
     if host.data.get("server", {}).get("vpn", {}).get("enabled", False)
@@ -34,5 +45,5 @@ if host.data.get("server", {}).get("nginx", {}).get("enabled", False):
     managed.setdefault("https", {"action": "Allow", "rule": "443/tcp"})
 if host.data.get("ufw"):
     raise ValueError("Use server.firewall.rules instead of defining ufw separately on server-role hosts")
-host.data["ufw"] = managed
+host.data.ufw = managed
 local.include("tasks/ufw.py")

@@ -2,7 +2,7 @@
 
 **Purpose:** Network-wide DNS resolver, filtering and DNS rewrites for LAN and WireGuard clients.
 
-**Enable and configure:** Add `docker.adguard_home = {}`. Optional `image` defaults to `adguard/adguardhome:v0.107.80`; `web_port` defaults to `3000`. It uses host networking so DNS listens directly on TCP/UDP 53. The task reconciles the web UI address to `127.0.0.1:<web_port>` after initial setup.
+**Enable and configure:** Add `docker.adguard_home = {}`. Optional `image` defaults to `adguard/adguardhome:latest`; `web_port` defaults to `3000`. It uses host networking so DNS listens directly on TCP/UDP 53. The task reconciles the web UI address to `127.0.0.1:<web_port>` after initial setup.
 
 **Secrets:** No deployment secret is required. DNS allowlists, upstream resolvers, filters and administrator credentials are configured in AdGuard Home itself and persisted in its configuration directory; they are not generated from inventory.
 
@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "adguard_home": {
-        "image": "adguard/adguardhome:v0.107.80",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "adguard/adguardhome:latest",  # Container image/tag.
         "web_port": 3000,  # Loopback-only AdGuard web UI port.
     },
 }

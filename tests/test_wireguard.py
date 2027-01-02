@@ -1,6 +1,5 @@
 """Validation tests for WireGuard interface configuration."""
 
-import builtins
 from pathlib import Path
 
 from jinja2 import Environment, StrictUndefined
@@ -12,8 +11,7 @@ def test_wireguard_rejects_invalid_interface_names(
     pyinfra_task_harness, monkeypatch, interface,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"wireguard": {interface: {"privatekey": "private", "peers": []}}},
         raising=False,
     )
@@ -24,7 +22,7 @@ def test_wireguard_rejects_invalid_interface_names(
 
 
 def test_wireguard_rejects_missing_interface_secrets(pyinfra_task_harness, monkeypatch):
-    monkeypatch.setattr(builtins, "secrets", {"wireguard": {}}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {"wireguard": {}}, raising=False)
     with pytest.raises(ValueError, match="Missing WireGuard secrets"):
         pyinfra_task_harness.load("wireguard.py", {
             "wireguard_config": {
@@ -35,8 +33,7 @@ def test_wireguard_rejects_missing_interface_secrets(pyinfra_task_harness, monke
 
 def test_wireguard_rejects_missing_private_key(pyinfra_task_harness, monkeypatch):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"wireguard": {"wg0": {"peers": []}}},
         raising=False,
     )
@@ -52,8 +49,7 @@ def test_wireguard_deploys_valid_interface_with_matching_secret(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"wireguard": {"wg0": {"privatekey": "private", "peers": []}}},
         raising=False,
     )

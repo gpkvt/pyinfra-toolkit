@@ -19,7 +19,7 @@ fail2ban = {
 }
 ```
 
-All settings are validated before deployment. `sshd_enabled` defaults to true when Fail2ban is enabled; configure trusted administrator addresses in `ignoreip` before applying an SSH jail to avoid locking yourself out. Fail2ban manages `/etc/fail2ban/jail.d/pyinfra-toolkit.local`; retain unrelated jail files. A changed jail drop-in triggers a daemon restart; unchanged configuration leaves the service running without restart.
+All settings are validated before deployment. Bans apply to port 22 and to the `Port` set in `server.ssh.options` or `portable_preferences.sshd`. If you change the SSH port outside the toolkit, set `port` for the `[sshd]` jail in a separate file whose name sorts after `pyinfra-toolkit.local` in `/etc/fail2ban/jail.d/`. `sshd_enabled` defaults to true when Fail2ban is enabled; configure trusted administrator addresses in `ignoreip` before applying an SSH jail to avoid locking yourself out. Fail2ban manages `/etc/fail2ban/jail.d/pyinfra-toolkit.local`; retain unrelated jail files. A changed jail drop-in triggers a daemon restart; unchanged configuration leaves the service running without restart.
 
 ## Operations
 
@@ -29,4 +29,4 @@ All settings are validated before deployment. `sshd_enabled` defaults to true wh
 - SSH jail: `sudo fail2ban-client status sshd`
 - Unban address: `sudo fail2ban-client set sshd unbanip <IP>`
 
-The daemon applies host firewall rules and may block remote access. Review your trusted source IPs and ensure SSH log collection is available before enabling the SSH jail.
+The daemon applies host firewall rules and may block remote access. Review your trusted source IPs and ensure SSH log collection is available before enabling the SSH jail. See [Lockout recovery](lockout-recovery.md#fail2ban) if your address is banned.

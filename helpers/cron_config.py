@@ -65,3 +65,11 @@ def normalize(jobs, username):
         raise ValueError("cron_jobs must be a list")
     seen_jobs = set()
     return [_validate_job(job, username, seen_jobs) for job in jobs]
+
+
+def render_line(command, schedule):
+    """Return the crontab line for a validated job."""
+    if "special_time" in schedule:
+        return f"{schedule['special_time']} {command.strip()}"
+    fields = (schedule.get(field, "*") for field in ("minute", "hour", "day_of_month", "month", "day_of_week"))
+    return " ".join([*(",".join(map(str, field)) if isinstance(field, list) else str(field) for field in fields), command.strip()])

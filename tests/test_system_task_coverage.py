@@ -67,7 +67,7 @@ def test_supplementary_groups_are_a_noop_when_memberships_are_current(pyinfra_ta
     harness.explicit_facts[("Command", "id -Gn -- tester")] = "tester audio video"
     load_system(harness, {"username": "tester", "supplementary_groups": ["video", "audio"]})
     assert not operations(harness, "server", "user")
-    assert not any(command.startswith("getent group") for _, command in harness.fact_requests)
+    assert not any((command or "").startswith("getent group") for _, command in harness.fact_requests)
 
 
 @pytest.mark.parametrize(("username", "groups"), [

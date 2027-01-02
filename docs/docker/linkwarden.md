@@ -10,7 +10,7 @@
 
 **Persistent data:** `~/.docker/linkwarden/postgres/`, `data/` and `meili/`.
 
-**Maintenance:** Back up the PostgreSQL database and Linkwarden file storage together; include Meilisearch data if retaining the existing index is important (it can otherwise require reindexing). Preserve the vault keys across restore.
+**Maintenance:** Back up the PostgreSQL database and Linkwarden file storage together; include Meilisearch data if retaining the existing index is important (it can otherwise require reindexing). Preserve the vault keys across restore. PostgreSQL 16 and Meilisearch 1.13.3 are the versions Linkwarden ships with.
 
 ## Populate with the service wizard
 
@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "linkwarden": {
-        "image": "ghcr.io/linkwarden/linkwarden:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "ghcr.io/linkwarden/linkwarden:latest",  # Container image/tag.
         "port": 8021,  # Host web interface port.
         "domain": "linkwarden.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
         "blacklist": [],  # Bookmark IDs excluded from Homepage bookmark synchronization.

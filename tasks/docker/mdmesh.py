@@ -17,12 +17,12 @@ from pyinfra.operations import files, server
 
 from helpers.docker_service_config import mdmesh_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
-from common import command_output_text
+from common import command_output_text, host_secrets
 
 def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
     """Schedule MDMesh deployment when its required public domain is configured."""
     mdmesh = host.data.get("docker", {}).get("mdmesh", {})
-    mdmesh_secrets = secrets.get("docker", {}).get("mdmesh", {})  # pylint: disable=undefined-variable
+    mdmesh_secrets = host_secrets(host).get("docker", {}).get("mdmesh", {})
     username = host.data.get("username", "root")
     usergroup = host.data.get("usergroup", "root")
     homedir = host.data.get("homedir", f"/home/{username}")
@@ -30,14 +30,16 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
     version = mdmesh.get("version", "latest")
     if version == "latest":
         release_repo = mdmesh.get("github_repo", "MDMesh-app/MDMesh")
-        release_url = f"https://api.github.com/repos/{release_repo}/releases/latest"
+        # This page redirects to the newest stable release. Unlike the API, it has
+        # no hourly limit per IP address for requests without a login.
+        release_url = f"https://github.com/{release_repo}/releases/latest"
         release_query = (
             "python3 -c "
             + shlex.quote(
-                "import json, urllib.request; "
+                "import urllib.request; "
                 f"request = urllib.request.Request({release_url!r}, "
-                "headers={'User-Agent': 'pyinfra-mdmesh-task'}); "
-                "print(json.load(urllib.request.urlopen(request, timeout=15))['tag_name'])"
+                "method='HEAD', headers={'User-Agent': 'pyinfra-mdmesh-task'}); "
+                "print(urllib.request.urlopen(request, timeout=15).url.rsplit('/', 1)[-1])"
             )
         )
         release_tag = command_output_text(host.get_fact(Command, release_query + " 2>/dev/null || true", _sudo=False)).strip()
@@ -172,13 +174,17 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
         sleep 5
     done
     for attempt in $(seq 1 120); do
-        schema_ready=$(docker compose exec -T postgres psql -U mdmesh -d mdmesh -Atqc \\
-            "SELECT to_regclass('public.settings') IS NOT NULL AND to_regclass('public.devices') IS NOT NULL" \\
-            2>/dev/null || true)
-        [ "$schema_ready" = "t" ] && break
-        [ "$attempt" -lt 120 ] || {{ echo "MDMesh settings/devices schema did not initialize" >&2; exit 1; }}
+        # The server writes this file after all migrations, as upstream's installer
+        # expects. Single tables exist earlier, while the seed needs all of them.
+        initialized=$(docker compose exec -T -u mdmesh server cat /opt/mdmesh/initialized.txt 2>/dev/null || true)
+        [ -z "$initialized" ] || break
+        [ "$attempt" -lt 120 ] || {{ echo "MDMesh server did not finish its database migrations" >&2; exit 1; }}
         sleep 5
     done
+    case "$initialized" in
+        OK*) ;;
+        *) echo "MDMesh server reported a database initialization error; see its container log" >&2; exit 1 ;;
+    esac
     set -a
     . ./.env
     set +a

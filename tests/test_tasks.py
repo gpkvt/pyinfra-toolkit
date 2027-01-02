@@ -7,7 +7,6 @@ that task modules can be evaluated and that selected helpers/facts preserve
 important behavior without contacting or modifying a real machine.
 """
 
-import builtins
 import json
 import os
 import runpy
@@ -21,7 +20,7 @@ from threading import Barrier
 
 import pytest
 
-from conftest import ROOT, load_module
+from conftest import ROOT, cron_state, load_module
 from helpers.homepage_config import homepage_api_exclusions
 
 
@@ -50,6 +49,9 @@ def test_top_level_task_module_loads_with_mocked_pyinfra(pyinfra_task_harness, t
 
         pyinfra_task_harness.host.run_shell_command = editor_status
         pyinfra_task_harness.load(task_name, {"editor": "vi", "visual_editor": "vi"})
+    elif task_name == "cron.py":
+        pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
+        pyinfra_task_harness.load(task_name)
     else:
         pyinfra_task_harness.load(task_name)
 
@@ -270,8 +272,7 @@ def test_mdmesh_deploys_pinned_android_mdm_with_private_secrets(
     """MDMesh uses the shared Compose helper and keeps all persistent data on host paths."""
     monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"docker": {"mdmesh": {
             "database_password": "db-password-" + "x" * 32,
             "hash_secret": "hash-secret-" + "x" * 32,
@@ -283,7 +284,7 @@ def test_mdmesh_deploys_pinned_android_mdm_with_private_secrets(
 
     def get_fact(_fact, command="", **_kwargs):
         release_commands.append(command)
-        if "api.github.com/repos/MDMesh-app/MDMesh/releases/latest" in command:
+        if "https://github.com/MDMesh-app/MDMesh/releases/latest" in command:
             return "v0.5.0"
         if command == "id -u":
             return "0"
@@ -391,7 +392,7 @@ def test_mdmesh_deploys_pinned_android_mdm_with_private_secrets(
 
 def test_mdmesh_requires_encrypted_secrets(pyinfra_task_harness, monkeypatch):
     """An incomplete MDMesh secret set fails before any deployment operations are scheduled."""
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"mdmesh": {}}}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {"docker": {"mdmesh": {}}}, raising=False)
     with pytest.raises(ValueError, match="database_password, hash_secret, admin_password"):
         pyinfra_task_harness.load("docker/mdmesh.py", {
             "docker": {"mdmesh": {
@@ -404,8 +405,7 @@ def test_mdmesh_requires_encrypted_secrets(pyinfra_task_harness, monkeypatch):
 def test_paperless_exposes_consume_directory_in_home(pyinfra_task_harness, monkeypatch):
     """Paperless imports files placed in the user's visible ~/Paperless folder."""
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"docker": {"paperless": {
             "postgres_password": "ci-postgres",
             "secret_key": "ci-paperless-secret",
@@ -879,7 +879,7 @@ def test_docker_service_treats_missing_systemd_status_as_inactive(pyinfra_task_h
 
 def test_caddy_deploys_and_enables_daily_renewal_timer(pyinfra_task_harness, monkeypatch):
     """Caddy certificate renewal is scheduled by the user systemd timer."""
-    monkeypatch.setattr(builtins, "secrets", {
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {
         "dehydrated": {"hetzner_api_token": "test-token"},
     })
     pyinfra_task_harness.load("caddy.py", {
@@ -946,7 +946,7 @@ def test_caddy_does_not_rebuild_or_recreate_when_image_and_container_are_current
     pyinfra_task_harness, monkeypatch,
 ):
     """An unchanged Caddy image and healthy container cause no Docker actions."""
-    monkeypatch.setattr(builtins, "secrets", {
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {
         "dehydrated": {"hetzner_api_token": "test-token"},
     })
     status_sudo_flags = []
@@ -1006,7 +1006,7 @@ def test_caddy_retries_reload_when_deployed_config_is_not_acknowledged(
     pyinfra_task_harness, monkeypatch,
 ):
     """A missing or stale reload marker causes validation and reload to run."""
-    monkeypatch.setattr(builtins, "secrets", {
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {
         "dehydrated": {"hetzner_api_token": "test-token"},
     })
     def get_fact(_fact, command="", **_kwargs):
@@ -1207,7 +1207,7 @@ def test_appflowy_secret_environment_is_uploaded_with_private_permissions(
     pyinfra_task_harness, monkeypatch,
 ):
     """The secret-bearing .env is uploaded without rendering a content diff."""
-    monkeypatch.setattr(builtins, "secrets", {
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {
         "docker": {
             "appflowy": {
                 "postgres_password": "a" * 32,
@@ -1240,81 +1240,6 @@ def test_appflowy_secret_environment_is_uploaded_with_private_permissions(
         and kwargs.get("dest", "").endswith("/appflowy/.env")
         for namespace, name, kwargs in pyinfra_task_harness.calls
     )
-
-
-def test_cron_task_manages_user_and_root_jobs(pyinfra_task_harness):
-    pyinfra_task_harness.load("cron.py", {
-        "username": "deploy",
-        "cron_jobs": [
-            {
-                "name": "user-cleanup",
-                "command": "/usr/local/bin/cleanup",
-                "scope": "user",
-                "minute": "*/15",
-            },
-            {
-                "name": "root-maintenance",
-                "command": "/usr/local/sbin/maintenance",
-                "scope": "root",
-                "special_time": "@daily",
-            },
-        ],
-    })
-
-    installs = [
-        call for call in pyinfra_task_harness.calls
-        if call[0] == "crontab" and call[1] == "crontab"
-    ]
-    assert len(installs) == 2
-    user_job = installs[0][2]
-    assert user_job["cron_name"] == "user-cleanup"
-    assert user_job["user"] == "deploy"
-    assert user_job["_sudo"] is True
-    assert user_job["minute"] == "*/15"
-
-    root_job = installs[1][2]
-    assert root_job["cron_name"] == "root-maintenance"
-    assert root_job["user"] == "root"
-    assert root_job["special_time"] == "@daily"
-
-    assert any(
-        call[0] == "apt" and call[1] == "packages"
-        and call[2]["packages"] == ["cron"]
-        for call in pyinfra_task_harness.calls
-    )
-    assert any(
-        call[0] == "server" and call[1] == "service"
-        and call[2]["service"] == "cron"
-        and call[2]["running"] is True
-        and call[2]["enabled"] is True
-        for call in pyinfra_task_harness.calls
-    )
-
-
-def test_cron_task_does_nothing_without_configured_jobs(pyinfra_task_harness):
-    pyinfra_task_harness.load("cron.py", {"cron_jobs": []})
-
-    assert not pyinfra_task_harness.calls
-
-
-def test_cron_task_can_remove_job_by_stable_name(pyinfra_task_harness):
-    pyinfra_task_harness.load("cron.py", {
-        "username": "deploy",
-        "cron_jobs": [{
-            "name": "obsolete-job",
-            "command": "/usr/local/bin/obsolete",
-            "scope": "user",
-            "present": False,
-        }],
-    })
-
-    removal = [
-        call for call in pyinfra_task_harness.calls
-        if call[0] == "crontab" and call[1] == "crontab"
-    ]
-    assert len(removal) == 1
-    assert removal[0][2]["cron_name"] == "obsolete-job"
-    assert removal[0][2]["present"] is False
 
 
 @pytest.mark.parametrize(
@@ -1433,7 +1358,7 @@ def test_firefly_fints_image(pyinfra_task_harness, monkeypatch, config, expected
     docker_module.ensure_numeric_directory = lambda *args: None
     docker_module.deploy_docker_service = lambda **kwargs: calls.append(kwargs)
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"firefly-iii": {
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {"docker": {"firefly-iii": {
         "database_password": "test-db",
         "mysql_root_password": "test-root",
         "app_key": "test-key",
@@ -1461,7 +1386,7 @@ def test_firefly_tan_patch_guard(pyinfra_task_harness, monkeypatch, config, sche
     docker_module.ensure_numeric_directory = lambda *args: None
     docker_module.deploy_docker_service = lambda **kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"firefly-iii": {
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {"docker": {"firefly-iii": {
         "database_password": "test-db", "mysql_root_password": "test-root",
         "app_key": "test-key", "cron_token": "a" * 32,
     }}})

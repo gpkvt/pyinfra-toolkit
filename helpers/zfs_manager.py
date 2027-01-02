@@ -14,6 +14,7 @@ from pathlib import PurePosixPath
 POOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
 DATASET_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9_.:-]+)*")
 PROPERTY_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_:.-]*")
+SIZE_VALUE = re.compile(r"([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:B|([KMGTPEZ])(?:I?B)?)?", re.ASCII | re.IGNORECASE)
 
 
 def _pool_devices(name, pool):
@@ -130,6 +131,7 @@ def _validate_snapshots(snapshots, pools):
 
 def _validate_snapshot_schedules(snapshot_schedules, pools):
     """Validate timestamped snapshot schedules and retention boundaries."""
+    targets = {}
     for name, schedule in snapshot_schedules.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or not isinstance(schedule, dict):
             raise ValueError(f"Invalid ZFS snapshot schedule: {name!r}")
@@ -150,6 +152,13 @@ def _validate_snapshot_schedules(snapshot_schedules, pools):
             raise ValueError(f"Snapshot schedule {name!r} prefix must be alphanumeric/dot/dash/underscore")
         if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
             raise ValueError(f"Snapshot schedule {name!r} keep must be a positive integer")
+        if schedule.get("present", True):
+            other = targets.setdefault((dataset, prefix), name)
+            if other != name:
+                raise ValueError(
+                    f"Snapshot schedules {other!r} and {name!r} share dataset {dataset!r} and prefix {prefix!r}; "
+                    "use distinct prefixes so they cannot prune each other's snapshots"
+                )
 
 def _validate_scrub_schedules(scrub_schedules, pools):
     """Validate pool scrub schedules and lifecycle settings."""
@@ -209,22 +218,44 @@ def exists(kind, name):
     return name in run(command).splitlines()
 
 
-def get_property(kind, name, prop):
-    command = ["zpool", "get", "-H", "-o", "value", prop, name] if kind == "pool" else [
-        "zfs", "get", "-H", "-o", "value", prop, name
-    ]
-    return run(command, check=True)
+def get_property(kind, name, prop, *, exact=False):
+    """Read one property; exact output is unrounded, such as bytes instead of 1.50T."""
+    return run([
+        "zpool" if kind == "pool" else "zfs", "get", "-H", *(["-p"] if exact else []),
+        "-o", "value", prop, name,
+    ], check=True)
+
+
+def property_text(value):
+    """Render a configured property value as ZFS command input."""
+    return ("on" if value else "off") if isinstance(value, bool) else str(value)
+
+
+def size_bytes(value):
+    """Parse a ZFS number such as 128k, 1.5T or 1TiB; return None for other text."""
+    match = SIZE_VALUE.fullmatch(value)
+    if not match:
+        return None
+    number, unit = match.groups()
+    scale = 1024 ** ("KMGTPEZ".index(unit.upper()) + 1 if unit else 0)
+    # ZFS uses floating point only for decimal input and truncates the result.
+    return int(float(number) * scale) if "." in number else int(number) * scale
 
 
 def property_changes(kind, name, properties):
     """Return only property values that differ from current target state."""
     changes = {}
     for prop, value in properties.items():
-        desired = ("on" if value else "off") if isinstance(value, bool) else str(value)
-        current = get_property(kind, name, prop)
+        desired = property_text(value)
+        # User properties contain a colon and are arbitrary text, never sizes.
+        size = None if ":" in prop else size_bytes(desired)
+        if size is None:
+            current = get_property(kind, name, prop)
+        else:
+            current = get_property(kind, name, prop, exact=True)
         if current is None:
             raise RuntimeError(f"Cannot read ZFS {kind} property {prop!r} on {name!r}")
-        if current != desired:
+        if current != desired and (size is None or size_bytes(current) != size):
             changes[prop] = desired
     return changes
 
@@ -325,6 +356,11 @@ def apply(config):
                 if settings.get("sparse", False):
                     create_args.append("-s")
                 create_args.extend(["-V", str(settings["volsize"])])
+            # Some properties, such as volblocksize, can only be set at creation.
+            # volsize is already supplied by -V.
+            for prop, value in settings.get("properties", {}).items():
+                if prop != "volsize":
+                    create_args.extend(["-o", f"{prop}={property_text(value)}"])
             run([*create_args, name])
         for prop, value in property_changes("dataset", name, settings.get("properties", {})).items():
             run(["zfs", "set", f"{prop}={value}", name])

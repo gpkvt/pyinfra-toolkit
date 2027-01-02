@@ -28,4 +28,4 @@ if config.get("enabled", False):
         normalize_preferences({"sshd": options})
         apt.packages(name="Install OpenSSH server", packages=["openssh-server"])
         portable["sshd"] = options
-        host.data["portable_preferences"] = portable
+        host.data.portable_preferences = portable

@@ -24,18 +24,21 @@ Security:
 
 from pyinfra import host
 
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import vaultwarden_options, private_environment
 from tasks.docker import deploy_docker_service
 
+homedir = host_homedir(host)
+
 vaultwarden = host.data.get("docker", {}).get("vaultwarden", {})
-vaultwarden_secrets = secrets.get("docker", {}).get("vaultwarden", {})  # pylint: disable=undefined-variable
+vaultwarden_secrets = host_secrets(host).get("docker", {}).get("vaultwarden", {})
 username = host.data.get("username", "root")
 usergroup = host.data.get("usergroup", "root")
 
 deploy_docker_service(
     service="vaultwarden",
     description="Vaultwarden Password Manager",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["vaultwarden"],
     username=username,
     usergroup=usergroup,

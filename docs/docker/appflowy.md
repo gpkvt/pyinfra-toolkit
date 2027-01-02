@@ -1,6 +1,6 @@
 # Appflowy
 
-**Purpose:** Self-hosted collaborative workspace and knowledge platform. The deployed stack includes Cloud, GoTrue, PostgreSQL/pgvector, Redis, MinIO, AI, Worker, Search, Web, Admin and Nginx components.
+**Purpose:** Self-hosted collaborative workspace and knowledge platform. The deployed stack includes Cloud, GoTrue, PostgreSQL/pgvector, Redis, MinIO-compatible storage (Silo), AI, Worker, Search, Web, Admin and Nginx components.
 
 **Enable and configure:** Add `docker.appflowy`. Options: `port` (default `8026`), `domain` (default `appflowy.21x9.org`), `admin_email` (initial administrator email; default `admin@appflowy.21x9.org`) and `app_services` (Compose services to start; defaults to `["nginx"]`). Nginx binds to loopback; configure the existing reverse proxy for the public hostname.
 
@@ -10,7 +10,7 @@
 
 **Persistent data:** `~/.docker/appflowy/postgres/`, `minio/`, `search/`, plus the private `.env` and generated `nginx.conf` under `~/.docker/appflowy/`. Redis is intentionally not persisted.
 
-**Maintenance:** Back up PostgreSQL, MinIO and Search state together with the private environment file. Treat Redis as transient. Follow AppFlowy's release and migration guidance before changing the stack version.
+**Maintenance:** Back up PostgreSQL, MinIO and Search state together with the private environment file. Treat Redis as transient. AppFlowy services follow their `latest` images, and database migrations run on start, so back up before deploying and check AppFlowy's release notes. PostgreSQL stays on version 16, which AppFlowy supports. File storage uses Silo, a maintained MinIO fork, instead of the discontinued MinIO release that AppFlowy ships; it reads the existing files in `minio/`. The MCP service for AI apps is not deployed.
 
 ## Populate with the service wizard
 

@@ -26,12 +26,15 @@ import re
 from pyinfra import host
 from pyinfra.operations import files
 
+from common import host_homedir, host_secrets
 from helpers.docker_service_config import linkwarden_options, private_environment
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
+homedir = host_homedir(host)
+
 linkwarden = host.data.get("docker", {}).get("linkwarden", {})
 linkwarden_secrets = (
-    secrets.get("docker", {}).get("linkwarden", {})  # pylint: disable=undefined-variable
+    host_secrets(host).get("docker", {}).get("linkwarden", {})
 )
 required_secrets = ("postgres_password", "nextauth_secret", "meili_master_key")
 missing_secrets = [key for key in required_secrets if not linkwarden_secrets.get(key)]
@@ -47,13 +50,13 @@ usergroup = host.data.get("usergroup", "root")
 
 # PostgreSQL 16 Alpine runs as UID/GID 70:70 and needs exclusive access.
 ensure_numeric_directory(
-    f"{homedir}/.docker/linkwarden/postgres", 70, 70, "700"  # pylint: disable=E0602
+    f"{homedir}/.docker/linkwarden/postgres", 70, 70, "700"
 )
 
 for directory in ("data", "meili"):
     files.directory(
         name=f"Create Linkwarden {directory} storage directory",
-        path=f"{homedir}/.docker/linkwarden/{directory}/", # pylint: disable=E0602
+        path=f"{homedir}/.docker/linkwarden/{directory}/",
         user=username,
         group=usergroup,
         mode="750",
@@ -62,7 +65,7 @@ for directory in ("data", "meili"):
 deploy_docker_service(
     service="linkwarden",
     description="Linkwarden Bookmark Manager",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["postgres","meilisearch","linkwarden"],
     username=username,
     usergroup=usergroup,

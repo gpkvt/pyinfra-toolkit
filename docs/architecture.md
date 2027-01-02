@@ -25,7 +25,7 @@ tasks/*.py ───────── pyinfra operations and task-specific vali
        │             ├── templates/  rendered, parameterized files
        │             └── files/      static payloads
        ▲
-common.py ────────── shared runtime values and decrypted secrets
+common.py ────────── per-host secrets and shared helpers
 ```
 
 | Component | Responsibility |
@@ -33,7 +33,7 @@ common.py ────────── shared runtime values and decrypted sec
 | `inventory.py` | Declares target hosts, SSH connection settings and `_sudo` behavior. |
 | `group_data/` | Supplies target-specific and group/role settings, exposed together through `host.data`. |
 | `deploy.py` | Calls initialization, includes core tasks and gates optional tasks. |
-| `common.py` | Loads the encrypted secrets file and publishes shared runtime values. |
+| `common.py` | Loads the encrypted secrets for each host and provides shared helpers. |
 | `tasks/` | Declares operations for system, network, service and user configuration. |
 | `templates/` | Holds Jinja2 templates rendered by task modules. |
 | `files/` | Holds static files copied or synchronized by task modules, including the `gpg-vault` secret-management utility. |
@@ -41,7 +41,7 @@ common.py ────────── shared runtime values and decrypted sec
 ## Execution lifecycle
 
 1. **Inventory loading.** pyinfra loads `inventory.py`. `production` is built from `_all_hosts` after removing names in `disabled_hosts`. The special `@local` host represents the machine running pyinfra.
-2. **Preflight and initialization.** `deploy.py` checks the active targets' loaded configuration sources, including during dry runs and partial deployments. It reuses a successful check within the same deployment for targets already validated. It then calls `common.initialize(host, check_flatpak=True)`. When `secrets.json.gpg` exists, initialization decrypts and parses it and selects the current host's secrets. It also sets the configured home directory and detects the Flatpak executable when requested.
+2. **Preflight and initialization.** `deploy.py` checks the active targets' loaded configuration sources, including during dry runs and partial deployments. It reuses a successful check within the same deployment for targets already validated. It then calls `common.initialize(host)`. When `secrets.json.gpg` exists, initialization decrypts and parses it and selects the current host's secrets. The result belongs to that host only.
 3. **Task selection.** Core task modules are included unconditionally. Optional modules are included when the relevant `host.data` value, secret entry, or detected executable is truthy. The workstation and server roles are inventory groups: `workstation = ["@local"]` assigns the local target to `group_data/workstation.py`; add server targets to `server = ["web01"]` to load `group_data/server.py`. `deploy.py` includes each server service only when the master `server.enabled` and matching feature `enabled` flags are true. The exact gates are listed in [Deployment workflow](deployment.md).
 4. **Local secret maintenance.** `files/scripts/gpg-vault` is synchronized to the configured user's scripts directory by `tasks/scripts.py` and linked into `/usr/local/bin/`. It is an operator-facing tool; `common.initialize()` continues to decrypt `secrets.json.gpg` itself during deployment.
 5. **Operation execution.** pyinfra prepares operations by reading facts and determining the required changes, then executes them in order. Facts read directly in deploy code describe the pre-deployment state; use operation callbacks such as `did_change` and `any_changed` through `_if` when a later operation depends on an earlier operation's result. Never branch on an operation's change result with an ordinary Python `if` during preparation.
@@ -52,17 +52,16 @@ common.py ────────── shared runtime values and decrypted sec
 
 Values in `group_data/<host>.py` and matching group-data files are exposed through `host.data`. A target can therefore receive both its host-specific settings and shared role settings. For example, `workstation = ["@local"]` in `inventory.py` assigns `@local` to the `workstation` group, whose settings are defined in `group_data/workstation.py`. Tasks access these values with `host.data.<name>` or `host.data.get(<name>, default)`. Existing host settings include `apt_packages`, `wireguard_config`, `docker`, `ufw`, and `zsh`; workstation role settings use independent top-level dictionaries; only related subfeatures such as COSMIC components are nested. Backup belongs in host-specific data.
 
-### Shared builtins
+### Per-host runtime values
 
-`common.initialize()` currently publishes:
+pyinfra prepares several hosts concurrently and switches between them whenever one waits for a fact. Runtime values must therefore never be stored in module globals or `builtins`. `common.py` provides accessors that take the current host:
 
-| Name | Meaning |
+| Accessor | Meaning |
 | --- | --- |
-| `secrets` | Parsed decrypted JSON dictionary, or `{}` if no encrypted file is found. |
-| `homedir` | `host.data.homedir`, defaulting to `/root/`. |
-| `flatpak` | Result of the Flatpak `Which` fact when `check_flatpak=True`. |
+| `host_secrets(host)` | Secrets resolved for this host, or `{}` if no encrypted file is found. Loaded on first use and kept on the host object. |
+| `host_homedir(host)` | `host.data.homedir`, defaulting to `/root/`. |
 
-Some task modules initialize `common` themselves when `homedir` has not yet been set. Avoid adding new implicit globals; prefer explicit task inputs where practical.
+`deploy.py` calls `common.initialize(host)` so that decryption problems stop a deployment early. A task file run directly loads secrets only if it uses them.
 
 ## Task organization
 

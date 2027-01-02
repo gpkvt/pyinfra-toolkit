@@ -17,10 +17,11 @@ host configuration, and configured secrets.
 import os
 from pathlib import Path
 
-from pyinfra import host, local
+from pyinfra import host, local, logger
 from pyinfra.api.exceptions import PyinfraError
+from pyinfra.facts.server import Which
 
-from common import initialize
+from common import VaultError, host_secrets, initialize
 from helpers.task_selection import selectable_tasks
 from helpers.docker_config import resolve_docker_config
 from tasks.config_preflight import deployment_inventory_error, print_usage
@@ -160,7 +161,10 @@ def include_selected(path):
 # Check every active target before any initialization or operation preparation.
 if preflight_error := deployment_inventory_error(host.inventory):
     raise PyinfraError(preflight_error)
-initialize(host, check_flatpak=True)
+try:
+    initialize(host)
+except VaultError as error:
+    raise PyinfraError(str(error)) from None
 server_config = host.data.get("server", {})
 server_role_enabled = server_config.get("enabled", False)
 server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)
@@ -205,23 +209,27 @@ if server_role_enabled:
         # while preserving any service-specific docker.wg-easy options.
         docker_services = dict(host.data.get("docker", {}))
         docker_services.setdefault("wg-easy", {})
-        host.data["docker"] = docker_services
+        host.data.docker = docker_services
     if server_config.get("samba", {}).get("enabled", False):
         # Reuse the standalone Samba task and preserve its detailed host config.
         samba_config = dict(host.data.get("samba", {}))
         samba_config["enabled"] = True
-        host.data["samba"] = samba_config
+        host.data.samba = samba_config
 include_selected("tasks/ssh_keys.py")
 include_selected("tasks/git.py")
 include_selected("tasks/fonts.py")
 include_selected("tasks/scripts.py")
 include_selected("tasks/mc.py")
 
-if host.data.get("cron_jobs"):
-    include_selected("tasks/cron.py")
+# Always included, because an empty list removes previously deployed jobs.
+include_selected("tasks/cron.py")
 
-if flatpak:
-    include_selected("tasks/flatpak.py")
+# Look on the target, not on the machine running pyinfra, and only if it matters.
+if selected_tasks is None or "tasks/flatpak.py" in selected_tasks:
+    if host.get_fact(Which, command="flatpak", _sudo=False):
+        include_selected("tasks/flatpak.py")
+    elif host.data.get("flatpak_packages"):
+        logger.warning("Skipping flatpak_packages: Flatpak is not installed on %s", host.name)
 
 if host.data.ssh_config:
     include_selected("tasks/ssh_config.py")
@@ -231,7 +239,7 @@ if host.data.get("github_repositories"):
 
 if (
     host.data.get("wireguard_config")
-    and secrets.get("wireguard")
+    and host_secrets(host).get("wireguard")
     and host.data.get("wireguard_enabled", True)
     and not server_manages_wireguard
 ):

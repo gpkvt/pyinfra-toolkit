@@ -2,13 +2,14 @@
 # pylint: disable=too-many-lines
 # pylint: disable=protected-access
 
-import builtins
 from configparser import ConfigParser
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 
 import pytest
+
+from conftest import cron_state
 
 
 def test_apt_repository_accepts_supported_signing_key_extensions(pyinfra_task_harness):
@@ -206,8 +207,7 @@ def test_git_credentials_use_linux_chattr_only_when_needed(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )
@@ -249,7 +249,7 @@ def test_git_credentials_use_linux_chattr_only_when_needed(
 def test_git_credentials_without_secret_leave_existing_file_untouched(
     pyinfra_task_harness, monkeypatch,
 ):
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {}, raising=False)
     pyinfra_task_harness.host.get_fact = lambda *_args, **_kwargs: True
     pyinfra_task_harness.load("git.py")
 
@@ -263,8 +263,7 @@ def test_git_credentials_are_protected_after_first_deployment(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )
@@ -290,8 +289,7 @@ def test_git_credentials_unchanged_immutable_file_is_a_noop(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )
@@ -317,8 +315,7 @@ def test_git_credentials_changed_non_immutable_file_is_not_unlocked(
     pyinfra_task_harness, monkeypatch,
 ):
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"git_credentials": ["https://user:token@example.test"]},
         raising=False,
     )
@@ -539,6 +536,35 @@ def test_sudoers_metadata_is_reconciled_when_content_matches(
         and kwargs.get("name") == "Validate custom sudoers configuration"
         for namespace, name, kwargs in pyinfra_task_harness.calls
     )
+
+
+@pytest.mark.parametrize("data", [{"sudoers_rules": []}, {}], ids=["empty", "missing"])
+@pytest.mark.parametrize(("content", "removed"), [
+    ("# Managed by pyinfra - do not edit manually\ntester ALL=(ALL) NOPASSWD: ALL\n", True),
+    ("operator ALL=(root) /usr/bin/true\n", False),
+    ("# Local rules\n# Managed by pyinfra - do not edit manually\n", False),
+    ("", False),
+    (None, False),  # pyinfra's result for a command without output.
+], ids=["managed", "administrator", "header-not-first", "empty-file", "absent"])
+def test_retired_sudoers_rules_remove_only_the_managed_file(pyinfra_task_harness, data, content, removed):
+    harness = pyinfra_task_harness
+    harness.host.data.pop("sudoers_rules", None)
+    requests = []
+
+    def get_fact(fact, **kwargs):
+        requests.append((fact.__name__, kwargs))
+        return content
+
+    harness.host.get_fact = get_fact
+    harness.load("sudo.py", data)
+
+    # The file is readable only by root, so an unprivileged read would hide it.
+    assert requests == [("SudoersFile", {"_sudo": True})]
+    removals = [kwargs for namespace, name, kwargs in harness.calls if (namespace, name) == ("files", "file")]
+    assert [(item["path"], item["present"], item["_sudo"]) for item in removals] == (
+        [("/etc/sudoers.d/99-local", False, True)] if removed else []
+    )
+    assert len(harness.calls) == len(removals)
 
 
 def test_ssh_keypair_validation_runs_for_incomplete_pairs_and_skips_complete_pairs(
@@ -1022,6 +1048,7 @@ def test_cron_package_and_daemon_follow_required_lifecycle(
     pyinfra_task_harness, jobs, expect_package, expect_service,
 ):
     """Removal-only jobs need crontab, but do not need the cron daemon."""
+    pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
     pyinfra_task_harness.load("cron.py", {
         "username": "tester",
         "cron_jobs": jobs,
@@ -1040,10 +1067,6 @@ def test_cron_package_and_daemon_follow_required_lifecycle(
 
     assert bool(package_operations) is expect_package
     assert bool(service_operations) is expect_service
-    assert len([
-        kwargs for namespace, name, kwargs in pyinfra_task_harness.calls
-        if namespace == "crontab" and name == "crontab"
-    ]) == len(jobs)
 
 
 
@@ -1154,16 +1177,6 @@ def test_sablier_requires_an_explicit_version_when_enabled(pyinfra_task_harness)
     )
     assert compose["sablier_version"] == "latest"
 
-
-
-def test_miniflux_requires_an_explicit_postgres_version(pyinfra_task_harness):
-    with pytest.raises(
-        ValueError,
-        match="docker.miniflux.postgres_version must be explicitly configured",
-    ):
-        pyinfra_task_harness.load("docker/miniflux.py", {
-            "docker": {"miniflux": {}},
-        })
 
 
 def test_apt_first_run_refreshes_changed_sources_before_package_install(pyinfra_task_harness):

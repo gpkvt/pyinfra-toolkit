@@ -4,6 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Pytest](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pytest.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pytest.yml)
 [![Pre-commit](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pre-commit.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pre-commit.yml)
+[![Docs and syntax](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/docs-check.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/docs-check.yml)
 [![Manager check](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/manager-check.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/manager-check.yml)
 
 Declarative Linux infrastructure, server and workstation automation powered by [pyinfra](https://pyinfra.com/), targeting Debian and Ubuntu. Manage local and remote hosts through reusable tasks, inventory and host-specific configuration.
@@ -53,9 +54,9 @@ cp group_data/server.py.example group_data/server.py
 Review `inventory.py` and the host/group configuration. Replace placeholders, check enabled targets, connection settings and privileges, and enable only the features you need. Keep private data out of Git and credentials in the encrypted vault. Existing inventories using the former `workstation` dictionary must follow the [configuration migration](docs/configuration.md#migrating-existing-configuration) before deployment. The mandatory [configuration preflight](docs/configuration.md#duplicate-configuration-keys) rejects duplicate top-level keys across active configuration sources before preparing operations.
 
 > [!WARNING]
-> Deployments can change packages, services, authentication, networking, firewall and USB authorization rules. A mistake can interrupt access. Use a disposable or recoverable target, maintain backups and never deploy the example configuration unchanged.
+> Deployments can change packages, services, authentication, networking, firewall and USB authorization rules. A mistake can interrupt access. Use a disposable or recoverable target, maintain backups and never deploy the example configuration unchanged. Read [Lockout recovery](docs/lockout-recovery.md) before changing access-related settings.
 >
-> **Borgmatic:** the current template contains a literal fallback encryption passphrase (`B0rgm4t1C!`). This value is public in the repository and is not suitable for real backups. Replace it with a unique secret before enabling Borgmatic.
+> **Borgmatic:** set the repository passphrase as `backup_secrets.borgmatic_passphrase` in the encrypted vault before enabling it. Earlier versions used a public fallback passphrase. Treat repositories created with it as compromised and follow [Secrets](docs/secrets.md) to change it.
 
 Preview and inspect the planned changes before applying:
 
@@ -75,6 +76,8 @@ Build and optionally install it from the project directory:
 make manager
 make -C apps/pyinfra-manager install
 ```
+
+To update everything later, run `make install` from the project directory. It pulls, synchronizes the Python environment, installs the Manager and restarts it if it is running and idle. It does not run a deployment.
 
 The release executable is built at `apps/pyinfra-manager/target/release/pyinfra-manager`. Installation defaults to `~/.local` and does not require sudo. Keep the project directory and its Python environment available when running the application. Manager supports independent pyinfra projects and remembers explicitly selected inventory and deployment Python files per project.
 

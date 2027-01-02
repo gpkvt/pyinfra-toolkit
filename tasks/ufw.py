@@ -152,10 +152,6 @@ from pyinfra.api import FactBase
 
 from helpers.ufw_config import rule_identity, split_rule_comment
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
-
 class UfwActive(FactBase):
     command = "ufw status"
 

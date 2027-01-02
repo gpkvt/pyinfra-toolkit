@@ -1,6 +1,5 @@
 """Configure Borgmatic or Restic, including optional Restic schedules and sample restores."""
 
-import builtins
 from io import StringIO
 from pathlib import Path
 import re
@@ -13,7 +12,7 @@ from pyinfra.facts.server import Command
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 
-from common import command_output_text
+from common import command_output_text, host_secrets
 from helpers import borgmatic_config
 from helpers.backup_config import (ResticWrapperOptions, ScheduleOptions, freshness_policy,
                                    restic_policy, restic_settings, restic_wrapper as render_restic_wrapper,
@@ -102,7 +101,7 @@ def protondrive_config(config, target, repository):
     remote = repository.split(":", 2)[1]
     if remote == "DEFAULT":
         raise ValueError("Unsupported Proton Drive remote name")
-    backup_secrets = getattr(builtins, "secrets", {}).get("backup_secrets", {})
+    backup_secrets = host_secrets(host).get("backup_secrets", {})
     values = backup_secrets.get("protondrive", {}) if isinstance(backup_secrets, dict) else {}
     for key in PROTON_FIELDS:
         value = values.get(key) if isinstance(values, dict) else None
@@ -182,7 +181,7 @@ install -m 0755 "rclone-$version-linux-$arch/rclone" /usr/local/bin/rclone
 
 def restic_password():
     """Read optional repository credentials exclusively from the vault."""
-    values = getattr(builtins, "secrets", {}).get("backup_secrets", {})
+    values = host_secrets(host).get("backup_secrets", {})
     if not isinstance(values, dict):
         raise ValueError("secrets.backup_secrets must be a mapping")
     if "restic_password" not in values:
@@ -295,7 +294,7 @@ def deploy_restic(config):
 
 def deploy_borgmatic(config):
     """Render privately and refuse replacing a different existing repository password."""
-    secrets = getattr(builtins, "secrets", {}).get("backup_secrets", {})
+    secrets = host_secrets(host).get("backup_secrets", {})
     if not isinstance(secrets, dict) or "borgmatic_passphrase" not in secrets:
         raise ValueError("Set backup_secrets.borgmatic_passphrase in the encrypted vault before deploying Borgmatic")
     password = borgmatic_config.single_line(secrets["borgmatic_passphrase"])

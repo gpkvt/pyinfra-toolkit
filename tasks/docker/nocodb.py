@@ -15,8 +15,11 @@ Persistent data:
 from pyinfra import host
 from pyinfra.operations import files
 
+from common import host_homedir
 from helpers.docker_service_config import nocodb_options
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 nocodb = host.data.get("docker", {}).get("nocodb", {})
 username = host.data.get("username", "root")
@@ -25,7 +28,7 @@ usergroup = host.data.get("usergroup", "root")
 # Ensure the persistent application directory exists with stable ownership.
 files.directory(
     name="Create NocoDB data directory",
-    path=f"{homedir}/.docker/nocodb/data/",  # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/nocodb/data/",
     user=username,
     group=usergroup,
     mode="750",
@@ -34,7 +37,7 @@ files.directory(
 deploy_docker_service(
     service="nocodb",
     description="NocoDB Database Platform",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["nocodb"],
     username=username,
     usergroup=usergroup,

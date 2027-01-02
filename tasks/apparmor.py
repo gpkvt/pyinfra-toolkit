@@ -14,10 +14,6 @@ from pyinfra.api import FactBase, QuoteString, StringCommand, operation
 from pyinfra.operations import apt, server
 from pyinfra.operations.util import any_changed
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
-
 APPARMOR_PROFILES = host.data.get("apparmor_profiles", [])
 
 class AppArmorStatus(FactBase):

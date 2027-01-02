@@ -1,6 +1,5 @@
 """Install Midnight Commander, its Solarized skin and selected user preferences."""
 
-import builtins
 import json
 from pathlib import Path
 import shlex
@@ -8,11 +7,8 @@ import shlex
 from pyinfra import host
 from pyinfra.operations import apt, files, server
 
+from common import host_homedir
 from helpers.portable_preferences import normalize, target_source
-
-if not hasattr(builtins, "homedir"):
-    from common import initialize
-    initialize(host)
 
 
 def configure_mc(settings, home, account):
@@ -37,7 +33,7 @@ def configure_mc(settings, home, account):
 
 preferences = normalize(host.data.get("portable_preferences", {})).get("mc", {})
 username = host.data.get("username", "root")
-home_directory = builtins.homedir
+home_directory = host_homedir(host)
 
 apt.packages(name="Install mc", packages=["mc"], _sudo=True)
 

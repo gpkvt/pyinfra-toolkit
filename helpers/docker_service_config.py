@@ -4,6 +4,10 @@ import ipaddress
 import json
 import re
 
+# Newest PostgreSQL major version supported by the services that share it. Existing
+# databases keep their own major version; see helpers/postgres_major.py.
+POSTGRES_MAJOR = 18
+
 ENV_KEYS = {
     "firefly-iii": {"DATABASE_PASSWORD": "database_password", "MYSQL_ROOT_PASSWORD": "mysql_root_password",
                    "APP_KEY": "app_key", "STATIC_CRON_TOKEN": "cron_token"},
@@ -126,7 +130,7 @@ def checked_options(result):
 def adguard_home_options(options):
     """Read the explicit adguard_home template options."""
     return checked_options({
-        "image": options.get("image", "adguard/adguardhome:v0.107.80"),
+        "image": options.get("image", "adguard/adguardhome:latest"),
     })
 
 
@@ -153,21 +157,23 @@ def firefly_iii_options(options, timezone="UTC"):
     })
 
 
-def forgejo_options(options):
+def forgejo_options(options, default_image="codeberg.org/forgejo/forgejo:17", uid="1000", gid="1000"):
     """Read the explicit forgejo template options."""
     return checked_options({
-        "image": options.get("image", "codeberg.org/forgejo/forgejo:17"),
+        "image": options.get("image", default_image),
         "port": options.get("port", 8027),
         "ssh_port": options.get("ssh_port", 2222),
         "ssh_server": options.get("ssh_server", False),
         "domain": options.get("domain", "forgejo.21x9.org"),
+        "uid": uid,
+        "gid": gid,
     })
 
 
 def grav_options(options):
     """Read the explicit grav template options."""
     return checked_options({
-        "image": options.get("image", "getgrav/grav:1.7"),
+        "image": options.get("image", "getgrav/grav:latest"),
         "port": options.get("port", 8080),
         "channel": options.get("channel", "stable"),
         "setup": options.get("setup", True),
@@ -195,14 +201,14 @@ def homepage_options(options, credentials=None):
     })
 
 
-def huginn_options(options):
+def huginn_options(options, postgres_major=POSTGRES_MAJOR):
     """Read the explicit huginn template options."""
     enabled = options.get("enable_smokescreen", True)
     if not isinstance(enabled, bool):
         raise ValueError("Invalid Huginn proxy policy")
     return checked_options({
         "image": options.get("image", "ghcr.io/huginn/huginn-single-process:latest"),
-        "postgres_image": options.get("postgres_image", "postgres:16-alpine"),
+        "postgres_image": options.get("postgres_image", f"postgres:{postgres_major}-alpine"),
         "port": options.get("port", 8028),
         "domain": options.get("domain", None),
         "seed_username": options.get("seed_username", "admin"),
@@ -255,7 +261,7 @@ def redis_options(options):
     if not isinstance(password, bool):
         raise ValueError("Redis password_enabled must be boolean")
     return checked_options({
-        "image": options.get("image", "redis:7-alpine"),
+        "image": options.get("image", "redis:alpine"),
         "port": options.get("port", 6379),
         "password_enabled": password,
     })
@@ -264,7 +270,7 @@ def redis_options(options):
 def rabbitmq_options(options):
     """Read RabbitMQ Compose options."""
     return checked_options({
-        "image": options.get("image", "rabbitmq:4-management"),
+        "image": options.get("image", "rabbitmq:management"),
         "amqp_port": options.get("amqp_port", 5672),
         "management_port": options.get("management_port", 15672),
     })
@@ -275,7 +281,7 @@ def icinga_options(options):
     result = {
         "icinga_image": options.get("icinga_image", "icinga/icinga2:latest"),
         "web_image": options.get("web_image", "icinga/icingaweb2:latest"),
-        "database_image": options.get("database_image", "mariadb:11"),
+        "database_image": options.get("database_image", "mariadb:lts"),
         "api_port": options.get("api_port", 5665),
         "web_port": options.get("web_port", 8032),
     }
@@ -360,7 +366,7 @@ def _loopback_address(value, service):
 def mosquitto_options(options):
     """Read Mosquitto MQTT service options."""
     result = {
-        "image": options.get("image", "eclipse-mosquitto:2"),
+        "image": options.get("image", "eclipse-mosquitto:latest"),
         "port": options.get("port", 1883),
         "listen_address": options.get("listen_address", "127.0.0.1"),
     }
@@ -391,7 +397,7 @@ def dnscrypt_options(options):
 def minio_options(options):
     """Read explicit MinIO Compose options and reject unsafe port/image values."""
     result = {
-        "image": options.get("image", "quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z"),
+        "image": options.get("image", "docker.io/pgsty/silo:latest"),
         "api_port": options.get("api_port", 9000),
         "console_port": options.get("console_port", 9001),
     }
@@ -405,24 +411,24 @@ def minio_options(options):
     return checked_options(result)
 
 
-def miniflux_options(options, credentials=None):
+def miniflux_options(options, credentials=None, postgres_major=POSTGRES_MAJOR):
     """Read the explicit miniflux template options."""
     if credentials is None:
         return None
     if not credentials.get("admin_username", ""):
         raise ValueError("Missing Miniflux administrator identity")
     return checked_options({
-        "postgres_version": options.get("postgres_version", None),
+        "postgres_version": options.get("postgres_version", postgres_major),
         "port": options.get("port", 8081),
         "admin_username": credentials["admin_username"],
     })
 
 
-def nextcloud_options(options):
+def nextcloud_options(options, postgres_major=POSTGRES_MAJOR):
     """Read explicit Nextcloud and ONLYOFFICE Compose options."""
     return checked_options({
         "image": options.get("image", "nextcloud:apache"),
-        "postgres_image": options.get("postgres_image", "postgres:17-alpine"),
+        "postgres_image": options.get("postgres_image", f"postgres:{postgres_major}-alpine"),
         "onlyoffice_image": options.get("onlyoffice_image", "onlyoffice/documentserver:latest"),
         "port": options.get("port", 8029),
         "onlyoffice_port": options.get("onlyoffice_port", 8090),
@@ -439,12 +445,13 @@ def nocodb_options(options):
     })
 
 
-def paperless_options(options, timezone="UTC"):
+def paperless_options(options, timezone="UTC", postgres_major=POSTGRES_MAJOR):
     """Read the explicit paperless template options."""
     if not isinstance(timezone, str):
         raise ValueError("Unresolved Docker timezone")
     return checked_options({
         "image": options.get("image", "ghcr.io/paperless-ngx/paperless-ngx:latest"),
+        "postgres_image": options.get("postgres_image", f"postgres:{postgres_major}-alpine"),
         "port": options.get("port", 8022),
         "domain": options.get("domain", "paperless.21x9.org"),
         "uid": int(options.get("uid", 1000)),

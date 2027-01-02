@@ -366,9 +366,11 @@ def update_service_icon_references(config_path, icon_references):
     if not isinstance(services_node, ast.List):
         raise RuntimeError("Could not locate Homepage services in inventory")
 
+    # AST columns are UTF-8 byte positions, so locate and apply edits in bytes.
+    raw = source.encode("utf-8")
     line_offsets = []
     offset = 0
-    for line in source.splitlines(keepends=True):
+    for line in raw.splitlines(keepends=True):
         line_offsets.append(offset)
         offset += len(line)
     edits = []
@@ -394,7 +396,7 @@ def update_service_icon_references(config_path, icon_references):
                         edits.append((start, end, value))
                     else:
                         line_start = line_offsets[service_node.lineno - 1]
-                        line = source[line_start:source.find("\n", line_start)]
+                        line = raw[line_start:raw.find(b"\n", line_start)].decode("utf-8")
                         indent = line[:len(line) - len(line.lstrip())]
                         insert_at = line_start + service_node.col_offset + 1
                         addition = f"\n{indent}    \"icon\": {value},"
@@ -403,11 +405,11 @@ def update_service_icon_references(config_path, icon_references):
         raise RuntimeError(
             f"Could not update all Homepage service icons ({len(edits)}/{len(icon_references)})"
         )
-    updated = source
+    updated = raw
     for start, end, value in sorted(edits, reverse=True):
-        updated = updated[:start] + value + updated[end:]
-    if updated != source:
-        config_path.write_text(updated, encoding="utf-8")
+        updated = updated[:start] + value.encode("utf-8") + updated[end:]
+    if updated != raw:
+        config_path.write_text(updated.decode("utf-8"), encoding="utf-8")
         return True
     return False
 

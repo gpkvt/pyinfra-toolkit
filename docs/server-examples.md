@@ -32,9 +32,13 @@ server["firewall"] = {
 }
 ```
 
-If SSH listens on a non-standard port, explicitly replace the default
-`ssh` rule with a custom rule for that port. Review the effective UFW rules
-and keep an existing management path available before deployment.
+The default `ssh` rule follows `Port` in `server.ssh.options`. If one of your
+rules already mentions that port, for example to restrict it to certain
+addresses, the default rule stays at port 22. If SSH is not managed by the
+role, replace the `ssh` rule yourself for a non-standard port. Changing the
+port does not remove an old rule for the previous port. Review the effective UFW rules
+and keep an existing management path available before deployment. See
+[Lockout recovery](lockout-recovery.md) for a timed rollback and recovery steps.
 
 ## WireGuard VPN
 
@@ -109,8 +113,14 @@ ambiguous ownership.
 **Before enabling this feature**, verify that the deployment account has a
 working public-key login and that its key is present in
 `ssh_authorized_keys`. The default policy can lock out password-only
-accounts. If changing `Port`, update the firewall rule at the same time.
-The task does not remove existing users or authorized keys. Disabling a role
+accounts, and it denies root login, including for a deployment that connects
+as `root`. If changing `Port`, keep the session open, verify
+a login on the new port and then update `ssh_port` in the inventory. Where
+systemd opens the SSH port (`ssh.socket`, such as Ubuntu 24.04), the role
+updates the socket after the firewall. It stops before any change to the
+socket if another program uses the new port.
+The role does not remove existing users or authorized keys, but
+`ssh_authorized_keys` removes unlisted keys of every configured user. Disabling a role
 feature does not uninstall its package or stop a previously managed service.
 
 ## Nginx
@@ -160,7 +170,7 @@ server["wg_easy"] = {
 }
 docker = {
     "wg-easy": {
-        "image": "ghcr.io/wg-easy/wg-easy:15",  # Optional image override; pin a release for reproducible upgrades.
+        "image": "ghcr.io/wg-easy/wg-easy:15",  # Optional image override.
         "ui_port": 51821,  # Optional loopback-bound management UI port.
     },
 }

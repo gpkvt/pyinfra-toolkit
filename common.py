@@ -3,14 +3,13 @@ Shared initialization utilities for pyinfra deployments.
 
 Decrypts the shared GPG secrets document and resolves the secrets for
 the current inventory host. Shared values are recursively merged with
-host-specific values, which take precedence.
+host-specific values, which take precedence. Resolved secrets stay on their
+host object because pyinfra prepares several hosts concurrently.
 """
 
-import builtins
 import json
 import re
 import shlex
-import shutil
 import socket
 import subprocess
 from pathlib import Path
@@ -18,6 +17,26 @@ from pathlib import Path
 from pyinfra.facts.server import Command
 
 from helpers.vault_config import select_host_secrets
+
+
+class VaultError(RuntimeError):
+    """The encrypted secrets document could not be decrypted."""
+
+
+def decrypt_vault(path):
+    """Return the decrypted document, or explain in GPG's own words why it failed."""
+    result = subprocess.run(
+        ["gpg", "--decrypt", path], check=False, capture_output=True, text=True,
+    )
+    if result.returncode:
+        # Never include stdout: it can hold decrypted content even after a failure.
+        reason = result.stderr.strip() or f"gpg exited with status {result.returncode}"
+        raise VaultError(
+            f"Cannot decrypt {path}; nothing was changed.\n{reason}\n"
+            f"Unlock it in this terminal, then deploy again: gpg --decrypt {path} > /dev/null\n"
+            "See docs/secrets.md, section 'Decryption problems'."
+        )
+    return result.stdout
 
 
 def command_output_text(output: str | list[str] | None) -> str:
@@ -50,49 +69,48 @@ def deployment_uid(host, username=None):
     return uid
 
 
-def initialize(host, check_flatpak=False):
+def initialize(host):
     """
-    Initialize shared configuration and secrets for a pyinfra host.
+    Load the secrets of one host and keep them on that host object.
 
-    Decrypts secrets.json.gpg when present, resolves shared and
-    host-specific secrets, and exposes the result through builtins.
+    pyinfra prepares hosts concurrently and switches between them whenever one
+    waits for a fact, so resolved values must never be shared between hosts.
+    Read them with host_secrets().
 
     Args:
         host: The pyinfra host object.
-        check_flatpak: Whether to detect the Flatpak executable.
 
     Raises:
-        subprocess.CalledProcessError: If GPG decryption fails.
+        VaultError: If GPG decryption fails.
         json.JSONDecodeError: If decrypted content is invalid JSON.
         ValueError: If the secrets document has an invalid structure.
     """
     secrets_file = Path("secrets.json.gpg")
 
     if secrets_file.is_file():
-        result = subprocess.run(
-            ["gpg", "--decrypt", "secrets.json.gpg"],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        decrypted_secrets = json.loads(result.stdout)
-        hostname = host.data.get("hostname") or socket.gethostname()
-        builtins.secrets = select_host_secrets(
-            decrypted_secrets,
-            hostname,
-            getattr(host, "name", None),
-        )
+        decrypted_secrets = json.loads(decrypt_vault(str(secrets_file)))
+        name = getattr(host, "name", None)
+        hostname = host.data.get("hostname")
+        if not hostname:
+            # The controller's own hostname identifies only the local target.
+            hostname = socket.gethostname() if name in (None, "@local") else name
+        host.toolkit_secrets = select_host_secrets(decrypted_secrets, hostname, name)
         print(f"    Loading Secrets: Decrypted successfully for {hostname}")
     else:
-        builtins.secrets = {}
+        host.toolkit_secrets = {}
         print("    Loading Secrets: None, skipping...")
 
-    builtins.homedir = host.data.get("homedir", "/root/")
 
-    if check_flatpak:
-        builtins.flatpak = shutil.which("flatpak")
+def host_secrets(host):
+    """Return this host's resolved secrets, loading them once when needed."""
+    if getattr(host, "toolkit_secrets", None) is None:
+        initialize(host)
+    return host.toolkit_secrets
 
 
+def host_homedir(host):
+    """Return this host's configured home directory."""
+    return host.data.get("homedir", "/root/")
 
 
 def compose_configuration_matches(host, compose_command):

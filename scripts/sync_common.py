@@ -19,6 +19,15 @@ if "__file__" in globals():
         sys.path.insert(0, _checkout)
 
 
+def source_lines(source):
+    """Split text at the line breaks the Python parser counts.
+
+    str.splitlines() also breaks at characters such as form feed and U+2028,
+    which would shift every later AST line number.
+    """
+    return [line.decode("utf-8") for line in source.encode("utf-8").splitlines(keepends=True)]
+
+
 def repository_root():
     """Find a checkout from the current directory or installed script."""
     for root in (Path.cwd(), *Path.cwd().parents, *Path(__file__).resolve().parents,

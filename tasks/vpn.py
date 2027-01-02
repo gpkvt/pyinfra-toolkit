@@ -40,11 +40,7 @@ from pyinfra import host
 from pyinfra.facts.hardware import Ipv4Addrs
 from pyinfra.operations import server
 
-from common import initialize
 from helpers.wireguard_config import on_local_network as is_local_network
-
-if not hasattr(__import__("builtins"), "homedir"):
-    initialize(host)
 
 ipv4_addresses = host.get_fact(Ipv4Addrs) or {}
 local_network_cidr = host.data.get("local_network_cidr") or "10.0.0.0/24"

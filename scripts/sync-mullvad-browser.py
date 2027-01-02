@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-from sync_common import add_sync_arguments, destination as select_inventory, finish, contains_secret, SECRET_KEY, repository_root as find_repository_root, report_discovery
+from sync_common import add_sync_arguments, destination as select_inventory, finish, contains_secret, SECRET_KEY, repository_root as find_repository_root, report_discovery, source_lines
 
 DEFAULT_DISTRIBUTION = Path("/usr/lib/mullvad-browser/distribution")
 PREF = re.compile(r'^\s*user_pref\(\s*("(?:\\.|[^"\\])*")\s*,\s*(.+?)\s*\);\s*$')
@@ -243,7 +243,7 @@ def browser_preferences(path, include=(), *, withheld=None):
 def replace_assignments(source, changes):
     """Replace only the named top-level assignments, preserving other code."""
     tree = ast.parse(source)
-    lines = source.splitlines(keepends=True)
+    lines = source_lines(source)
     spans = {}
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1:

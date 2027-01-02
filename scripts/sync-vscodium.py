@@ -11,7 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from sync_common import add_sync_arguments, atomic_write, destination, finish, contains_secret, SECRET_KEY, inventory_mapping, repository_extension_ids, repository_root, report_discovery, report_detail
+from sync_common import add_sync_arguments, atomic_write, destination, finish, contains_secret, SECRET_KEY, inventory_mapping, repository_extension_ids, repository_root, report_discovery, report_detail, source_lines
 
 # Match strings before comments so URLs and escaped quotes remain intact.
 JSONC_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\r\n]*|/\*[\s\S]*?\*/')
@@ -125,7 +125,7 @@ def update_inventory(source, extensions, settings):
     assignment = "vscodium = " + pprint.pformat(updated, sort_dicts=False)
     if not matches:
         return source.rstrip("\n") + "\n\n" + assignment + "\n"
-    lines = source.splitlines(keepends=True)
+    lines = source_lines(source)
     # Preserve any trailing inline comment and refuse other same-line statements.
     last = lines[node.end_lineno - 1]
     suffix = last.encode("utf-8")[node.end_col_offset:].decode("utf-8")

@@ -1,7 +1,6 @@
 # pylint: disable=C1803, E1101
 """Tests for shared deployment initialization and host secret selection."""
 
-import builtins
 import json
 import subprocess
 import sys
@@ -53,13 +52,10 @@ def test_initialize_without_secrets_sets_empty_dictionary(monkeypatch):
         data={"homedir": "/home/tester"},
     )
 
-    monkeypatch.setattr(common.shutil, "which", lambda _command: None)
+    common.initialize(host)
 
-    common.initialize(host, check_flatpak=True)
-
-    assert builtins.secrets == {}
-    assert builtins.homedir == "/home/tester"
-    assert builtins.flatpak is None
+    assert common.host_secrets(host) == {}
+    assert common.host_homedir(host) == "/home/tester"
 
 
 def test_initialize_decrypts_and_selects_host_secrets(monkeypatch):
@@ -81,16 +77,16 @@ def test_initialize_decrypts_and_selects_host_secrets(monkeypatch):
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda *_args, **_kwargs: types.SimpleNamespace(stdout=json.dumps(secret_data)),
+        lambda *_args, **_kwargs: types.SimpleNamespace(returncode=0, stdout=json.dumps(secret_data)),
     )
 
     common.initialize(host)
 
-    assert builtins.secrets == {
+    assert common.host_secrets(host) == {
         "git_credentials": ["https://example.test/shared"],
         "wireguard": {"home": {"privatekey": "host-key"}},
     }
-    assert builtins.homedir == "/root/"
+    assert common.host_homedir(host) == "/root/"
 
 
 def test_select_host_secrets_recursively_merges_host_over_shared(monkeypatch):
@@ -184,14 +180,14 @@ def test_select_host_secrets_uses_alias_during_initialize(monkeypatch):
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda *_args, **_kwargs: types.SimpleNamespace(stdout=json.dumps(secret_data)),
+        lambda *_args, **_kwargs: types.SimpleNamespace(returncode=0, stdout=json.dumps(secret_data)),
     )
 
     common.initialize(host)
 
-    assert builtins.secrets["docker"]["miniflux"]["postgres_password"] == "db-password"
-    assert builtins.secrets["docker"]["miniflux"]["admin_username"] == "admin"
-    assert builtins.secrets["docker"]["miniflux"]["admin_password"] == "admin-password"
+    assert common.host_secrets(host)["docker"]["miniflux"]["postgres_password"] == "db-password"
+    assert common.host_secrets(host)["docker"]["miniflux"]["admin_username"] == "admin"
+    assert common.host_secrets(host)["docker"]["miniflux"]["admin_password"] == "admin-password"
 
 
 def test_select_host_secrets_preserves_legacy_flat_structure(monkeypatch):
@@ -248,3 +244,20 @@ def test_backup_secrets_are_selected_without_inventory_collision(monkeypatch):
     assert common.select_host_secrets({"backup_secrets": credentials}, "test-host") == {
         "backup_secrets": credentials,
     }
+
+
+@pytest.mark.parametrize(("stderr", "reason"), [
+    ("gpg: problem with the agent: No pinentry\n", "No pinentry"), ("", "status 2"),
+])
+def test_failed_decryption_reports_the_reason_without_decrypted_content(monkeypatch, stderr, reason):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_decryption_failure")
+    monkeypatch.setattr(common.Path, "is_file", lambda _path: True)
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_kwargs: types.SimpleNamespace(
+        returncode=2, stdout="synthetic-partial-secret", stderr=stderr,
+    ))
+    host = types.SimpleNamespace(name="test-host", data={})
+    with pytest.raises(common.VaultError, match=reason) as error:
+        common.initialize(host)
+    assert "synthetic-partial-secret" not in str(error.value)
+    assert not hasattr(host, "toolkit_secrets")

@@ -20,8 +20,11 @@ setup wizard rather than through the legacy WG_HOST environment variable.
 from pyinfra import host
 from pyinfra.operations import files
 
+from common import host_homedir
 from helpers.docker_service_config import wg_easy_options
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 wg_easy = host.data.get("docker", {}).get("wg-easy", {})
 username = host.data.get("username", "root")
@@ -30,7 +33,7 @@ usergroup = host.data.get("usergroup", "root")
 # Create the bind-mount directory before Docker starts the container.
 files.directory(
     name="Create WG-Easy storage directory",
-    path=f"{homedir}/.docker/wg-easy/",  # pylint: disable=undefined-variable
+    path=f"{homedir}/.docker/wg-easy/",
     user=username,
     group=usergroup,
     mode="750",
@@ -39,7 +42,7 @@ files.directory(
 deploy_docker_service(
     service="wg-easy",
     description="WG-Easy WireGuard VPN",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["wg-easy"],
     username=username,
     usergroup=usergroup,

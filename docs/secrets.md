@@ -38,9 +38,24 @@ mode is preview-only. See the [Docker wizard guide](docker-config-wizards.md).
 
 ## How loading works
 
-`common.initialize()` checks for `secrets.json.gpg` using a local file check. If found, it executes `gpg --decrypt secrets.json.gpg`, parses standard output as JSON, selects the current inventory host's secrets, and assigns the resolved dictionary to `builtins.secrets`. If the file is absent, `builtins.secrets` becomes `{}` and deployment continues.
+`common.initialize()` checks for `secrets.json.gpg` using a local file check. If found, it executes `gpg --decrypt secrets.json.gpg`, parses standard output as JSON, selects the current inventory host's secrets, and keeps the resolved dictionary on that host's pyinfra object. Tasks read it with `common.host_secrets(host)`, so hosts deployed in the same run never see each other's secrets. If the file is absent, the dictionary is empty and deployment continues.
 
 Decryption failures and invalid JSON are not silently ignored: GPG errors and JSON parsing errors stop initialization. The GPG process may prompt for the passphrase depending on the local GPG agent configuration. The native Nagios configuration check uses this same deployment authentication; for unattended monitoring, configure the existing credentials and agent for noninteractive use.
+
+### Decryption problems
+
+If decryption fails, the deployment stops before any change and shows GPG's message. Unlock the vault in the same terminal with `gpg --decrypt secrets.json.gpg > /dev/null`, then deploy again.
+
+| GPG message | Cause and remedy |
+| --- | --- |
+| `No pinentry` | The passphrase prompt is not installed or `pinentry-program` in `~/.gnupg/gpg-agent.conf` is wrong. Install `pinentry-curses` or correct the path. |
+| `Inappropriate ioctl for device` | GPG does not know the terminal. Run `export GPG_TTY=$(tty)`. |
+| `cancelled by user` | The prompt was closed or could not be shown. |
+| `Bad session key` without one of the above | The passphrase is wrong. |
+
+GPG Agent keeps a passphrase only for a limited time, by default at most two hours, and forgets it when it restarts or reloads. It keeps the passphrase for one encrypted file, so every re-encryption requires it again, even if the passphrase is the same. To keep it longer, set `default-cache-ttl` and `max-cache-ttl` under [`portable_preferences.gpg_agent`](system.md).
+
+### Docker service credentials
 
 Docker service credentials are uploaded separately from Compose templates. The shared `deploy_docker_service()` helper writes `private_env` values to the service project's `.env` file with mode `0600`. Values are written as single-quoted entries, so characters such as `#` are interpreted literally. Newlines, carriage returns, NUL bytes, single quotes and backslashes are rejected to keep the generated environment file unambiguous.
 
@@ -93,7 +108,7 @@ At initialization, `common.py` recursively merges the selected host's values ove
 
 Existing flat-format files remain supported for migration. Once migrated, keep all secrets under `shared` or `hosts.<hostname>`; do not mix legacy top-level secret categories with the new sections.
 
-The inventory hostname must match the key under `hosts` exactly. This is the value exposed as `host.name` by pyinfra.
+The inventory hostname must match the key under `hosts` exactly. This is the value exposed as `host.name` by pyinfra. If the host data sets `hostname` and `hosts` contains that name, that entry takes precedence. Without a configured `hostname`, the hostname of the machine running pyinfra is considered only for `@local`, never for remote hosts.
 
 A secret entry alone does not necessarily activate a task. For example, WireGuard also needs `wireguard_config` in host data. See [Deployment workflow](deployment.md).
 

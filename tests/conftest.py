@@ -1,7 +1,6 @@
 # pylint: disable=E1101
 """Shared test helpers for pyinfra deployment tests."""
 
-import builtins
 import importlib.machinery
 import importlib.util
 import json
@@ -61,9 +60,32 @@ class OperationResult:
         return self.changed
 
 
+def cron_state(changes=(), kept=(), record=False):
+    """Return a successful target response of the cron reconciliation script."""
+    return True, types.SimpleNamespace(
+        stdout=json.dumps({"changes": list(changes), "kept": list(kept), "record": record}), stderr="",
+    )
+
+
 class HostData(dict):
-    """Dictionary with pyinfra-style attribute access."""
-    __getattr__ = dict.__getitem__
+    """Test data with the access rules of pyinfra's HostData.
+
+    The real class supports attributes and get(), but not subscripting, so
+    reject it here as well. Tests may still use update().
+    """
+    def __getattr__(self, name):
+        if name not in self:
+            raise AttributeError(name)
+        return super().__getitem__(name)
+
+    def __setattr__(self, name, value):
+        super().__setitem__(name, value)
+
+    def __getitem__(self, name):
+        raise TypeError("'HostData' object is not subscriptable")
+
+    def __setitem__(self, name, value):
+        raise TypeError("'HostData' object does not support item assignment")
 
 
 @pytest.fixture
@@ -125,7 +147,8 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
     operation_results = []
     fact_requests = []
     unexpected_facts = []
-    explicit_facts = {}
+    # No deployed sysctl parameters or udev rules are recorded by default.
+    explicit_facts = {("FileContents", "/var/lib/pyinfra-toolkit/system-settings.json"): None}
     strict = False
 
     def record_operation(namespace, name, kwargs):
@@ -141,6 +164,7 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
 
     host_data = HostData(runpy.run_path(str(ROOT / "group_data/@local.py.example")))
     host_data.update({
+        "homedir": "/home/tester",
         # Editor reconciliation has its own explicit status fixtures.
         "editor": None,
         "visual_editor": None,
@@ -162,6 +186,8 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
         name = getattr(fact, "__name__", "")
         command = kwargs.get("command", args[0] if args else "") if name == "Command" else None
         fact_requests.append((name, command))
+        if (name, kwargs.get("path")) in explicit_facts:
+            return explicit_facts[name, kwargs.get("path")]
         if (name, command) in explicit_facts:
             return explicit_facts[name, command]
         if strict:
@@ -180,6 +206,8 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
                 return json.dumps({
                     "version": "v2.11.2", "sablier_plugin": "v1.0.2", "dehydrated": "v0.7.2",
                 })
+            if "PG_VERSION" in command:
+                return "new"
             if "remote-list" in command:
                 return ""
             unexpected_facts.append((name, command))
@@ -212,6 +240,7 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
     host = types.SimpleNamespace(
         data=host_data,
         name="test-host",
+        toolkit_secrets={},  # Already loaded, so tasks never decrypt a real vault.
         get_fact=get_fact,
         run_shell_command=lambda *args, **kwargs: (True, shell_output),
     )
@@ -298,10 +327,6 @@ def pyinfra_task_harness(monkeypatch):  # pylint: disable=R0914,R0915
     ):
         monkeypatch.setitem(sys.modules, name, module)
 
-    # Task modules expect common.py to have initialized these globals.
-    monkeypatch.setattr(builtins, "homedir", "/home/tester", raising=False)
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
-    monkeypatch.setattr(builtins, "flatpak", False, raising=False)
     def load_task(filename, data=None):
         if data:
             host.data.update(data)

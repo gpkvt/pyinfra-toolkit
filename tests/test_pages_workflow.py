@@ -3,7 +3,10 @@
 import ast
 from pathlib import Path
 
+import pytest
 import yaml
+
+import integration_deployment
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,12 +16,14 @@ MKDOCS = ROOT / "mkdocs.yml"
 DEPLOY = ROOT / "deploy.py"
 
 
-INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml", "editor-profiles.yml"}
+INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml", "editor-profiles.yml", "zfs.yml",
+                         "deployment.yml"}
 
 
 CHECK_COMMANDS = {
     "pytest.yml": "ulimit -n 1024\nmake test",
     "pre-commit.yml": "make lint",
+    "docs-check.yml": "make docs",
 }
 
 
@@ -27,7 +32,7 @@ def test_actions_workflows_run_validation_on_prs_and_main():
     found = {path.name for path in WORKFLOWS.glob("*.yml")}
     found.update(path.name for path in WORKFLOWS.glob("*.yaml"))
     assert found == set(CHECK_COMMANDS) | INTEGRATION_WORKFLOWS | {"manager-check.yml", "manager-full-validation.yml",
-                                           "fints-integration.yml", "gpg-vault.yml"}
+                                           "fints-integration.yml", "gpg-vault.yml", "docker-services.yml"}
 
     for filename, command in CHECK_COMMANDS.items():
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
@@ -48,13 +53,25 @@ def test_actions_workflows_run_validation_on_prs_and_main():
         assert all("peaceiris/actions-gh-pages" not in step.get("uses", "")
                    and "pyinfra inventory.py deploy.py" not in step.get("run", "")
                    and "make deploy" not in step.get("run", "")
-                   and "make docs" not in step.get("run", "") for step in steps), filename
+                   and "actions/deploy-pages" not in step.get("uses", "")
+                   and "actions/upload-pages-artifact" not in step.get("uses", "") for step in steps), filename
+
+
+def test_documentation_and_syntax_are_checked_without_publishing():
+    """Both checks always report, and the generated site leaves no artifact."""
+    workflow = yaml.safe_load((WORKFLOWS / "docs-check.yml").read_text(encoding="utf-8"))
+    assert workflow["on"]["pull_request"] is None
+    steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
+    assert [step["run"] for step in steps if step.get("run", "").startswith("make ")] == ["make compile", "make docs"]
+    assert {step["uses"].split("@")[0] for step in steps if "uses" in step} == {
+        "actions/checkout", "actions/setup-python", "actions/cache",
+    }
 
 
 def test_only_complexity_is_an_advisory_ci_check():
     """Functional validation cannot be masked by continue-on-error."""
     for filename in (*CHECK_COMMANDS, *INTEGRATION_WORKFLOWS, "manager-check.yml", "manager-full-validation.yml",
-                     "fints-integration.yml", "gpg-vault.yml"):
+                     "fints-integration.yml", "gpg-vault.yml", "docker-services.yml"):
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
         advisory = [step.get("run") for job in workflow["jobs"].values()
                     for step in job["steps"] if step.get("continue-on-error", False)]
@@ -123,7 +140,7 @@ def test_feature_reference_is_in_mkdocs_navigation():
     assert "Feature reference: feature-reference.md" in navigation
 
 
-def test_manager_workflow_checks_types_without_publishing_or_building_release():
+def test_manager_workflow_runs_lint_and_tests_without_publishing_or_building_release():
     workflow = yaml.safe_load((WORKFLOWS / "manager-check.yml").read_text(encoding="utf-8"))
     triggers = workflow["on"]
     assert triggers["push"]["branches"] == ["main"]
@@ -140,8 +157,9 @@ def test_manager_workflow_checks_types_without_publishing_or_building_release():
     assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
     steps = job["steps"]
     commands = {step.get("run", "") for step in steps}
-    assert {"cargo fmt --all -- --check", "cargo check --locked --all-targets"} <= commands
-    assert not any("cargo build" in command or "cargo test" in command
+    assert {"make fmt-check", "make lint", "make test"} <= commands
+    assert all(not step.get("continue-on-error", False) for step in steps)
+    assert not any("cargo build" in command or "make build" in command
                    or "make deploy" in command or "make docs" in command for command in commands)
     assert not any("upload-artifact" in step.get("uses", "")
                    or "gh-pages" in step.get("uses", "") for step in steps)
@@ -227,3 +245,21 @@ def test_workstation_integration_workflows_are_isolated_and_required():
             assert all(not step.get("continue-on-error", False) for step in job["steps"])
             assert any("tests/integration_" in step.get("run", "") or "bash .github/ci/systemd-boot-integration.sh" in step.get("run", "") for step in job["steps"])
             assert all("make deploy" not in step.get("run", "") for step in job["steps"])
+
+
+@pytest.mark.parametrize("environment", [
+    {}, {"GITHUB_ACTIONS": "true"}, {"RUNNER_ENVIRONMENT": "github-hosted"},
+    {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"},
+])
+def test_full_deployment_refuses_persistent_systems(monkeypatch, environment):
+    """Only a disposable VM with the synthetic inventory may be deployed to."""
+    for name in ("GITHUB_ACTIONS", "RUNNER_ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(integration_deployment.subprocess, "run", lambda *_args, **_kwargs: pytest.fail("command executed"))
+    with pytest.raises(RuntimeError, match="disposable"):
+        integration_deployment.test_full_deployment_is_idempotent_and_previews_without_changes()
+    assert integration_deployment.INVENTORY == ".github/ci/inventory.py"
+    workflow = yaml.safe_load((WORKFLOWS / "deployment.yml").read_text(encoding="utf-8"))
+    assert [job["runs-on"] for job in workflow["jobs"].values()] == ["ubuntu-24.04"]

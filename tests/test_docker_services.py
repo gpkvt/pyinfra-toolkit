@@ -1,7 +1,6 @@
 """Focused tests for Docker service configuration and directory reconciliation."""
 
 import ast
-import builtins
 import json
 import re
 import subprocess
@@ -198,8 +197,7 @@ def test_timetagger_stores_credentials_in_private_env_file(
     })
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
     monkeypatch.setattr(
-        builtins,
-        "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"docker": {"timetagger": {"credentials": "tester:$2a$08$hash"}}},
         raising=False,
     )
@@ -233,7 +231,7 @@ def test_timetagger_rejects_missing_encrypted_credentials(
     docker_module = types.ModuleType("tasks.docker")
     docker_module.deploy_docker_service = lambda **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
-    monkeypatch.setattr(builtins, "secrets", {}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {}, raising=False)
 
     with pytest.raises(ValueError, match="credentials must be a single-line"):
         pyinfra_task_harness.load("docker/timetagger.py", {
@@ -395,6 +393,7 @@ def test_forgejo_http_host_port_defaults_and_can_be_overridden(
     deployed = []
     docker_module = types.ModuleType("tasks.docker")
     docker_module.deploy_docker_service = lambda **kwargs: deployed.append(kwargs)
+    docker_module.ensure_numeric_directory = lambda *_args, **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
 
     pyinfra_task_harness.load("docker/forgejo.py", {
@@ -419,6 +418,7 @@ def test_forgejo_rejects_invalid_http_host_ports(
     """Reject invalid ports before scheduling any deployment operations."""
     docker_module = types.ModuleType("tasks.docker")
     docker_module.deploy_docker_service = lambda **_kwargs: None
+    docker_module.ensure_numeric_directory = lambda *_args, **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
 
     with pytest.raises(ValueError, match="docker.forgejo.port must be an integer"):
@@ -647,7 +647,7 @@ def test_nextcloud_private_environment_and_defaults():
     }
     assert nextcloud_options({}) == {
         "image": "nextcloud:apache",
-        "postgres_image": "postgres:17-alpine",
+        "postgres_image": "postgres:18-alpine",
         "onlyoffice_image": "onlyoffice/documentserver:latest",
         "port": 8029,
         "onlyoffice_port": 8090,
@@ -661,7 +661,7 @@ def test_nextcloud_requires_all_vault_credentials(pyinfra_task_harness, monkeypa
     docker_module.deploy_docker_service = lambda **_kwargs: None
     docker_module.ensure_numeric_directory = lambda *_args, **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
-    monkeypatch.setattr(builtins, "secrets", {"docker": {"nextcloud": {}}}, raising=False)
+    monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {"docker": {"nextcloud": {}}}, raising=False)
 
     with pytest.raises(ValueError, match="requires postgres_password"):
         pyinfra_task_harness.load("docker/nextcloud.py", {

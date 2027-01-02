@@ -44,11 +44,10 @@ Notes:
 from pyinfra import host
 from pyinfra.operations import files, server
 
+from common import host_homedir
 from helpers.shell_preferences import render
 
-if not hasattr(__import__('builtins'), 'homedir'):
-    from common import initialize
-    initialize(host)
+homedir = host_homedir(host)
 
 shell_preferences = host.data.get("shell_preferences", {})
 shell_fragment = render(shell_preferences) if shell_preferences else ""
@@ -56,7 +55,7 @@ shell_fragment = render(shell_preferences) if shell_preferences else ""
 files.sync(
     name="Ensure that zsh .dotfiles are in the expected state",
     src="files/dotfiles/zsh/",
-    dest=f"{homedir}/.dotfiles/zsh/", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.dotfiles/zsh/",
     delete=False,
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
@@ -67,7 +66,7 @@ files.sync(
 
 files.directory(
     name="Create Hyfetch helper directory",
-    path=f"{homedir}/.local/bin/", # pylint: disable=undefined-variable
+    path=f"{homedir}/.local/bin/",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="755",
@@ -77,7 +76,7 @@ files.directory(
 files.put(
     name="Deploy HyFetch LiMusic now-playing helper",
     src="files/hyfetch-song",
-    dest=f"{homedir}/.local/bin/hyfetch-song", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.local/bin/hyfetch-song",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="750",
@@ -87,7 +86,7 @@ files.put(
 files.put(
     name="Configure hyfetch",
     src="files/hyfetch.conf",
-    dest=f"{homedir}/.config/neowofetch/config.conf", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.config/neowofetch/config.conf",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",
@@ -97,7 +96,7 @@ files.put(
 files.template(
     name="Ensure that .zshrc has the proper state",
     src="templates/dotfiles/zshrc.j2",
-    dest=f"{homedir}/.zshrc", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.zshrc",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",
@@ -109,7 +108,7 @@ files.template(
 files.template(
     name="Ensure that zplug has the proper configuration",
     src="templates/dotfiles/zplug.zsh.j2",
-    dest=f"{homedir}/.dotfiles/zsh/zplug.zsh", # pylint: disable=undefined-variable
+    dest=f"{homedir}/.dotfiles/zsh/zplug.zsh",
     user=host.data.get("username", "root"),
     group=host.data.get("usergroup", "root"),
     mode="640",

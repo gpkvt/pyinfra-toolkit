@@ -66,7 +66,7 @@ cron_jobs = [
 ]
 ```
 
-To remove the managed cron entry, set `"present": False` on the same name and scope and deploy. See the [cron field reference](tasks.md#cron-jobs), [system settings](system.md) and [APT repository settings](configuration.md#packages-and-repositories).
+To remove the managed cron entry, delete it from the list and deploy. An entry that was edited on the target is kept; set `"present": False` on the same name and scope to remove it anyway. See the [cron field reference](tasks.md#cron-jobs), [system settings](system.md) and [APT repository settings](configuration.md#packages-and-repositories).
 
 ## Workstation group and host-only features
 
@@ -114,7 +114,7 @@ docker_install = True  # Install Docker when services are configured.
 caddy_enabled = True  # Allow deployment of generated Caddy routes.
 docker = {
     "forgejo": {
-        "image": "codeberg.org/forgejo/forgejo:17",  # Select the image tag.
+        "image": "codeberg.org/forgejo/forgejo:17",  # Optional; leave out to follow the newest stable release.
         "port": 8027,  # Host HTTP port used by the reverse proxy.
         "domain": "git.example.com",  # Hostname used to derive the web endpoint.
         "ssh_server": False,  # Skip publishing a separate SSH clone port.

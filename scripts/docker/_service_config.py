@@ -41,19 +41,19 @@ CONFIG = {
         "retention": option("15d", "Prometheus TSDB retention duration."),
     },
     "redis": {
-        "image": option("redis:7-alpine", "Redis image and release tag."),
+        "image": option("redis:alpine", "Redis image and release tag."),
         "port": option(6379, "Loopback Redis protocol host port."),
         "password_enabled": option(True, "Require encrypted Redis password; disable only on isolated trusted networks."),
     },
     "rabbitmq": {
-        "image": option("rabbitmq:4-management", "RabbitMQ image with management UI."),
+        "image": option("rabbitmq:management", "RabbitMQ image with management UI."),
         "amqp_port": option(5672, "Loopback AMQP host port."),
         "management_port": option(15672, "Loopback management UI host port."),
     },
     "icinga": {
         "icinga_image": option("icinga/icinga2:latest", "Icinga 2 core image and tag."),
         "web_image": option("icinga/icingaweb2:latest", "Icinga Web 2 image and tag."),
-        "database_image": option("mariadb:11", "MariaDB image and major version."),
+        "database_image": option("mariadb:lts", "MariaDB image and major version."),
         "api_port": option(5665, "Loopback Icinga API host port."),
         "web_port": option(8032, "Loopback Icinga Web UI host port."),
     },
@@ -72,7 +72,7 @@ CONFIG = {
         "mynetworks": option("127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16", "Trusted source CIDRs; narrow to the actual relay clients."),
     },
     "mosquitto": {
-        "image": option("eclipse-mosquitto:2", "Official Mosquitto image and tag."),
+        "image": option("eclipse-mosquitto:latest", "Official Mosquitto image and tag."),
         "port": option(1883, "Loopback MQTT TCP host port."),
         "listen_address": option("127.0.0.1", "Host bind address; only loopback IPv4/IPv6 is accepted."),
     },

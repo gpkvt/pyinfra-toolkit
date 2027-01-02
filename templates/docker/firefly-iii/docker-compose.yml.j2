@@ -7,6 +7,7 @@ services:
       MYSQL_USER: firefly
       MYSQL_PASSWORD: "${DATABASE_PASSWORD:?}"
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?}"
+      MARIADB_AUTO_UPGRADE: "1"
     volumes:
       - "{{ homedir }}/.docker/firefly-iii/database:/var/lib/mysql"
 
@@ -35,7 +36,7 @@ services:
       - "{{ homedir }}/.docker/firefly-iii/upload:/var/www/html/storage/upload"
 
   cron:
-    image: docker.io/library/alpine:3.21
+    image: docker.io/library/alpine:latest
     restart: unless-stopped
     depends_on:
       - app

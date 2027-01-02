@@ -5,12 +5,17 @@ name, command, scope ("user" or "root"), and a cron schedule. User-scoped
 jobs are installed in the configured deployment user's crontab; root-scoped
 jobs are installed in root's crontab. The cron daemon is installed and kept
 running whenever at least one job is configured.
+
+Jobs removed from the configuration are removed from the target. Deployed jobs
+are recorded in /var/lib/pyinfra-toolkit/cron-jobs.json; jobs that were never
+recorded, or were edited on the target, are kept.
 """
 
 from pyinfra import host
-from pyinfra.operations import apt, crontab, server
+from pyinfra.operations import apt, server
 
 from helpers.cron_config import normalize
+from helpers.cron_deployment import reconcile_cron_jobs
 
 validated_jobs = normalize(host.data.get("cron_jobs", []), host.data.get("username"))
 
@@ -36,13 +41,4 @@ if any(
         _sudo=True,
     )
 
-for name, command, target_user, present, schedule in validated_jobs:
-    crontab.crontab(
-        name=f"Manage cron job: {name}",
-        cron_name=name,
-        command=command,
-        present=present,
-        user=target_user,
-        _sudo=True,
-        **schedule,
-    )
+reconcile_cron_jobs(validated_jobs, host, server)

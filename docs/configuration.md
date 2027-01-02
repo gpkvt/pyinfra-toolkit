@@ -39,7 +39,7 @@ The mandatory preflight also validates every workstation feature's top-level dic
 | `hostname` | System hostname | Managed by `tasks/system.py`. |
 | `username` | Primary user | Used by user-scoped tasks; some tasks default to `root` if omitted. |
 | `usergroup` | Primary group | Used by user-scoped tasks; some tasks default to `root`. |
-| `homedir` | User home directory | Also published as `builtins.homedir`; defaults to `/root/` in `common.initialize()`. |
+| `homedir` | User home directory | Read by tasks through `common.host_homedir(host)`; defaults to `/root/`. |
 | `timezone` | System timezone | Use a valid zoneinfo identifier. |
 | `locale` | System locale | Defaults to `en_US.UTF-8` in the system task; set to `None` to skip locale management. |
 | `keyboard` | XKB keyboard configuration | Empty dictionary disables management. |

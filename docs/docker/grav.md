@@ -2,7 +2,7 @@
 
 **Purpose:** Flat-file content management system for websites.
 
-**Enable and configure:** Add `docker.grav`. Options: `image` (default `getgrav/grav:1.7`), `port` (8080), `channel` (`"stable"`), `setup` (`True`), `scheduler` (`True`) and `fix_permissions` (`True`).
+**Enable and configure:** Add `docker.grav`. Options: `image` (default `getgrav/grav:latest`), `port` (8080), `channel` (`"stable"`), `setup` (`True`), `scheduler` (`True`) and `fix_permissions` (`True`).
 
 **Secrets:** No deployment secret is required. Manage Grav administrator accounts and plugin credentials inside Grav; store any external integration credentials in the vault rather than inventory.
 
@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "grav": {
-        "image": "getgrav/grav:1.7",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "getgrav/grav:latest",  # Container image/tag.
         "port": 8080,  # Host web interface port.
         "channel": "stable",  # Grav release channel.
         "setup": True,  # Run the image's initial setup behavior.

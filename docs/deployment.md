@@ -131,7 +131,7 @@ If you used the installer above, the runtime environment and missing configurati
 3. Review the matching `group_data/<host>.py` and every group-data file for groups assigned to that target. Remove example settings that do not belong on the target. For example, `@local` belongs to the `workstation` group in the supplied inventory and therefore receives `group_data/workstation.py`; add server targets to the `server` inventory group to load `group_data/server.py`.
 4. Prepare `secrets.json.gpg` only if the enabled features need secrets. If the installer created `secrets.json`, review and encrypt it with `bash files/scripts/gpg-vault encrypt`. Otherwise use `bash files/scripts/gpg-vault create` or `edit` from the repository root; see [Secrets management](secrets.md).
 5. Confirm SSH connectivity and privilege escalation on remote targets.
-6. Back up important system and application configuration, and arrange console/out-of-band access for firewall or network changes.
+6. Back up important system and application configuration, and arrange console/out-of-band access for firewall or network changes. Read [Lockout recovery](lockout-recovery.md) before changing SSH, firewall or USBGuard settings.
 
 ## Preview and apply
 
@@ -170,6 +170,7 @@ These modules are always included by `deploy.py`:
 7. `tasks/fonts.py`
 8. `tasks/scripts.py`
 9. `tasks/mc.py`
+10. `tasks/cron.py`
 
 The core set can still have conditional behavior internally, but its modules are included on every deployment. `tasks/scripts.py` also deploys the `gpg-vault` utility from `files/scripts/` and creates its command link. The complete inclusion matrix, including cron, Samba, Docker lifecycle and workstation feature gates, is in the [Feature reference](feature-reference.md).
 
@@ -179,8 +180,7 @@ The optional modules are included only when the relevant configuration and runti
 
 | Feature | Inclusion condition | Module(s) |
 | --- | --- | --- |
-| Cron | Non-empty `cron_jobs` | `tasks/cron.py` |
-| Flatpak | Flatpak executable detected during initialization | `tasks/flatpak.py` |
+| Flatpak | Flatpak executable detected on the target | `tasks/flatpak.py` |
 | SSH client | Truthy `ssh_config` | `tasks/ssh_config.py` |
 | GitHub checkouts | Non-empty `github_repositories` | `tasks/github_repositories.py` |
 | WireGuard config | Truthy `wireguard_config` and `secrets.wireguard`; `wireguard_enabled` defaults true | `tasks/wireguard.py` |

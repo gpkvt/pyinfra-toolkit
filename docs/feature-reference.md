@@ -15,7 +15,7 @@ Use this page to discover capabilities; use [Host configuration](configuration.m
 | Inventory | inventory.py | Targets, SSH connection options, privilege escalation and inventory groups. |
 | Host/group data | group_data/ | Desired state for a host or role, exposed together through host.data. |
 | Orchestration | deploy.py | Shared initialization, baseline task inclusion and optional feature gates. |
-| Shared initialization | common.py | Home directory, encrypted secrets selection and Flatpak detection. |
+| Shared initialization | common.py | Home directory and encrypted secrets selection. |
 | Task modules | tasks/ | Install packages, manage files/services and reconcile applications. |
 | Templates | templates/ | Jinja2 templates for generated configuration and service definitions. |
 | Static assets | files/ | Files copied or synchronized by tasks. |
@@ -50,8 +50,8 @@ These are the inclusion conditions currently evaluated by deploy.py. “Truthy�
 
 | Feature / module | Gate | Defaults and behavior |
 | --- | --- | --- |
-| Flatpak — tasks/flatpak.py | Flatpak executable detected by common.initialize(check_flatpak=True). | Skipped when Flatpak is absent. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
-| Cron — tasks/cron.py | cron_jobs is non-empty. | Installs/enables cron and manages named user/root jobs. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
+| Flatpak — tasks/flatpak.py | Flatpak executable found on the target. | Skipped when Flatpak is absent, with a warning if flatpak_packages is not empty. Uses user-scoped remotes/apps; flatpak_packages supplies application IDs; optional signed remotes and explicit user permission overrides. |
+| Cron — tasks/cron.py | Always; installs cron only if cron_jobs is non-empty. | Installs/enables cron, manages named user/root jobs and removes retired ones. Each job needs a name, command and schedule. See [Cron jobs](tasks.md#cron-jobs). |
 | GitHub checkouts — tasks/github_repositories.py | github_repositories is non-empty. | Clones missing repositories under home after Git/SSH configuration; existing local work remains untouched. |
 | SSH client — tasks/ssh_config.py | ssh_config is truthy. | Renders the configured user's SSH client configuration and hardened baseline. |
 | WireGuard — tasks/wireguard.py | wireguard_config, secrets.wireguard, and wireguard_enabled (default true). | Installs WireGuard and writes interface configuration; does not start the interface. |
@@ -146,7 +146,7 @@ Enable Docker applications by adding a service mapping below docker. Each servic
 | linkwarden | tasks/docker/linkwarden.py | Bookmark manager; PostgreSQL, Meilisearch and app secret. |
 | mdmesh | tasks/docker/mdmesh.py | Android-only MDM; PostgreSQL, server, edge and supervisor. |
 | miniflux | tasks/docker/miniflux.py | RSS reader with PostgreSQL companion and explicit database major version. |
-| minio | tasks/docker/minio.py | S3-compatible object storage with encrypted root credentials and persistent host bind data. |
+| minio | tasks/docker/minio.py | S3-compatible object storage (Silo, a maintained MinIO fork) with encrypted root credentials and persistent host bind data. |
 | nocodb | tasks/docker/nocodb.py | No-code database frontend. |
 | paperless | tasks/docker/paperless.py | Paperless-ngx; database, data/media/consume/export directories and secrets. |
 | portainer | tasks/docker/portainer.py | Docker management UI; privileged host control. |
@@ -206,7 +206,7 @@ This list includes implementation, nested feature, helper and test-fixture modul
 | scripts/sync-linkwarden.py | Bookmark synchronization helper. |
 | tasks/docker/mdmesh.py | MDMesh Android MDM. |
 | tasks/docker/miniflux.py | Miniflux. |
-| tasks/docker/minio.py | MinIO object storage. |
+| tasks/docker/minio.py | MinIO-compatible object storage (Silo). |
 | tasks/docker/nextcloud.py | Nextcloud with PostgreSQL, Valkey cache and ONLYOFFICE Document Server. |
 | tasks/docker/nocodb.py | NocoDB. |
 | tasks/docker/paperless.py | Paperless-ngx. |

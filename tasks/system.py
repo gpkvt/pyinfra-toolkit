@@ -31,10 +31,17 @@ Configuration:
         Dictionary of Linux kernel parameters.
         Parameters are applied immediately and persisted
         in /etc/sysctl.d/99-local.conf.
+        Parameters removed from the configuration are removed from that
+        file. The running value stays until it is changed or the next boot.
 
     udev:
         Dictionary of udev rules.
         Keys are rule filenames, values are rule contents.
+        Files removed from the configuration are deleted.
+
+    Deployed sysctl parameters and udev files are recorded in
+    /var/lib/pyinfra-toolkit/system-settings.json. Entries that were never
+    recorded, or were edited on the target, are kept.
 
     portable_preferences:
         Selected audio, Bluetooth, security, login-manager and font preferences.
@@ -139,7 +146,6 @@ Target:
     Debian / Ubuntu
 """
 
-import builtins
 import json
 import re
 import shlex
@@ -150,6 +156,7 @@ from pyinfra.facts.files import File, FileContents
 from pyinfra.facts.server import Command, Locales, Timezone
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
+from common import host_secrets
 from helpers.editor_environment import validate as validate_editors
 from helpers.failure_notifications import UNIT as NOTIFICATION_UNIT, UNIT_CONTENT as NOTIFICATION_CONTENT, configuration as notification_configuration
 from helpers.network_profile_deployment import configure_network_profiles
@@ -159,6 +166,9 @@ from helpers.crypttab_config import normalize as normalize_crypttab, key_paths a
 from helpers.systemd_units import normalize as normalize_units, desired_files as unit_files, reconcile as reconcile_unit
 from helpers.rclone_crypt import normalize as normalize_crypt, credentials as crypt_credentials
 from helpers.systemd_settings import normalize as normalize_systemd_settings, render as render_systemd_settings
+from helpers.system_settings_state import (
+    UDEV_DIRECTORY, digest, persist_sysctl, read_deployed_settings, record_deployed_settings, remove_retired_udev, sysctl_value,
+)
 from helpers.systemd_boot import normalize as normalize_boot
 
 def configure_supplementary_groups(groups):
@@ -268,7 +278,7 @@ def configure_crypttab(settings):
     desired = normalize_crypttab(settings)
     if not desired:
         return
-    secrets = getattr(builtins, "secrets", {}).get("crypttab_secrets", {})
+    secrets = host_secrets(host).get("crypttab_secrets", {})
     crypttab_keys(desired, secrets)
     payload = json.dumps({"settings": desired, "secrets": {name: secrets[name] for name, entry in desired.items() if entry["keyfile"]}})
     script = Path("helpers/crypttab_config.py").read_text(encoding="utf-8")
@@ -400,7 +410,7 @@ def configure_failure_notifications(settings, custom_units):
         raise ValueError("failure_notifications must be a mapping")
     if not settings:
         return custom_units
-    secrets = getattr(builtins, "secrets", {}).get("notification_secrets", {})
+    secrets = host_secrets(host).get("notification_secrets", {})
     channels = notification_configuration(settings, secrets)
     units = normalize_units(custom_units)
     if NOTIFICATION_UNIT in units.get("system", {}):
@@ -476,7 +486,9 @@ def apply_preference_plan(family, plan):
     ):
         server.shell(
             name="Validate OpenSSH configuration before restart",
-            commands=["sshd -t"],
+            # sshd refuses to run without this directory, which systemd creates
+            # only while ssh.service runs. With ssh.socket it may not run yet.
+            commands=["install -d -m 0755 /run/sshd && sshd -t"],
             _if=operation.did_change,
             _sudo=True,
         )
@@ -540,7 +552,7 @@ def configure_rclone_crypt(settings):
         or host.data.get("backup", {}).get("configure_rclone")
     ):
         raise ValueError("Encrypted crypt configuration requires a separate config_file when using plaintext provisioning")
-    secrets = getattr(builtins, "secrets", {}).get("rclone_crypt_secrets", {})
+    secrets = host_secrets(host).get("rclone_crypt_secrets", {})
     _, payload, check, apply = _rclone_crypt_payload(settings, desired, secrets, home)
     server.shell(name="Configure private rclone crypt remotes", commands=[apply], _stdin=payload,
                  _if=lambda: _rclone_crypt_needed(account, check, payload), _sudo=True, _sudo_user=account)
@@ -715,6 +727,9 @@ if keyboard:
         _sudo=True,
     )
 
+# Collect deployed sysctl parameters and udev rules; retired ones are removed at the end
+deployed_settings = {"sysctl": {}, "udev": {}}
+
 # Configure sysctl parameters
 sysctl = host.data.get("sysctl", {})
 
@@ -771,10 +786,9 @@ if sysctl:
             name=f"Configure sysctl: {key}",
             key=key,
             value=value,
-            persist=True,
-            persist_file="/etc/sysctl.d/99-local.conf",
             _sudo=True,
         )
+        deployed_settings["sysctl"][key] = sysctl_value(value)
 
 # Configure udev rules
 udev = host.data.get("udev", {})
@@ -796,10 +810,11 @@ if udev:
                 f"udev rule content must be a string: {filename}"
             )
 
+        rule_content = content.rstrip() + "\n"
         result = files.put(
             name=f"Configure udev rules: {filename}",
-            src=StringIO(content.rstrip() + "\n"),
-            dest=f"/etc/udev/rules.d/{filename}",
+            src=StringIO(rule_content),
+            dest=f"{UDEV_DIRECTORY}/{filename}",
             user="root",
             group="root",
             mode="644",
@@ -807,13 +822,7 @@ if udev:
         )
 
         udev_operations.append(result)
-
-    server.shell(
-        name="Reload udev rules",
-        commands=["udevadm control --reload-rules"],
-        _sudo=True,
-        _if=any_changed(*udev_operations),
-    )
+        deployed_settings["udev"][filename] = digest(rule_content)
 
 # Configure USBGuard
 usbguard = host.data.get("usbguard", {})
@@ -939,3 +948,19 @@ if usbguard:
             _sudo=True,
             _if=lambda: not any_changed(*configuration_operations)(),
         )
+
+# Persist sysctl parameters, remove retired parameters and rules, then record the
+# result last, so an interrupted removal is retried by the next deployment
+recorded_settings = read_deployed_settings(host)
+persist_sysctl(deployed_settings["sysctl"], recorded_settings["sysctl"], host, files)
+udev_operations += remove_retired_udev(deployed_settings["udev"], recorded_settings["udev"], host, files)
+
+if udev_operations:
+    server.shell(
+        name="Reload udev rules",
+        commands=["udevadm control --reload-rules"],
+        _sudo=True,
+        _if=any_changed(*udev_operations),
+    )
+
+record_deployed_settings(deployed_settings, recorded_settings, files)

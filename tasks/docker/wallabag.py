@@ -20,8 +20,11 @@ image pulls or service restarts.
 
 from pyinfra import host
 
+from common import host_homedir
 from helpers.docker_service_config import wallabag_options
 from tasks.docker import deploy_docker_service
+
+homedir = host_homedir(host)
 
 wallabag = host.data.get("docker", {}).get("wallabag", {})
 username = host.data.get("username", "root")
@@ -30,7 +33,7 @@ usergroup = host.data.get("usergroup", "root")
 deploy_docker_service(
     service="wallabag",
     description="Wallabag Read-it-later Service",
-    homedir=homedir,  # pylint: disable=undefined-variable
+    homedir=homedir,
     compose_services=["wallabag"],
     username=username,
     usergroup=usergroup,

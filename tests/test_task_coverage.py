@@ -2,7 +2,6 @@
 
 import ast
 import base64
-import builtins
 import json
 import shutil
 import subprocess
@@ -13,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import cron_state
 from helpers import github_repositories
 
 
@@ -259,7 +259,7 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
     if relative_path.startswith(("tasks/docker/", "tests/fixtures/")):
         docker_fixture = _docker_task_fixture(Path(relative_path).stem)
         monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
-        monkeypatch.setattr(builtins, "secrets", docker_fixture["secrets"], raising=False)
+        monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", docker_fixture["secrets"], raising=False)
         pyinfra_task_harness.load(
             relative_path.removeprefix("tasks/") if relative_path.startswith("tasks/") else "../" + relative_path,
             {
@@ -277,8 +277,7 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
         elif relative_path == "tasks/caddy.py":
             monkeypatch.delitem(sys.modules, "tasks.docker", raising=False)
             monkeypatch.setattr(
-                builtins,
-                "secrets",
+                pyinfra_task_harness.host, "toolkit_secrets",
                 {"dehydrated": {"hetzner_api_token": "ci-dummy-token"}},
                 raising=False,
             )
@@ -332,8 +331,7 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
             data = {"server": {"enabled": True, "ssh": {"enabled": True}}}
         elif relative_path == "tasks/server/vpn.py":
             monkeypatch.setattr(
-                builtins,
-                "secrets",
+                pyinfra_task_harness.host, "toolkit_secrets",
                 {"wireguard": {"wg0": {"privatekey": "synthetic-ci-key", "peers": []}}},
                 raising=False,
             )
@@ -344,8 +342,10 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                 },
             }
         elif relative_path == "tasks/zfs.py":
+            pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
             data = {"zfs": {"enabled": True}}
         elif relative_path == "tasks/cron.py":
+            pyinfra_task_harness.host.run_shell_command = lambda *_args, **_kwargs: cron_state()
             data = {
                 "username": "tester",
                 "cron_jobs": [{
@@ -399,7 +399,7 @@ def test_every_task_module_evaluates_in_a_pyinfra_context(
                 config["printing"] = True
             data = {feature: config}
             if feature == "backup":
-                monkeypatch.setattr(builtins, "secrets", {"backup_secrets": {"borgmatic_passphrase": "synthetic-ci-borgmatic-secret"}})
+                monkeypatch.setattr(pyinfra_task_harness.host, "toolkit_secrets", {"backup_secrets": {"borgmatic_passphrase": "synthetic-ci-borgmatic-secret"}})
                 def borgmatic_status(command, **kwargs):
                     assert shlex.split(command)[3:] == ["status", "/etc/borgmatic/config.yaml"]
                     assert kwargs["_stdin"] and not kwargs["print_input"] and not kwargs["print_output"]

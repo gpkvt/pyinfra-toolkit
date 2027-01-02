@@ -4,7 +4,7 @@ from pyinfra import host
 from pyinfra.operations import apt, files, server
 from pyinfra.operations.util import any_changed
 
-from helpers.fail2ban_config import options
+from helpers.fail2ban_config import options, sshd_ports
 
 config = host.data.get("fail2ban", {})
 if config.get("enabled", False):
@@ -17,6 +17,7 @@ if config.get("enabled", False):
         user="root",
         group="root",
         mode="0644",
+        sshd_port=sshd_ports(host.data.get("server", {}), host.data.get("portable_preferences", {})),
         **settings,
         _sudo=True,
     )

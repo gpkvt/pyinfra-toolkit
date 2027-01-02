@@ -50,7 +50,7 @@ def option(default, description):
 # group_data/@local.py.example. Nested objects are entered as JSON.
 CONFIG = {
     "adguard_home": {
-        "image": option("adguard/adguardhome:v0.107.80", "Container image and release tag."),
+        "image": option("adguard/adguardhome:latest", "Container image and release tag."),
         "web_port": option(3000, "Loopback-only AdGuard web interface port."),
     },
     "appflowy": {
@@ -70,14 +70,14 @@ CONFIG = {
         "fints_domain": option("fints.example.com", "Optional FinTS importer hostname."),
     },
     "forgejo": {
-        "image": option("codeberg.org/forgejo/forgejo:17", "Container image and release tag."),
+        "image": option("codeberg.org/forgejo/forgejo:17", "Container image; leave out to follow the newest stable release."),
         "port": option(8027, "HTTP host port; container listens on 3000."),
         "ssh_port": option(2222, "SSH clone port published on the host."),
         "ssh_server": option(False, "Expose the container SSH server when enabled."),
         "domain": option("git.example.com", "Public URL used by the service and reverse proxy."),
     },
     "grav": {
-        "image": option("getgrav/grav:1.7", "Container image and release tag."),
+        "image": option("getgrav/grav:latest", "Container image and release tag."),
         "port": option(8080, "Web interface host port."),
         "channel": option("stable", "Grav release channel."),
         "setup": option(True, "Run the initial setup behavior."),
@@ -85,7 +85,7 @@ CONFIG = {
         "fix_permissions": option(True, "Allow the container to repair content permissions."),
     },
     "homeassistant": {
-        "image": option("ghcr.io/home-assistant/home-assistant:stable", "Official image or pinned release tag."),
+        "image": option("ghcr.io/home-assistant/home-assistant:stable", "Official image and tag."),
     },
     "homepage": {
         "image": option("ghcr.io/gethomepage/homepage:latest", "Container image and release tag."),
@@ -102,8 +102,8 @@ CONFIG = {
         "glances": option({}, "Optional host Glances metrics service configuration."),
     },
     "huginn": {
-        "image": option("ghcr.io/huginn/huginn-single-process:latest", "Web and worker image; pin for repeatable upgrades."),
-        "postgres_image": option("postgres:16-alpine", "PostgreSQL image; major upgrades need a migration."),
+        "image": option("ghcr.io/huginn/huginn-single-process:latest", "Web and worker image and tag."),
+        "postgres_image": option("postgres:18-alpine", "PostgreSQL image; leave out to match the existing database."),
         "port": option(8028, "Loopback HTTP host port."),
         "domain": option("automation.example.com", "Required public hostname used in application links."),
         "seed_username": option("admin", "Initial administrator login on a fresh database."),
@@ -125,17 +125,17 @@ CONFIG = {
         "github_repo": option("MDMesh-app/MDMesh", "GitHub owner/repository used to resolve releases."),
     },
     "miniflux": {
-        "postgres_version": option(12, "Required PostgreSQL major version; match the existing database."),
+        "postgres_version": option(18, "PostgreSQL major version; leave out to match the existing database."),
         "port": option(8081, "Web interface host port."),
     },
     "minio": {
-        "image": option("quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z", "MinIO image and pinned release tag."),
+        "image": option("docker.io/pgsty/silo:latest", "Silo image, a maintained MinIO fork."),
         "api_port": option(9000, "Loopback-only S3 API port."),
         "console_port": option(9001, "Loopback-only MinIO console port."),
     },
     "nextcloud": {
         "image": option("nextcloud:apache", "Nextcloud image and release tag."),
-        "postgres_image": option("postgres:17-alpine", "PostgreSQL image; major upgrades require a migration."),
+        "postgres_image": option("postgres:18-alpine", "PostgreSQL image; leave out to match the existing database."),
         "onlyoffice_image": option("onlyoffice/documentserver:latest", "ONLYOFFICE Document Server image and release tag."),
         "port": option(8029, "Nextcloud web interface host port."),
         "onlyoffice_port": option(8090, "ONLYOFFICE web interface host port."),
@@ -148,6 +148,7 @@ CONFIG = {
     },
     "paperless": {
         "image": option("ghcr.io/paperless-ngx/paperless-ngx:latest", "Container image and release tag."),
+        "postgres_image": option("postgres:18-alpine", "PostgreSQL image; leave out to match the existing database."),
         "port": option(8022, "Web interface host port."),
         "domain": option("docs.example.com", "Public application URL."),
         "uid": option(1000, "Host UID used for Paperless file ownership."),
@@ -330,10 +331,14 @@ def atomic_write(path, data, mode):
 
 
 def line_offsets(source):
-    """Return UTF-8 byte offsets for AST line/column positions."""
+    """Return UTF-8 byte offsets for AST line/column positions.
+
+    Split bytes, not text: str.splitlines() also breaks at characters such as
+    form feed and U+2028, which the Python parser keeps on one line.
+    """
     offsets = [0]
-    for line in source.splitlines(keepends=True):
-        offsets.append(offsets[-1] + len(line.encode("utf-8")))
+    for line in source.encode("utf-8").splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line))
     return offsets
 
 
@@ -426,16 +431,28 @@ def _append_docker_service(source, assignment, docker_node, context):
     indent = " " * (assignment.col_offset + 4)
     if docker_node.values:
         last_end = ast_offset(docker_node.values[-1], offsets, end=True)
-        line_end = raw.find(b"\n", last_end, close)
-        if line_end < 0:
-            line_end = close
-        segment = raw[last_end:line_end].split(b"#", 1)[0]
-        if b"," not in segment:
+        # Only whitespace, comments, closing parentheses and a comma can follow.
+        tail = re.sub(rb"#[^\r\n]*", lambda match: b" " * len(match[0]), raw[last_end:close])
+        if b"," not in tail:
+            last_end += tail.rfind(b")") + 1
             raw = raw[:last_end] + b"," + raw[last_end:]
             close += 1
     entry = render_service_entry(context.service, context.config, context.descriptions, indent).encode("utf-8")
     insertion = b"\n" + entry + b"\n" + (b" " * assignment.col_offset)
     return (raw[:close] + insertion + raw[close:]).decode("utf-8")
+
+
+def _verified_edit(updated, expected):
+    """Return edited source only when its docker mapping equals the requested one."""
+    try:
+        assignments = _docker_assignments(ast.parse(updated))
+        valid = len(assignments) == 1 and ast.literal_eval(assignments[0][1]) == expected
+    except (ValueError, TypeError, SyntaxError):
+        valid = False
+    if not valid:
+        raise ConfigError("The docker configuration could not be edited safely; edit it manually")
+    return updated
+
 
 def update_config_source(source, service, config):
     """Update only the selected service AST node, preserving unrelated source/comments."""
@@ -449,7 +466,7 @@ def update_config_source(source, service, config):
     descriptions = {key: value["description"] for key, value in CONFIG[service].items()}
     if not assignments:
         block = "docker = {\n" + render_service_entry(service, config, descriptions, "    ") + "\n}\n"
-        return source.rstrip() + "\n\n" + block
+        return _verified_edit(source.rstrip() + "\n\n" + block, {service: config})
     assignment, docker_node = assignments[0]
     docker_data, keys = _validate_docker_mapping(docker_node)
     if service in keys:
@@ -457,8 +474,13 @@ def update_config_source(source, service, config):
             return source
         if not isinstance(docker_data.get(service), dict):
             raise ConfigError(f"docker.{service} must be a literal dictionary")
-        return _replace_docker_service(source, docker_node, DockerEditContext(service, config, descriptions, keys))
-    return _append_docker_service(source, assignment, docker_node, DockerEditContext(service, config, descriptions, keys))
+        edit = _replace_docker_service(source, docker_node, DockerEditContext(service, config, descriptions, keys))
+    else:
+        edit = _append_docker_service(
+            source, assignment, docker_node, DockerEditContext(service, config, descriptions, keys))
+    return _verified_edit(edit, {**docker_data, service: config})
+
+
 def nested_get(mapping, path):
     """Return a nested value without creating missing mappings."""
     value = mapping
@@ -547,6 +569,11 @@ def _prompt_config_value(key, expected, default, existing, shown):
     return _prompt_string(key, default, shown)
 
 
+def is_version_option(key):
+    """Recognize options selecting a container image or database version."""
+    return key == "image" or key.endswith("_image") or key == "postgres_version"
+
+
 def prompt_config(service, existing):
     """Prompt for all public options, retaining existing values on blank input."""
     result = dict(existing)
@@ -558,6 +585,9 @@ def prompt_config(service, existing):
         shown = "existing value hidden" if key in existing else json.dumps(default, ensure_ascii=False)
         value = _prompt_config_value(key, expected, default, existing, shown)
         validate_config_option(key, expected, value)
+        if key not in existing and value == expected and is_version_option(key):
+            # Writing the default would freeze it; without the key, deployments follow updates.
+            continue
         result[key] = value
     return result
 

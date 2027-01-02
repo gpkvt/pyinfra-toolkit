@@ -1,6 +1,5 @@
 """Isolated tests for startup patch preflight, geometry and deployment."""
 
-import builtins
 import math
 import sys
 import textwrap
@@ -74,7 +73,7 @@ def test_timetagger_patch_is_opt_in(pyinfra_task_harness, monkeypatch, enabled):
     docker_module = types.ModuleType("tasks.docker")
     docker_module.deploy_docker_service = lambda **kwargs: calls.append(kwargs)
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
-    monkeypatch.setattr(builtins, "secrets",
+    monkeypatch.setattr(harness.host, "toolkit_secrets",
                         {"docker": {"timetagger": {"credentials": "tester:synthetic-hash"}}},
                         raising=False)
     harness.enable_strict_facts()

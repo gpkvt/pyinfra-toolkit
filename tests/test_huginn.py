@@ -1,6 +1,5 @@
 """Huginn deployment, security and idempotency regression tests."""
 
-import builtins
 import json
 import sys
 import types
@@ -30,7 +29,7 @@ def load_huginn(pyinfra_task_harness, monkeypatch, config=None, secrets=None):
     )
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
     monkeypatch.setattr(
-        builtins, "secrets",
+        pyinfra_task_harness.host, "toolkit_secrets",
         {"docker": {"huginn": SECRETS if secrets is None else secrets}},
         raising=False,
     )
