@@ -38,7 +38,7 @@ def record(**kwargs):
     commands[host.name].extend(kwargs.get("commands", []))
     gevent.sleep(0)
 
-common.subprocess = SimpleNamespace(run=lambda *_args, **_kwargs: SimpleNamespace(stdout=vault))
+common.subprocess = SimpleNamespace(run=lambda *_args, **_kwargs: SimpleNamespace(returncode=0, stdout=vault))
 Host.get_fact = get_fact
 operations.server.shell = operations.files.directory = operations.files.file = record
 pyinfra.is_cli = True  # Enables local.include().
@@ -88,7 +88,7 @@ def test_controller_hostname_selects_secrets_only_for_the_local_target(monkeypat
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(common.socket, "gethostname", lambda: "controller")
     vault = {"hosts": {"controller": {"value": "controller"}}}
-    monkeypatch.setattr(common.subprocess, "run", lambda *_args, **_kwargs: SimpleNamespace(stdout=json.dumps(vault)))
+    monkeypatch.setattr(common.subprocess, "run", lambda *_args, **_kwargs: SimpleNamespace(returncode=0, stdout=json.dumps(vault)))
     assert common.host_secrets(SimpleNamespace(name=name, data=data)) == expected
 
 
@@ -99,7 +99,7 @@ def test_secrets_are_decrypted_once_per_host(monkeypatch, tmp_path):
 
     def decrypt(*_args, **_kwargs):
         calls.append(1)
-        return SimpleNamespace(stdout="{}")
+        return SimpleNamespace(returncode=0, stdout="{}")
 
     monkeypatch.setattr(common.subprocess, "run", decrypt)
     target = SimpleNamespace(name="alpha", data={})

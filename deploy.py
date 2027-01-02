@@ -21,7 +21,7 @@ from pyinfra import host, local, logger
 from pyinfra.api.exceptions import PyinfraError
 from pyinfra.facts.server import Which
 
-from common import host_secrets, initialize
+from common import VaultError, host_secrets, initialize
 from helpers.task_selection import selectable_tasks
 from helpers.docker_config import resolve_docker_config
 from tasks.config_preflight import deployment_inventory_error, print_usage
@@ -161,7 +161,10 @@ def include_selected(path):
 # Check every active target before any initialization or operation preparation.
 if preflight_error := deployment_inventory_error(host.inventory):
     raise PyinfraError(preflight_error)
-initialize(host)
+try:
+    initialize(host)
+except VaultError as error:
+    raise PyinfraError(str(error)) from None
 server_config = host.data.get("server", {})
 server_role_enabled = server_config.get("enabled", False)
 server_firewall_enabled = server_role_enabled and server_config.get("firewall", {}).get("enabled", False)

@@ -42,6 +42,21 @@ mode is preview-only. See the [Docker wizard guide](docker-config-wizards.md).
 
 Decryption failures and invalid JSON are not silently ignored: GPG errors and JSON parsing errors stop initialization. The GPG process may prompt for the passphrase depending on the local GPG agent configuration. The native Nagios configuration check uses this same deployment authentication; for unattended monitoring, configure the existing credentials and agent for noninteractive use.
 
+### Decryption problems
+
+If decryption fails, the deployment stops before any change and shows GPG's message. Unlock the vault in the same terminal with `gpg --decrypt secrets.json.gpg > /dev/null`, then deploy again.
+
+| GPG message | Cause and remedy |
+| --- | --- |
+| `No pinentry` | The passphrase prompt is not installed or `pinentry-program` in `~/.gnupg/gpg-agent.conf` is wrong. Install `pinentry-curses` or correct the path. |
+| `Inappropriate ioctl for device` | GPG does not know the terminal. Run `export GPG_TTY=$(tty)`. |
+| `cancelled by user` | The prompt was closed or could not be shown. |
+| `Bad session key` without one of the above | The passphrase is wrong. |
+
+GPG Agent keeps a passphrase only for a limited time, by default at most two hours, and forgets it when it restarts or reloads. It keeps the passphrase for one encrypted file, so every re-encryption requires it again, even if the passphrase is the same. To keep it longer, set `default-cache-ttl` and `max-cache-ttl` under [`portable_preferences.gpg_agent`](system.md).
+
+### Docker service credentials
+
 Docker service credentials are uploaded separately from Compose templates. The shared `deploy_docker_service()` helper writes `private_env` values to the service project's `.env` file with mode `0600`. Values are written as single-quoted entries, so characters such as `#` are interpreted literally. Newlines, carriage returns, NUL bytes, single quotes and backslashes are rejected to keep the generated environment file unambiguous.
 
 The environment file is not included in Compose template diffs, and a change to it triggers a service restart. AppFlowy generates its own `.env` file using the same restrictive file permissions.

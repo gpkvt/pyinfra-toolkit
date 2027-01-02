@@ -11,6 +11,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 - Leave unchanged image and database version defaults out of the host data written by the Docker setup wizards, so they do not freeze the version.
 
 ### Fixed
+- Show GPG's own message and the next step when the encrypted vault cannot be decrypted, instead of a Python traceback.
 - Pass the encrypted administrator password to Grafana. Previously every deployment of `docker.grafana` failed with a missing `GF_SECURITY_ADMIN_PASSWORD`, and its data directory was not writable.
 - Let Prometheus read its configuration and write its database. Previously the container restarted endlessly.
 - Let Mosquitto start again after the first start. Previously every restart, including a host reboot, failed because the password file already existed.
