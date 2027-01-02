@@ -4,6 +4,18 @@ import ipaddress
 import re
 
 
+def sshd_ports(server, portable):
+    """Return the ports to block for banned addresses, including a configured sshd port.
+
+    Port 22 ("ssh") stays included: sshd may still use it, for example until a
+    changed port is applied later in the same deployment.
+    """
+    ssh = server.get("ssh", {})
+    managed = server.get("enabled", False) and ssh.get("enabled", False)
+    port = (ssh.get("options", {}) if managed else portable.get("sshd", {})).get("Port", 22)
+    return "ssh" if port == 22 else f"ssh,{port}"
+
+
 def options(config):
     """Validate opt-in SSH jail settings for the native host daemon."""
     if not isinstance(config, dict):
