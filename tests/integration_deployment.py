@@ -41,7 +41,8 @@ def deploy(label, *options):
 def managed_state():
     """List files, modes and times below the managed paths, and all containers."""
     home = Path.home()
-    paths = ["/etc", "/usr/local", "/var/spool/cron", "/var/lib/pyinfra-toolkit",
+    # The runner image keeps many large SDKs in the rest of /usr/local.
+    paths = ["/etc", "/usr/local/bin", "/usr/local/sbin", "/var/spool/cron", "/var/lib/pyinfra-toolkit",
              *(str(home / name) for name in (".ssh", ".docker", ".config", ".tmux", ".tmux.conf", ".local"))]
     listing = run("sudo", "sh", "-c", 'for path; do [ ! -e "$path" ] || find "$path" -printf "%p %m %u %g %s %T@\\n"; done',
                   "sh", *paths)
