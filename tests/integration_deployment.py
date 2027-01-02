@@ -44,9 +44,20 @@ def managed_state():
     # The runner image keeps many large SDKs in the rest of /usr/local.
     paths = ["/etc", "/usr/local/bin", "/usr/local/sbin", "/var/spool/cron", "/var/lib/pyinfra-toolkit",
              *(str(home / name) for name in (".ssh", ".docker", ".config", ".tmux", ".tmux.conf", ".local"))]
-    listing = run("sudo", "sh", "-c", 'for path; do [ ! -e "$path" ] || find "$path" -printf "%p %m %u %g %s %T@\\n"; done',
-                  "sh", *paths)
+    # The Docker client keeps its own state in buildx, which also updates the time of its parent.
+    docker = home / ".docker"
+    script = (
+        'docker=$1; shift; for path; do [ ! -e "$path" ] || find "$path" ! -path "$docker" '
+        '! -path "$docker/buildx" ! -path "$docker/buildx/*" -printf "%p %m %u %g %s %T@\\n"; done'
+    )
+    listing = run("sudo", "sh", "-c", script, "sh", str(docker), *paths)
     return set(listing.splitlines()) | set(run("docker", "ps", "--all", "--no-trunc", "--quiet").splitlines())
+
+
+def assert_unchanged(before, action):
+    """Report only the differing files and containers."""
+    difference = sorted(before ^ managed_state())
+    assert not difference, f"{action} changed the system:\n" + "\n".join(difference)
 
 
 def smoke_container():
@@ -62,7 +73,7 @@ def test_full_deployment_is_idempotent_and_previews_without_changes():
     require_disposable_vm()
     before = managed_state()
     deploy("Dry run", "--dry")
-    assert managed_state() == before, "The dry run changed the system"
+    assert_unchanged(before, "The dry run")
 
     deploy("First deployment", "--yes")
     assert "pyinfra-name=pyinfra-ci-test" in run("crontab", "-l")
@@ -71,5 +82,5 @@ def test_full_deployment_is_idempotent_and_previews_without_changes():
 
     deployed = managed_state()
     assert_no_changes(deploy("Second deployment", "--yes"))
-    assert managed_state() == deployed, "The second deployment changed files or containers"
+    assert_unchanged(deployed, "The second deployment")
     assert smoke_container() == container
