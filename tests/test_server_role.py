@@ -47,7 +47,7 @@ def test_server_ssh_policy_uses_existing_validated_preferences(pyinfra_task_harn
     harness = pyinfra_task_harness
     harness.host.data.update({"server": {"enabled": True, "ssh": {"enabled": True, "options": {"Port": 2222}}}})
     harness.load("server/deploy.py")
-    options = harness.host.data["portable_preferences"]["sshd"]
+    options = harness.host.data.portable_preferences["sshd"]
     assert options["PermitRootLogin"] == "no"
     assert options["PasswordAuthentication"] == "no"
     assert options["Port"] == 2222
@@ -67,10 +67,10 @@ def test_server_firewall_preserves_ssh_and_opens_nginx_ports(pyinfra_task_harnes
     harness = pyinfra_task_harness
     harness.host.data.update({"server": {"nginx": {"enabled": True}, "firewall": {"rules": {"custom": {"action": "Allow", "rule": "8443/tcp"}}}}})
     harness.load("server/firewall.py")
-    assert harness.host.data["ufw"]["ssh"] == "Allow"
-    assert harness.host.data["ufw"]["http"]["rule"] == "80/tcp"
-    assert harness.host.data["ufw"]["https"]["rule"] == "443/tcp"
-    assert harness.host.data["ufw"]["custom"]["rule"] == "8443/tcp"
+    assert harness.host.data.ufw["ssh"] == "Allow"
+    assert harness.host.data.ufw["http"]["rule"] == "80/tcp"
+    assert harness.host.data.ufw["https"]["rule"] == "443/tcp"
+    assert harness.host.data.ufw["custom"]["rule"] == "8443/tcp"
 
 
 @pytest.mark.parametrize(("ssh", "rules", "expected"), [
@@ -90,7 +90,7 @@ def test_server_firewall_follows_the_configured_ssh_port(pyinfra_task_harness, s
     harness = pyinfra_task_harness
     harness.host.data.update({"server": {"enabled": True, "ssh": ssh, "firewall": {"rules": rules}}})
     harness.load("server/firewall.py")
-    assert harness.host.data["ufw"]["ssh"] == expected
+    assert harness.host.data.ufw["ssh"] == expected
 
 
 def test_server_firewall_refuses_ambiguous_legacy_ufw_configuration(pyinfra_task_harness):
@@ -115,7 +115,7 @@ def test_server_firewall_opens_configured_wireguard_listener(pyinfra_task_harnes
         "wireguard_config": {"wg0": {"interface": {"ListenPort": 51820}}},
     })
     harness.load("server/firewall.py")
-    assert harness.host.data["ufw"]["wireguard-wg0"] == {
+    assert harness.host.data.ufw["wireguard-wg0"] == {
         "action": "Allow", "rule": "51820/udp",
     }
 

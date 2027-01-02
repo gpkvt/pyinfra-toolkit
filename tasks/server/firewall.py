@@ -45,5 +45,5 @@ if host.data.get("server", {}).get("nginx", {}).get("enabled", False):
     managed.setdefault("https", {"action": "Allow", "rule": "443/tcp"})
 if host.data.get("ufw"):
     raise ValueError("Use server.firewall.rules instead of defining ufw separately on server-role hosts")
-host.data["ufw"] = managed
+host.data.ufw = managed
 local.include("tasks/ufw.py")
