@@ -34,7 +34,8 @@ server["firewall"] = {
 
 If SSH listens on a non-standard port, explicitly replace the default
 `ssh` rule with a custom rule for that port. Review the effective UFW rules
-and keep an existing management path available before deployment.
+and keep an existing management path available before deployment. See
+[Lockout recovery](lockout-recovery.md) for a timed rollback and recovery steps.
 
 ## WireGuard VPN
 
@@ -109,8 +110,11 @@ ambiguous ownership.
 **Before enabling this feature**, verify that the deployment account has a
 working public-key login and that its key is present in
 `ssh_authorized_keys`. The default policy can lock out password-only
-accounts. If changing `Port`, update the firewall rule at the same time.
-The task does not remove existing users or authorized keys. Disabling a role
+accounts, and it denies root login, including for a deployment that connects
+as `root`. If changing `Port`, update the firewall rule at the same time and
+see [the port notes](lockout-recovery.md#the-port-does-not-change).
+The role does not remove existing users or authorized keys, but
+`ssh_authorized_keys` removes unlisted keys of every configured user. Disabling a role
 feature does not uninstall its package or stop a previously managed service.
 
 ## Nginx

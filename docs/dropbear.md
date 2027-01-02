@@ -29,4 +29,4 @@ At least one valid public key is required when enabled. Password authentication 
 
 The task manages only its Dropbear defaults file and root authorized-key file; unrelated SSH configuration is preserved. A change to either managed file triggers a daemon restart; unchanged files do not. Disabling the feature stops future task configuration but does not automatically uninstall Dropbear or remove keys/configuration.
 
-Setup is optional through the `dropbear.enabled` host/group setting. Review your firewall and keep a working alternative SSH session while changing remote SSH configuration.
+Setup is optional through the `dropbear.enabled` host/group setting. Review your firewall and keep a working alternative SSH session while changing remote SSH configuration. See [Lockout recovery](lockout-recovery.md).
