@@ -132,7 +132,7 @@ Configured entries that already existed on the target, for example after importi
 
 ## USBGuard
 
-USBGuard applies a policy to USB devices. A restrictive policy can block essential input devices or remote administration hardware; prepare and validate rules before enabling it.
+USBGuard applies a policy to USB devices. A restrictive policy can block essential input devices or remote administration hardware; prepare and validate rules before enabling it. If a device is already blocked, see [Lockout recovery](lockout-recovery.md#usbguard).
 
 ```python
 usbguard = {

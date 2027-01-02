@@ -29,4 +29,4 @@ All settings are validated before deployment. `sshd_enabled` defaults to true wh
 - SSH jail: `sudo fail2ban-client status sshd`
 - Unban address: `sudo fail2ban-client set sshd unbanip <IP>`
 
-The daemon applies host firewall rules and may block remote access. Review your trusted source IPs and ensure SSH log collection is available before enabling the SSH jail.
+The daemon applies host firewall rules and may block remote access. Review your trusted source IPs and ensure SSH log collection is available before enabling the SSH jail. See [Lockout recovery](lockout-recovery.md#fail2ban) if your address is banned.

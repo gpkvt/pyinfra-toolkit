@@ -54,7 +54,7 @@ cp group_data/server.py.example group_data/server.py
 Review `inventory.py` and the host/group configuration. Replace placeholders, check enabled targets, connection settings and privileges, and enable only the features you need. Keep private data out of Git and credentials in the encrypted vault. Existing inventories using the former `workstation` dictionary must follow the [configuration migration](docs/configuration.md#migrating-existing-configuration) before deployment. The mandatory [configuration preflight](docs/configuration.md#duplicate-configuration-keys) rejects duplicate top-level keys across active configuration sources before preparing operations.
 
 > [!WARNING]
-> Deployments can change packages, services, authentication, networking, firewall and USB authorization rules. A mistake can interrupt access. Use a disposable or recoverable target, maintain backups and never deploy the example configuration unchanged.
+> Deployments can change packages, services, authentication, networking, firewall and USB authorization rules. A mistake can interrupt access. Use a disposable or recoverable target, maintain backups and never deploy the example configuration unchanged. Read [Lockout recovery](docs/lockout-recovery.md) before changing access-related settings.
 >
 > **Borgmatic:** set the repository passphrase as `backup_secrets.borgmatic_passphrase` in the encrypted vault before enabling it. Earlier versions used a public fallback passphrase. Treat repositories created with it as compromised and follow [Secrets](docs/secrets.md) to change it.
 
