@@ -225,7 +225,7 @@ main() {
         [ "$checkout" = "$(pwd -P)" ] || fail 'Destination is not the checkout root.'
         origin=$(git config --get remote.origin.url) || fail 'Checkout has no origin.'
         case $origin in
-            "$repo"|https://github.com/gpkvt/pyinfra-toolkit|git@github.com:gpkvt/pyinfra-toolkit.git|git@github.com:gpkvt/pyinfra-toolkit|ssh://git@github.com/gpkvt/pyinfra-toolkit.git|ssh://git@github.com/gpkvt/pyinfra-toolkit) ;;
+            "$repo"|https://github.com/gpkvt/pyinfra-toolkit|git@github.com:gpkvt/pyinfra-toolkit.git|git@github.com:gpkvt/pyinfra-toolkit|ssh://git@github.com/gpkvt/pyinfra-toolkit.git|ssh://git@github.com/gpkvt/pyinfra-toolkit|git@github.com-gpkvt.pyinfra-toolkit:gpkvt/pyinfra-toolkit.git) ;;
             *) fail 'Destination is not a checkout of gpkvt/pyinfra-toolkit.' ;;
         esac
         status KEEP 'Existing checkout (no Git updates).'

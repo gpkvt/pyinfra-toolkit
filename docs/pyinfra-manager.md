@@ -157,6 +157,7 @@ include the checkout or backend.
 | `test` | Run Rust tests. |
 | `check` | Check formatting, lint and tests without formatting sources. |
 | `install` | Build and install release binary and metadata. |
+| `restart` | Restart the installed Manager if it is running; leave it alone while an operation is active. |
 | `uninstall` | Remove only the four installed files; preserve settings and backups. |
 | `clean` | Remove Cargo build artifacts. |
 | `upgrade` | Explicitly update Cargo dependencies. |

@@ -157,7 +157,8 @@ def _valid_local_origin(config, repository):
         return False
     url = parser.get('remote "origin"', "url", fallback="")
     urls = {prefix + repository + suffix
-            for prefix in ("https://github.com/", "git@github.com:", "ssh://git@github.com/")
+            for prefix in ("https://github.com/", "git@github.com:", "ssh://git@github.com/",
+                           f"git@github.com-{repository.replace('/', '.', 1)}:")
             for suffix in ("", ".git")}
     return url.casefold() in {value.casefold() for value in urls}
 
