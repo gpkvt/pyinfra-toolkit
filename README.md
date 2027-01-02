@@ -4,6 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Pytest](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pytest.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pytest.yml)
 [![Pre-commit](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pre-commit.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/pre-commit.yml)
+[![Docs and syntax](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/docs-check.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/docs-check.yml)
 [![Manager check](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/manager-check.yml/badge.svg?branch=main)](https://github.com/gpkvt/pyinfra-toolkit/actions/workflows/manager-check.yml)
 
 Declarative Linux infrastructure, server and workstation automation powered by [pyinfra](https://pyinfra.com/), targeting Debian and Ubuntu. Manage local and remote hosts through reusable tasks, inventory and host-specific configuration.
