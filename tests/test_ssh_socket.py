@@ -17,7 +17,7 @@ FAKES = {
 echo "$*" >> "$STATE/calls"
 case "$1" in
     is-active) [ -e "$STATE/active" ] ;;
-    show) cat "$STATE/unit" ;;
+    show) if [ "$2" = ssh.service ]; then echo 812; else cat "$STATE/unit"; fi ;;
     daemon-reload) [ -e "$STATE/override" ] || echo "Listen=[::]:2222 (Stream)" > "$STATE/unit" ;;
     restart) [ -e "$STATE/override" ] || { rm -f "$STATE/listen-22"
         echo 'LISTEN 0 4096 [::]:2222 [::]:* users:(("systemd",pid=1,fd=9))' > "$STATE/listen-2222"; } ;;
@@ -92,7 +92,18 @@ def test_port_of_another_program_is_refused_before_any_change(system):
     assert system.run("status").stdout == "needed\n"
     result = system.run("apply")
     assert result.returncode == 1 and "used by another program" in result.stderr
+    assert "dropbear" in result.stderr
     assert mutations(system) == []
+
+
+def test_port_opened_by_the_ssh_service_itself_returns_to_the_socket(system):
+    """systemd may drop the old socket on a reload; sshd then opens the port on its own."""
+    (system.state / "unit").write_text("Listen=[::]:2222 (Stream)\n", encoding="utf-8")
+    (system.state / "listen-2222").write_text(
+        'LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=812,fd=3))\n', encoding="utf-8")
+    assert system.run("status").stdout == "needed\n"
+    assert system.run("apply").returncode == 0
+    assert system.run("status").stdout == "current\n"
 
 
 def test_local_override_of_the_socket_fails_instead_of_claiming_success(system):

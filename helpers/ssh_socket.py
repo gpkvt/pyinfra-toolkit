@@ -41,10 +41,15 @@ if [ "$1" = status ]; then
     exit 0
 fi
 # A failed restart would leave the host without SSH, so check the ports first.
+# The restart releases a port that ssh.service has opened itself.
+service=$(systemctl show ssh.service --property=MainPID --value)
 for port in $wanted; do
-    case $(listeners "$port") in
-        ''|*pid=1,*) ;;
-        *) echo "Port $port is used by another program; SSH keeps its current port" >&2; exit 1 ;;
+    used=$(listeners "$port")
+    case $used in
+        ''|*pid=1,*|*"pid=$service,"*) ;;
+        *) echo "Port $port is used by another program; ssh.socket was not changed:" >&2
+           printf '%s\n' "$used" >&2
+           exit 1 ;;
     esac
 done
 systemctl daemon-reload
