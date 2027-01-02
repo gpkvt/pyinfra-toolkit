@@ -96,10 +96,20 @@ def test_prometheus_can_read_its_configuration_and_write_its_database(pyinfra_ta
     assert "-o 65534 -g 65534 " in named(calls, "prometheus/data")["commands"][0]
 
 
+@pytest.mark.parametrize(("result", "expected"), [("Success", True), ("No changes", False)])
+def test_an_image_update_between_deployments_is_recognized(result, expected):
+    output = (
+        "Starting operation: tasks/docker/grav.py | Configure grav \n    @local Success\n\n"
+        f"Starting operation: tasks/docker/grav.py | Pull grav Docker images \n    @local {result}\n"
+    )
+    assert checks.pulled_new_image(output) is expected
+
+
 @pytest.mark.parametrize("existing", [None, {"user": "33", "group": "33", "mode": 755}])
-def test_tasmoadmin_keeps_the_owner_set_by_its_container(pyinfra_task_harness, monkeypatch, existing):
+@pytest.mark.parametrize(("service", "name"), [("tasmoadmin", "TasmoAdmin"), ("grav", "Grav")])
+def test_data_directory_metadata_is_left_to_the_container(pyinfra_task_harness, monkeypatch, service, name, existing):
     harness = pyinfra_task_harness
-    operation = named(load(harness, monkeypatch, "tasmoadmin"), "Create TasmoAdmin data directory")
+    operation = named(load(harness, monkeypatch, service), f"Create {name} data directory")
     monkeypatch.setattr(harness.host, "get_fact", lambda _fact, path: existing)
     assert operation["_if"]() is (existing is None)
 

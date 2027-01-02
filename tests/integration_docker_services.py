@@ -187,6 +187,12 @@ def wait_until(check, secrets, timeout):
             time.sleep(3)
 
 
+def pulled_new_image(output):
+    """Report whether a deployment downloaded a newer image."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    return bool(re.search(r"^Starting operation: [^\n]* Docker images\s*\n\s*(?:\[?@local\]?) Success", text, re.MULTILINE))
+
+
 class Service:
     """One deployed Compose project."""
 
@@ -278,5 +284,11 @@ def test_service_starts_restarts_and_stays_unchanged(service):
     time.sleep(STABLE_SECONDS)
     assert deployed.containers() == before, "A container restarted after the application was ready"
 
-    assert_no_changes(deployed.deploy("Second deployment"))
+    output = deployed.deploy("Second deployment")
+    if pulled_new_image(output):
+        # An image was published during this test; the update itself is correct.
+        deployed.wait_until_ready(secrets)
+        before = deployed.containers()
+        output = deployed.deploy("Deployment after an image update")
+    assert_no_changes(output)
     assert deployed.containers() == before, "The second deployment replaced or restarted a container"

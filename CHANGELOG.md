@@ -15,7 +15,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 - Let Prometheus read its configuration and write its database. Previously the container restarted endlessly.
 - Let Mosquitto start again after the first start. Previously every restart, including a host reboot, failed because the password file already existed.
 - Run Forgejo with the IDs of the configured host user. Previously it restarted endlessly unless that user had the ID 1000. Existing containers are recreated once.
-- Leave the ownership of TasmoAdmin's data directory to its container. Previously every deployment changed it back.
+- Leave the ownership and permissions of the TasmoAdmin and Grav data directories to their containers. Previously every deployment changed them back.
 - Seed a new MDMesh database only after the server has finished its migrations. Previously a fast host could fail with `relation "plugins" does not exist`.
 - Let Icinga 2 and Icinga Web 2 write their data directories, and copy the image's default Icinga 2 configuration once if none exists. Previously both containers restarted endlessly on a new installation.
 - Use Tika 3 with Paperless-ngx. The `latest` Tika image is version 4, which Paperless-ngx cannot read, so importing Office documents and e-mails failed.
