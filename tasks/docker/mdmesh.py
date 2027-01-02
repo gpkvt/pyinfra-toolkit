@@ -30,14 +30,16 @@ def deploy_mdmesh():  # pylint: disable=R0912,R0914,R0915
     version = mdmesh.get("version", "latest")
     if version == "latest":
         release_repo = mdmesh.get("github_repo", "MDMesh-app/MDMesh")
-        release_url = f"https://api.github.com/repos/{release_repo}/releases/latest"
+        # This page redirects to the newest stable release. Unlike the API, it has
+        # no hourly limit per IP address for requests without a login.
+        release_url = f"https://github.com/{release_repo}/releases/latest"
         release_query = (
             "python3 -c "
             + shlex.quote(
-                "import json, urllib.request; "
+                "import urllib.request; "
                 f"request = urllib.request.Request({release_url!r}, "
-                "headers={'User-Agent': 'pyinfra-mdmesh-task'}); "
-                "print(json.load(urllib.request.urlopen(request, timeout=15))['tag_name'])"
+                "method='HEAD', headers={'User-Agent': 'pyinfra-mdmesh-task'}); "
+                "print(urllib.request.urlopen(request, timeout=15).url.rsplit('/', 1)[-1])"
             )
         )
         release_tag = command_output_text(host.get_fact(Command, release_query + " 2>/dev/null || true", _sudo=False)).strip()

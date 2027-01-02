@@ -95,7 +95,7 @@ def test_full_deployment_is_idempotent_and_previews_without_changes():
         "sudo", "sh", "-c",
         "systemctl status --no-pager ssh.socket ssh.service; systemctl show ssh.socket -p Listen; "
         "cat /run/systemd/generator/ssh.socket.d/*; systemctl cat ssh.socket; sshd -T | grep -iE '^(port|listen)'; "
-        "journalctl --no-pager -b -o short-precise | grep -iE 'ssh|Reload' | tail -60",
+        "journalctl --no-pager -b -o short-precise | grep -iE 'ssh|Reload' | grep -v COMMAND= | tail -60",
     )
     container = smoke_container()
 
