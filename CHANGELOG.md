@@ -11,6 +11,10 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 - Leave unchanged image and database version defaults out of the host data written by the Docker setup wizards, so they do not freeze the version.
 
 ### Fixed
+- Pass the encrypted administrator password to Grafana. Previously every deployment of `docker.grafana` failed with a missing `GF_SECURITY_ADMIN_PASSWORD`, and its data directory was not writable.
+- Let Prometheus read its configuration and write its database. Previously the container restarted endlessly.
+- Let Mosquitto start again after the first start. Previously every restart, including a host reboot, failed because the password file already existed.
+- Let Icinga 2 and Icinga Web 2 write their data directories, and copy the image's default Icinga 2 configuration once if none exists. Previously both containers restarted endlessly on a new installation.
 - Use Tika 3 with Paperless-ngx. The `latest` Tika image is version 4, which Paperless-ngx cannot read, so importing Office documents and e-mails failed.
 - Apply Fail2ban's SSH bans to a changed SSH port as well. Previously banned addresses were blocked on port 22 only and could continue on the configured port. Hosts with a changed port restart Fail2ban once.
 - Fix a crash (`'HostData' object does not support item assignment`) that made deployments fail with the server role's firewall, OpenSSH, WG-Easy or Samba feature enabled, and a similar crash of the MPD user session. **These settings take effect with the next deployment**, including the hardened SSH policy and the firewall: review them and read [Lockout recovery](docs/lockout-recovery.md) first.

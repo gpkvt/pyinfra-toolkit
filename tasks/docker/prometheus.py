@@ -4,7 +4,7 @@ from pyinfra import host
 from pyinfra.operations import files
 from common import host_homedir
 from helpers.docker_service_config import prometheus_options
-from tasks.docker import deploy_docker_service
+from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 homedir = host_homedir(host)
 
@@ -17,7 +17,7 @@ files.directory(
     path=f"{homedir}/.docker/prometheus/config/",
     user=username,
     group=usergroup,
-    mode="750",
+    mode="755",
 )
 
 files.put(
@@ -26,8 +26,12 @@ files.put(
     dest=f"{homedir}/.docker/prometheus/config/prometheus.yml",
     user=username,
     group=usergroup,
-    mode="640",
+    mode="644",
 )
+
+# The image runs as nobody, so it needs a writable database directory and a
+# readable configuration. The configuration contains no credentials.
+ensure_numeric_directory(f"{homedir}/.docker/prometheus/data", 65534, 65534, "750")
 
 deploy_docker_service(
     service="prometheus",
