@@ -60,6 +60,7 @@ def run_deploy(monkeypatch, features, **options):
             events.append("initialize")
 
     common.initialize = initialize
+    common.VaultError = type("VaultError", (RuntimeError,), {})
     common.host_secrets = lambda _host: {}
     monkeypatch.setitem(sys.modules, "pyinfra", pyinfra)
     monkeypatch.setitem(sys.modules, "common", common)

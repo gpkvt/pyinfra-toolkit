@@ -77,7 +77,7 @@ def test_initialize_decrypts_and_selects_host_secrets(monkeypatch):
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda *_args, **_kwargs: types.SimpleNamespace(stdout=json.dumps(secret_data)),
+        lambda *_args, **_kwargs: types.SimpleNamespace(returncode=0, stdout=json.dumps(secret_data)),
     )
 
     common.initialize(host)
@@ -180,7 +180,7 @@ def test_select_host_secrets_uses_alias_during_initialize(monkeypatch):
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda *_args, **_kwargs: types.SimpleNamespace(stdout=json.dumps(secret_data)),
+        lambda *_args, **_kwargs: types.SimpleNamespace(returncode=0, stdout=json.dumps(secret_data)),
     )
 
     common.initialize(host)
@@ -244,3 +244,20 @@ def test_backup_secrets_are_selected_without_inventory_collision(monkeypatch):
     assert common.select_host_secrets({"backup_secrets": credentials}, "test-host") == {
         "backup_secrets": credentials,
     }
+
+
+@pytest.mark.parametrize(("stderr", "reason"), [
+    ("gpg: problem with the agent: No pinentry\n", "No pinentry"), ("", "status 2"),
+])
+def test_failed_decryption_reports_the_reason_without_decrypted_content(monkeypatch, stderr, reason):
+    install_pyinfra_fact_stubs(monkeypatch)
+    common = load_module("common.py", "tested_common_decryption_failure")
+    monkeypatch.setattr(common.Path, "is_file", lambda _path: True)
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_kwargs: types.SimpleNamespace(
+        returncode=2, stdout="synthetic-partial-secret", stderr=stderr,
+    ))
+    host = types.SimpleNamespace(name="test-host", data={})
+    with pytest.raises(common.VaultError, match=reason) as error:
+        common.initialize(host)
+    assert "synthetic-partial-secret" not in str(error.value)
+    assert not hasattr(host, "toolkit_secrets")

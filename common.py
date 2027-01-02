@@ -19,6 +19,26 @@ from pyinfra.facts.server import Command
 from helpers.vault_config import select_host_secrets
 
 
+class VaultError(RuntimeError):
+    """The encrypted secrets document could not be decrypted."""
+
+
+def decrypt_vault(path):
+    """Return the decrypted document, or explain in GPG's own words why it failed."""
+    result = subprocess.run(
+        ["gpg", "--decrypt", path], check=False, capture_output=True, text=True,
+    )
+    if result.returncode:
+        # Never include stdout: it can hold decrypted content even after a failure.
+        reason = result.stderr.strip() or f"gpg exited with status {result.returncode}"
+        raise VaultError(
+            f"Cannot decrypt {path}; nothing was changed.\n{reason}\n"
+            f"Unlock it in this terminal, then deploy again: gpg --decrypt {path} > /dev/null\n"
+            "See docs/secrets.md, section 'Decryption problems'."
+        )
+    return result.stdout
+
+
 def command_output_text(output: str | list[str] | None) -> str:
     """Normalize pyinfra Command fact output (a list of lines) to text."""
     if output is None:
@@ -61,20 +81,14 @@ def initialize(host):
         host: The pyinfra host object.
 
     Raises:
-        subprocess.CalledProcessError: If GPG decryption fails.
+        VaultError: If GPG decryption fails.
         json.JSONDecodeError: If decrypted content is invalid JSON.
         ValueError: If the secrets document has an invalid structure.
     """
     secrets_file = Path("secrets.json.gpg")
 
     if secrets_file.is_file():
-        result = subprocess.run(
-            ["gpg", "--decrypt", "secrets.json.gpg"],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        decrypted_secrets = json.loads(result.stdout)
+        decrypted_secrets = json.loads(decrypt_vault(str(secrets_file)))
         name = getattr(host, "name", None)
         hostname = host.data.get("hostname")
         if not hostname:
