@@ -3,7 +3,10 @@
 import ast
 from pathlib import Path
 
+import pytest
 import yaml
+
+import integration_deployment
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +16,8 @@ MKDOCS = ROOT / "mkdocs.yml"
 DEPLOY = ROOT / "deploy.py"
 
 
-INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml", "editor-profiles.yml", "zfs.yml"}
+INTEGRATION_WORKFLOWS = {"crypttab.yml", "rclone-crypt.yml", "systemd-boot.yml", "editor-profiles.yml", "zfs.yml",
+                         "deployment.yml"}
 
 
 CHECK_COMMANDS = {
@@ -227,3 +231,21 @@ def test_workstation_integration_workflows_are_isolated_and_required():
             assert all(not step.get("continue-on-error", False) for step in job["steps"])
             assert any("tests/integration_" in step.get("run", "") or "bash .github/ci/systemd-boot-integration.sh" in step.get("run", "") for step in job["steps"])
             assert all("make deploy" not in step.get("run", "") for step in job["steps"])
+
+
+@pytest.mark.parametrize("environment", [
+    {}, {"GITHUB_ACTIONS": "true"}, {"RUNNER_ENVIRONMENT": "github-hosted"},
+    {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"},
+])
+def test_full_deployment_refuses_persistent_systems(monkeypatch, environment):
+    """Only a disposable VM with the synthetic inventory may be deployed to."""
+    for name in ("GITHUB_ACTIONS", "RUNNER_ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(integration_deployment.subprocess, "run", lambda *_args, **_kwargs: pytest.fail("command executed"))
+    with pytest.raises(RuntimeError, match="disposable"):
+        integration_deployment.test_full_deployment_is_idempotent_and_previews_without_changes()
+    assert integration_deployment.INVENTORY == ".github/ci/inventory.py"
+    workflow = yaml.safe_load((WORKFLOWS / "deployment.yml").read_text(encoding="utf-8"))
+    assert [job["runs-on"] for job in workflow["jobs"].values()] == ["ubuntu-24.04"]
