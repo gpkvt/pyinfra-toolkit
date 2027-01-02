@@ -2,7 +2,7 @@
 
 **Purpose:** Document management and OCR platform, with PostgreSQL, Valkey, Gotenberg and Tika supporting services.
 
-**Enable and configure:** Add `docker.paperless`. Options: `image` (default `ghcr.io/paperless-ngx/paperless-ngx:latest`), `port` (8022), `domain` (`paperless.21x9.org`), `uid` and `gid` (both default to 1000). Set UID/GID to the host account that should own imported and stored documents. The task creates `~/Paperless` as a symlink to the consume directory.
+**Enable and configure:** Add `docker.paperless`. Options: `image` (default `ghcr.io/paperless-ngx/paperless-ngx:latest`), `postgres_image`, `port` (8022), `domain` (`paperless.21x9.org`), `uid` and `gid` (both default to 1000). Set UID/GID to the host account that should own imported and stored documents. The task creates `~/Paperless` as a symlink to the consume directory. Without `postgres_image`, new installations use PostgreSQL 18 and existing databases keep their major version; see [PostgreSQL major versions](../docker.md#postgresql-major-versions). Gotenberg 8 and Tika 3 are the newest lines Paperless-ngx supports; it cannot read the responses of Tika 4.
 
 **Required secrets:** `postgres_password` and `secret_key` under `secrets.docker.paperless`. Use a strong persistent secret key; changing it can invalidate sessions and other cryptographic state.
 
@@ -26,7 +26,8 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "paperless": {
-        "image": "ghcr.io/paperless-ngx/paperless-ngx:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "ghcr.io/paperless-ngx/paperless-ngx:latest",  # Container image/tag.
+        "postgres_image": "postgres:18-alpine",  # Optional; leave out to match the existing database.
         "port": 8022,  # Host web interface port.
         "domain": "paperless.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
         "uid": 1000,  # Host UID used for Paperless file ownership.

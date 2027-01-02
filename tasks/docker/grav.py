@@ -11,7 +11,7 @@ Configuration:
 
         Supported options:
             image (str): Docker image.
-                Defaults to "getgrav/grav:1.7".
+                Defaults to "getgrav/grav:latest".
 
             port (int): Host port exposed by Grav.
                 Defaults to 8080.

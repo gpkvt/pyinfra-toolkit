@@ -6,6 +6,7 @@ from pyinfra import host
 from common import host_homedir, host_secrets
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 from helpers.docker_service_config import nextcloud_options, private_environment
+from helpers.postgres_major import deployed_postgres_major, image_major
 
 nextcloud = host.data.get("docker", {}).get("nextcloud", {})
 nextcloud_secrets = host_secrets(host).get("docker", {}).get("nextcloud", {})
@@ -22,6 +23,9 @@ homedir = host_homedir(host)
 ensure_numeric_directory(f"{homedir}/.docker/nextcloud/postgres", 70, 70, "700")
 ensure_numeric_directory(f"{homedir}/.docker/nextcloud/data", 33, 33, "750")
 
+postgres_major = deployed_postgres_major(
+    host, "nextcloud", f"{homedir}/.docker/nextcloud/postgres", image_major(nextcloud.get("postgres_image")),
+)
 deploy_docker_service(
     service="nextcloud",
     description="Nextcloud with ONLYOFFICE",
@@ -30,5 +34,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("nextcloud", nextcloud, nextcloud_secrets),
-    **nextcloud_options(nextcloud),
+    **nextcloud_options(nextcloud, postgres_major=postgres_major),
 )

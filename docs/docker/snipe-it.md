@@ -10,7 +10,7 @@
 
 **Persistent data:** `~/.docker/snipe-it/database/` and `storage/`.
 
-**Maintenance:** Back up MariaDB and Snipe-IT storage together. Follow the upstream upgrade and migration instructions, and preserve the application key and database credentials when restoring.
+**Maintenance:** Back up MariaDB and Snipe-IT storage together. MariaDB follows its newest long-term release and upgrades the database on start; it cannot be downgraded afterwards. Follow the upstream upgrade and migration instructions, and preserve the application key and database credentials when restoring.
 
 ## Populate with the service wizard
 
@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "snipe-it": {
-        "image": "snipe/snipe-it:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "snipe/snipe-it:latest",  # Container image/tag.
         "port": 8025,  # Host web interface port.
         "domain": "snipeit.21x9.org",  # Public hostname or URL; align it with the reverse proxy and application URL.
     },

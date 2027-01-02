@@ -9,7 +9,7 @@ def test_icinga_defaults_and_image_port_overrides():
     assert icinga_options({}) == {
         "icinga_image": "icinga/icinga2:latest",
         "web_image": "icinga/icingaweb2:latest",
-        "database_image": "mariadb:11",
+        "database_image": "mariadb:lts",
         "api_port": 5665,
         "web_port": 8032,
     }

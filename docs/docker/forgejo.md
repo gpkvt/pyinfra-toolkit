@@ -2,7 +2,7 @@
 
 **Purpose:** Self-hosted Git forge for repositories, issues, pull requests and CI integrations.
 
-**Enable and configure:** Add `docker.forgejo`. Options: `image` (default `codeberg.org/forgejo/forgejo:17`), `port` (8027), `ssh_port` (2222), `ssh_server` (default `False`) and `domain` (default `forgejo.21x9.org`). The HTTP interface is loopback-bound. The SSH host port is published for Git transport; the container SSH server option is separately configurable.
+**Enable and configure:** Add `docker.forgejo`. Options: `image` (default: the newest stable Forgejo release), `port` (8027), `ssh_port` (2222), `ssh_server` (default `False`) and `domain` (default `forgejo.21x9.org`). The HTTP interface is loopback-bound. The SSH host port is published for Git transport; the container SSH server option is separately configurable. Forgejo has no `latest` image tag, so each deployment asks Codeberg for the newest stable major version. If Codeberg cannot be reached, the deployed version stays; new installations then use version 17.
 
 **Secrets:** No mandatory deployment secret is injected by this task. Create and manage administrator credentials, OAuth secrets, runner tokens and application secrets through Forgejo's supported UI/configuration. Do not put these in `@local.py`.
 
@@ -10,7 +10,7 @@
 
 **Persistent data:** `~/.docker/forgejo/data/`.
 
-**Maintenance:** Back up the complete data directory and any external runner configuration. Before upgrading across major Forgejo releases, read the release notes and backup/restore guidance. Keep SSH host keys and repository data together in backups.
+**Maintenance:** Back up the complete data directory and any external runner configuration. Deployments include new major versions, so read the Forgejo release notes before deploying; set `image` to stay on one version. Keep SSH host keys and repository data together in backups.
 
 ## Populate with the service wizard
 
@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "forgejo": {
-        "image": "codeberg.org/forgejo/forgejo:17",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "codeberg.org/forgejo/forgejo:17",  # Optional; leave out to follow the newest stable release.
         "port": 8027,  # Host web interface port.
         "ssh_port": 2222,  # Host SSH port for Git transport.
         "ssh_server": False,  # Enable the Forgejo container SSH server.

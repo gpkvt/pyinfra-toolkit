@@ -12,6 +12,7 @@ from pyinfra import host
 from pyinfra.operations import files
 from common import host_homedir, host_secrets
 from helpers.docker_service_config import paperless_options, private_environment
+from helpers.postgres_major import deployed_postgres_major, image_major
 from tasks.docker import deploy_docker_service, ensure_numeric_directory
 
 paperless = host.data.get("docker", {}).get("paperless", {})
@@ -24,7 +25,7 @@ homedir = host_homedir(host)
 uid = int(paperless.get("uid", 1000))
 gid = int(paperless.get("gid", 1000))
 
-# PostgreSQL 17 Alpine runs as UID/GID 70:70.
+# PostgreSQL Alpine runs as UID/GID 70:70.
 ensure_numeric_directory(
     f"{homedir}/.docker/paperless/postgres", 70, 70, "700"
 )
@@ -47,6 +48,9 @@ files.link(
     _sudo=False,
 )
 
+postgres_major = deployed_postgres_major(
+    host, "paperless", f"{homedir}/.docker/paperless/postgres", image_major(paperless.get("postgres_image")),
+)
 deploy_docker_service(
     service="paperless",
     description="Paperless-ngx Document Management",
@@ -55,5 +59,5 @@ deploy_docker_service(
     username=username,
     usergroup=usergroup,
     private_env=private_environment("paperless", paperless, paperless_secrets),
-    **paperless_options(paperless, timezone=host.data.get("timezone", "UTC")),
+    **paperless_options(paperless, timezone=host.data.get("timezone", "UTC"), postgres_major=postgres_major),
 )

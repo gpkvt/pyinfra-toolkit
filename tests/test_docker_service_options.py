@@ -23,7 +23,7 @@ def test_prometheus_defaults_and_retention_override():
 
 
 def test_redis_password_setting_is_boolean():
-    assert redis_options({}) == {"image": "redis:7-alpine", "port": 6379, "password_enabled": True}
+    assert redis_options({}) == {"image": "redis:alpine", "port": 6379, "password_enabled": True}
     assert redis_options({"password_enabled": False})["password_enabled"] is False
     with pytest.raises(ValueError, match="must be boolean"):
         redis_options({"password_enabled": "false"})
@@ -31,10 +31,10 @@ def test_redis_password_setting_is_boolean():
 
 def test_rabbitmq_ports_and_image_overrides():
     assert rabbitmq_options({}) == {
-        "image": "rabbitmq:4-management", "amqp_port": 5672, "management_port": 15672
+        "image": "rabbitmq:management", "amqp_port": 5672, "management_port": 15672
     }
     assert rabbitmq_options({"amqp_port": 15673, "management_port": 15674}) == {
-        "image": "rabbitmq:4-management", "amqp_port": 15673, "management_port": 15674
+        "image": "rabbitmq:management", "amqp_port": 15673, "management_port": 15674
     }
 
 

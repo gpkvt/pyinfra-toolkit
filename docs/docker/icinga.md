@@ -9,7 +9,7 @@ docker = {
     "icinga": {
         "icinga_image": "icinga/icinga2:latest",  # Icinga 2 core image and tag.
         "web_image": "icinga/icingaweb2:latest",  # Icinga Web 2 image and tag.
-        "database_image": "mariadb:11",  # MariaDB image and major version.
+        "database_image": "mariadb:lts",  # MariaDB image and tag.
         "api_port": 5665,  # Loopback Icinga API host port.
         "web_port": 8032,  # Loopback Icinga Web UI host port.
     },

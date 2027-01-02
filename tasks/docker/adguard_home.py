@@ -4,7 +4,7 @@ Deploy AdGuard Home as a Docker container.
 
 Configuration:
     docker.adguard_home (dict):
-        image (str): AdGuard Home image. Defaults to adguard/adguardhome:v0.107.80.
+        image (str): AdGuard Home image. Defaults to adguard/adguardhome:latest.
         web_port (int): Loopback-only web UI port. Defaults to 3000.
 
 Persistent data:

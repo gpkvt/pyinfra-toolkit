@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "homepage": {
-        "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "ghcr.io/gethomepage/homepage:latest",  # Container image/tag.
         "port": 8020,  # Loopback web interface port published by this task.
         "domain": "homepage.example.com",  # Hostname allowed by Homepage; match the reverse-proxy hostname.
         "environment": {  # Non-secret values available for {{HOMEPAGE_VAR_*}} substitutions.

@@ -6,11 +6,12 @@ services:
       POSTGRES_DB: nextcloud
       POSTGRES_USER: nextcloud
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}"
+      PGDATA: /var/lib/postgresql/data
     volumes:
       - "{{ homedir }}/.docker/nextcloud/postgres:/var/lib/postgresql/data"
 
   redis:
-    image: docker.io/valkey/valkey:8-alpine
+    image: docker.io/valkey/valkey:alpine
     restart: unless-stopped
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
 

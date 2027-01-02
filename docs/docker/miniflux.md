@@ -2,7 +2,7 @@
 
 **Purpose:** Lightweight RSS/Atom feed reader with PostgreSQL.
 
-**Enable and configure:** Add `docker.miniflux`. `postgres_version` is mandatory and must be a positive PostgreSQL major version; `port` defaults to 8081. Choose the database major version deliberately before the first deployment.
+**Enable and configure:** Add `docker.miniflux`. Options: `postgres_version` and `port` (8081). Without `postgres_version`, new installations use PostgreSQL 18 and existing databases keep their major version; see [PostgreSQL major versions](../docker.md#postgresql-major-versions).
 
 **Required secrets:** `postgres_password`, `admin_username` and `admin_password` under `secrets.docker.miniflux`. The PostgreSQL password must be URL-safe. Administrator identity is stored in the vault and injected through the private environment file.
 
@@ -10,7 +10,7 @@
 
 **Persistent data:** PostgreSQL database state is stored at `~/.docker/miniflux/db/`.
 
-**Maintenance:** Back up PostgreSQL with a consistent dump. Do not change `postgres_version` without following PostgreSQL's major-upgrade procedure. Keep administrator credentials stable through restores.
+**Maintenance:** Back up PostgreSQL with a consistent dump. Move to a newer PostgreSQL major version only with the documented procedure. Keep administrator credentials stable through restores.
 
 ## Populate with the service wizard
 
@@ -26,13 +26,13 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "miniflux": {
-        "postgres_version": 12,  # Required PostgreSQL major version; match the existing database.
+        "postgres_version": 18,  # Optional; leave out to match the existing database.
         "port": 8081,  # Host web interface port.
     },
 }
 ```
 
-`postgres_version` is mandatory. Set it to the major version already used by the existing database; do not change it during a routine upgrade.
+`postgres_version` is optional. Deployment stops if it differs from the major version of the existing database.
 
 ## Encrypted secrets
 

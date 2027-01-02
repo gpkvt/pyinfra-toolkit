@@ -1,12 +1,13 @@
 services:
   db:
-    image: docker.io/library/mariadb:11.4
+    image: docker.io/library/mariadb:lts
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: snipeit
       MYSQL_USER: snipeit
       MYSQL_PASSWORD: "${DATABASE_PASSWORD:?}"
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?}"
+      MARIADB_AUTO_UPGRADE: "1"
     volumes:
       - "{{ homedir }}/.docker/snipe-it/database:/var/lib/mysql"
     healthcheck:

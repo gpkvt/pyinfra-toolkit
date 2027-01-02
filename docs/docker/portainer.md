@@ -26,7 +26,7 @@ Add this mapping to the existing `docker` dictionary in `group_data/@local.py`. 
 ```python
 docker = {
     "portainer": {
-        "image": "portainer/portainer-ce:lts",  # Container image/tag; pin a version for reproducible upgrades.
+        "image": "portainer/portainer-ce:lts",  # Container image/tag.
         "port": 9002,  # Host web interface port.
     },
 }

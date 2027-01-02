@@ -1179,16 +1179,6 @@ def test_sablier_requires_an_explicit_version_when_enabled(pyinfra_task_harness)
 
 
 
-def test_miniflux_requires_an_explicit_postgres_version(pyinfra_task_harness):
-    with pytest.raises(
-        ValueError,
-        match="docker.miniflux.postgres_version must be explicitly configured",
-    ):
-        pyinfra_task_harness.load("docker/miniflux.py", {
-            "docker": {"miniflux": {}},
-        })
-
-
 def test_apt_first_run_refreshes_changed_sources_before_package_install(pyinfra_task_harness):
     """Repository or key changes force index refresh before first package installation."""
     harness = pyinfra_task_harness

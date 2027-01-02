@@ -7,7 +7,7 @@ Eclipse Mosquitto is an MQTT 5 / 3.1.1 / 3.1 message broker. The task uses the o
 ```python
 docker = {
     "mosquitto": {
-        "image": "eclipse-mosquitto:2",  # Official Mosquitto image and tag.
+        "image": "eclipse-mosquitto:latest",  # Official Mosquitto image and tag.
         "port": 1883,  # Loopback MQTT TCP host port.
         "listen_address": "127.0.0.1",  # Host bind address; only loopback IPv4/IPv6 is accepted.
     },
