@@ -284,7 +284,7 @@ def test_mdmesh_deploys_pinned_android_mdm_with_private_secrets(
 
     def get_fact(_fact, command="", **_kwargs):
         release_commands.append(command)
-        if "api.github.com/repos/MDMesh-app/MDMesh/releases/latest" in command:
+        if "https://github.com/MDMesh-app/MDMesh/releases/latest" in command:
             return "v0.5.0"
         if command == "id -u":
             return "0"

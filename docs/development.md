@@ -112,6 +112,10 @@ The pytest suite includes a real pyinfra integration test for COSMIC appearance,
 
 The `Full deployment` workflow runs the complete `deploy.py` with the synthetic `.github/ci/inventory.py` on a disposable GitHub-hosted Ubuntu VM. It requires that the dry run leaves the managed paths unchanged and that a second deployment reports no changes. `tests/integration_deployment.py` changes the whole system and refuses to run anywhere else. Debian, remote SSH targets and features disabled in that inventory are not covered.
 
+The `Docker services` workflow runs every Monday and tests each module in `tasks/docker/` on its own disposable GitHub-hosted VM with the images that are current that day. `tests/integration_docker_services.py` deploys one service through `deploy.py` with generated credentials in a throwaway encrypted vault, waits until every container runs and the application answers, restarts the containers on their existing data, and requires that a second deployment changes nothing. Paperless-ngx must also import an Office document through Tika and Gotenberg. Every module needs an entry in the `CHECKS` table of that file; a regression test enforces this.
+
+Start the workflow manually under **Actions → Docker services → Run workflow**, optionally for a single service. On pull requests it runs only when the workflow or its test files change, so a broken upstream release does not block unrelated work. The job log shows container states, images and logs with the generated credentials removed. GitHub sends its failure notification for scheduled runs to the person who last changed the schedule, and disables schedules in public repositories after 60 days without repository activity. Upgrades of existing data, Caddy, Sablier and external integrations such as banks or mail relays are not covered.
+
 For infrastructure changes, review a pyinfra dry run against a disposable or otherwise recoverable target before applying changes. A second deployment against an already-converged target should report no changes. Do not use production hosts as test targets.
 
 ## Configured checks

@@ -17,7 +17,20 @@ ports() {
 
 listeners() { ss -Hltnp "sport = :$1"; }
 
+leftovers() {
+    # Listeners that an earlier start of ssh.service left behind keep the old port
+    # open. Sessions are separate processes with another title and never match.
+    main=$(systemctl show ssh.service --property=MainPID --value)
+    group=$(systemctl show ssh.service --property=ControlGroup --value)
+    for pid in $(cat "/sys/fs/cgroup${group:-/system.slice/ssh.service}/cgroup.procs" 2>/dev/null); do
+        [ "$pid" != "$main" ] || continue
+        title=$(tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline") || continue
+        case $title in "sshd: "*"[listener]"*) echo "$pid" ;; esac
+    done
+}
+
 current() {
+    [ -z "$(leftovers)" ] || return 1
     configured=$(systemctl show ssh.socket --property=Listen)
     for port in $wanted; do
         case $configured in *":$port (Stream)"*) ;; *) return 1 ;; esac
@@ -55,8 +68,16 @@ done
 systemctl daemon-reload
 # Restart both, so that the service keeps running for the next deployment.
 systemctl restart ssh.socket ssh.service
+for pid in $(leftovers); do
+    kill "$pid" 2>/dev/null || true
+done
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -n "$(leftovers)" ] || break
+    sleep 0.5
+done
 current || {
-    echo "ssh.socket does not listen on the configured port; check /etc/systemd/system/ssh.socket.d" >&2
+    echo "ssh.socket does not listen on the configured port, or an old sshd still runs;" \
+         "check /etc/systemd/system/ssh.socket.d and systemctl status ssh.service" >&2
     exit 1
 }
 """

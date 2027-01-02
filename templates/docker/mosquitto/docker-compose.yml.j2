@@ -10,9 +10,12 @@ services:
     command:
       - /bin/sh
       - -ec
+      # mosquitto_passwd refuses to replace the file left by an earlier start.
       - >-
+        rm -f /mosquitto/data/passwordfile;
         printf '%s\n%s\n' "$$MQTT_PASSWORD" "$$MQTT_PASSWORD" |
         mosquitto_passwd -c /mosquitto/data/passwordfile "$$MQTT_USERNAME";
+        chown mosquitto:mosquitto /mosquitto/data/passwordfile;
         exec mosquitto -c /mosquitto/config/mosquitto.conf
     volumes:
       - {{ homedir }}/.docker/mosquitto/config:/mosquitto/config:ro

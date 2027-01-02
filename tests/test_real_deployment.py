@@ -49,7 +49,7 @@ def assert_no_changes(output):
         # pyinfra 3.12 uses a compact summary when all operations are unchanged.
         assert re.search(r"\bNo changes\b", plain), plain
         return
-    assert len(fields) == 3, rows[0]
+    assert len(fields) == 3 and all(value == "-" or value.isdigit() for value in fields), rows[0]
     changed, errors, unchanged = (
         int(value) if value != "-" else 0 for value in fields
     )
@@ -65,6 +65,7 @@ def assert_no_changes(output):
     ("Grand total 2 - 1 1", False),
     ("Grand total 0 - - -", False),
     ("Grand total 2 - - 1", False),
+    ("Grand total 1 ✓ 12 –", False),
     ("No results", False),
 ])
 def test_no_change_summary_requires_successful_nonempty_run(row, valid):

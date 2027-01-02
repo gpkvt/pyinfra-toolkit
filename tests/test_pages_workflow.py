@@ -32,7 +32,7 @@ def test_actions_workflows_run_validation_on_prs_and_main():
     found = {path.name for path in WORKFLOWS.glob("*.yml")}
     found.update(path.name for path in WORKFLOWS.glob("*.yaml"))
     assert found == set(CHECK_COMMANDS) | INTEGRATION_WORKFLOWS | {"manager-check.yml", "manager-full-validation.yml",
-                                           "fints-integration.yml", "gpg-vault.yml"}
+                                           "fints-integration.yml", "gpg-vault.yml", "docker-services.yml"}
 
     for filename, command in CHECK_COMMANDS.items():
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
@@ -71,7 +71,7 @@ def test_documentation_and_syntax_are_checked_without_publishing():
 def test_only_complexity_is_an_advisory_ci_check():
     """Functional validation cannot be masked by continue-on-error."""
     for filename in (*CHECK_COMMANDS, *INTEGRATION_WORKFLOWS, "manager-check.yml", "manager-full-validation.yml",
-                     "fints-integration.yml", "gpg-vault.yml"):
+                     "fints-integration.yml", "gpg-vault.yml", "docker-services.yml"):
         workflow = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
         advisory = [step.get("run") for job in workflow["jobs"].values()
                     for step in job["steps"] if step.get("continue-on-error", False)]

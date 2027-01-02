@@ -393,6 +393,7 @@ def test_forgejo_http_host_port_defaults_and_can_be_overridden(
     deployed = []
     docker_module = types.ModuleType("tasks.docker")
     docker_module.deploy_docker_service = lambda **kwargs: deployed.append(kwargs)
+    docker_module.ensure_numeric_directory = lambda *_args, **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
 
     pyinfra_task_harness.load("docker/forgejo.py", {
@@ -417,6 +418,7 @@ def test_forgejo_rejects_invalid_http_host_ports(
     """Reject invalid ports before scheduling any deployment operations."""
     docker_module = types.ModuleType("tasks.docker")
     docker_module.deploy_docker_service = lambda **_kwargs: None
+    docker_module.ensure_numeric_directory = lambda *_args, **_kwargs: None
     monkeypatch.setitem(sys.modules, "tasks.docker", docker_module)
 
     with pytest.raises(ValueError, match="docker.forgejo.port must be an integer"):

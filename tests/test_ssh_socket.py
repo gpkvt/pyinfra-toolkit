@@ -1,7 +1,11 @@
 """Run the ssh.socket script against simulated systemd, sshd and ss commands."""
 
 import os
+from pathlib import Path
+import signal
 import subprocess
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -17,7 +21,11 @@ FAKES = {
 echo "$*" >> "$STATE/calls"
 case "$1" in
     is-active) [ -e "$STATE/active" ] ;;
-    show) if [ "$2" = ssh.service ]; then echo 812; else cat "$STATE/unit"; fi ;;
+    show) case "$*" in
+        *ControlGroup*) echo /ssh.service ;;
+        *MainPID*) echo 812 ;;
+        *) cat "$STATE/unit" ;;
+        esac ;;
     daemon-reload) [ -e "$STATE/override" ] || echo "Listen=[::]:2222 (Stream)" > "$STATE/unit" ;;
     restart) [ -e "$STATE/override" ] || { rm -f "$STATE/listen-22"
         echo 'LISTEN 0 4096 [::]:2222 [::]:* users:(("systemd",pid=1,fd=9))' > "$STATE/listen-2222"; } ;;
@@ -48,12 +56,22 @@ def fixture_system(tmp_path):
     def run(action):
         assert GENERATOR in SCRIPT
         return subprocess.run(
-            ["/bin/sh", "-c", SCRIPT.replace(GENERATOR, str(generator)), "sh", action],
+            ["/bin/sh", "-c", SCRIPT.replace(GENERATOR, str(generator)).replace("/sys/fs/cgroup", str(state)),
+             "sh", action],
             env={**os.environ, "PATH": f"{binaries}:{os.environ['PATH']}", "STATE": str(state)},
             capture_output=True, text=True, check=False, timeout=10,
         )
 
     return SimpleNamespace(run=run, state=state, generator=generator)
+
+
+def wait_for_exec(pid):
+    """Wait until the helper shell has become the simulated process."""
+    for _ in range(100):
+        if b"exec" not in Path(f"/proc/{pid}/cmdline").read_bytes():
+            return
+        time.sleep(0.05)
+    raise AssertionError("The simulated process did not start")
 
 
 def mutations(system):
@@ -104,6 +122,37 @@ def test_port_opened_by_the_ssh_service_itself_returns_to_the_socket(system):
     assert system.run("status").stdout == "needed\n"
     assert system.run("apply").returncode == 0
     assert system.run("status").stdout == "current\n"
+
+
+def test_old_listener_is_stopped_but_sessions_survive(system):
+    """An sshd left behind by an earlier start keeps port 22 open; sessions share its control group."""
+    assert system.run("apply").returncode == 0
+    processes = [
+        subprocess.Popen(["bash", "-c", f'exec -a "{title}" sleep 60'])  # pylint: disable=consider-using-with
+        for title in ("sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups", "sshd: tester@pts/0", "sleep")
+    ]
+    listener, *others = processes
+    try:
+        for process in processes:
+            wait_for_exec(process.pid)
+        (system.state / "ssh.service").mkdir()
+        members = "".join(f"{process.pid}\n" for process in processes)
+        (system.state / "ssh.service/cgroup.procs").write_text(f"812\n{members}", encoding="utf-8")
+        assert system.run("status").stdout == "needed\n"
+        assert listener.poll() is None
+        # The test process must collect its child before the process disappears.
+        reaper = threading.Thread(target=listener.wait, kwargs={"timeout": 10})
+        reaper.start()
+        result = system.run("apply")
+        reaper.join()
+        assert result.returncode == 0, result.stderr
+        assert listener.returncode == -signal.SIGTERM
+        assert all(process.poll() is None for process in others)
+        assert system.run("status").stdout == "current\n"
+    finally:
+        for process in processes:
+            process.kill()
+            process.wait()
 
 
 def test_local_override_of_the_socket_fails_instead_of_claiming_success(system):

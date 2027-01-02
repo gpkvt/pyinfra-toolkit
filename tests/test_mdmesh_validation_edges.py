@@ -70,12 +70,12 @@ def test_invalid_mdmesh_secret_is_rejected_without_side_effects(mdmesh_harness, 
 @pytest.mark.parametrize("previous", ["CURRENT_VERSION='0.5.0'", ""])
 def test_mdmesh_release_failure_uses_only_valid_existing_release(mdmesh_harness, previous):
     harness, deployments, directories = mdmesh_harness
-    url = "https://api.github.com/repos/MDMesh-app/MDMesh/releases/latest"
+    url = "https://github.com/MDMesh-app/MDMesh/releases/latest"
     request = ("python3 -c " + shlex.quote(
-        "import json, urllib.request; "
+        "import urllib.request; "
         f"request = urllib.request.Request({url!r}, "
-        "headers={'User-Agent': 'pyinfra-mdmesh-task'}); "
-        "print(json.load(urllib.request.urlopen(request, timeout=15))['tag_name'])"
+        "method='HEAD', headers={'User-Agent': 'pyinfra-mdmesh-task'}); "
+        "print(urllib.request.urlopen(request, timeout=15).url.rsplit('/', 1)[-1])"
     ) + " 2>/dev/null || true")
     fallback = "grep '^CURRENT_VERSION=' /home/tester/.docker/mdmesh/.env 2>/dev/null || true"
     harness.explicit_facts.update({("Command", request): "", ("Command", fallback): previous})
