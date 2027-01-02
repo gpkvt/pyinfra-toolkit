@@ -2,6 +2,7 @@
 
 import base64
 import http.client
+from http.cookies import SimpleCookie
 import io
 import json
 import os
@@ -11,6 +12,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.parse import urljoin, urlsplit
 import zipfile
 
 import pytest
@@ -25,23 +27,32 @@ STABLE_SECONDS = 20
 VAULT = ROOT / "secrets.json.gpg"
 
 
-def web(port, path="/", contains="", auth=None, host="localhost", cookie=None):
-    """Require an application page; redirects and error pages do not count."""
+def web(port, path="/", contains="", auth=None, host="localhost"):
+    """Require an application page, and follow its redirects like a browser."""
     def check(secrets):
         headers = {"Host": host, "User-Agent": "pyinfra-toolkit-ci"}
-        if cookie:
-            headers["Cookie"] = cookie
         if auth:
             headers["Authorization"] = "Basic " + base64.b64encode(auth(secrets).encode()).decode()
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
-        try:
-            connection.request("GET", path, headers=headers)
-            response = connection.getresponse()
-            body = response.read().decode("utf-8", "replace")
-        finally:
-            connection.close()
-        assert response.status == 200, f"port {port} {path} returned HTTP {response.status}"
-        assert contains.lower() in body.lower(), f"port {port} {path} does not contain {contains!r}"
+        cookies = SimpleCookie()
+        target = path
+        for _ in range(6):
+            headers["Cookie"] = "; ".join(f"{item.key}={item.coded_value}" for item in cookies.values())
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            try:
+                connection.request("GET", target, headers=headers)
+                response = connection.getresponse()
+                body = response.read().decode("utf-8", "replace")
+            finally:
+                connection.close()
+            for value in response.headers.get_all("Set-Cookie", []):
+                cookies.load(value)
+            if response.status not in {301, 302, 303, 307, 308}:
+                break
+            # Applications redirect to their public address, which leads to this port.
+            location = urlsplit(urljoin(target, response.headers["Location"]))
+            target = location._replace(scheme="", netloc="").geturl() or "/"
+        assert response.status == 200, f"port {port} {target} returned HTTP {response.status}"
+        assert contains.lower() in body.lower(), f"port {port} {target} does not contain {contains!r}"
     return check
 
 
@@ -118,7 +129,7 @@ CHECKS = {
     "homeassistant": [web(8123, "/manifest.json", "Home Assistant")],
     "homepage": [web(8020, "/", "Homepage", host=CONFIG["homepage"]["domain"]["default"])],
     "huginn": [web(8028, "/users/sign_in", "Huginn")],
-    "icinga": [web(8032, "/authentication/login", "Icinga", cookie="_chc=1")],
+    "icinga": [web(8032, "/authentication/login", "Icinga")],
     "linkwarden": [web(8021, "/login", "Linkwarden")],
     "mdmesh": [web(8030, "/", "MDMesh")],
     "miniflux": [web(8081, "/healthcheck", "OK"), web(8081, "/", "Miniflux")],

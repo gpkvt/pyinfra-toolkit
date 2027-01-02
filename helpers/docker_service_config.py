@@ -157,7 +157,7 @@ def firefly_iii_options(options, timezone="UTC"):
     })
 
 
-def forgejo_options(options, default_image="codeberg.org/forgejo/forgejo:17"):
+def forgejo_options(options, default_image="codeberg.org/forgejo/forgejo:17", uid="1000", gid="1000"):
     """Read the explicit forgejo template options."""
     return checked_options({
         "image": options.get("image", default_image),
@@ -165,6 +165,8 @@ def forgejo_options(options, default_image="codeberg.org/forgejo/forgejo:17"):
         "ssh_port": options.get("ssh_port", 2222),
         "ssh_server": options.get("ssh_server", False),
         "domain": options.get("domain", "forgejo.21x9.org"),
+        "uid": uid,
+        "gid": gid,
     })
 
 

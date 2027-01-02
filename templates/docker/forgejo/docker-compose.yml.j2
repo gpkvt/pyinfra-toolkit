@@ -12,6 +12,8 @@ services:
       - {{ homedir }}/.docker/forgejo/data:/data
 
     environment:
+      - USER_UID={{ uid }}
+      - USER_GID={{ gid }}
       - FORGEJO__server__DOMAIN={{ domain }}
       - FORGEJO__server__ROOT_URL=https://{{ domain }}/
       - FORGEJO__server__HTTP_PORT=3000

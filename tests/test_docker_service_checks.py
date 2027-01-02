@@ -182,3 +182,16 @@ def test_mdmesh_is_seeded_only_after_all_migrations(pyinfra_task_harness, monkey
     assert (root / "seeded").exists() is seeded
     if seeded:
         assert (root / "seeded").read_text(encoding="utf-8").strip() == "3"
+
+
+@pytest.mark.parametrize(("host_id", "container_id"), [("1000", "1000"), ("1001", "1001"), ("0", "1000")])
+def test_forgejo_uses_the_ids_of_the_host_user(pyinfra_task_harness, monkeypatch, host_id, container_id):
+    harness = pyinfra_task_harness
+    harness.explicit_facts.update({
+        ("Command", "id -u"): host_id,
+        ("Command", "id -u YOUR_USERNAME"): host_id, ("Command", "id -g YOUR_USERNAME"): host_id,
+    })
+    calls = load(harness, monkeypatch, "forgejo", {"image": "codeberg.org/forgejo/forgejo:17"})
+    assert f"-o {container_id} -g {container_id} " in named(calls, "forgejo/data")["commands"][0]
+    compose = named(calls, "Configure forgejo")
+    assert (compose["uid"], compose["gid"]) == (container_id, container_id)

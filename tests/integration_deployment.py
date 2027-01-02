@@ -79,6 +79,9 @@ def assert_ssh_listens(port):
 
 def test_full_deployment_is_idempotent_and_previews_without_changes():
     require_disposable_vm()
+    # systemd starts the SSH service only for the first connection, which depends on
+    # the runner. Begin with the state of a new host.
+    run("sudo", "systemctl", "stop", "ssh.service")
     before = managed_state()
     deploy("Dry run", "--dry")
     assert_unchanged(before, "The dry run")
@@ -87,7 +90,13 @@ def test_full_deployment_is_idempotent_and_previews_without_changes():
     assert "pyinfra-name=pyinfra-ci-test" in run("crontab", "-l")
     assert run("sysctl", "-n", "vm.swappiness").strip() == "60"
     assert_ssh_listens(2222)
-    assert not run("sudo", "ss", "-Hltn", "sport = :22").strip()
+    old_listener = run("sudo", "ss", "-Hltnp", "sport = :22").strip()
+    assert not old_listener, old_listener + "\n" + run(
+        "sudo", "sh", "-c",
+        "systemctl status --no-pager ssh.socket ssh.service; systemctl show ssh.socket -p Listen; "
+        "cat /run/systemd/generator/ssh.socket.d/*; systemctl cat ssh.socket; sshd -T | grep -iE '^(port|listen)'; "
+        "journalctl --no-pager -b -o short-precise | grep -iE 'ssh|Reload' | tail -60",
+    )
     container = smoke_container()
 
     deployed = managed_state()

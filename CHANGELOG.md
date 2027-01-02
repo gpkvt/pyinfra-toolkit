@@ -14,6 +14,7 @@ Notable user-facing changes to pyinfra-toolkit are recorded here, grouped by dat
 - Pass the encrypted administrator password to Grafana. Previously every deployment of `docker.grafana` failed with a missing `GF_SECURITY_ADMIN_PASSWORD`, and its data directory was not writable.
 - Let Prometheus read its configuration and write its database. Previously the container restarted endlessly.
 - Let Mosquitto start again after the first start. Previously every restart, including a host reboot, failed because the password file already existed.
+- Run Forgejo with the IDs of the configured host user. Previously it restarted endlessly unless that user had the ID 1000. Existing containers are recreated once.
 - Leave the ownership of TasmoAdmin's data directory to its container. Previously every deployment changed it back.
 - Seed a new MDMesh database only after the server has finished its migrations. Previously a fast host could fail with `relation "plugins" does not exist`.
 - Let Icinga 2 and Icinga Web 2 write their data directories, and copy the image's default Icinga 2 configuration once if none exists. Previously both containers restarted endlessly on a new installation.
