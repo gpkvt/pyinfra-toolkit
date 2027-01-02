@@ -129,7 +129,7 @@ CONFIG = {
         "port": option(8081, "Web interface host port."),
     },
     "minio": {
-        "image": option("quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z", "MinIO image and release tag."),
+        "image": option("docker.io/pgsty/silo:latest", "Silo image, a maintained MinIO fork."),
         "api_port": option(9000, "Loopback-only S3 API port."),
         "console_port": option(9001, "Loopback-only MinIO console port."),
     },
