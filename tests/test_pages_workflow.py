@@ -140,7 +140,7 @@ def test_feature_reference_is_in_mkdocs_navigation():
     assert "Feature reference: feature-reference.md" in navigation
 
 
-def test_manager_workflow_checks_types_without_publishing_or_building_release():
+def test_manager_workflow_runs_lint_and_tests_without_publishing_or_building_release():
     workflow = yaml.safe_load((WORKFLOWS / "manager-check.yml").read_text(encoding="utf-8"))
     triggers = workflow["on"]
     assert triggers["push"]["branches"] == ["main"]
@@ -157,8 +157,9 @@ def test_manager_workflow_checks_types_without_publishing_or_building_release():
     assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
     steps = job["steps"]
     commands = {step.get("run", "") for step in steps}
-    assert {"cargo fmt --all -- --check", "cargo check --locked --all-targets"} <= commands
-    assert not any("cargo build" in command or "cargo test" in command
+    assert {"make fmt-check", "make lint", "make test"} <= commands
+    assert all(not step.get("continue-on-error", False) for step in steps)
+    assert not any("cargo build" in command or "make build" in command
                    or "make deploy" in command or "make docs" in command for command in commands)
     assert not any("upload-artifact" in step.get("uses", "")
                    or "gh-pages" in step.get("uses", "") for step in steps)
